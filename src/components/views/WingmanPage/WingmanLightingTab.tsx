@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { startAnimate } from '../../../api/lighting';
-import { customEffectKey } from '../../../api/customEffects';
+import { customEffectKey, refreshCustomEffects } from '../../../api/customEffects';
+import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { Button } from '../../common/Button/Button';
 import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
@@ -31,6 +32,8 @@ export function WingmanLightingTab({ gpuAvailable = true, onNew, onEdit }: {
 }) {
   const { t } = useTranslation();
   const saved = useSavedEffects();
+  // Wingman saves effects through the service, which announces every lighting change; the list follows.
+  useTopicCallback('lighting', true, () => { void refreshCustomEffects(); });
   const effects = useMemo(() => saved.filter(isCodeEffect), [saved]);
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -107,6 +110,7 @@ export function WingmanLightingTab({ gpuAvailable = true, onNew, onEdit }: {
         title={t('lighting.studio.deleteTitle')}
         message={t('lighting.studio.deleteMessage', { name: deleting?.name ?? '' })}
         confirmLabel={t('lighting.studio.delete')}
+        destructive
         onConfirm={() => {
           const target = deleting;
           setDeleting(null);

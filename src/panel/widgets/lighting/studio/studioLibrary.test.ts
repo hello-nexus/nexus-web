@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeBlock, type StudioRecipe } from './studioCompiler';
 
 const put = vi.fn();
+const refresh = vi.fn();
+let freshList: typeof list | null = null;
 let list: { id: string; name: string; recipe: string; updatedAt: number; audio: boolean }[] = [];
 
 vi.mock('../../../../api/customEffects', () => ({
@@ -9,7 +11,7 @@ vi.mock('../../../../api/customEffects', () => ({
   customEffectKey: (id: string) => `custom:${id}`,
   getCustomEffects: () => list,
   useCustomEffects: () => list,
-  refreshCustomEffects: async () => {},
+  refreshCustomEffects: async () => { refresh(); if (freshList) list = freshList; },
   putCustomEffect: (...args: unknown[]) => put(...args),
   deleteCustomEffect: async () => {},
 }));
@@ -35,6 +37,9 @@ describe('studioLibrary', () => {
     put.mockReset();
     put.mockResolvedValue({ entry: {} });
     list = [];
+    freshList = null;
+    refresh.mockReset();
+    fetchSource.mockReset();
   });
 
   it('skips service entries whose recipe is malformed', async () => {
@@ -91,6 +96,20 @@ describe('studioLibrary', () => {
       expect(await lib.renameCodeEffect(effect as never, 'Lighthouse')).toBeNull();
       expect(fetchSource).toHaveBeenCalledWith('custom:wmbeacon1');
       expect(put).toHaveBeenCalledWith('wmbeacon1', { name: 'Lighthouse', recipe: stored, frag: '#version 330 core\nvoid main() { }\n' });
+    });
+
+    it('keeps what Wingman changed since this client last looked: it reads the list and the source fresh, then changes only the name', async () => {
+      const edited = JSON.stringify({ ...code(), params: [{ name: 'u_newer', label: 'Newer', min: 0, max: 2, def: 1 }] });
+      list = [{ id: 'wmbeacon1', name: 'beacon', recipe: JSON.stringify(code()), updatedAt: 2, audio: false }];
+      freshList = [{ id: 'wmbeacon1', name: 'beacon', recipe: edited, updatedAt: 3, audio: false }];
+      const calls: string[] = [];
+      refresh.mockImplementation(() => calls.push('refresh'));
+      fetchSource.mockImplementation(async () => { calls.push('fetch'); return { frag: 'edited source' }; });
+      const lib = await fresh();
+      const [stale] = lib.getSavedEffects();
+      expect(await lib.renameCodeEffect(stale as never, 'Lighthouse')).toBeNull();
+      expect(calls).toEqual(['refresh', 'fetch']);
+      expect(put).toHaveBeenCalledWith('wmbeacon1', { name: 'Lighthouse', recipe: edited, frag: 'edited source' });
     });
 
     it('reports a rename that could not read the source, or that the service refused, without claiming success', async () => {

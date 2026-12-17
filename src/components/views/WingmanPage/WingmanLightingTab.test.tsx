@@ -13,6 +13,13 @@ vi.mock('../../../lib/i18n', () => ({
   }),
 }));
 
+const refreshList = vi.hoisted(() => vi.fn());
+const topic = vi.hoisted(() => ({ handler: null as null | (() => void), name: '' }));
+vi.mock('../../../api/customEffects', () => ({ customEffectKey: (id: string) => `custom:${id}`, refreshCustomEffects: refreshList }));
+vi.mock('../../../hooks/useMultiplexSocket', () => ({
+  useTopicCallback: (name: string, _enabled: boolean, fn: () => void) => { topic.name = name; topic.handler = fn; },
+}));
+
 const lighting = vi.hoisted(() => ({ startAnimate: vi.fn(() => Promise.resolve({})) }));
 vi.mock('../../../api/lighting', () => ({ startAnimate: lighting.startAnimate }));
 
@@ -88,6 +95,19 @@ describe('WingmanLightingTab', () => {
     expect(onNew).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByText('edit-beacon'));
     expect(onEdit).toHaveBeenCalledWith({ name: 'Beacon' });
+  });
+
+  it('refetches the effect list when the service announces a lighting change, so a Wingman save shows up', () => {
+    renderTab();
+    expect(topic.name).toBe('lighting');
+    expect(refreshList).not.toHaveBeenCalled();
+    topic.handler!();
+    expect(refreshList).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands the GPU state to the cards', () => {
+    render(<WingmanLightingTab gpuAvailable={false} onNew={() => {}} onEdit={() => {}} />);
+    expect(grid.props).toMatchObject({ gpuAvailable: false });
   });
 
   it('hands the search text to the grid', () => {

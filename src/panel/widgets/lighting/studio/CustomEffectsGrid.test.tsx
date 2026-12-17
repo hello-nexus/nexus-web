@@ -71,6 +71,18 @@ describe('edit button', () => {
   });
 });
 
+describe('badge beside the edit button', () => {
+  const badgeClass = () => screen.getByTestId('effect-published-badge').className;
+
+  it('moves a published badge off the pencil only on tiles that have one', () => {
+    const { unmount } = render(<SavedEffectSections effect={null} query="delta" username="me" onSelect={() => {}} onEditStudio={() => {}} />);
+    expect(badgeClass()).toMatch(/publishedBadgeBesideEdit/);
+    unmount();
+    render(<SavedEffectSections effect={null} query="delta" username="me" onSelect={() => {}} />);
+    expect(badgeClass()).not.toMatch(/publishedBadgeBesideEdit/);
+  });
+});
+
 describe('Lighting tab options', () => {
   it('lists code effects newest saved first, and drops the tile delete X when asked', () => {
     const { container } = render(<SavedEffectSections effect={null} query="" kind="code" newestFirst noCardDelete onSelect={() => {}} />);

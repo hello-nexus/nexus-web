@@ -201,7 +201,7 @@ const float PI = 3.14159265;`;
 
 // A wheel-colored recipe takes its colors from the wheel's hue and range, so the colorize tint (which would
 // wash them toward one hue) is left out of the finish.
-export const WHEEL_FINALIZE = `vec3 finalize(vec3 col, float hue) {
+const WHEEL_FINALIZE = `vec3 finalize(vec3 col, float hue) {
   float bl = dot(max(col, 0.0), vec3(0.2126, 0.7152, 0.0722));
   vec3 blended = mix(vec3(bl), col, clamp(u_saturation * S_SAT, 0.0, 4.0));
   blended = (blended - 0.5) * clamp(u_contrast * S_CON, 0.0, 4.0) + 0.5;

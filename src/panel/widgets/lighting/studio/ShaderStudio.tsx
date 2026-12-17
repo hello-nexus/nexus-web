@@ -33,7 +33,7 @@ import {
   type CompiledStudio, type StudioBlock, type StudioRecipe,
 } from './studioCompiler';
 import { STUDIO_STARTERS, mutateRecipe, randomRecipe } from './studioRecipes';
-import { EFFECT_NAME_MAX, getStudioEffects, isDownloaded, lastCreatedEffect, newEffectId, saveEffect, useStudioEffects, type MarketLink, type SavedStudioEffect } from './studioLibrary';
+import { EFFECT_NAME_MAX, getStudioEffects, isDownloaded, lastCreatedEffect, newEffectId, saveEffect, useSavedEffects, useStudioEffects, type MarketLink, type SavedStudioEffect } from './studioLibrary';
 import { marketEffectUrl } from '../../../../lib/marketLinks';
 import { copyText } from '../../../../lib/clipboard';
 import { StarterPicker } from './StarterPicker';
@@ -327,9 +327,11 @@ export function ShaderStudio({ open, effectId, username, gpuAvailable = true, on
 
   const nameKey = (name: string) => name.trim().toLocaleLowerCase();
   // The open effect's own name stays savable even when another effect already shares it.
+  // Names are shared with the effects Wingman wrote, which the Studio does not list.
+  const everySaved = useSavedEffects();
   const otherEffectNamed = (name: string) =>
-    !(currentName && nameKey(currentName) === nameKey(name)) && saved.some(s => s.id !== currentId && nameKey(s.name) === nameKey(name));
-  const nameUsed = (name: string) => saved.some(s => nameKey(s.name) === nameKey(name));
+    !(currentName && nameKey(currentName) === nameKey(name)) && everySaved.some(s => s.id !== currentId && nameKey(s.name) === nameKey(name));
+  const nameUsed = (name: string) => everySaved.some(s => nameKey(s.name) === nameKey(name));
 
   // A returned string is shown in the prompt (the service refused the shader).
   const saveCurrent = async (name: string, id: string): Promise<string | undefined> => {

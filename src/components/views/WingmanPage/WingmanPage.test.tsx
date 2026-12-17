@@ -110,8 +110,8 @@ vi.mock('./WingmanWidgetsTab', async () => {
   };
 });
 vi.mock('./WingmanLightingTab', () => ({
-  WingmanLightingTab: ({ onNew, onEdit }: { onNew: () => void; onEdit: (e: { name: string }) => void }) => (
-    <div data-testid="lighting-tab">
+  WingmanLightingTab: ({ onNew, onEdit, gpuAvailable }: { onNew: () => void; onEdit: (e: { name: string }) => void; gpuAvailable?: boolean }) => (
+    <div data-testid="lighting-tab" data-gpu={String(gpuAvailable)}>
       <button type="button" onClick={onNew}>lighting-new</button>
       <button type="button" onClick={() => onEdit({ name: 'Beacon' })}>lighting-edit</button>
     </div>
@@ -222,6 +222,20 @@ describe('WingmanPage', () => {
     rerender(<WingmanPage serviceOnline tab="chat" />);
     await waitFor(() => expect(screen.queryByTestId('lighting-tab')).toBeNull());
     expect(screen.getByRole('textbox')).toBeInTheDocument();
+  });
+
+  it('passes the GPU state to the Lighting tab', async () => {
+    render(<WingmanPage serviceOnline tab="lighting" gpuAvailable={false} />);
+    expect((await screen.findByTestId('lighting-tab')).getAttribute('data-gpu')).toBe('false');
+  });
+
+  it('keeps a typed draft when an edit request arrives, and follows it with the request', async () => {
+    render(<WingmanPage serviceOnline tab="chat" />);
+    const box = await screen.findByRole('textbox');
+    fireEvent.input(box, { target: { value: 'also make it slower' } });
+    act(() => requestWingmanPrefill('Edit my lighting effect "Beacon": '));
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('also make it slower Edit my lighting effect "Beacon": '));
+    expect(askWingman).not.toHaveBeenCalled();
   });
 
   it('opens the chat with a new-effect request waiting from + on the Lighting tab, unsent', async () => {

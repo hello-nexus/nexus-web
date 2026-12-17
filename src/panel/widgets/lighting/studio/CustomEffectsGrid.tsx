@@ -93,11 +93,11 @@ function CustomEffectCell({ effect, active, published, copiedFrom, draft, gpuAva
       editAriaLabel={t(isCodeEffect(effect) ? 'lighting.effects.editWithWingman' : 'lighting.effects.editInStudio')}
       cornerBadge={published ? (
         <HoverTooltip body={t('lighting.studio.publishedBadge')} side="top">
-          <span className={styles.publishedBadge} data-testid="effect-published-badge"><Store aria-hidden={true} /></span>
+          <span className={`${styles.publishedBadge} ${onEdit ? styles.publishedBadgeBesideEdit : ''}`} data-testid="effect-published-badge"><Store aria-hidden={true} /></span>
         </HoverTooltip>
       ) : copiedFrom ? (
         <HoverTooltip body={t('lighting.studio.copiedBadge', { author: copiedFrom })} side="top">
-          <span className={styles.publishedBadge} data-testid="effect-copied-badge"><CopyPlus aria-hidden={true} /></span>
+          <span className={`${styles.publishedBadge} ${onEdit ? styles.publishedBadgeBesideEdit : ''}`} data-testid="effect-copied-badge"><CopyPlus aria-hidden={true} /></span>
         </HoverTooltip>
       ) : undefined}
     />

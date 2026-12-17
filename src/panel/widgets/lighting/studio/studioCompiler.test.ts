@@ -346,3 +346,23 @@ describe('fill blocks', () => {
     for (const p of SENSOR_PREMADES) expect(compileStudio(p.build(), { bake: true }).sensors.length).toBeGreaterThan(0);
   });
 });
+
+// Wingman's service header carries this same function and pins the same text in its own tests, so changing it
+// here fails a test in both places and the two are changed together.
+describe('wheel finalize text', () => {
+  it('is the exact function the service header repeats', () => {
+    const frag = compileStudio(recipeOf('fillbar', 'wheelcolor'), { bake: true }).frag;
+    expect(frag).toContain(
+      [
+        'vec3 finalize(vec3 col, float hue) {',
+        '  float bl = dot(max(col, 0.0), vec3(0.2126, 0.7152, 0.0722));',
+        '  vec3 blended = mix(vec3(bl), col, clamp(u_saturation * S_SAT, 0.0, 4.0));',
+        '  blended = (blended - 0.5) * clamp(u_contrast * S_CON, 0.0, 4.0) + 0.5;',
+        '  return max(blended, 0.0);',
+        '}',
+      ].join('\n'),
+    );
+    expect(frag).toContain('const float S_SAT = 1.0;');
+    expect(frag).toContain('const float S_CON = 1.0;');
+  });
+});

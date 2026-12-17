@@ -262,6 +262,11 @@
   }
 }
 
+// A tile with an edit button keeps the pencil at the top left; the badge sits just right of it.
+.publishedBadgeBesideEdit {
+  left: calc(0.3rem + 20px + 0.3rem);
+}
+
 // Chromium 83 (the Q60 panel floor) has no flex `gap`.
 .previewActions {
   display: flex;

@@ -68,6 +68,8 @@ interface WingmanPageProps {
   devices?: readonly UnifiedDevice[];
   /** The route subtab: opens the Widgets tab, and with a widget id selects it and focuses the composer to edit it. */
   tab?: string | null;
+  /** False when the service renders without a GPU, so effect cards skip rendered thumbnails. */
+  gpuAvailable?: boolean;
   /** Opens Account > Billing from a Wingman Pro notice. */
   onOpenBilling?: () => void;
   /** Opens Settings > Wingman, the only place the provider is switched. */
@@ -76,10 +78,13 @@ interface WingmanPageProps {
   onTabChange?: (subtab: string) => void;
 }
 
+/** A typed draft stays; the requested text follows it on the same line, since the box is a single line. */
+const withPrefill = (draft: string, text: string) => (draft.trim() ? `${draft.trimEnd()} ${text}` : text);
+
 const NO_DEVICES: readonly UnifiedDevice[] = [];
 
 /** The whole Wingman stream: oldest at the top, newest at the bottom, older pages load on scroll up. */
-export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVICES, tab: routeTab, onOpenBilling, onOpenSettings, onTabChange }: WingmanPageProps) {
+export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVICES, tab: routeTab, gpuAvailable = true, onOpenBilling, onOpenSettings, onTabChange }: WingmanPageProps) {
   const { t } = useTranslation();
   const { push } = useToastSafe();
   const catchUpRef = useRef<() => Promise<unknown>>(undefined);
@@ -181,7 +186,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
       setLightingOpen(false);
       setLeftHome(true);
       setTab('chat');
-      setDrafts((cur) => ({ ...cur, chat: text }));
+      setDrafts((cur) => ({ ...cur, chat: withPrefill(cur.chat, text) }));
       setPrefillTick(n => n + 1);
     };
     apply();
@@ -508,7 +513,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   // A request started for the user to finish: the chat opens with it waiting in the box, unsent.
   const openChatWith = (text: string) => {
     goTab('chat');
-    editDraft('chat', text);
+    editDraft('chat', (cur) => withPrefill(cur, text));
     setPrefillTick(n => n + 1);
   };
 
@@ -626,6 +631,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
         <ScanTab serviceOnline={serviceOnline} onAsk={askAboutItem} askBlocked={blockedNotice} askBusy={asking || activity.active > 0} />
       ) : lightingTab ? (
         <WingmanLightingTab
+          gpuAvailable={gpuAvailable}
           onNew={() => openChatWith(t('wingman.lighting.newPrompt'))}
           onEdit={effect => openChatWith(t('wingman.lighting.editPrompt', { name: effect.name }))}
         />

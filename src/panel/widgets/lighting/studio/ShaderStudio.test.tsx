@@ -96,6 +96,19 @@ describe('ShaderStudio and code effects', () => {
   });
 });
 
+describe('ShaderStudio names and Wingman effects', () => {
+  afterEach(() => { savedEntries = []; });
+
+  it('refuses a name a Wingman effect already uses, though the Studio does not list it', async () => {
+    savedEntries = [{ id: 'wmbeacon', name: 'Beacon', recipe: JSON.stringify({ v: 1, kind: 'code', speed: 50, hue: 0, saturation: 1, contrast: 1, params: [] }), updatedAt: 2, audio: false }];
+    render(<ShaderStudio open effectId={null} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'lighting.studio.save' }));
+    const field = await screen.findByPlaceholderText('lighting.studio.namePlaceholder');
+    fireEvent.change(field, { target: { value: ' beacon ' } });
+    expect(await screen.findByText('lighting.studio.nameTaken')).toBeInTheDocument();
+  });
+});
+
 describe('ShaderStudio history keys', () => {
   // Both modifiers, so the shortcut matches whichever platform the test UA reports.
   const press = (shiftKey = false, target: EventTarget = window) =>
