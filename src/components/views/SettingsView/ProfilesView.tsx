@@ -9,7 +9,6 @@ import type { TabDef } from '../../common/Tabs/Tabs';
 import { useTranslation } from '../../../lib/i18n';
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
 import { useCloudAccounts } from '../../../hooks/useCloudAccounts';
-import { isAssistMode } from '../../../api/assistTransport';
 import { ProfilesTab } from './ProfilesTab';
 import { CloudProfilesSection } from './CloudProfilesSection';
 import { LibraryDecisionPending } from './LibraryDecisionPending';
@@ -34,9 +33,8 @@ const TAB_KEYS: readonly string[] = OFFICIAL_BUILD ? ['local', 'cloud'] : ['loca
 // chrome so it reads identically to the rest of /system.
 export function ProfilesView({ serviceOnline, connectionState, profiles, tab, onTabChange }: ProfilesViewProps) {
   const { t } = useTranslation();
-  const assistMode = isAssistMode();
-  const showCloudTab = OFFICIAL_BUILD && !assistMode;
-  const active = !assistMode && tab && TAB_KEYS.includes(tab) ? tab : 'local';
+  const showCloudTab = OFFICIAL_BUILD;
+  const active = tab && TAB_KEYS.includes(tab) ? tab : 'local';
   // Bumped by the tab's own refresh control; CloudProfilesSection reloads the
   // library when it changes. The cloud list is fetched, not pushed, so there
   // has to be a way to re-read it without leaving the page.

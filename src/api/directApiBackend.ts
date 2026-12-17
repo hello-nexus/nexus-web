@@ -24,7 +24,6 @@ import type {
 // A build call that takes longer is dropped and tried again later.
 const BUILD_TIMEOUT_MS = 20000;
 
-import { isAssistMode } from './assistTransport';
 
 const DEFAULT_API = 'https://api.hellonexus.com';
 const BASE = import.meta.env.VITE_API_URL ?? DEFAULT_API;
@@ -254,10 +253,6 @@ const refreshOutcome = () => lastRefresh;
 async function doRefresh(): Promise<string | null> {
   const cookieMode = isWebCookieMode();
   const stored = cookieMode ? null : getStoredRefreshToken();
-  if (isAssistMode()) {
-    lastRefresh = 'noSession';
-    return null;
-  }
   if (!cookieMode && !stored) {
     lastRefresh = 'noSession';
     return null;
@@ -331,7 +326,6 @@ const belongsToOther = (token: string, expect: string | undefined): boolean => {
 };
 
 async function authedRequest(path: string, method: string, body?: AuthedBody, options: AuthedOptions = {}): Promise<Response | null> {
-  if (isAssistMode()) return null;
   const attempt = async (token: string): Promise<Response> => {
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
     let payload: BodyInit | undefined;
@@ -388,7 +382,6 @@ export function getCachedAccount(): AuthAccount | null {
 
 export const directApiBackend: AuthBackend = {
   login: async (identifier, password) => {
-    if (isAssistMode()) return { status: 403, body: null };
     const cookieMode = isWebCookieMode();
     let res: Response;
     try {
@@ -411,7 +404,6 @@ export const directApiBackend: AuthBackend = {
   },
 
   register: async (email, password, username) => {
-    if (isAssistMode()) return { status: 403, body: null };
     let res: Response;
     try {
       res = await fetch(`${BASE}/auth/register`, {
@@ -427,7 +419,6 @@ export const directApiBackend: AuthBackend = {
   },
 
   resendVerification: async (email) => {
-    if (isAssistMode()) return 'failed';
     try {
       const res = await fetch(`${BASE}/auth/verify/resend`, {
         method: 'POST',
@@ -442,7 +433,6 @@ export const directApiBackend: AuthBackend = {
   },
 
   logout: async () => {
-    if (isAssistMode()) { clearSession(); return; }
     const cookieMode = isWebCookieMode();
     const stored = getStoredRefreshToken();
     try {
@@ -489,7 +479,6 @@ export const directApiBackend: AuthBackend = {
   },
 
   recoveryStart: async (email) => {
-    if (isAssistMode()) return false;
     const grantId = crypto.randomUUID();
     const deviceSecret = generateDeviceSecret();
     // In cookie mode the api answers with a recovery cookie, which is how the
@@ -511,7 +500,6 @@ export const directApiBackend: AuthBackend = {
   },
 
   recoverySubmitCode: async (code) => {
-    if (isAssistMode()) return 'failed';
     const grant = readStoredRecoveryGrant();
     if (!grant) return 'failed';
     const cookieMode = isWebCookieMode();
@@ -542,7 +530,6 @@ export const directApiBackend: AuthBackend = {
   recoveryCancel: () => clearStoredRecoveryGrant(),
 
   recoveryStatus: async () => {
-    if (isAssistMode()) return null;
     const grant = readStoredRecoveryGrant();
     if (!grant) return null;
     const cookieMode = isWebCookieMode();
@@ -670,7 +657,6 @@ export const directApiBackend: AuthBackend = {
   },
 
   getSharedBuild: async (id) => {
-    if (isAssistMode()) return { status: 'failed' };
     try {
       const res = await fetch(`${BASE}/builds/${encodeURIComponent(id)}`);
       if (res.status === 404) return { status: 'notFound' };

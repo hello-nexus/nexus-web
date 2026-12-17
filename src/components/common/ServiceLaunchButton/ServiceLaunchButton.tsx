@@ -1,7 +1,6 @@
 import { Loader2, ShieldCheck } from 'lucide-react';
 import classNames from 'classnames';
 import { useTranslation } from '../../../lib/i18n';
-import { isAssistMode } from '../../../api/assistTransport';
 import { triggerLaunch, useLaunchState } from '../../../hooks/useServiceLaunch';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 import styles from './ServiceLaunchButton.module.scss';
@@ -16,7 +15,6 @@ interface ServiceLaunchButtonProps {
 export function ServiceLaunchButton({ className, iconOnly = false }: ServiceLaunchButtonProps) {
   const { t } = useTranslation();
   const launching = useLaunchState();
-  if (isAssistMode()) return null;
   const label = t('status.launch');
   const launchingLabel = t('status.launching');
   const btn = (

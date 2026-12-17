@@ -103,10 +103,7 @@ function worst(results: ProbeResult[]): ProbeResult {
   return results.includes('missing') ? 'missing' : results.includes('unreachable') ? 'unreachable' : 'ok';
 }
 
-import { isAssistMode } from '../api/assistTransport';
-
 async function headStatus(path: string, signal: AbortSignal): Promise<ProbeResult> {
-  if (isAssistMode()) return 'unreachable';
   try {
     const r = await fetch(path, { method: 'HEAD', cache: 'no-store', signal });
     if (r.ok) return 'ok';
@@ -155,7 +152,7 @@ export function liveRecoverDeps(): RecoverDeps {
   const loaded = loadedEntry();
   return {
     now: () => Date.now(),
-    check: () => (isAssistMode() || !loaded ? Promise.resolve<CheckResult>('disabled') : checkOnce({ ...liveDeps(loaded), reload: () => {} })),
+    check: () => (!loaded ? Promise.resolve<CheckResult>('disabled') : checkOnce({ ...liveDeps(loaded), reload: () => {} })),
     readStamp: () => {
       try { return Number(sessionStorage.getItem(STAMP_KEY) ?? 0) || 0; } catch { return 0; }
     },
@@ -169,7 +166,7 @@ export function liveRecoverDeps(): RecoverDeps {
       try { sessionStorage.setItem(SAME_STAMP_KEY, String(at)); return true; } catch { return false; }
     },
     entryOk: async (signal) => {
-      if (isAssistMode() || !loaded) return 'unreachable';
+      if (!loaded) return 'unreachable';
       try {
         const res = await fetch('/index.html', { cache: 'no-store', signal });
         if (!res.ok) return res.status >= 500 ? 'unreachable' : 'missing';
@@ -190,7 +187,6 @@ let inFlight: Promise<RecoverOutcome> | null = null;
 const pendingAssets = new Set<string>();
 
 export function recoverFromStaleChunkNow(message = ''): Promise<RecoverOutcome> {
-  if (isAssistMode()) return Promise.resolve('disabled');
   const path = staleChunkAssetPath(message, window.location.href);
   if (path) pendingAssets.add(path);
   if (!inFlight) {

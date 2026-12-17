@@ -3,7 +3,6 @@
 // Auto-re-pairs on 401 (handles service restarts that generate a new token).
 
 import { isForceLanMode, isRemoteOrigin, loopbackFetchInit, resolveHttp } from './service';
-import { isAssistMode } from './assistTransport';
 
 const TOKEN_KEY = 'nexus_token';
 const PHONE_TOKEN_KEY = 'nexus_phone_token';
@@ -67,7 +66,6 @@ export function hasSessionToken(): boolean {
  * never pairs.
  */
 export function getTokenSync(): string | null {
-  if (isAssistMode()) return null;
   if (cached) return cached;
   if (typeof localStorage === 'undefined') return null;
   return localStorage.getItem(TOKEN_KEY) ?? localStorage.getItem(PHONE_TOKEN_KEY);
@@ -87,7 +85,7 @@ async function doPair(): Promise<string> {
   // here, so don't fire a doomed localhost request: report "no token".
   // Exception: the detected-desktop case (forceLanMode) - http://localhost really
   // is this machine's own service, so /pair mints the loopback token here too.
-  if (isAssistMode() || (isRemoteOrigin && !isForceLanMode())) return '';
+  if (isRemoteOrigin && !isForceLanMode()) return '';
   try {
     const response = await fetch(resolveHttp('/pair'), loopbackFetchInit);
     if (response.ok) {

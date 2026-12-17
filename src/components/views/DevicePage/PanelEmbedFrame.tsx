@@ -19,7 +19,6 @@ import {
 import { panelPreviewCornerRadius, type ChromeGrid, type PanelLayout, type PanelSurface, type PanelWidget } from '../../../panel/types';
 import { simulatedPanelCssViewport } from '../../../panel/embed/simulatedPanelViewport';
 import { playlistTypeOfWidgetId, playlistWidget } from '../../../panel/engine/widgetPlaylist';
-import { isAssistMode } from '../../../api/assistTransport';
 import { useTranslation } from '../../../lib/i18n';
 import { rasterizeToBlob } from './rasterizeToBlob';
 import styles from './PanelEmbedFrame.module.scss';
@@ -549,8 +548,6 @@ export function PanelEmbedFrame({
   }, [childReady, canvasW, canvasH]);
 
   useImperativeHandle(captureRef, () => ({ capture }), [capture]);
-
-  if (isAssistMode()) return null;
 
   const src = `/panel?${SIMULATOR_QUERY_FLAG}=1`;
 

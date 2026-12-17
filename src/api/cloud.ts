@@ -1,6 +1,5 @@
 import { getToken, handleUnauthorized } from './auth';
 import { authFetchWithStatus, deleteService, fetchService, loopbackFetchInit, patchService, postService, resolveHttp } from './service';
-import { isAssistMode } from './assistTransport';
 import { getDeviceId } from './nexusApi';
 import type { GameLeaderboardEntry, GameType } from '../types/games';
 
@@ -104,7 +103,6 @@ export interface CloudFetchResult<T> {
 // *WithStatus helpers: same token-attach + 401-retry, but never collapses the
 // response. No relay-tunnel handling - account management is desktop-only.
 async function cloudFetch<T>(path: string, method: string, payload?: unknown): Promise<CloudFetchResult<T>> {
-  if (isAssistMode()) return { status: 403, body: null };
   try {
     let token = await getToken();
     const url = resolveHttp(path);
@@ -185,7 +183,6 @@ export const deleteCloudDevice = (installId: string) =>
 // Raw cropped image bytes as the body, mirroring profiles.ts's exportProfile/
 // importProfileFile hand-rolled fetch (no relay tunneling - desktop-only).
 export async function uploadCloudAvatar(blob: Blob): Promise<CloudAvatar | null> {
-  if (isAssistMode()) return null;
   try {
     const token = await getToken();
     const headers: Record<string, string> = { 'Content-Type': blob.type || 'image/png' };

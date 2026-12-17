@@ -125,20 +125,16 @@ export async function checkOnce(deps: CheckDeps): Promise<CheckResult> {
   return 'reload';
 }
 
-import { isAssistMode } from '../api/assistTransport';
-
 export function liveDeps(loaded: string): CheckDeps {
   return {
     loaded,
     oneShotToken: hasOneShotToken(window.location.search),
     now: Date.now(),
     fetchText: async (url) => {
-      if (isAssistMode()) return { ok: false, text: '' };
       const r = await fetch(url, { cache: 'no-store' });
       return { ok: r.ok, text: r.ok ? await r.text() : '' };
     },
     assetsOk: async (urls) => {
-      if (isAssistMode()) return false;
       // HEAD (no body) each referenced asset; the browser's 6-connection cap
       // paces them. Only runs once per detected new build, just before reload.
       const oks = await Promise.all(

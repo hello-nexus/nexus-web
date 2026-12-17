@@ -7,7 +7,6 @@ import type { BenchmarkRanges, BenchmarkVersionInfo, LeaderboardResponse } from 
 import type { FpsSignatureParams, FpsSignatureResponse, FpsTableResponse } from '../types/fps-estimates';
 import type { GameScoresResponse, GameType } from '../types/games';
 import { authFetchWithStatus } from './service';
-import { isAssistMode } from './assistTransport';
 
 const DEFAULT_API = 'https://api.hellonexus.com';
 const BASE = import.meta.env.VITE_API_URL ?? DEFAULT_API;
@@ -18,7 +17,7 @@ const BASE = import.meta.env.VITE_API_URL ?? DEFAULT_API;
 // call and are admitted by their own Origin.
 async function readApi<T>(servicePath: string, directUrl: string): Promise<{ ok: boolean; data: T | null; retryable: boolean }> {
   try {
-    if (__SERVICE_BUILD__ || isAssistMode()) {
+    if (__SERVICE_BUILD__) {
       const { response, status } = await authFetchWithStatus(servicePath, { cache: 'no-store' });
       if (!response) return { ok: false, data: null, retryable: true };
       if (response.ok) return { ok: true, data: (await response.json()) as T, retryable: false };

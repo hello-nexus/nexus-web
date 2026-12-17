@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { lightingOutputUrl } from '../api/lighting';
-import { getAssistTransport, isAssistMode } from '../api/assistTransport';
 import { publishLedFrame, clearLedFrame } from '../lib/ledFrameStore';
 
 export interface LightingFrameState {
@@ -17,7 +16,6 @@ export function useLightingFrames(enabled = true): LightingFrameState {
 
   useEffect(() => {
     if (!enabled) { setState(EMPTY); clearLedFrame(); return undefined; }
-    if (isAssistMode()) return subscribeAssistLighting(setState);
     let cancelled = false;
     let socket: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -50,29 +48,6 @@ export function useLightingFrames(enabled = true): LightingFrameState {
   }, [enabled]);
 
   return state;
-}
-
-let assistLightingUsers = 0;
-
-/** Remote Assist: the customer's service streams lighting frames on the session's live leg while asked to. */
-function subscribeAssistLighting(setState: (s: LightingFrameState) => void): () => void {
-  const transport = getAssistTransport();
-  if (!transport) { setState(EMPTY); clearLedFrame(); return () => {}; }
-  let live = false;
-  setState({ connected: true, live: false });
-  const unsub = transport.onLiveMessage((bytes) => {
-    if (bytes[0] !== 0x02 && bytes[0] !== 0x03) return;
-    const parsed = parseFrame(bytes);
-    publishLedFrame(parsed.canvasPixels, parsed.canvasW, parsed.canvasH, parsed.devices, parsed.plain);
-    const nowLive = !!parsed.canvasPixels && parsed.canvasW > 0;
-    if (nowLive !== live) { live = nowLive; setState({ connected: true, live }); }
-  });
-  if (assistLightingUsers++ === 0) void transport.sendUiFrame({ t: 'lighting', on: true }).catch(() => {});
-  return () => {
-    unsub();
-    if (--assistLightingUsers === 0) void transport.sendUiFrame({ t: 'lighting', on: false }).catch(() => {});
-    clearLedFrame();
-  };
 }
 
 export interface ParsedLightingFrame {

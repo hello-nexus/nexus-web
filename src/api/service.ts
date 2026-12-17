@@ -7,11 +7,6 @@ import { relayFetch, type RelayHttpMethod } from './relayHttp';
 import type { RelayResponse } from './httpTunnelFraming';
 import { markServiceAnswered } from '../lib/serviceLiveness';
 import { noteLibraryRefusal } from './libraryNotice';
-import {
-  ASSIST_URL_ORIGIN,
-  getAssistTransport,
-  isAssistMode,
-} from './assistTransport';
 
 const DEFAULT_SERVICE_PORT = '9400';
 const DEFAULT_HTTPS_PORT = '9443';
@@ -68,9 +63,7 @@ const isServedFromService = locationPort === DEFAULT_SERVICE_PORT || locationPor
 // http://localhost (wrong host - that's the phone, not the PC - and
 // mixed-content-blocked on an https page), so REST + /ws MUST go over the cloud
 // relay from the very first call. Deterministic from the origin, computed once.
-// The assist bundle is served from the console origin but behaves as the local dashboard.
-const isAssistBundle = typeof __ASSIST_BUILD__ !== 'undefined' && __ASSIST_BUILD__;
-export const isRemoteOrigin = !isServedFromService && !isAssistBundle;
+export const isRemoteOrigin = !isServedFromService;
 
 // True when the panel is served from a REMOTE host: a paired phone reaching the
 // PC over LAN (<pc-ip>:9400/9443) or over the relay (hellonexus.com), versus a
@@ -78,7 +71,7 @@ export const isRemoteOrigin = !isServedFromService && !isAssistBundle;
 // from localhost). Gates the "Connected to <PC>" + lock indicator - a hardwired
 // display already knows what it's plugged into, so it's hidden there.
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '']);
-export const isRemotePaired = !LOCAL_HOSTS.has(locationHost) && !isAssistBundle;
+export const isRemotePaired = !LOCAL_HOSTS.has(locationHost);
 
 // LAN sealed transport (Phase 2). A phone reaching the PC over the LAN is served
 // from the service (so isRemoteOrigin is false) but from a real host IP
@@ -143,7 +136,6 @@ export const loopbackFetchInit: RequestInit = (() => {
 })();
 
 export function resolveHttp(path: string): string {
-  if (isAssistMode()) return `${ASSIST_URL_ORIGIN}${path}`;
   return `${SERVICE_PROTOCOL}//${endpoint}${path}`;
 }
 
@@ -151,13 +143,11 @@ export function resolveHttp(path: string): string {
 // asset URLs carry the session token as a query param (the server's
 // ExtractBearerOrQueryToken accepts ?token=), same as the WS URL.
 export function tokenParam(): string {
-  if (isAssistMode()) return '';
   const t = getTokenSync();
   return t ? `token=${encodeURIComponent(t)}` : '';
 }
 
 export function resolveWs(path: string): string {
-  if (isAssistMode()) return '';
   return `${SERVICE_PROTOCOL === 'https:' ? 'wss' : 'ws'}://${endpoint}${path}`;
 }
 
@@ -191,7 +181,7 @@ export function resolveLanSealedWs(): string {
 // whether REST calls go directly to the local service (LAN) or tunnel over a
 // sealed channel. A module-level signal keeps the fetch helpers' signatures
 // unchanged - callers stay oblivious to which transport is live.
-export type ActiveTransport = 'lan' | 'relay' | 'lan-sealed' | 'direct' | 'assist';
+export type ActiveTransport = 'lan' | 'relay' | 'lan-sealed' | 'direct';
 let activeTransport: ActiveTransport | null = null;
 
 // The live WebRTC "http" data-channel tunnel, published by useMultiplexSocket
@@ -368,16 +358,12 @@ function resolveTunnelWs(): string {
  * reachable (a service-served origin), and the direct fetch is allowed.
  */
 function blockedLocalhostFetch(): boolean {
-  if (isAssistMode()) return true;
   if (forceLanMode) return false; // detected local desktop: localhost is the PC
   return isRemoteOrigin && activeTransport !== 'lan' && !isTunnelActive();
 }
 
 /** Resolve a WS URL with the auth token as a query parameter. */
 export async function resolveAuthWs(path: string): Promise<string> {
-  if (isAssistMode()) {
-    throw new Error('Direct WebSocket connections are disabled in assist mode');
-  }
   const token = await getToken();
   const sep = path.includes('?') ? '&' : '?';
   return `${SERVICE_PROTOCOL === 'https:' ? 'wss' : 'ws'}://${endpoint}${path}${sep}token=${encodeURIComponent(token)}`;
@@ -410,64 +396,7 @@ async function serviceFetch(path: string, init: RequestInit, mayBeCached = false
   return response;
 }
 
-async function assistSend(
-  path: string,
-  method: string,
-  headers: Record<string, string>,
-  body: string | Uint8Array | null,
-  signal?: AbortSignal,
-  timeoutMs?: number,
-  mayBeCached?: boolean,
-): Promise<{ response: Response | null; status: number }> {
-  const transport = getAssistTransport();
-  if (!transport) return { response: null, status: 0 };
-  const controller = new AbortController();
-  const onAbort = () => controller.abort();
-  signal?.addEventListener('abort', onAbort, { once: true });
-  if (signal?.aborted) controller.abort();
-  const timer = timeoutMs ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
-  try {
-    const response = await transport.request({ method, path, headers, body, signal: controller.signal });
-    if (!mayBeCached) markServiceAnswered();
-    void noteLibraryRefusal(response);
-    return { response, status: response.status };
-  } catch {
-    return { response: null, status: 0 };
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-    signal?.removeEventListener('abort', onAbort);
-  }
-}
-
-async function assistRequestWithStatus(
-  path: string,
-  opts: RequestOptions = {},
-  timeoutMs?: number,
-): Promise<{ response: Response | null; status: number }> {
-  const hasBody = opts.body !== undefined;
-  const headers: Record<string, string> = { ...opts.headers };
-  if (hasBody) headers['Content-Type'] = 'application/json';
-  return assistSend(
-    path,
-    (opts.method ?? 'GET').toUpperCase(),
-    headers,
-    hasBody ? JSON.stringify(opts.body) : null,
-    opts.signal,
-    timeoutMs,
-    opts.mayBeCached,
-  );
-}
-
-async function assistAuthFetch(path: string, opts: RequestOptions = {}): Promise<Response | null> {
-  const { response, status } = await assistRequestWithStatus(path, opts);
-  if (!response || status < 200 || status >= 300) return null;
-  return response;
-}
-
 async function authFetch(path: string, opts: RequestOptions = {}): Promise<Response | null> {
-  if (isAssistMode()) {
-    return assistAuthFetch(path, opts);
-  }
   // Off-LAN: the panel is connected via the cloud relay, so the local service
   // HTTP endpoint is unreachable. Tunnel the call over the relay HTTP channel
   // instead. The tunnel is already authenticated as this phone session
@@ -600,9 +529,6 @@ export async function relayRequestWithStatus(
   body?: unknown,
   opts?: { timeoutMs?: number },
 ): Promise<{ response: Response | null; status: number }> {
-  if (isAssistMode()) {
-    return assistRequestWithStatus(path, { method, body }, opts?.timeoutMs);
-  }
   try {
     const hasBody = body !== undefined;
     const payload = hasBody ? JSON.stringify(body) : null;
@@ -627,9 +553,6 @@ export async function relayRequestWithStatus(
  * error, or blockedLocalhostFetch on a remote origin with no tunnel yet).
  */
 export async function authFetchWithStatus(path: string, opts: RequestOptions = {}): Promise<{ response: Response | null; status: number }> {
-  if (isAssistMode()) {
-    return assistRequestWithStatus(path, opts);
-  }
   if (isTunnelActive()) {
     const method = (opts.method ?? 'GET') as RelayHttpMethod;
     return relayRequestWithStatus(method, path, opts.body);
@@ -730,12 +653,6 @@ export async function patchService<T>(path: string, body: unknown): Promise<T | 
 // mixed-content request, fail closed like a non-2xx. (Media import is a
 // LAN/desktop affordance; off-LAN it's a no-op.)
 async function postForm(path: string, form: FormData): Promise<Response | null> {
-  if (isAssistMode()) {
-    const encoded = new Response(form);
-    const contentType = encoded.headers.get('Content-Type') ?? 'multipart/form-data';
-    const { response } = await assistSend(path, 'POST', { 'Content-Type': contentType }, new Uint8Array(await encoded.arrayBuffer()));
-    return response;
-  }
   if (isTunnelActive() || blockedLocalhostFetch()) return null;
   try {
     const token = await getToken();
@@ -805,7 +722,6 @@ export async function postServiceBytes(path: string, bytes: Uint8Array, contentT
 }
 
 async function sendServiceBytesWithStatus(method: 'PUT' | 'POST', path: string, bytes: Uint8Array, contentType: string): Promise<{ response: Response | null; status: number }> {
-  if (isAssistMode()) return assistSend(path, method, { 'Content-Type': contentType }, bytes);
   if (isTunnelActive() || blockedLocalhostFetch()) return { response: null, status: 0 };
   try {
     const token = await getToken();
@@ -887,15 +803,6 @@ export async function fetchServiceBlobWithHeaders(path: string): Promise<{ blob:
  * remote-origin panel never fires an http://localhost ping (wrong host +
  * mixed-content-blocked); the host answers it over the rid_http channel. */
 export async function pingService(): Promise<PingResponse | null> {
-  if (isAssistMode()) {
-    const { response } = await assistRequestWithStatus('/ping', { method: 'GET' }, 8000);
-    if (!response || !response.ok) return null;
-    try {
-      return (await response.json()) as PingResponse;
-    } catch {
-      return null;
-    }
-  }
   if (isTunnelActive()) {
     // Bounded, but NOT at the direct path's 3s: that one is a localhost fetch,
     // this is phone -> regional relay -> PC, where a healthy cellular link can

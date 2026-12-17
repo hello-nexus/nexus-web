@@ -1,6 +1,5 @@
 import { getToken, handleUnauthorized } from './auth';
 import { authFetchWithStatus, deleteService, fetchService, isForceLanMode, isLocalhostUnreachable, isTunnelActive, isRemoteOrigin, loopbackFetchInit, postService, putService, relayRequestWithStatus, RELAY_BOOT_TIMEOUT_MS, resolveHttp } from './service';
-import { isAssistMode } from './assistTransport';
 import { deriveDeviceLabel } from '../lib/platform';
 import { KRAKEN_PANEL_DPI, LEGACY_KRAKEN_SURFACE, NZXT_KRAKEN_FAMILY, type PanelConfigValue, type PanelLayout, type PanelSurface, type PanelWidgetSizeMode } from '../panel/types';
 import type { PresetApp, PresetAppConflict, SetPresetAppsResult } from './lighting';
@@ -336,7 +335,6 @@ export async function allocatePanelDeviceWithStatus(
   capabilities?: PanelDeviceCapabilitiesDto,
   displayName?: string,
 ): Promise<PanelAllocResult> {
-  if (isAssistMode()) return { ok: false, status: 403 };
   // Off-LAN (remote origin / relay transport) there's no localhost PC to POST
   // to - tunnel the alloc over the relay so the panel registers without a
   // doomed mixed-content http://localhost call. Same status contract.
@@ -469,7 +467,7 @@ export type PanelDeviceFetchResult =
 // The non-status variants conflate both as `null`, which a kiosk holding an
 // id the server no longer knows cannot tell from a transient outage.
 export async function fetchPanelDeviceWithStatus(id: string): Promise<PanelDeviceFetchResult> {
-  if (isAssistMode() || isTunnelActive()) {
+  if (isTunnelActive()) {
     // Bounded: the panel's loading gate is up until this settles, and an
     // unreachable PC leaves the tunnel request pending indefinitely. On
     // timeout the caller gets status 0 and retries with no record in hand;
@@ -522,7 +520,6 @@ async function readErrorMsg(response: Response | null): Promise<string | undefin
 }
 
 export async function patchPanelDeviceWithStatus(id: string, patch: PanelDevicePatch): Promise<PanelDevicePatchResult> {
-  if (isAssistMode()) return { ok: false, status: 403 };
   if (isTunnelActive()) {
     const { response, status } = await relayRequestWithStatus(
       'POST', `/panel/devices/${encodeURIComponent(id)}`, patch, { timeoutMs: RELAY_BOOT_TIMEOUT_MS });
@@ -798,7 +795,7 @@ export async function claimPanelPhonePairing(pairToken: string, deviceId: string
   // flow claims over the relay (pairOverInternet) and lands on /panel/phone
   // WITHOUT a ?pair= token, so this localhost claim only ever runs on the
   // service-served origin; fail closed off-origin rather than fire it.
-  if (isAssistMode() || isRemoteOrigin) return null;
+  if (isRemoteOrigin) return null;
   try {
     // `deviceId` is the stable per-device id (carried from the LAN-direct
     // redirect's ?deviceId=, else this origin's own id) so the service dedups a
@@ -831,7 +828,7 @@ export async function claimPanelPhonePairing(pairToken: string, deviceId: string
  * transport failure so the caller keeps polling until the request's deadline.
  */
 export async function confirmPanelPhonePairing(requestId: string, approved = true): Promise<PanelPhonePairCodeConfirmResponse | null> {
-  if (isAssistMode() || isRemoteOrigin) return null;
+  if (isRemoteOrigin) return null;
   try {
     const res = await fetch(resolveHttp('/panel/phone/pair-code/confirm'), {
       method: 'POST',
@@ -857,7 +854,6 @@ export async function claimPanelPhonePairingLan(
   pairToken: string,
   signal?: AbortSignal,
 ): Promise<PanelPhoneClaimResponse | null> {
-  if (isAssistMode()) return null;
   try {
     const res = await fetch(`http://${host}:${httpPort}/panel/phone/claim`, {
       method: 'POST',
@@ -889,7 +885,6 @@ export async function confirmPanelPhonePairingLan(
   approved = true,
   signal?: AbortSignal,
 ): Promise<PanelPhonePairCodeConfirmResponse | null> {
-  if (isAssistMode()) return null;
   try {
     // A cross-origin request to the QR's host: no credentials, so nothing this
     // browser holds for another PC can ride along.
