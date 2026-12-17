@@ -1,6 +1,7 @@
 // Who caused a request: the customer or the rep whose input this page replays.
 // The mark outlives the replayed event (timers, debounces and promises still run
-// as the rep) and clears only on the customer's own trusted pointerdown or keydown.
+// as the rep) and clears on every trusted press, release, click or key, before any
+// handler runs: a trusted event is always the customer's, even after a rep move.
 // While a session is watched, same-origin requests carry the actor header so the
 // service can refuse a rep's out-of-scope actions; requests the service never sees
 // (cloud calls straight from the page) are refused here.
@@ -69,6 +70,8 @@ function refusedResponse(msg: string): Response {
   });
 }
 
+const CUSTOMER_INPUT_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'keydown', 'keyup'] as const;
+
 /** Installs the trusted-input listeners and the fetch, XHR and window.open patches; returns the undo. */
 export function startAttribution(options: AttributionOptions = {}): () => void {
   const isTrusted = options.isTrusted ?? ((e: Event) => e.isTrusted);
@@ -79,8 +82,7 @@ export function startAttribution(options: AttributionOptions = {}): () => void {
   const onCustomerInput = (e: Event) => {
     if (isTrusted(e)) source = 'customer';
   };
-  window.addEventListener('pointerdown', onCustomerInput, true);
-  window.addEventListener('keydown', onCustomerInput, true);
+  for (const type of CUSTOMER_INPUT_EVENTS) window.addEventListener(type, onCustomerInput, true);
 
   const originalFetch = window.fetch;
   rawFetch = originalFetch.bind(window);
@@ -129,8 +131,7 @@ export function startAttribution(options: AttributionOptions = {}): () => void {
   } as typeof window.open;
 
   return () => {
-    window.removeEventListener('pointerdown', onCustomerInput, true);
-    window.removeEventListener('keydown', onCustomerInput, true);
+    for (const type of CUSTOMER_INPUT_EVENTS) window.removeEventListener(type, onCustomerInput, true);
     window.fetch = originalFetch;
     xhrProto.open = originalOpen;
     xhrProto.send = originalSend;

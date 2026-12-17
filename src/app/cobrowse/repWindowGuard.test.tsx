@@ -5,13 +5,13 @@ import { ProfileDropdown } from '../../components/common/ProfileDropdown/Profile
 import { AssistSessionChip } from '../AssistSessionChip';
 import { CaptionButtons } from '../CaptionButtons';
 import { NEXUS_WINDOW_ACTIONS, postResizeStart, postWindowAction, postWindowDragStart } from '../windowActions';
-import { markRepInput, startAttribution } from './attribution';
+import { ACTOR_HEADER, getInputSource, markRepInput, startAttribution } from './attribution';
 import { createReplayer, type Replayer } from './replay';
 
 vi.mock('../../lib/i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 const endSession = vi.fn();
-vi.mock('../../sandbox/supportAssistClient', () => ({ endSupportAssistSession: () => endSession() }));
+vi.mock('../../sandbox/supportAssistClient', () => ({ endSupportAssistSession: () => endSession(getInputSource()) }));
 vi.mock('../assistHostStatus', () => ({
   useAssistHostStatus: () => ({ state: 'active_connected', brandName: 'iBUYPOWER', repDisplayName: 'Jane D.' }),
   refreshAssistHostStatus: () => {},
@@ -151,6 +151,47 @@ describe('rep input and the window, the session badge and the account menu', () 
       key(replayer, 'Escape');
     });
     expect(hostMessages).not.toHaveBeenCalled();
+  });
+
+  it("keeps a customer click the customer's own when the rep pointer moves during the press", async () => {
+    renderChrome();
+    const customerClick = (el: Element) => {
+      const down = new MouseEvent('pointerdown', { bubbles: true });
+      trusted.add(down);
+      el.dispatchEvent(down);
+      hit = screen.getByRole('button', { name: 'open page' });
+      act(() => replayer.handle({ kind: 'move', x: 10, y: 10 }));
+      expect(getInputSource()).toBe('rep');
+      const up = new MouseEvent('click', { bubbles: true });
+      trusted.add(up);
+      act(() => { el.dispatchEvent(up); });
+    };
+
+    customerClick(screen.getByRole('button', { name: 'app.window.close' }));
+    expect(hostMessages).toHaveBeenCalledWith(NEXUS_WINDOW_ACTIONS.close);
+
+    customerClick(screen.getByRole('button', { name: /assist.chip.label/ }));
+    customerClick(screen.getByRole('menuitem', { name: /assist.host.action.endSession/ }));
+    await act(async () => {});
+    expect(endSession).toHaveBeenCalledWith('customer');
+
+    // The reviewer's probe: a fetch sent from the customer's click carries no rep header.
+    const sent: Array<string | null> = [];
+    const base = window.fetch;
+    stop();
+    window.fetch = ((_i: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(new Headers(init?.headers).get(ACTOR_HEADER));
+      return Promise.resolve(new Response('{}'));
+    }) as typeof window.fetch;
+    stop = startAttribution({ isTrusted: (e) => trusted.has(e) });
+    const end = document.createElement('button');
+    end.addEventListener('click', () => { void fetch('/assist/session/end', { method: 'POST' }); });
+    document.body.appendChild(end);
+    customerClick(end);
+    stop();
+    window.fetch = base;
+    stop = () => {};
+    expect(sent).toEqual([null]);
   });
 
   it('drops rep Enter and Space on a window button the customer left focused', () => {
