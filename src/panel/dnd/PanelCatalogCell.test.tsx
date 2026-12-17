@@ -115,4 +115,16 @@ describe('PanelCatalogCell', () => {
     expect(screen.getByText('static facet')).toBeInTheDocument();
     expect((container.querySelector('.panel-card > div') as HTMLElement).style.pointerEvents).toBe('none');
   });
+
+  it('marks the selected tile with catalogCellSelected and aria-pressed', () => {
+    const { rerender } = render(<PanelCatalogCell widget={widget} label="Clock" onClick={vi.fn()} />);
+    const tile = () => screen.getByRole('button', { name: 'Clock' });
+
+    expect(tile().className).not.toMatch(/catalogCellSelected/);
+    expect(tile()).not.toHaveAttribute('aria-pressed');
+
+    rerender(<PanelCatalogCell widget={widget} label="Clock" selected onClick={vi.fn()} />);
+    expect(tile().className).toMatch(/catalogCellSelected/);
+    expect(tile()).toHaveAttribute('aria-pressed', 'true');
+  });
 });

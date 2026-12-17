@@ -81,9 +81,12 @@
   }
 }
 
-// Selected shader card: the prominent text-colour ring (wins over the hover
-// ring when a selected card is also hovered, via source order).
+// Selected shader card: the prominent text-color ring (wins over the hover
+// ring when a selected card is also hovered, via source order, and stays
+// above a hovered neighbor whose outer ring crosses the tight grid gap).
 .cardOverlay.cardActive {
+  position: relative;
+  z-index: 1;
   border-color: transparent;
   box-shadow: 0 0 0 var(--effect-card-ring) var(--text);
 }

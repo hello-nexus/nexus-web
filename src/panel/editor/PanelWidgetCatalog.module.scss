@@ -49,7 +49,9 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding-right: 2px;
+  // Clear both horizontal edges inside the scrollport clip so outer card rings
+  // (selection, SDK hover/focus) do not clip on column 0.
+  padding: 0 2px;
   @include scrollbar-visible;
 }
 

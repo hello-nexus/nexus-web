@@ -802,9 +802,14 @@
   }
 }
 
-.catalogCellSelected .cell {
-  border-color: var(--panel-accent);
-  box-shadow: 0 0 0 1px var(--panel-accent);
+.catalogCellSelected {
+  // Stay above adjacent sibling tiles (and below .catalogCellDragging at z 3).
+  z-index: 1;
+
+  .cell {
+    border-color: var(--panel-accent);
+    box-shadow: 0 0 0 1px var(--panel-accent);
+  }
 }
 
 // A skin zeroes the card border and layers its own shadow, so a skinned catalog draws the

@@ -22,4 +22,21 @@ describe('SDK full-bleed widget has no border-box inset', () => {
     }
     expect(src).toMatch(/\.cell\[data-widget-type\^='marketplace:'\] \{\s*box-shadow: 0 0 0 1px var\(--panel-accent\);/);
   });
+
+  it('pads both horizontal sides of the catalog scroller so outer rings are not clipped on column 0', () => {
+    const src = readFileSync(join(__dirname, '..', 'editor', 'PanelWidgetCatalog.module.scss'), 'utf8');
+    const scroller = src.match(/\.scroller\s*\{([^}]*)\}/);
+    expect(scroller, 'expected .scroller block in PanelWidgetCatalog.module.scss').not.toBeNull();
+    expect(scroller![1]).toMatch(/padding:\s*0\s+[2-9]px\s*;/);
+  });
+
+  it('lifts the selected catalog tile above unselected siblings and below dragging tiles', () => {
+    const src = readFileSync(join(__dirname, '..', 'PanelApp.module.scss'), 'utf8');
+    const selected = src.match(/\.catalogCellSelected\s*\{[^}]*?z-index:\s*(\d+)\s*;/s);
+    const dragging = src.match(/\.catalogCellDragging\s*\{[^}]*?z-index:\s*(\d+)\s*;/s);
+    expect(selected, 'expected z-index on .catalogCellSelected').not.toBeNull();
+    expect(dragging, 'expected z-index on .catalogCellDragging').not.toBeNull();
+    expect(Number(selected![1])).toBeGreaterThan(0);
+    expect(Number(selected![1])).toBeLessThan(Number(dragging![1]));
+  });
 });
