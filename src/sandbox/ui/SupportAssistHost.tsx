@@ -690,10 +690,10 @@ export function SupportAssistHost(p: HostProps) {
         </div>
       </Card>
 
-      {/* Past sessions: date, length and the rep who helped */}
+      {/* Past sessions: date, length and the rep who helped; masked, so the rep sees an empty box */}
       {approved && pastSessions && pastSessions.length > 0 && (
         <Card>
-          <div className={styles.cardBody}>
+          <div className={styles.cardBody} data-assist-mask="">
             <div className={styles.titleGroup}>
               <Shield size={16} className={styles.titleIcon} aria-hidden="true" />
               <h3 className={styles.sectionHeading}>{t('assist.host.receipts.heading')}</h3>

@@ -942,6 +942,9 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(rows[1].textContent).toContain('1 min');
     expect(rows[1].textContent).toContain('Jane D.');
     expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
+    // The recorder blocks [data-assist-mask], so the rep's mirror gets neither the heading nor any row.
+    expect(screen.getByText('Past sessions').closest('[data-assist-mask]')).toBeTruthy();
+    for (const row of rows) expect(row.closest('[data-assist-mask]')).toBeTruthy();
   });
 
   it('untrusted clicks on Get a support code and New code make zero POSTs', async () => {
