@@ -12,7 +12,8 @@ export interface RyujinDisplayState {
   model?: 'extreme' | 'white' | 'ryujin2' | 'strix-lc3';
   /** The brightness the screen last reported, else the stored setting. */
   brightness: number;
-  rotation: number;
+  /** Null when a connected STRIX LC III shows an unknown angle, or one the page does not offer. */
+  rotation: number | null;
   sensorCount: RyujinSensorCount;
   /** Sensor ids per reading position; the unused third slot is still sent. */
   slots: string[];

@@ -241,6 +241,17 @@ describe('AsusRyujinExtremeDevicePage', () => {
     expect(mockSet).toHaveBeenCalledWith({ rotation: 180 });
   });
 
+  it('a STRIX LC III LCD at an unknown angle checks no rotation chip and still sends the chosen one', async () => {
+    await mount({ ...base, model: 'strix-lc3', screenMode: 'default', rotation: null });
+    const chips = screen.getAllByRole('radio', { name: /rotationDegrees/ });
+    expect(chips).toHaveLength(4);
+    chips.forEach(chip => expect(chip).toHaveAttribute('aria-checked', 'false'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"0"\}/ }));
+    });
+    expect(mockSet).toHaveBeenCalledWith({ rotation: 0 });
+  });
+
   it('a STRIX LC III LCD in default mode renders brightness and 0/90/180/270 rotation with no sensor reading dropdowns', async () => {
     await mount({ ...base, model: 'strix-lc3', screenMode: 'default', brightness: 30, rotation: 0 });
     expect(screen.getByRole('slider', { name: /brightnessAria/ })).toHaveValue('30');
