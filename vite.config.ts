@@ -3,8 +3,8 @@ import react from '@vitejs/plugin-react'
 import hoverGuard from './scripts/hover-guard-postcss'
 import { createHash } from 'crypto'
 import { execFileSync } from 'child_process'
-import { buildInfoJson, parseWebCommit } from './scripts/web-build-info'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { buildInfoJson, resolveWebCommit } from './scripts/web-build-info'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { dirname, resolve, sep } from 'path'
 
 const appVersion = (() => {
@@ -283,15 +283,28 @@ function webBuildInfoPlugin(): Plugin {
     name: 'nexus-web-build-info',
     apply: 'build',
     generateBundle() {
-      let commit = parseWebCommit(process.env.NEXUS_WEB_COMMIT)
+      const commit = resolveWebCommit({
+        env: process.env.NEXUS_WEB_COMMIT,
+        git: (args) => {
+          try {
+            return execFileSync('git', args, { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+          } catch {
+            return null
+          }
+        },
+        samePath: (a, b) => {
+          try {
+            return realpathSync(a) === realpathSync(b)
+          } catch {
+            return false
+          }
+        },
+        dir: __dirname,
+      })
       if (!commit) {
-        try {
-          commit = parseWebCommit(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: __dirname, encoding: 'utf8' }))
-        } catch {
-          commit = null
-        }
+        this.warn('build-info.json not written: set NEXUS_WEB_COMMIT or build from the nexus-web git checkout. Remote Assist stays unavailable for this bundle.')
+        return
       }
-      if (!commit) this.error('build-info.json needs the web commit: run in a git checkout or set NEXUS_WEB_COMMIT to a 40 character hex commit')
       this.emitFile({ type: 'asset', fileName: 'build-info.json', source: buildInfoJson(commit) })
     },
   }

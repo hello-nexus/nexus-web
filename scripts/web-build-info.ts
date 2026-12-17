@@ -15,3 +15,22 @@ export function buildInfoJson(commit: string): string {
   if (!valid) throw new Error('build-info needs a 40 character lowercase hex commit');
   return JSON.stringify({ webCommit: valid }) + '\n';
 }
+
+export interface WebCommitSources {
+  /** NEXUS_WEB_COMMIT. */
+  env: string | undefined;
+  /** Runs git in the web directory; null when git is missing or the directory is not in a repository. */
+  git: (args: string[]) => string | null;
+  /** True when both paths name the same directory. */
+  samePath: (a: string, b: string) => boolean;
+  dir: string;
+}
+
+/** The web commit, or null when none can be trusted: HEAD counts only when this directory is its own repository's top level. */
+export function resolveWebCommit({ env, git, samePath, dir }: WebCommitSources): string | null {
+  const fromEnv = parseWebCommit(env);
+  if (fromEnv) return fromEnv;
+  const top = git(['rev-parse', '--show-toplevel']);
+  if (!top || !samePath(top.trim(), dir)) return null;
+  return parseWebCommit(git(['rev-parse', 'HEAD']));
+}
