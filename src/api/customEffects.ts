@@ -21,6 +21,8 @@ export interface CustomEffectEntry {
   recipe: string;
   /** Unix ms; also the thumbnail cache version. */
   updatedAt: number;
+  /** Short SHA-256 hex digest of the stored fragment shader; unchanged on name-only renames. Absent on older services. */
+  fragHash?: string;
   audio: boolean;
   /** The Marketplace listing this effect was downloaded from or published as. */
   marketId?: string | null;
@@ -34,12 +36,6 @@ let snapshot: CustomEffectEntry[] = [];
 let loaded = false;
 let inflight: Promise<void> | null = null;
 const listeners = new Set<() => void>();
-const renamedAt = new Map<string, number>();
-
-/** True when `updatedAt` came from a name-only rename (shader source unchanged). */
-export function isRenameTimestamp(id: string, updatedAt: number): boolean {
-  return renamedAt.get(id) === updatedAt;
-}
 
 function publish(next: CustomEffectEntry[]): void {
   snapshot = next;
@@ -77,7 +73,6 @@ export async function putCustomEffect(
   if (!response.ok || !json || json.error) {
     return { error: json?.msg ?? (typeof json?.error === 'string' ? json.error : `HTTP ${status}`) };
   }
-  renamedAt.delete(id);
   const i = snapshot.findIndex(e => e.id === id);
   publish(i < 0 ? [...snapshot, json] : snapshot.map(e => (e.id === id ? json : e)));
   return { entry: json };
@@ -98,7 +93,6 @@ export async function renameCustomEffect(id: string, name: string): Promise<Rena
     const taken = status === 409 || error === 'another effect already uses this name';
     return taken ? { error, taken: true } : { error };
   }
-  renamedAt.set(id, json.updatedAt);
   publish(snapshot.map(e => (e.id === id ? json : e)));
   return { entry: json };
 }
@@ -107,7 +101,6 @@ export async function renameCustomEffect(id: string, name: string): Promise<Rena
 export async function deleteCustomEffect(id: string): Promise<boolean> {
   const ok = await deleteService(`/lighting/custom-effects/${encodeURIComponent(id)}`).catch(() => null);
   if (!ok) return false;
-  renamedAt.delete(id);
   publish(snapshot.filter(e => e.id !== id));
   return true;
 }

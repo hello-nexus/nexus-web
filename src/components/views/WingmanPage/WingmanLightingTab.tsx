@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Plus } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { invalidateShaderSource } from '../../../api/lighting';
-import { customEffectId, customEffectKey, customEffectsLoaded, isRenameTimestamp, refreshCustomEffects, useCustomEffects } from '../../../api/customEffects';
+import { customEffectId, customEffectKey, customEffectsLoaded, refreshCustomEffects, useCustomEffects } from '../../../api/customEffects';
 import { useAudioState } from '../../../hooks/useAudioState';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import type { EffectState } from '../../../types/lighting';
@@ -40,32 +40,42 @@ export function useLightingWorkspace(enabled: boolean) {
   // Wingman saves effects through the service, which announces every lighting change; the list follows.
   useTopicCallback('lighting', enabled, () => { void refreshCustomEffects(); });
   const codeEffects = useMemo(() => saved.filter(isCodeEffect), [saved]);
+  const fragHashById = useMemo(() => new Map(rawEntries.map(e => [e.id, e.fragHash])), [rawEntries]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [createNew, setCreateNew] = useState(false);
   const [touched, setTouched] = useState<string[]>([]);
 
-  const seenUpdatedRef = useRef<Map<string, number>>(new Map());
+  const seenRef = useRef<Map<string, { updatedAt: number; fragHash?: string }>>(new Map());
+  const notifiedWrittenRef = useRef<Set<string>>(new Set());
   const baselineReadyRef = useRef(false);
   useEffect(() => {
     if (!enabled) {
       baselineReadyRef.current = false;
       return;
     }
-    const prev = seenUpdatedRef.current;
-    const next = new Map<string, number>();
+    const prev = seenRef.current;
+    const next = new Map<string, { updatedAt: number; fragHash?: string }>();
     let newestAdded: SavedCodeEffect | null = null;
     for (const item of codeEffects) {
-      next.set(item.id, item.updatedAt);
-      const oldTs = prev.get(item.id);
-      if (oldTs !== undefined) {
-        if (item.updatedAt > oldTs && !isRenameTimestamp(item.id, item.updatedAt)) {
+      const fragHash = fragHashById.get(item.id);
+      next.set(item.id, { updatedAt: item.updatedAt, fragHash });
+      const old = prev.get(item.id);
+      if (old !== undefined) {
+        // Prefer server-computed fragHash (unchanged across name-only renames in any window and immune to WS timing);
+        // fall back to updatedAt when talking to an older service that omits fragHash.
+        const shaderChanged = fragHash !== undefined && old.fragHash !== undefined
+          ? fragHash !== old.fragHash
+          : item.updatedAt > old.updatedAt;
+        if (shaderChanged) {
           invalidateShaderSource(customEffectKey(item.id));
         }
+      } else if (notifiedWrittenRef.current.has(item.id)) {
+        notifiedWrittenRef.current.delete(item.id);
       } else if (baselineReadyRef.current && (!newestAdded || item.updatedAt > newestAdded.updatedAt)) {
         newestAdded = item;
       }
     }
-    seenUpdatedRef.current = next;
+    seenRef.current = next;
     if (!baselineReadyRef.current) {
       if (customEffectsLoaded()) baselineReadyRef.current = true;
       return;
@@ -76,7 +86,7 @@ export function useLightingWorkspace(enabled: boolean) {
       setCreateNew(false);
       setTouched(cur => [addedId, ...cur.filter(id => id !== addedId)]);
     }
-  }, [enabled, codeEffects]);
+  }, [enabled, codeEffects, fragHashById]);
 
   const effects = useMemo(() => orderEffects(codeEffects, touched), [codeEffects, touched]);
   // Pressing + leaves no effect selected, so the preview shows its empty state and the composer asks for a new one.
@@ -96,10 +106,14 @@ export function useLightingWorkspace(enabled: boolean) {
 
   const select = useCallback((id: string) => { setSelectedId(id); setCreateNew(false); }, []);
   const startNew = useCallback(() => { setCreateNew(true); }, []);
-  const notifyWritten = useCallback((id: string) => {
-    setSelectedId(id);
+  const notifyWritten = useCallback((focusId: string, allWrittenIds?: readonly string[]) => {
+    // Remember every id written by this turn so a delayed list refresh cannot steal selection to another effect saved in the same turn.
+    for (const written of allWrittenIds ?? [focusId]) {
+      if (!seenRef.current.has(written)) notifiedWrittenRef.current.add(written);
+    }
+    setSelectedId(focusId);
     setCreateNew(false);
-    setTouched(cur => [id, ...cur.filter(x => x !== id)]);
+    setTouched(cur => [focusId, ...cur.filter(x => x !== focusId)]);
   }, []);
   const handleDeleted = useCallback((deletedId: string, nextId: string | null) => {
     setTouched(cur => cur.filter(id => id !== deletedId));

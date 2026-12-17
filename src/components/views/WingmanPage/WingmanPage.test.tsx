@@ -149,7 +149,7 @@ vi.mock('./WingmanLightingTab', async () => {
       const selected = lightingWorkspace.effects.find(e => e.id === pickedId) ?? lightingWorkspace.effects[0] ?? null;
       const select = useCallback((id: string) => { lightingWorkspace.select(id); setPickedId(id); setCreating(false); }, []);
       const startNew = useCallback(() => { lightingWorkspace.startNew(); setCreating(true); }, []);
-      const notifyWritten = useCallback((id: string) => { lightingWorkspace.notifyWritten(id); setPickedId(id); setCreating(false); }, []);
+      const notifyWritten = useCallback((id: string, all?: readonly string[]) => { lightingWorkspace.notifyWritten(id, all); setPickedId(id); setCreating(false); }, []);
       return {
         saved: lightingWorkspace.effects,
         effects: lightingWorkspace.effects,
@@ -335,9 +335,70 @@ describe('WingmanPage', () => {
     await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(2));
     expect(vi.mocked(askWingman).mock.calls[1][0]).toBe('wingman.lighting.askCreate request=wingman.lighting.example.aurora');
     expect(isLightingDraftKey(vi.mocked(askWingman).mock.calls[1][3] as string)).toBe(true);
-    await waitFor(() => expect(lightingWorkspace.notifyWritten).toHaveBeenCalledWith('wmaurora'));
+    await waitFor(() => expect(lightingWorkspace.notifyWritten).toHaveBeenCalledWith('wmaurora', ['wmaurora']));
     expect(lightingApi.invalidate).toHaveBeenCalledWith('custom:wmaurora');
     expect(customEffectsApi.refresh).toHaveBeenCalled();
+  });
+
+  it('keeps the chat on the server-attached effect and invalidates all shaders when one draft turn saves two effects', async () => {
+    vi.mocked(askWingman).mockResolvedValueOnce({
+      kind: 'ok',
+      sessionId: 'effect-wmaurora',
+      exchange: {
+        ...makeExchange('multi1', { question: 'make two', answer: 'Created Aurora and Aurora Pulse.' }),
+        actions: [
+          { tool: 'create_lighting_effect', args: {}, ok: true, summary: '{"ok":true,"key":"custom:wmaurora","name":"Aurora","status":"created"}', ts: '2026-01-01T00:00:00Z' },
+          { tool: 'create_lighting_effect', args: {}, ok: true, summary: '{"ok":true,"key":"custom:wmpulse","name":"Aurora Pulse","status":"created"}', ts: '2026-01-01T00:00:01Z' },
+        ],
+      },
+    } as never);
+    lightingWorkspace.effects = [
+      { id: 'wmbeacon', name: 'Beacon' },
+      { id: 'wmaurora', name: 'Aurora' },
+      { id: 'wmpulse', name: 'Aurora Pulse' },
+    ];
+    render(<WingmanPage serviceOnline tab="lighting" />);
+    await screen.findByTestId('lighting-preview-pane');
+    fireEvent.click(screen.getByRole('button', { name: 'lighting-list-plus' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.lighting.example.aurora' }));
+    await waitFor(() => expect(lightingWorkspace.notifyWritten).toHaveBeenCalledWith('wmaurora', ['wmaurora', 'wmpulse']));
+    expect(lightingApi.invalidate).toHaveBeenCalledWith('custom:wmaurora');
+    expect(lightingApi.invalidate).toHaveBeenCalledWith('custom:wmpulse');
+    expect(screen.getByTestId('lighting-preview-pane')).toHaveTextContent('wmaurora');
+    expect(await screen.findByText('Created Aurora and Aurora Pulse.')).toBeInTheDocument();
+  });
+
+  it('does not append a ghost exchange after a mid-turn delete, so a same-name recreate starts clean', async () => {
+    let resolveAsk!: (v: unknown) => void;
+    vi.mocked(askWingman).mockImplementationOnce(() => new Promise(r => { resolveAsk = r; }) as never);
+    const { rerender } = render(<WingmanPage serviceOnline tab="lighting" />);
+    await screen.findByTestId('lighting-preview-pane');
+
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'make it faster' } });
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.input.send' }));
+    await screen.findByText('wingman.typing');
+
+    // Mid-turn delete removes wmbeacon; service resolves with sessionId: null (nothing persisted).
+    lightingWorkspace.effects = [];
+    rerender(<WingmanPage serviceOnline tab="lighting" />);
+    await act(async () => {
+      resolveAsk({ kind: 'ok', sessionId: null, exchange: makeExchange('ghost1', { question: 'old ghost', answer: 'ghost reply' }) });
+    });
+
+    // Recreate under the same deterministic id wmbeacon: chat must show only the fresh exchange, never the deleted ghost.
+    vi.mocked(askWingman).mockResolvedValueOnce({
+      kind: 'ok',
+      sessionId: 'effect-wmbeacon',
+      exchange: {
+        ...makeExchange('fresh1', { question: 'fresh aurora', answer: 'fresh reply' }),
+        actions: [{ tool: 'create_lighting_effect', args: {}, ok: true, summary: '{"ok":true,"key":"custom:wmbeacon","name":"Beacon","status":"created"}', ts: '2026-01-02T00:00:00Z' }],
+      },
+    } as never);
+    fireEvent.click(screen.getByRole('button', { name: 'lighting-list-plus' }));
+    lightingWorkspace.effects = [{ id: 'wmbeacon', name: 'Beacon' }];
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.lighting.example.aurora' }));
+    expect(await screen.findByText('fresh reply')).toBeInTheDocument();
+    expect(screen.queryByText('ghost reply')).toBeNull();
   });
 
   it('sends option chips on the Lighting effects tab with target context on the effect session', async () => {

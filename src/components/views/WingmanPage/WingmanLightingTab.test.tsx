@@ -27,9 +27,8 @@ vi.mock('../../common/Toast/Toast', () => ({
 const refreshList = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 const customState = vi.hoisted(() => ({
   loaded: true,
-  raw: [] as { id: string; audio: boolean }[],
+  raw: [] as { id: string; audio: boolean; fragHash?: string }[],
   useCustomEffects: vi.fn((...args: [boolean?]) => { void args; return customState.raw; }),
-  isRenameTimestamp: vi.fn((...args: [string, number]) => { void args; return false; }),
 }));
 const topic = vi.hoisted(() => ({ handler: null as null | (() => void), name: '' }));
 vi.mock('../../../api/customEffects', () => ({
@@ -37,7 +36,6 @@ vi.mock('../../../api/customEffects', () => ({
   customEffectKey: (id: string) => `custom:${id}`,
   customEffectId: (key: string) => key.slice('custom:'.length),
   customEffectsLoaded: () => customState.loaded,
-  isRenameTimestamp: (id: string, ts: number) => customState.isRenameTimestamp(id, ts),
   refreshCustomEffects: refreshList,
   useCustomEffects: (enabled?: boolean) => customState.useCustomEffects(enabled),
 }));
@@ -152,8 +150,10 @@ function Harness({ enabled = true, gpuAvailable = true }: { enabled?: boolean; g
 beforeEach(() => {
   vi.clearAllMocks();
   customState.loaded = true;
-  customState.raw = [{ id: 'wmbeacon', audio: false }, { id: 'wmsweep', audio: true }];
-  customState.isRenameTimestamp.mockReturnValue(false);
+  customState.raw = [
+    { id: 'wmbeacon', audio: false, fragHash: 'hash-beacon-v1' },
+    { id: 'wmsweep', audio: true, fragHash: 'hash-sweep-v1' },
+  ];
   library.list = [code('wmbeacon', 'Beacon', 2), code('wmsweep', 'Sweep', 1), studio];
   library.rename.mockResolvedValue({ kind: 'ok' });
   lighting.fetchCurrentSync.mockResolvedValue({ sync: 'none', paused: false });
@@ -240,27 +240,51 @@ describe('WingmanLightingTab', () => {
     expect(screen.queryByRole('button', { name: 'wingman.lighting.apply' })).toBeNull();
   });
 
-  it('refetches on lighting broadcasts, invalidates shader only on real shader updates (not renames), and selects a newly saved effect', () => {
+  it('refetches on lighting broadcasts, invalidates shader only when fragHash changes (skipping renames from any window), and keeps multi-effect focus', () => {
     const { rerender } = render(<Harness />);
     expect(topic.name).toBe('lighting');
     const initialRefreshes = refreshList.mock.calls.length;
     topic.handler!();
     expect(refreshList).toHaveBeenCalledTimes(initialRefreshes + 1);
 
-    // Name-only rename bumps updatedAt but must not trigger a shader recompile.
-    customState.isRenameTimestamp.mockImplementation((id: string, ts: number) => id === 'wmbeacon' && ts === 5);
+    // Name-only rename (in this or another window) bumps updatedAt while keeping fragHash unchanged: no shader recompile.
+    customState.raw = [
+      { id: 'wmbeacon', audio: false, fragHash: 'hash-beacon-v1' },
+      { id: 'wmsweep', audio: true, fragHash: 'hash-sweep-v1' },
+    ];
     library.list = [code('wmbeacon', 'Renamed Beacon', 5), code('wmsweep', 'Sweep', 1), studio];
     rerender(<Harness />);
     expect(lighting.invalidateShaderSource).not.toHaveBeenCalled();
 
-    // A subsequent shader save invalidates the cached source.
+    // A shader save changes fragHash and invalidates the cached source.
+    customState.raw = [
+      { id: 'wmbeacon', audio: false, fragHash: 'hash-beacon-v2' },
+      { id: 'wmsweep', audio: true, fragHash: 'hash-sweep-v1' },
+    ];
     library.list = [code('wmbeacon', 'Renamed Beacon', 9), code('wmsweep', 'Sweep', 1), studio];
     rerender(<Harness />);
     expect(lighting.invalidateShaderSource).toHaveBeenCalledWith('custom:wmbeacon');
 
+    // A newly created external effect takes selection.
+    customState.raw = [...customState.raw, { id: 'wmnova', audio: false, fragHash: 'hash-nova-v1' }];
     library.list = [code('wmbeacon', 'Renamed Beacon', 9), code('wmsweep', 'Sweep', 1), code('wmnova', 'Nova', 20), studio];
     rerender(<Harness />);
     expect(screen.getByTestId('studio-preview')).toHaveTextContent('custom:wmnova');
+
+    // Multi-effect draft turn: notifyWritten pins selection on the attached first effect even when the second lands with a higher updatedAt.
+    probe.current!.notifyWritten('wmfirst', ['wmfirst', 'wmsecond']);
+    customState.raw = [
+      ...customState.raw,
+      { id: 'wmfirst', audio: false, fragHash: 'h1' },
+      { id: 'wmsecond', audio: false, fragHash: 'h2' },
+    ];
+    library.list = [
+      ...library.list,
+      code('wmfirst', 'First', 30),
+      code('wmsecond', 'Second', 31),
+    ];
+    rerender(<Harness />);
+    expect(screen.getByTestId('studio-preview')).toHaveTextContent('custom:wmfirst');
   });
 
   it('hands the GPU state and search text to the shared grid', () => {

@@ -72,10 +72,10 @@ export function lightingTextLimit(t: T, target: SavedCodeEffect | null): number 
 
 const SUMMARY_KEY_PREFIX_RE = /^\{"ok"\s*:\s*true\s*,\s*"key"\s*:\s*"custom:([a-z0-9]{1,32})"(?=[,}])/;
 
-function effectIdFromSummary(summary: string): string | null {
+function effectSaveFromSummary(summary: string): { id: string; created: boolean } | null {
   if (!summary.startsWith('{')) return null;
   try {
-    const parsed = JSON.parse(summary) as { ok?: unknown; key?: unknown };
+    const parsed = JSON.parse(summary) as { ok?: unknown; key?: unknown; status?: unknown };
     if (
       parsed
       && typeof parsed === 'object'
@@ -84,25 +84,45 @@ function effectIdFromSummary(summary: string): string | null {
       && parsed.key.startsWith(CUSTOM_EFFECT_PREFIX)
     ) {
       const id = parsed.key.slice(CUSTOM_EFFECT_PREFIX.length);
-      return EFFECT_ID_RE.test(id) ? id : null;
+      if (!EFFECT_ID_RE.test(id)) return null;
+      const created = typeof parsed.status !== 'string' || parsed.status === 'created';
+      return { id, created };
     }
     return null;
   } catch {
     // The service summarizes action output at 200 chars, which can truncate a trailing note field.
     const match = SUMMARY_KEY_PREFIX_RE.exec(summary);
-    return match?.[1] ?? null;
+    if (!match?.[1]) return null;
+    return { id: match[1], created: !summary.includes('"status":"replaced"') };
   }
 }
 
-/** The id of the lighting effect this exchange last saved via `create_lighting_effect`, or null. */
-export function createdEffectIdFromExchange(exchange: WingmanExchange): string | null {
-  for (let i = exchange.actions.length - 1; i >= 0; i--) {
-    const action = exchange.actions[i];
+/**
+ * All lighting effect ids saved via `create_lighting_effect` in this exchange, without repeats:
+ * newly created effects first (in call order), then replaced effects (in call order), matching the service's AttachDraft order.
+ */
+export function writtenEffectIdsFromExchange(exchange: WingmanExchange): string[] {
+  const created: string[] = [];
+  const replaced: string[] = [];
+  for (const action of exchange.actions) {
     if (!action.ok || action.tool !== 'create_lighting_effect') continue;
-    const id = effectIdFromSummary(action.summary);
-    if (id) return id;
+    const saved = effectSaveFromSummary(action.summary);
+    if (!saved) continue;
+    if (saved.created) {
+      if (!created.includes(saved.id)) created.push(saved.id);
+    } else if (!replaced.includes(saved.id)) {
+      replaced.push(saved.id);
+    }
   }
-  return null;
+  for (const id of replaced) {
+    if (!created.includes(id)) created.push(id);
+  }
+  return created;
+}
+
+/** The primary lighting effect id this exchange saved (first newly created, else first replaced), or null. */
+export function createdEffectIdFromExchange(exchange: WingmanExchange): string | null {
+  return writtenEffectIdsFromExchange(exchange)[0] ?? null;
 }
 
 /** Default shader uniform state for previewing a Wingman code effect. */
@@ -136,7 +156,8 @@ export function savedEffectLook(settings: AnimateSettings | null, key: string): 
 
 /**
  * Applies a lighting effect on devices using its saved Lighting-page look and the same headless-start route the
- * Lighting page uses, resuming first when lighting is currently paused. False when the service did not accept it.
+ * Lighting page uses, resuming after startAnimate succeeds when re-applying a paused identical effect.
+ * On failure the live pause state is left untouched.
  */
 export async function applyLightingEffect(effectKey: string): Promise<boolean> {
   const [sync, settings] = await Promise.all([
@@ -144,10 +165,6 @@ export async function applyLightingEffect(effectKey: string): Promise<boolean> {
     fetchAnimateSettings().catch(() => null),
   ]);
   if (!sync || !settings) return false;
-  if (sync.paused) {
-    const resumed = await setLightingPaused(false).catch(() => null);
-    if (!resumed) return false;
-  }
   const look = savedEffectLook(settings, effectKey);
   const started = await startAnimate(
     effectKey,
@@ -163,6 +180,12 @@ export async function applyLightingEffect(effectKey: string): Promise<boolean> {
   ).catch(() => null);
   if (!started || (typeof started === 'object' && 'error' in started && (started as { error?: unknown }).error)) {
     return false;
+  }
+  // Switching to a different effect clears _paused inside LightingEngine.SetEffect atomically;
+  // only re-applying the already running paused effect needs an explicit unpause after startAnimate succeeds.
+  if (sync.paused && sync.sync === effectKey) {
+    const resumed = await setLightingPaused(false).catch(() => null);
+    if (!resumed) return false;
   }
   publishControlSync({ domain: 'lighting', mode: 'animate', rawSync: effectKey, effect: effectKey });
   return true;

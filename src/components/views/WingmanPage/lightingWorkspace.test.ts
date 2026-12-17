@@ -24,6 +24,7 @@ import {
   newLightingDraftSessionKey,
   orderEffects,
   savedEffectLook,
+  writtenEffectIdsFromExchange,
 } from './lightingWorkspace';
 import { newDraftSessionKey } from '../../../hooks/useWidgetSessions';
 
@@ -129,6 +130,14 @@ describe('lightingWorkspace', () => {
       { tool: 'create_lighting_effect', args: {}, ok: true, summary: '{"ok":true,"key":"custom:wmtrunc1","name":"Aurora","note":"Saved, but truncated...', ts: '2026-01-01T00:00:00Z' },
     ]))).toBe('wmtrunc1');
 
+    // Multi-effect turn: newly created effects precede replaced effects, preserving call order and deduplicating.
+    expect(writtenEffectIdsFromExchange(baseExchange([
+      { tool: 'create_lighting_effect', args: {}, ok: true, summary: '{"ok":true,"key":"custom:wmold","name":"Old","status":"replaced"}', ts: '2026-01-01T00:00:00Z' },
+      { tool: 'create_lighting_effect', args: {}, ok: true, summary: '{"ok":true,"key":"custom:wmnew1","name":"New1","status":"created"}', ts: '2026-01-01T00:00:01Z' },
+      { tool: 'create_lighting_effect', args: {}, ok: true, summary: '{"ok":true,"key":"custom:wmnew2","name":"New2","status":"created"}', ts: '2026-01-01T00:00:02Z' },
+      { tool: 'create_lighting_effect', args: {}, ok: true, summary: '{"ok":true,"key":"custom:wmnew1","name":"New1","status":"replaced"}', ts: '2026-01-01T00:00:03Z' },
+    ]))).toEqual(['wmnew1', 'wmnew2', 'wmold']);
+
     expect(createdEffectIdFromExchange(baseExchange([]))).toBeNull();
   });
 
@@ -153,27 +162,45 @@ describe('lightingWorkspace', () => {
     expect(savedEffectLook({ effect: key, states: {}, templates: {} }, key)).toMatchObject({ speed: 50, intensity: 1, hue: 0, params: {} });
   });
 
-  it('applies an effect using its saved look, resumes if paused, and reports failures', async () => {
+  it('applies an effect using its saved look, unpauses only after startAnimate succeeds on a paused same effect, and leaves pause untouched on failure', async () => {
     const key = 'custom:wm1';
     const saved = { speed: 80, intensity: 0.9, hue: 0.4, colorize: 0.1, saturation: 1.3, contrast: 1.1, params: { u_glow: 0.85 } };
+    const order: string[] = [];
     lightingMocks.fetchCurrentSync.mockResolvedValue({ sync: key, paused: true });
     lightingMocks.fetchAnimateSettings.mockResolvedValue({ effect: key, states: { [key]: saved }, templates: {} });
-    lightingMocks.setLightingPaused.mockResolvedValue({ paused: false });
-    lightingMocks.startAnimate.mockResolvedValue({ error: false });
+    lightingMocks.startAnimate.mockImplementation(async () => { order.push('start'); return { error: false }; });
+    lightingMocks.setLightingPaused.mockImplementation(async () => { order.push('unpause'); return { paused: false }; });
 
     expect(await applyLightingEffect(key)).toBe(true);
+    expect(order).toEqual(['start', 'unpause']);
     expect(lightingMocks.setLightingPaused).toHaveBeenCalledExactlyOnceWith(false);
     expect(lightingMocks.startAnimate).toHaveBeenCalledExactlyOnceWith(
       key, 80, 0.9, 0.4, 0.1, 1.3, 1.1, { u_glow: 0.85 }, true, undefined,
     );
 
-    // Does not call setLightingPaused when not paused, and returns false when startAnimate rejects/nulls (e.g. HTTP 409).
+    // Paused on the same effect, but startAnimate fails (e.g. HTTP 409): pause state must stay untouched.
     vi.clearAllMocks();
-    lightingMocks.fetchCurrentSync.mockResolvedValue({ sync: 'none', paused: false });
-    lightingMocks.fetchAnimateSettings.mockResolvedValue({ effect: 'rainbow', states: {}, templates: {} });
+    lightingMocks.fetchCurrentSync.mockResolvedValue({ sync: key, paused: true });
+    lightingMocks.fetchAnimateSettings.mockResolvedValue({ effect: key, states: { [key]: saved }, templates: {} });
     lightingMocks.startAnimate.mockResolvedValue(null);
     expect(await applyLightingEffect(key)).toBe(false);
     expect(lightingMocks.setLightingPaused).not.toHaveBeenCalled();
+
+    // Paused on a different effect: switching clears _paused atomically in the engine, so setLightingPaused is never called (success or failure).
+    vi.clearAllMocks();
+    lightingMocks.fetchCurrentSync.mockResolvedValue({ sync: 'fire', paused: true });
+    lightingMocks.fetchAnimateSettings.mockResolvedValue({ effect: 'fire', states: {}, templates: {} });
+    lightingMocks.startAnimate.mockResolvedValue({ error: false });
+    expect(await applyLightingEffect(key)).toBe(true);
+    expect(lightingMocks.setLightingPaused).not.toHaveBeenCalled();
+
+    // Paused on the same effect when setLightingPaused itself fails: Apply reports failure.
+    vi.clearAllMocks();
+    lightingMocks.fetchCurrentSync.mockResolvedValue({ sync: key, paused: true });
+    lightingMocks.fetchAnimateSettings.mockResolvedValue({ effect: key, states: {}, templates: {} });
+    lightingMocks.startAnimate.mockResolvedValue({ error: false });
+    lightingMocks.setLightingPaused.mockResolvedValue(null);
+    expect(await applyLightingEffect(key)).toBe(false);
 
     // Returns false without overwriting saved sliders when fetchAnimateSettings fails.
     vi.clearAllMocks();

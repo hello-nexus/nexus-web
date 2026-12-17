@@ -47,7 +47,6 @@ import { WingmanHome } from './WingmanHome';
 import { ScanTab } from './scan/ScanTab';
 import { WingmanLightingApplyButton, WingmanLightingList, WingmanLightingPreviewPane, useLightingWorkspace } from './WingmanLightingTab';
 import {
-  createdEffectIdFromExchange,
   effectIdFromSessionKey,
   isLightingDraftKey,
   isWidgetDraftKey,
@@ -55,6 +54,7 @@ import {
   lightingSessionKey,
   lightingTextLimit,
   newLightingDraftSessionKey,
+  writtenEffectIdsFromExchange,
 } from './lightingWorkspace';
 import { requestScanIntent } from './scan/scanViewMemory';
 import type { HomeExampleGroup } from './homeSummary';
@@ -192,9 +192,21 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const { prune: pruneLightingSessions, refresh: refreshLightingSession, loadOlder: loadOlderLightingSession } = lightingSessions;
   // Only once the list has really been read: before that, after a failed fetch, off the tab or offline it is empty and says nothing.
   const widgetsLoaded = workspace.widgetsLoaded;
+  const widgetsLoadedRef = useRef(widgetsLoaded);
+  const widgetIdsRef = useRef<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    widgetsLoadedRef.current = widgetsLoaded;
+    widgetIdsRef.current = new Set(widgetIds.map(w => w.id));
+  }, [widgetsLoaded, widgetIds]);
   useEffect(() => { if (widgetsTab && widgetsLoaded) pruneSessions(new Set(widgetIds.map(w => w.id))); }, [widgetsTab, widgetsLoaded, widgetIds, pruneSessions]);
   const lightingEffects = lightingWorkspace.effects;
   const lightingLoaded = lightingWorkspace.effectsLoaded;
+  const lightingLoadedRef = useRef(lightingLoaded);
+  const lightingEffectIdsRef = useRef<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    lightingLoadedRef.current = lightingLoaded;
+    lightingEffectIdsRef.current = new Set(lightingEffects.map(e => e.id));
+  }, [lightingLoaded, lightingEffects]);
   useEffect(() => {
     if (lightingTab && lightingLoaded) {
       pruneLightingSessions(new Set(lightingEffects.map(e => lightingSessionKey(e.id))), isLightingDraftKey);
@@ -377,27 +389,48 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     if (result.kind === 'ok') {
       sent = result.exchange;
       if (origin === 'lighting' && session) {
-        const landed = result.sessionId || session;
-        const writtenId = createdEffectIdFromExchange(result.exchange) ?? (landed !== session ? effectIdFromSessionKey(landed) : null);
-        if (writtenId) {
-          invalidateShaderSource(customEffectKey(writtenId));
-          lightingWorkspace.notifyWritten(writtenId);
-        }
+        const writtenIds = writtenEffectIdsFromExchange(result.exchange);
+        for (const id of writtenIds) invalidateShaderSource(customEffectKey(id));
         void refreshCustomEffects();
-        // The service attaches a new-effect draft onto `effect-<id>` when create_lighting_effect saves.
-        if (landed !== session) {
-          lightingSessions.rekey(session, landed);
-          setLightingDraftKey((cur) => (cur === session ? newLightingDraftSessionKey() : cur));
+        if (result.sessionId === null) {
+          // Owner deleted mid-turn: the service persisted nothing, so drop any stale client entry instead of appending a ghost session.
+          lightingSessions.drop(session);
+        } else {
+          const landed = result.sessionId || session;
+          const attachedId = landed !== session ? effectIdFromSessionKey(landed) : null;
+          const focusId = attachedId ?? writtenIds[0] ?? null;
+          if (focusId) lightingWorkspace.notifyWritten(focusId, writtenIds);
+          // The service attaches a new-effect draft onto `effect-<id>` when create_lighting_effect saves.
+          if (landed !== session) {
+            lightingSessions.rekey(session, landed);
+            setLightingDraftKey((cur) => (cur === session ? newLightingDraftSessionKey() : cur));
+          }
+          const landedEffectId = effectIdFromSessionKey(landed);
+          const ownerGone = landedEffectId !== null
+            && landed === session
+            && lightingLoadedRef.current
+            && !lightingEffectIdsRef.current.has(landedEffectId)
+            && !writtenIds.includes(landedEffectId);
+          if (ownerGone) lightingSessions.drop(landed);
+          else lightingSessions.append(landed, result.exchange);
         }
-        lightingSessions.append(landed, result.exchange);
       } else if (session) {
-        // The answer belongs to the session the ask was sent in, wherever the selection is now. A draft that made a widget moves onto it.
-        const landed = result.sessionId || session;
-        if (landed !== session) {
-          sessions.rekey(session, landed);
-          setDraftKey((cur) => (cur === session ? newDraftSessionKey() : cur));
+        if (result.sessionId === null) {
+          sessions.drop(session);
+        } else {
+          // The answer belongs to the session the ask was sent in, wherever the selection is now. A draft that made a widget moves onto it.
+          const landed = result.sessionId || session;
+          if (landed !== session) {
+            sessions.rekey(session, landed);
+            setDraftKey((cur) => (cur === session ? newDraftSessionKey() : cur));
+          }
+          const ownerGone = !isWidgetDraftKey(landed)
+            && landed === session
+            && widgetsLoadedRef.current
+            && !widgetIdsRef.current.has(landed);
+          if (ownerGone) sessions.drop(landed);
+          else sessions.append(landed, result.exchange);
         }
-        sessions.append(landed, result.exchange);
       } else {
         setExchanges((cur) => appendExchange(cur, result.exchange));
       }
@@ -411,14 +444,15 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     } else {
       // The request failed on the way, but the service may still have run it: count it as sent when the stream or the pending ask shows it.
       let caught: WingmanExchange[] | null;
+      let recoveredAttachedId: string | null = null;
       if (origin === 'lighting' && session) {
         const page = await lightingSessions.refresh(session);
         // The service may have moved a draft onto the lighting effect it created before the request failed.
         if (page?.sessionId && page.sessionId !== session) {
           lightingSessions.rekey(session, page.sessionId);
           setLightingDraftKey((cur) => (cur === session ? newLightingDraftSessionKey() : cur));
-          const attachedId = effectIdFromSessionKey(page.sessionId);
-          if (attachedId) lightingWorkspace.select(attachedId);
+          recoveredAttachedId = effectIdFromSessionKey(page.sessionId);
+          if (recoveredAttachedId) lightingWorkspace.select(recoveredAttachedId);
           void lightingSessions.refresh(page.sessionId);
         }
         void refreshCustomEffects();
@@ -440,11 +474,10 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
       // Only an exchange that was not in the stream before this ask can be its result, newest first, so a repeated question never matches an old answer.
       sent = caught?.slice().reverse().find((e) => e.question === text && !knownBefore.has(e.id)) ?? null;
       if (sent && origin === 'lighting' && session) {
-        const writtenId = createdEffectIdFromExchange(sent);
-        if (writtenId) {
-          invalidateShaderSource(customEffectKey(writtenId));
-          lightingWorkspace.notifyWritten(writtenId);
-        }
+        const writtenIds = writtenEffectIdsFromExchange(sent);
+        for (const id of writtenIds) invalidateShaderSource(customEffectKey(id));
+        const focusId = recoveredAttachedId ?? writtenIds[0] ?? null;
+        if (focusId) lightingWorkspace.notifyWritten(focusId, writtenIds);
       }
       if (sent) asker.reset();
       else if (latest?.pending?.question === text) return 'running';

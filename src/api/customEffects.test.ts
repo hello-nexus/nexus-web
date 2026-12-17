@@ -158,14 +158,13 @@ describe('renameCustomEffect', () => {
     return { mod, calls };
   };
 
-  it('PATCHes only the name, publishes the entry, and marks its updatedAt as a rename-only timestamp', async () => {
-    const { mod, calls } = await load({ ok: true, status: 200, body: { id: 'wmx', name: 'new', recipe: '{}', updatedAt: 2, audio: false } });
+  it('PATCHes only the name and publishes the entry with its unchanged fragHash', async () => {
+    const { mod, calls } = await load({ ok: true, status: 200, body: { id: 'wmx', name: 'new', recipe: '{}', updatedAt: 2, fragHash: '0123456789abcdef', audio: false } });
     const result = await mod.renameCustomEffect('wmx', 'new');
     expect('entry' in result).toBe(true);
     expect(calls[0]).toEqual({ path: '/lighting/custom-effects/wmx', opts: { method: 'PATCH', body: { name: 'new' } } });
     expect(mod.getCustomEffects()[0].name).toBe('new');
-    expect(mod.isRenameTimestamp('wmx', 2)).toBe(true);
-    expect(mod.isRenameTimestamp('wmx', 3)).toBe(false);
+    expect(mod.getCustomEffects()[0].fragHash).toBe('0123456789abcdef');
     vi.doUnmock('./service');
   });
 

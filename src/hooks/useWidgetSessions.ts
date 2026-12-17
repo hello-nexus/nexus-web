@@ -98,6 +98,17 @@ export function useWidgetSessions() {
     });
   }, []);
 
+  /** Removes one session key immediately (for an owner deleted mid-turn) and invalidates any in-flight fetch for it. */
+  const drop = useCallback((key: string) => {
+    generation.current[key] = gen(key) + 1;
+    setSessions((all) => {
+      if (!(key in all)) return all;
+      const rest = { ...all };
+      delete rest[key];
+      return rest;
+    });
+  }, []);
+
   /** Forgets every session whose owner is gone, so one made later under the same key starts empty. Drafts stay. */
   const prune = useCallback((keepKeys: ReadonlySet<string>, isDraft: (key: string) => boolean = (k) => k.startsWith(DRAFT_SESSION_PREFIX)) => {
     setSessions((all) => {
@@ -112,5 +123,5 @@ export function useWidgetSessions() {
     });
   }, []);
 
-  return { get, refresh, loadOlder, append, rekey, prune };
+  return { get, refresh, loadOlder, append, rekey, drop, prune };
 }
