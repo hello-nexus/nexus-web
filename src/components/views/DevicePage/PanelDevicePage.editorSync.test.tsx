@@ -68,18 +68,10 @@ vi.mock('../../../panel/editor/PanelWidgetCatalog', () => ({
 vi.mock('../../../panel/editor/PanelThemeSettings', () => ({
   PanelThemeSettings: () => <div data-testid="theme" />,
 }));
-vi.mock('../../../panel/widgets/registry', () => ({
-  lookupApp: (type: string) => ({
-    meta: { type, i18nKey: 'k', sizes: ['2x2', '4x4'], defaultSize: '2x2', icon: () => null },
-    Widget: () => <div data-testid="widget-preview" />,
-    // Renders a config value so the config axis is observable: this change
-    // deletes the manual config mirror as well as the size one.
-    Settings: (props: { widget: PanelWidget }) => (
-      <div data-testid="settings-label">{String(props.widget.config?.label ?? '')}</div>
-    ),
-  }),
-  sizesForSurface: () => ['2x2', '4x4'],
-  appAvailableForSurface: () => true,
+vi.mock('../../../panel/widgets/registry', async importOriginal => (await import('../../../__tests__/panel/registryStandIn')).registryStandIn(importOriginal, {
+  // Renders a config value so the config axis is observable: this change
+  // deletes the manual config mirror as well as the size one.
+  Settings: props => <div data-testid="settings-label">{String(props.widget.config?.label ?? '')}</div>,
 }));
 
 // Iframe stub: a button that opens the widget's edit pane, exactly as clicking
