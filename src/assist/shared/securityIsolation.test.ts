@@ -46,15 +46,23 @@ describe('Remote Assist build/import isolation (Untested rule #1)', () => {
     }
   });
 
-  it('no file outside src/assist/ imports from src/assist/', () => {
+  it('no file outside src/assist/ imports from src/assist/, except the dependency-free cb codec', () => {
     const allSrc = walkFiles(SRC_DIR);
     for (const file of allSrc) {
       if (file.startsWith(ASSIST_DIR)) continue;
       const content = readFileSync(file, 'utf8');
-      expect(content, `${relative(ROOT_DIR, file)} must not import src/assist`).not.toMatch(
-        /from\s+['"][^'"]*\/assist(?:\/|['"])/,
-      );
+      for (const match of content.matchAll(/from\s+['"]([^'"]*\/assist(?:\/[^'"]*)?)['"]/g)) {
+        expect(match[1], `${relative(ROOT_DIR, file)} must not import src/assist`).toMatch(
+          /\/assist\/shared\/cobrowseCodec$/,
+        );
+      }
     }
+  });
+
+  it('the cb codec the customer app shares has no imports of its own', () => {
+    const codec = readFileSync(resolve(ASSIST_DIR, 'shared', 'cobrowseCodec.ts'), 'utf8');
+    expect(codec).not.toMatch(/^\s*(?:import|export)\s[^;]*\sfrom\s/m);
+    expect(codec).not.toMatch(/\bimport\s*\(/);
   });
 
   it('vite.config.ts excludes assistRep, assistConsole, and assistSriAndManifestPlugin when BUILD_TARGET=service', () => {

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request as httpRequest, type IncomingHttpHeaders, type Server } from 'node:http';
@@ -85,6 +85,17 @@ describe('server.js console origin', () => {
     expect(directive(csp, 'frame-ancestors')).toEqual(['https://assist.hellonexus.com']);
     expect(res.headers['cross-origin-opener-policy']).toBe('same-origin');
     expect(res.headers['x-frame-options']).toBeUndefined();
+  });
+
+  it('keeps the page meta policy in step with the served header', async () => {
+    const html = readFileSync(join(__dirname, 'console', 'index.html'), 'utf8');
+    const meta = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(html)?.[1] ?? '';
+    const header = String((await httpGet(port, 'console.assist.hellonexus.com', '/')).headers['content-security-policy']);
+    for (const name of ['default-src', 'script-src', 'style-src', 'img-src', 'font-src', 'base-uri', 'form-action', 'object-src']) {
+      expect(directive(meta, name), name).toEqual(directive(header, name));
+    }
+    expect(directive(meta, 'frame-src')).toEqual([]);
+    expect(directive(meta, 'media-src')).toEqual([]);
   });
 
   it('serves fonts on the console host and nothing from the retired dashboard paths on assist hosts', async () => {
