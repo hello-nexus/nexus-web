@@ -162,8 +162,9 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
     window.close();
   };
 
-  // Reveal the Nexus data folder in the OS file manager. Loopback-only
-  // endpoint - acts on the local machine.
+  // Loopback-only endpoint, acts on the local machine. Windows opens a redacted
+  // copy of the logs, other systems the data folder itself.
+  const opensLogsCopy = platform === 'windows';
   const openDataFolder = async () => {
     const res = await postService('/diagnostics/open-logs', {});
     if (!res) push({ title: t('common.openFolderFailed') });
@@ -378,10 +379,10 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
         </SettingRow>
 
         <SettingRow
-          label={t('settings.diagnostics.dataFolderLabel')}
+          label={t(opensLogsCopy ? 'settings.diagnostics.logsFolderLabel' : 'settings.diagnostics.dataFolderLabel')}
           icon={<FolderOpen />}
           iconLeading="subtle"
-          description={t('settings.diagnostics.dataFolderDescription')}
+          description={t(opensLogsCopy ? 'settings.diagnostics.logsFolderDescription' : 'settings.diagnostics.dataFolderDescription')}
         >
           <Button
             type="button"
@@ -392,7 +393,7 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
             onClick={openDataFolder}
             disabled={!serviceOnline}
           >
-            {t('settings.diagnostics.openDataFolderButton')}
+            {t(opensLogsCopy ? 'settings.diagnostics.openLogsFolderButton' : 'settings.diagnostics.openDataFolderButton')}
           </Button>
         </SettingRow>
 
