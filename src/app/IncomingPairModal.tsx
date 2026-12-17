@@ -106,24 +106,26 @@ export function IncomingAssistModal() {
   const { t } = useTranslation();
   const status = useAssistHostStatus();
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{ id: string; text: string } | null>(null);
   const pending = status?.pendingApproval ?? null;
   if (!pending) return null;
 
+  const approvalId = pending.approvalId;
   const rep = pending.repDisplayName || t('assist.prompt.repFallback');
   const brand = pending.brandName || status?.brandName || '';
   const headline = pending.kind === 'extension'
     ? t('assist.prompt.extensionHeadline', { rep, brand, minutes: pending.extensionMinutes })
     : t('assist.prompt.headline', { rep, brand });
-  const busy = busyId === pending.approvalId;
+  const busy = busyId === approvalId;
+  const error = errorState?.id === approvalId ? errorState.text : null;
 
   const decide = async (allowed: boolean) => {
     if (busy) return;
-    setBusyId(pending.approvalId);
-    setError(null);
-    const result = await decideSupportAssistApproval(pending.approvalId, allowed).catch(() => ({ ok: false }));
-    if (!result.ok) setError(t('assist.prompt.error'));
-    setBusyId(null);
+    setBusyId(approvalId);
+    setErrorState(null);
+    const result = await decideSupportAssistApproval(approvalId, allowed).catch(() => ({ ok: false }));
+    if (!result.ok) setErrorState({ id: approvalId, text: t('assist.prompt.error') });
+    setBusyId(cur => (cur === approvalId ? null : cur));
     refreshAssistHostStatus();
   };
 

@@ -4,7 +4,6 @@
 import {
   ASSIST_PROTOCOL_VERSION,
   ascii,
-  bytesToHex,
   concatBytes,
   copyBytes,
   lv16,
@@ -28,7 +27,6 @@ const LABEL_SERVER_CPACE_SIG = ascii('nexus-assist-server-cpace-v3');
 const LABEL_CONSOLE_SIG = ascii('nexus-assist-console-sig-v3');
 const LABEL_DEVICE_SIG = ascii('nexus-assist-device-sig-v3');
 const LABEL_RESUME_INIT_MAC = ascii('nexus-assist-resume-init-v3');
-const LABEL_TAB_CODE = ascii('nexus-assist-tab-code-v3');
 
 const VERSION_U16 = u16be(ASSIST_PROTOCOL_VERSION);
 
@@ -365,23 +363,4 @@ export async function verifyResumptionInitMac(
   const macCopy = copyBytes(mac);
   const msg = buildResumptionInitMacMessage(params);
   return crypto.subtle.verify('HMAC', resumeAuthKey, macCopy, msg);
-}
-
-/**
- * Computes the cross-screen tab confirmation code (Spec Section 3.4):
- * SHA-256("nexus-assist-tab-code-v3" || lv16(utf8(bind_id)) || console_key_fp)[0..4]
- * formatted as uppercase "XXXX-XXXX".
- */
-export async function computeTabCode(
-  bindId: string,
-  consoleKeyFp: Uint8Array,
-): Promise<string> {
-  if (!bindId) {
-    throw new AssistCryptoError('INVALID_INPUT', 'bindId must be non-empty');
-  }
-  assertLength('consoleKeyFp', consoleKeyFp, 32);
-  const preimage = concatBytes(LABEL_TAB_CODE, lv16(utf8(bindId)), consoleKeyFp);
-  const digest = await sha256(preimage);
-  const hex = bytesToHex(digest.subarray(0, 4)).toUpperCase();
-  return `${hex.slice(0, 4)}-${hex.slice(4, 8)}`;
 }

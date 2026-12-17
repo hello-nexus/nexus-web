@@ -441,6 +441,101 @@ test('no script runs in the replay frame, whether it arrives in the stream or is
   await ctx.close();
 });
 
+test('customer content cannot navigate the frame or the top page, open windows, submit forms or reach the network', async ({ browser }) => {
+  const hits: string[] = [];
+  const outside = await serve([], (u) => {
+    hits.push(u);
+    return { type: MIME['.html'], body: 'outside' };
+  });
+  const url = (path: string) => `${outside.origin}/${path}`;
+  const { ctx, page, requests } = await openViewer(browser, 1280, 720);
+  let popups = 0;
+  ctx.on('page', () => { popups += 1; });
+
+  let id = 10;
+  const el = (tagName: string, attributes: Record<string, unknown>, childNodes: unknown[] = []) => ({ type: 2, id: id++, tagName, attributes, childNodes });
+  const css = `@import url("${url('import.css')}"); @font-face { font-family: x; src: url("${url('f.woff2')}"); } body { font-family: x; background: url("${url('bg.png')}") }`;
+  const evil = [
+    { type: 4, data: { href: url('page'), width: 1280, height: 720 } },
+    {
+      type: 2,
+      data: {
+        initialOffset: { top: 0, left: 0 },
+        node: { type: 0, id: 1, childNodes: [el('html', {}, [
+          el('head', {}, [
+            el('base', { href: outside.origin, target: '_top' }),
+            el('meta', { 'http-equiv': 'refresh', content: `0;url=${url('refresh')}` }),
+            el('link', { rel: 'stylesheet', href: url('sheet.css') }),
+            el('link', { rel: 'preload', as: 'image', href: url('preload.png') }),
+            el('link', { rel: 'dns-prefetch', href: outside.origin }),
+            el('style', {}, [{ type: 3, id: id++, isStyle: true, textContent: css }]),
+          ]),
+          el('body', {}, [
+            el('a', { id: 'self', href: url('self') }, [{ type: 3, id: id++, textContent: 'self' }]),
+            el('a', { id: 'top', href: url('top'), target: '_top' }, [{ type: 3, id: id++, textContent: 'top' }]),
+            el('a', { id: 'blank', href: url('blank'), target: '_blank', ping: url('ping') }, [{ type: 3, id: id++, textContent: 'blank' }]),
+            el('form', { action: url('form'), target: '_top' }, [el('button', { id: 'send', formaction: url('formaction') })]),
+            el('img', { src: url('img.png'), srcset: `${url('img2.png')} 2x` }),
+            el('iframe', { src: url('frame') }),
+            el('object', { data: url('object') }),
+            el('embed', { src: url('embed') }),
+            el('video', { src: url('video.mp4'), poster: url('poster.png'), autoplay: 'autoplay' }),
+            el('audio', { src: url('audio.mp3'), autoplay: 'autoplay' }),
+          ]),
+        ])] },
+      },
+    },
+  ];
+  await deliver(page, { type: 'snap', seq: 1, viewport: { w: 1280, h: 720, dpr: 1 }, events: evil });
+  await page.waitForTimeout(600);
+  const before = page.url();
+
+  // The rep clicks and presses Enter over every link and button of the customer's page.
+  const overlay = await box(page, '[data-testid="cobrowse-overlay"]');
+  for (const target of ['self', 'top', 'blank', 'send']) {
+    const at = await page.evaluate((sel) => {
+      const d = (document.querySelector('[data-testid="cobrowse-host"] iframe') as HTMLIFrameElement).contentDocument!;
+      const r = d.getElementById(sel)!.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    }, target);
+    await page.mouse.click(overlay.x + at.x, overlay.y + at.y);
+    await page.keyboard.press('Enter');
+  }
+  await page.waitForTimeout(300);
+  const replayed = await page.evaluate(() => {
+    const d = (document.querySelector('[data-testid="cobrowse-host"] iframe') as HTMLIFrameElement).contentDocument;
+    return d?.getElementById('self')?.textContent;
+  });
+  expect(replayed).toBe('self');
+
+  // The same payloads placed straight into the frame, past the stream rewriting.
+  await page.evaluate((origin) => {
+    const d = (document.querySelector('[data-testid="cobrowse-host"] iframe') as HTMLIFrameElement).contentDocument!;
+    const holder = d.createElement('div');
+    holder.innerHTML = `
+      <meta http-equiv="refresh" content="0;url=${origin}/raw-refresh">
+      <link rel="stylesheet" href="${origin}/raw.css">
+      <style>.raw { background: url("${origin}/raw-bg.png") }</style><div class="raw">x</div>
+      <img src="${origin}/raw.png"><iframe src="${origin}/raw-frame"></iframe>
+      <object data="${origin}/raw-object"></object><video src="${origin}/raw.mp4" autoplay></video>
+      <a id="rawTop" href="${origin}/raw-top" target="_top">t</a>
+      <a id="rawBlank" href="${origin}/raw-blank" target="_blank" ping="${origin}/raw-ping">b</a>
+      <form id="rawForm" action="${origin}/raw-form" target="_top"><button id="rawSend">s</button></form>`;
+    d.body.appendChild(holder);
+    for (const name of ['rawTop', 'rawBlank', 'rawSend']) d.getElementById(name)!.click();
+  }, outside.origin);
+  await page.waitForTimeout(800);
+
+  expect(page.url()).toBe(before);
+  expect(popups).toBe(0);
+  expect(hits).toEqual([]);
+  expect(outside.requests).toEqual([]);
+  const foreign = requests.filter((u) => !u.startsWith(viewer.origin) && !/^(?:blob|data):/.test(u));
+  expect(foreign.filter((u) => !u.startsWith(outside.origin))).toEqual([]);
+  await ctx.close();
+  await new Promise<void>((r) => outside.server.close(() => r()));
+});
+
 test('the console CSP is why styles need inline permission in the replay frame', async ({ browser }) => {
   const csp = consoleCsp();
   expect(csp).toContain("img-src blob: data:");

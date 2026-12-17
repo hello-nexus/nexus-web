@@ -151,11 +151,11 @@ describe('ui-support-assist contract and host renderer', () => {
     unmount();
 
     for (const ineligible of [
-      { appId: APP_ID, marketplaceVerified: false, declaresSupportAssist: true, approved: false, directoryListed: null },
-      { appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: false, approved: false, directoryListed: null },
-      { appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: false, directoryListed: false },
-      { appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: true, directoryListed: false },
-      { appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: true, directoryListed: true, pcEligible: false },
+      { appId: APP_ID, marketplaceVerified: false, declaresSupportAssist: true, approved: false, availability: 'unknown' },
+      { appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: false, approved: false, availability: 'unknown' },
+      { appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: false, availability: 'not_offered' },
+      { appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: true, availability: 'not_offered' },
+      { appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: true, availability: 'available', pcEligible: false },
     ]) {
       authFetchSpy.mockResolvedValueOnce({ response: jsonResponse(ineligible), status: 200 });
       const r = renderHost();
@@ -172,7 +172,7 @@ describe('ui-support-assist contract and host renderer', () => {
         marketplaceVerified: true,
         declaresSupportAssist: true,
         approved: false,
-        directoryListed: null,
+        availability: 'unknown',
         brandName: 'iBUYPOWER',
       }),
       status: 200,
@@ -223,7 +223,7 @@ describe('ui-support-assist contract and host renderer', () => {
           marketplaceVerified: true,
           declaresSupportAssist: true,
           approved: true,
-          directoryListed: null,
+          availability: 'unknown',
           brandName: 'iBUYPOWER',
         }),
         status: 200,
@@ -250,7 +250,7 @@ describe('ui-support-assist contract and host renderer', () => {
         marketplaceVerified: true,
         declaresSupportAssist: true,
         approved: false,
-        directoryListed: null,
+        availability: 'unknown',
         brandName: 'iBUYPOWER',
       }),
       status: 200,
@@ -287,7 +287,7 @@ describe('ui-support-assist contract and host renderer', () => {
             marketplaceVerified: true,
             declaresSupportAssist: true,
             approved: false,
-            directoryListed: null,
+            availability: 'unknown',
             brandName: 'iBUYPOWER',
           }),
           status: 200,
@@ -359,7 +359,7 @@ describe('ui-support-assist contract and host renderer', () => {
             marketplaceVerified: true,
             declaresSupportAssist: true,
             approved: true,
-            directoryListed: true,
+            availability: 'available',
             brandName: 'iBUYPOWER',
           }),
           status: 200,
@@ -426,7 +426,7 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(events).toEqual(['code_shown', 'idle']);
   });
 
-  it('awaiting_identity_approval shows native prompt notice, never an approve button, and never rep identity', async () => {
+  it('awaiting_identity_approval shows in-app Allow or Deny notice, never an approve button, and never rep identity', async () => {
     const events: unknown[] = [];
     authFetchSpy.mockImplementation(async (path) => {
       if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
@@ -436,7 +436,7 @@ describe('ui-support-assist contract and host renderer', () => {
             marketplaceVerified: true,
             declaresSupportAssist: true,
             approved: true,
-            directoryListed: true,
+            availability: 'available',
             brandName: 'iBUYPOWER',
           }),
           status: 200,
@@ -466,8 +466,11 @@ describe('ui-support-assist contract and host renderer', () => {
     });
 
     renderHost({ onStateChange: (s) => events.push(s) });
-    await screen.findByTestId('support-assist-native-approval-wait');
+    const waitNotice = await screen.findByTestId('support-assist-native-approval-wait');
 
+    expect(waitNotice.textContent).toContain('Waiting for your approval in Nexus.');
+    expect(waitNotice.textContent).toContain('Allow or Deny');
+    expect(waitNotice.textContent).not.toMatch(/Windows|native prompt/i);
     expect(screen.queryByRole('button', { name: /approve|allow/i })).toBeNull();
     expect(screen.queryByTestId('support-assist-rep')).toBeNull();
     expect(events).toEqual(['code_shown']);
@@ -483,7 +486,7 @@ describe('ui-support-assist contract and host renderer', () => {
             marketplaceVerified: true,
             declaresSupportAssist: true,
             approved: true,
-            directoryListed: true,
+            availability: 'available',
             brandName: 'iBUYPOWER',
           }),
           status: 200,
@@ -552,7 +555,9 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(screen.queryByText(/stop changes/i)).toBeNull();
 
     trustedClick(screen.getByRole('button', { name: 'Extend 30 min' }));
-    await screen.findByTestId('support-assist-native-extend-wait');
+    const extendNotice = await screen.findByTestId('support-assist-native-extend-wait');
+    expect(extendNotice.textContent).toContain('Allow or Deny');
+    expect(extendNotice.textContent).not.toMatch(/Windows/i);
     expect(screen.queryByRole('button', { name: /approve|allow/i })).toBeNull();
 
     trustedClick(screen.getByRole('button', { name: 'End session' }));
@@ -574,7 +579,7 @@ describe('ui-support-assist contract and host renderer', () => {
             marketplaceVerified: true,
             declaresSupportAssist: true,
             approved: true,
-            directoryListed: true,
+            availability: 'available',
             brandName: 'iBUYPOWER',
           }),
           status: 200,
@@ -629,7 +634,7 @@ describe('ui-support-assist contract and host renderer', () => {
             marketplaceVerified: true,
             declaresSupportAssist: true,
             approved: true,
-            directoryListed: true,
+            availability: 'available',
             brandName: 'iBUYPOWER',
           }),
           status: 200,
@@ -679,7 +684,7 @@ describe('ui-support-assist contract and host renderer', () => {
     // 1. Failed approve.
     authFetchSpy.mockImplementation(async (path, opts) => {
       if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
-        return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: false, directoryListed: null, brandName: 'iBUYPOWER' }), status: 200 };
+        return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: false, availability: 'unknown', brandName: 'iBUYPOWER' }), status: 200 };
       }
       if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/approve` && opts?.method === 'POST') {
         return { response: jsonResponse({ ok: false, error: 'Approval refused by service.' }, 403), status: 403 };
@@ -696,7 +701,7 @@ describe('ui-support-assist contract and host renderer', () => {
     // 2. Failed offer + integrityCompromised warning + failed revoke.
     authFetchSpy.mockImplementation(async (path, opts) => {
       if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
-        return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: true, directoryListed: true, brandName: 'iBUYPOWER' }), status: 200 };
+        return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: true, availability: 'available', brandName: 'iBUYPOWER' }), status: 200 };
       }
       if (path === '/assist/status') {
         return { response: jsonResponse({ state: 'off', offerRemainingSeconds: 0, elapsedSeconds: 0, remainingSessionSeconds: 0, mode: 'view_only', canExtend: false, extended: false }), status: 200 };
@@ -705,7 +710,7 @@ describe('ui-support-assist contract and host renderer', () => {
         return { response: jsonResponse({ receipts: [], integrityCompromised: true }), status: 200 };
       }
       if (path === '/assist/offers' && opts?.method === 'POST') {
-        return { response: jsonResponse({ ok: false, error: 'Directory unavailable.' }, 403), status: 403 };
+        return { response: jsonResponse({ ok: false, error: 'assist_unavailable' }, 503), status: 503 };
       }
       if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/approve` && opts?.method === 'DELETE') {
         return { response: jsonResponse({ ok: false, error: 'Revoke failed.' }, 500), status: 500 };
@@ -716,13 +721,13 @@ describe('ui-support-assist contract and host renderer', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByText(/integrity issue/i)).toBeTruthy();
     await clickCodeButton();
-    expect(screen.getByText('Directory unavailable.')).toBeTruthy();
+    expect(screen.getByText(/not reachable right now/i)).toBeTruthy();
     r2.unmount();
 
     // 3. Failed end session.
     authFetchSpy.mockImplementation(async (path, opts) => {
       if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
-        return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: true, directoryListed: true, brandName: 'iBUYPOWER' }), status: 200 };
+        return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: true, availability: 'available', brandName: 'iBUYPOWER' }), status: 200 };
       }
       if (path === '/assist/status') {
         return { response: jsonResponse({ state: 'active_connected', brandName: 'iBUYPOWER', repDisplayName: 'Jane D.', offerRemainingSeconds: 0, elapsedSeconds: 10, remainingSessionSeconds: 3590, mode: 'view_only', canExtend: false, extended: false }), status: 200 };
@@ -760,7 +765,7 @@ describe('ui-support-assist contract and host renderer', () => {
               marketplaceVerified: true,
               declaresSupportAssist: true,
               approved: true,
-              directoryListed: true,
+              availability: 'available',
               brandName: 'iBUYPOWER',
             }),
             status: 200,
@@ -840,7 +845,7 @@ describe('ui-support-assist contract and host renderer', () => {
 
     authFetchSpy.mockImplementation(async (path, opts) => {
       if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
-        return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: true, directoryListed: true, brandName: 'iBUYPOWER' }), status: 200 };
+        return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: true, availability: 'available', brandName: 'iBUYPOWER' }), status: 200 };
       }
       if (path === '/assist/status') {
         return { response: jsonResponse({ state: 'off', offerRemainingSeconds: 0, elapsedSeconds: 0, remainingSessionSeconds: 0, mode: 'view_only', canExtend: false, extended: false }), status: 200 };
@@ -1013,7 +1018,7 @@ describe('ui-support-assist contract and host renderer', () => {
             marketplaceVerified: true,
             declaresSupportAssist: true,
             approved: true,
-            directoryListed: true,
+            availability: 'available',
             brandName: 'iBUYPOWER',
           }),
           status: 200,
@@ -1063,7 +1068,7 @@ describe('ui-support-assist contract and host renderer', () => {
     let approved = false;
     authFetchSpy.mockImplementation(async (path) => {
       if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
-        return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved, directoryListed: true, brandName: 'iBUYPOWER' }), status: 200 };
+        return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved, availability: 'available', brandName: 'iBUYPOWER' }), status: 200 };
       }
       if (path === '/assist/status') {
         return { response: jsonResponse({ state: approved ? 'offer_open' : 'off', displayCode: '1111 222 333', offerRemainingSeconds: 500, elapsedSeconds: 0, remainingSessionSeconds: 0, mode: 'view_only', canExtend: false, extended: false }), status: 200 };
@@ -1104,7 +1109,7 @@ describe('ui-support-assist contract and host renderer', () => {
     });
     authFetchSpy.mockImplementation(async (path, opts) => {
       if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
-        return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: true, directoryListed: true, brandName: 'iBUYPOWER' }), status: 200 };
+        return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: true, availability: 'available', brandName: 'iBUYPOWER' }), status: 200 };
       }
       if (path === '/assist/status') {
         statusCalls += 1;

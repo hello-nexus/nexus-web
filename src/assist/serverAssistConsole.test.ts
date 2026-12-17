@@ -10,7 +10,6 @@ async function startServer(distDir: string): Promise<{ server: Server; port: num
   const app = createApp({
     distDir,
     apiOrigin: 'https://api.example.test',
-    directoryUrl: 'https://dir.example.test/directory.bin',
     relayOrigins: 'wss://relay.example.test',
   });
   return new Promise((resolve) => {
@@ -66,7 +65,7 @@ describe('server.js console origin', () => {
   });
 
   it('allows only the relay-side connect sources, blob and data images, and local fonts', async () => {
-    const res = await httpGet(port, 'console.assist.hellonexus.com', '/');
+    const res = await httpGet(port, 'assist-console.hellonexus.com', '/');
     expect(res.status).toBe(200);
     const csp = String(res.headers['content-security-policy']);
     expect(directive(csp, 'default-src')).toEqual(["'none'"]);
@@ -76,7 +75,6 @@ describe('server.js console origin', () => {
     expect(directive(csp, 'connect-src')).toEqual([
       "'self'",
       'https://api.example.test',
-      'https://dir.example.test',
       'wss://relay.example.test',
     ]);
     expect(directive(csp, 'media-src')).toEqual([]);
@@ -90,7 +88,7 @@ describe('server.js console origin', () => {
   it('keeps the page meta policy in step with the served header', async () => {
     const html = readFileSync(join(__dirname, 'console', 'index.html'), 'utf8');
     const meta = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(html)?.[1] ?? '';
-    const header = String((await httpGet(port, 'console.assist.hellonexus.com', '/')).headers['content-security-policy']);
+    const header = String((await httpGet(port, 'assist-console.hellonexus.com', '/')).headers['content-security-policy']);
     for (const name of ['default-src', 'script-src', 'style-src', 'img-src', 'font-src', 'base-uri', 'form-action', 'object-src']) {
       expect(directive(meta, name), name).toEqual(directive(header, name));
     }
@@ -99,11 +97,11 @@ describe('server.js console origin', () => {
   });
 
   it('serves fonts on the console host and nothing from the retired dashboard paths on assist hosts', async () => {
-    expect((await httpGet(port, 'console.assist.hellonexus.com', '/fonts/Inter.woff2')).status).toBe(200);
-    for (const host of ['console.assist.hellonexus.com', 'assist.hellonexus.com']) {
+    expect((await httpGet(port, 'assist-console.hellonexus.com', '/fonts/Inter.woff2')).status).toBe(200);
+    for (const host of ['assist-console.hellonexus.com', 'assist.hellonexus.com']) {
       expect((await httpGet(port, host, '/assist-dashboard/assist-dashboard.js')).status, host).toBe(404);
     }
-    expect((await httpGet(port, 'console.assist.hellonexus.com', '/assets/devices/y70.svg')).status).toBe(404);
+    expect((await httpGet(port, 'assist-console.hellonexus.com', '/assets/devices/y70.svg')).status).toBe(404);
   });
 
   it('keeps built assist sources unreachable on ordinary hosts', async () => {

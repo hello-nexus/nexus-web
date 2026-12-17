@@ -10,7 +10,6 @@ export const SUPPORT_ASSIST_CONSENT_VERSION = '2026-12-16-v1';
 
 /**
  * Per-app eligibility and approval snapshot from `GET /assist/apps/{appId}/status`.
- * Service gap: this read route is mocked in tests until added to AssistRoutes.
  */
 export interface AssistAppEligibility {
   appId: string;
@@ -20,11 +19,8 @@ export interface AssistAppEligibility {
   declaresSupportAssist: boolean;
   /** User has explicitly approved `support.assist` for this app. */
   approved: boolean;
-  /**
-   * Whether the app is listed as an active entry point in the loaded signed brand directory.
-   * `null` when the directory has not been fetched yet (for example before first-use approval).
-   */
-  directoryListed: boolean | null;
+  /** nexus-api's answer for this app; `unknown` until the user approves it, because Nexus does not ask before. */
+  availability: 'available' | 'not_offered' | 'unavailable' | 'unknown';
   /** Whether this PC passes the brand's proof check (SMBIOS manufacturer match at launch). */
   pcEligible?: boolean | null;
   brandId?: string | null;
@@ -37,6 +33,9 @@ export const ASSIST_STATUS_CHANGED_EVENT = 'nexus:assist-status-changed';
 function notifyStatusChanged(): void {
   window.dispatchEvent(new Event(ASSIST_STATUS_CHANGED_EVENT));
 }
+
+/** `error` of a refused offer when nexus-api cannot be reached or has Remote Assist switched off. */
+export const ASSIST_UNAVAILABLE_ERROR = 'assist_unavailable';
 
 export interface AssistActionResult {
   ok: boolean;
@@ -243,7 +242,7 @@ export async function extendSupportAssistSession(): Promise<AssistExtendResult> 
     method: 'POST',
   });
   const data = await readJson<AssistExtendResult>(response);
-  if (response?.ok && data?.ok) return data;
+  if (response?.ok && data?.ok) { notifyStatusChanged(); return data; }
   return { ok: false, pending: false, error: data?.error };
 }
 

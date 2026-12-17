@@ -3,537 +3,226 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import type { AuthBackend } from '../../api/authBackend';
 import { I18nProvider } from '../../lib/i18n';
 import enTranslations from '../../locales/en.json';
-import { computeTabCode } from '../crypto/transcript';
-import { hexToBytes } from '../shared/encoding';
-import {
-  inspectLocationForPrefill,
-  installPrefillGuard,
-  isSuspiciousPostMessage,
-} from './prefillGuard';
-import {
-  createRepApiClient,
-  type AssistAuditEvent,
-  type AssistDevice,
-  type AssistRepMembership,
-  type RepApiClient,
-} from './repApi';
+import { createRepApiClient, RepApiError, type AssistAuditEvent, type RepApiClient } from './repApi';
 import { ClaimTab } from './ClaimTab';
-import { AuditTab, DevicesAdminTab, RepsAdminTab } from './AdminTabs';
+import { AuditTab } from './AuditTab';
 import { RepApp } from './RepApp';
 
-describe('Rep pages prefill rejection, tab_code verification, and UI flows', () => {
-  it('rejects prefilled bind_id from URL query, URL fragment, and postMessage (including nested objects and bare 22-char strings)', () => {
-    expect(inspectLocationForPrefill({ search: '?bind_id=abc123', hash: '' })).toEqual({
-      rejected: true,
-      sources: ['query'],
-    });
-    expect(inspectLocationForPrefill({ search: '', hash: '#bind_id=abc123' })).toEqual({
-      rejected: true,
-      sources: ['fragment'],
-    });
-    expect(inspectLocationForPrefill({ search: '', hash: '#dGVzdC1iaW5kLWlkLTEyMzQ' })).toEqual({
-      rejected: true,
-      sources: ['fragment'],
-    });
-    expect(inspectLocationForPrefill({ search: '', hash: '' })).toEqual({
-      rejected: false,
-      sources: [],
-    });
+const CONSOLE_ORIGIN = 'https://assist-console.test:18446';
+const SESSION_ID = '550e8400-e29b-41d4-a716-446655440000';
+const CONSOLE_KEY = 'A'.repeat(122);
+const GRANT = { session_id: SESSION_ID, lease: 'lease-envelope' };
+const claimRequest = {
+  type: 'nexus-assist/claim-request',
+  locator4: '4821',
+  consoleKeySpkiDer: CONSOLE_KEY,
+};
 
-    expect(isSuspiciousPostMessage({ bind_id: 'abc' })).toBe(true);
-    expect(isSuspiciousPostMessage({ payload: { nested: { bind_id: 'abc' } } })).toBe(true);
-    expect(isSuspiciousPostMessage([{ locator_4: '1234' }])).toBe(true);
-    expect(isSuspiciousPostMessage('dGVzdC1iaW5kLWlkLTEyMzQ')).toBe(true);
-    expect(isSuspiciousPostMessage('bind_id=abc')).toBe(true);
-    expect(isSuspiciousPostMessage({ hello: 'world' })).toBe(false);
+function withI18n(node: React.ReactElement) {
+  return render(
+    <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
+      {node}
+    </I18nProvider>,
+  );
+}
 
-    const rejected: string[] = [];
-    window.history.replaceState(null, '', '/?bind_id=evil#locator_4=1234');
-    const cleanup = installPrefillGuard((src) => rejected.push(src));
-    try {
-      expect(rejected).toEqual(['query', 'fragment']);
-      expect(window.location.search).toBe('');
-      expect(window.location.hash).toBe('');
+describe('one-code claim through the embedded console frame', () => {
+  function makeApi(overrides: Partial<Record<keyof RepApiClient, unknown>> = {}) {
+    return {
+      claim: vi.fn().mockResolvedValue(GRANT),
+      cancelClaimedSession: vi.fn().mockResolvedValue({ status: 'ended' }),
+      ...overrides,
+    } as unknown as RepApiClient & {
+      claim: ReturnType<typeof vi.fn>;
+      cancelClaimedSession: ReturnType<typeof vi.fn>;
+    };
+  }
 
+  function renderClaim(api: RepApiClient) {
+    const view = withI18n(<ClaimTab api={api} consoleOrigin={CONSOLE_ORIGIN} />);
+    const frame = view.container.querySelector('iframe') as HTMLIFrameElement;
+    return { ...view, frame, postToFrame: vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {}) };
+  }
+
+  function post(origin: string, source: unknown, data: unknown) {
+    act(() => {
       window.dispatchEvent(
-        new MessageEvent('message', {
-          origin: 'https://attacker.example',
-          data: { wrapper: { bind_id: 'evil-bind' } },
-        }),
+        new MessageEvent('message', { origin, source: source as MessageEventSource, data }),
       );
-      expect(rejected).toContain('postMessage');
-    } finally {
-      cleanup();
-    }
+    });
+  }
+
+  it('shows only the console frame', () => {
+    const { frame } = renderClaim(makeApi());
+    expect(frame.getAttribute('src')).toBe(`${CONSOLE_ORIGIN}/`);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByText('Connect to a customer')).toBeInTheDocument();
   });
 
-  it('prefill guard exempts only the embedded console frame message, not other senders with the same payload', () => {
-    const frameWindow = {} as MessageEventSource;
-    const rejected: string[] = [];
-    const cleanup = installPrefillGuard(
-      (src) => rejected.push(src),
-      window,
-      (event) => event.origin === 'https://console.assist.test:18446' && event.source === frameWindow,
-    );
-    const payload = { type: 'nexus-assist/claim-request', bindId: 'dGVzdC1iaW5kLWlkLTEyMzQ', locator4: '4821' };
-    try {
-      window.dispatchEvent(
-        new MessageEvent('message', {
-          origin: 'https://console.assist.test:18446',
-          source: frameWindow,
-          data: { bind_id: 'dGVzdC1iaW5kLWlkLTEyMzQ' },
-        }),
-      );
-      expect(rejected).toEqual([]);
+  it('claims for the console key, hands the grant to the console origin, then cancel works', async () => {
+    const api = makeApi();
+    const { frame, postToFrame } = renderClaim(api);
+    post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
 
-      window.dispatchEvent(
-        new MessageEvent('message', { origin: 'https://evil.example', source: frameWindow, data: { bind_id: 'x' } }),
-      );
-      window.dispatchEvent(
-        new MessageEvent('message', {
-          origin: 'https://console.assist.test:18446',
-          source: window,
-          data: { bind_id: 'x' },
-        }),
-      );
-      expect(rejected).toEqual(['postMessage', 'postMessage']);
-      expect(payload.bindId).toHaveLength(23);
-    } finally {
-      cleanup();
-    }
+    await waitFor(() => {
+      expect(postToFrame).toHaveBeenCalledWith({ type: 'nexus-assist/claim-granted', grant: GRANT }, CONSOLE_ORIGIN);
+    });
+    expect(api.claim).toHaveBeenCalledWith('4821', CONSOLE_KEY);
+
+    // A second request is ignored while a session is claimed.
+    post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
+    expect(api.claim).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Cancel claimed session/i }));
+    await waitFor(() => {
+      expect(api.cancelClaimedSession).toHaveBeenCalledWith(SESSION_ID);
+    });
   });
 
-  it('recomputes tab_code locally and rejects tab_code and locator_4 mismatches in beginClaimChallenge (M4)', async () => {
-    const bindId = 'dGVzdC1iaW5kLWlkLTEyMzQ';
-    const consoleKeyFp = '28e263695ae4b6ae394b366193d827c923a619f95e97daa35d218aede9f6e504';
-    const realTabCode = await computeTabCode(bindId, hexToBytes(consoleKeyFp));
-
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            challenge_id: '550e8400-e29b-41d4-a716-446655440000',
-            locator_4: '4821',
-            brand_name: 'iBUYPOWER',
-            console_key_fp: consoleKeyFp,
-            tab_code: 'FFFF-0000',
-          }),
-          { status: 200 },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            challenge_id: '550e8400-e29b-41d4-a716-446655440000',
-            locator_4: '9999', // mismatched locator_4!
-            brand_name: 'iBUYPOWER',
-            console_key_fp: consoleKeyFp,
-            tab_code: realTabCode,
-          }),
-          { status: 200 },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            challenge_id: '550e8400-e29b-41d4-a716-446655440000',
-            locator_4: '4821',
-            brand_name: 'iBUYPOWER',
-            console_key_fp: consoleKeyFp,
-            tab_code: realTabCode,
-          }),
-          { status: 200 },
-        ),
-      );
-
+  it('sends the account token to nexus-api only, never to the console origin', async () => {
+    const token = 'account-token-7f3c';
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(GRANT), { status: 201 }));
     const api = createRepApiClient({
       baseUrl: 'https://api.hellonexus.com',
       fetchImpl: fetchMock,
-      getToken: async () => 'jwt-token',
+      getToken: async () => token,
     });
+    const { frame, postToFrame } = renderClaim(api);
+    post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
+    await waitFor(() => expect(postToFrame).toHaveBeenCalled());
 
-    await expect(api.beginClaimChallenge('4821', bindId)).rejects.toThrow(/tab_code mismatch/);
-    await expect(api.beginClaimChallenge('4821', bindId)).rejects.toThrow(/locator_4 mismatch/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://api.hellonexus.com/assist/claims');
+    expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${token}`);
+    expect(init?.credentials).toBe('omit');
+    expect(JSON.parse(String(init?.body))).toEqual({ locator_4: '4821', console_key_spki_der: CONSOLE_KEY });
 
-    const ok = await api.beginClaimChallenge('4821', bindId);
-    expect(ok.local_tab_code).toBe(realTabCode);
-    const lastInit = fetchMock.mock.calls[2][1];
-    expect(lastInit?.credentials).toBe('include');
-    expect((lastInit?.headers as Record<string, string>)['X-Nexus-Assist']).toBe('1');
+    expect(JSON.stringify(postToFrame.mock.calls)).not.toContain(token);
+    for (const call of postToFrame.mock.calls) expect(call[1]).toBe(CONSOLE_ORIGIN);
+    expect(frame.outerHTML).not.toContain(token);
   });
 
-  describe('one-code claim through the embedded console frame', () => {
-    const CONSOLE_ORIGIN = 'https://console.assist.test:18446';
-    const BIND_ID = 'dGVzdC1iaW5kLWlkLTEyMzQ';
-    const SESSION_ID = '550e8400-e29b-41d4-a716-446655440000';
-    const claimRequest = {
-      type: 'nexus-assist/claim-request',
-      bindId: BIND_ID,
-      locator4: '4821',
-      tabCode: 'A3F9-04C2',
-    };
+  it('ignores messages from the wrong origin, the wrong window, or with a wrong shape', async () => {
+    const api = makeApi();
+    const { frame } = renderClaim(api);
+    const other = document.createElement('iframe');
+    document.body.appendChild(other);
 
-    function makeApi(overrides: Partial<Record<keyof RepApiClient, unknown>> = {}) {
-      return {
-        beginClaimChallenge: vi.fn().mockResolvedValue({
-          challenge_id: SESSION_ID,
-          locator_4: '4821',
-          brand_name: 'iBUYPOWER',
-          console_key_fp: '28e263695ae4b6ae394b366193d827c923a619f95e97daa35d218aede9f6e504',
-          tab_code: 'A3F9-04C2',
-          local_tab_code: 'A3F9-04C2',
-        }),
-        verifyClaim: vi.fn().mockResolvedValue({
-          status: 'claimed',
-          session_id: SESSION_ID,
-          locator_4: '4821',
-          brand_id: 'ibuypower',
-          expires_at: 9999999999,
-        }),
-        cancelClaimedSession: vi.fn().mockResolvedValue({ status: 'ended' }),
-        ...overrides,
-      } as unknown as RepApiClient & {
-        beginClaimChallenge: ReturnType<typeof vi.fn>;
-        verifyClaim: ReturnType<typeof vi.fn>;
-        cancelClaimedSession: ReturnType<typeof vi.fn>;
-      };
-    }
+    post('https://evil.example', frame.contentWindow, claimRequest);
+    post('https://assist.test:18445', frame.contentWindow, claimRequest);
+    post(CONSOLE_ORIGIN, window, claimRequest);
+    post(CONSOLE_ORIGIN, other.contentWindow, claimRequest);
+    post(CONSOLE_ORIGIN, null, claimRequest);
+    post(CONSOLE_ORIGIN, frame.contentWindow, { ...claimRequest, locator4: '48210' });
+    post(CONSOLE_ORIGIN, frame.contentWindow, { ...claimRequest, secret6: '907315' });
+    post(CONSOLE_ORIGIN, frame.contentWindow, { ...claimRequest, consoleKeySpkiDer: 'short' });
+    post(CONSOLE_ORIGIN, frame.contentWindow, JSON.stringify(claimRequest));
 
-    function renderClaim(api: RepApiClient) {
-      const view = render(
-        <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
-          <ClaimTab api={api} consoleOrigin={CONSOLE_ORIGIN} />
-        </I18nProvider>,
-      );
-      const frame = view.container.querySelector('iframe') as HTMLIFrameElement;
-      return { ...view, frame };
-    }
-
-    function post(origin: string, source: unknown, data: unknown) {
-      act(() => {
-        window.dispatchEvent(
-          new MessageEvent('message', { origin, source: source as MessageEventSource, data }),
-        );
-      });
-    }
-
-    it('shows no bind id, tab code or locator fields, and frames only the console origin', () => {
-      const { frame } = renderClaim(makeApi());
-      expect(frame.getAttribute('src')).toBe(`${CONSOLE_ORIGIN}/`);
-      expect(screen.queryByLabelText(/bind id/i)).toBeNull();
-      expect(screen.queryByText(/tab code/i)).toBeNull();
-      expect(screen.queryByLabelText(/locator/i)).toBeNull();
-      expect(screen.getByText('Connect to a customer')).toBeInTheDocument();
-    });
-
-    it('claims from the console frame message: no click, then cancel works', async () => {
-      const api = makeApi();
-      const { frame } = renderClaim(api);
-      post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
-
-      await waitFor(() => {
-        expect(api.verifyClaim).toHaveBeenCalledWith(SESSION_ID);
-      });
-      expect(api.beginClaimChallenge).toHaveBeenCalledWith('4821', BIND_ID);
-
-      // A second request for the same session is ignored while one is claimed.
-      post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
-      expect(api.beginClaimChallenge).toHaveBeenCalledTimes(1);
-
-      fireEvent.click(await screen.findByRole('button', { name: /Cancel claimed session/i }));
-      await waitFor(() => {
-        expect(api.cancelClaimedSession).toHaveBeenCalledWith(SESSION_ID);
-      });
-    });
-
-    it('ignores messages from the wrong origin, the wrong window, or with a wrong shape', async () => {
-      const api = makeApi();
-      const { frame } = renderClaim(api);
-      const other = document.createElement('iframe');
-      document.body.appendChild(other);
-
-      post('https://evil.example', frame.contentWindow, claimRequest);
-      post('https://assist.test:18445', frame.contentWindow, claimRequest);
-      post(CONSOLE_ORIGIN, window, claimRequest);
-      post(CONSOLE_ORIGIN, other.contentWindow, claimRequest);
-      post(CONSOLE_ORIGIN, null, claimRequest);
-      post(CONSOLE_ORIGIN, frame.contentWindow, { ...claimRequest, locator4: '48210' });
-      post(CONSOLE_ORIGIN, frame.contentWindow, { ...claimRequest, secret6: '907315' });
-      post(CONSOLE_ORIGIN, frame.contentWindow, { ...claimRequest, bindId: 'short' });
-      post(CONSOLE_ORIGIN, frame.contentWindow, JSON.stringify(claimRequest));
-
-      await new Promise((r) => setTimeout(r, 20));
-      expect(api.beginClaimChallenge).not.toHaveBeenCalled();
-      other.remove();
-    });
-
-    it('aborts before verifying the claim when the server tab code differs from the console tab code', async () => {
-      const api = makeApi();
-      const { frame } = renderClaim(api);
-      post(CONSOLE_ORIGIN, frame.contentWindow, { ...claimRequest, tabCode: 'FFFF-FFFF' });
-      await waitFor(() => {
-        expect(screen.getByRole('alert')).toHaveTextContent(/could not be verified/i);
-      });
-      expect(api.verifyClaim).not.toHaveBeenCalled();
-    });
-
-    it('releases the claim when the frame reports idle after a claim, even if it never went active', async () => {
-      const api = makeApi();
-      const frameState = (state: string) => ({ type: 'nexus-assist/frame-state', state });
-      const { frame } = renderClaim(api);
-      // Idle before any claim changes nothing.
-      post(CONSOLE_ORIGIN, frame.contentWindow, frameState('idle'));
-      post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
-      await screen.findByRole('button', { name: /Cancel claimed session/i });
-      post(CONSOLE_ORIGIN, frame.contentWindow, frameState('busy'));
-      expect(screen.getByRole('button', { name: /Cancel claimed session/i })).toBeInTheDocument();
-
-      // Redeem error, handshake failure, Try again, or Start a new session: the frame reports idle.
-      post(CONSOLE_ORIGIN, frame.contentWindow, frameState('idle'));
-      await waitFor(() => {
-        expect(screen.queryByRole('button', { name: /Cancel claimed session/i })).toBeNull();
-      });
-
-      // A new claim goes through.
-      post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
-      await waitFor(() => expect(api.beginClaimChallenge).toHaveBeenCalledTimes(2));
-    });
+    await act(async () => {});
+    expect(api.claim).not.toHaveBeenCalled();
+    other.remove();
   });
 
-  it('renders PC proof accurately, fetches missing conflictWithDeviceId when filtered (L2), and approves conflict', async () => {
-    const activeDev: AssistDevice = {
-      id: 'dev-1',
-      brandId: 'ibuypower',
-      deviceKeyFp: 'a'.repeat(64),
-      bindingGeneration: 1,
-      proofLevel: 2, // level 2 self-reported MUST NOT show as attested (H2)
-      smbiosManufacturer: 'iBUYPOWER',
-      smbiosModel: 'Y70 Touch',
-      smbiosSerial: 'SN-100',
-      serialProof: 'self_reported',
-      enrollmentStatus: 'active',
-      conflictWithDeviceId: null,
-      approvedByAccountId: null,
-      approvedAt: null,
-      firstSeenAt: '2026-12-01T00:00:00Z',
-      lastSeenAt: '2026-12-15T00:00:00Z',
-      createdAt: '2026-12-01T00:00:00Z',
-      updatedAt: '2026-12-15T00:00:00Z',
-    };
-    const conflictDev: AssistDevice = {
-      ...activeDev,
-      id: 'dev-2',
-      deviceKeyFp: 'b'.repeat(64),
-      proofLevel: 1,
-      enrollmentStatus: 'pending_conflict_approval',
-      conflictWithDeviceId: 'dev-1',
-    };
+  it('shows a refused claim, reloads the frame and accepts the next code', async () => {
+    const claim = vi.fn().mockRejectedValueOnce(new RepApiError(404, 'offer not found')).mockResolvedValue(GRANT);
+    const { container, frame } = renderClaim(makeApi({ claim }));
+    post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not be found/i);
 
-    const approveConflict = vi.fn().mockResolvedValue({ ...conflictDev, enrollmentStatus: 'active' });
-    const getDevice = vi.fn().mockResolvedValue(activeDev);
-    const listDevices = vi
-      .fn()
-      .mockResolvedValueOnce([activeDev, conflictDev])
-      .mockResolvedValue([conflictDev]);
-
-    const mockApi = {
-      listDevices,
-      getDevice,
-      approveDeviceConflict: approveConflict,
-      rejectDeviceConflict: vi.fn(),
-      blockDevice: vi.fn(),
-    } as unknown as RepApiClient;
-
-    render(
-      <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
-        <DevicesAdminTab api={mockApi} />
-      </I18nProvider>,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByTestId('device-proof-dev-1')).toHaveTextContent(
-        'PC proof: manufacturer string (self-reported) (iBUYPOWER Y70 Touch)',
-      );
-      expect(screen.getByTestId('device-conflict-dev-2')).toHaveTextContent('dev-1');
-    });
-
-    // Switch filter to pending_conflict_approval -> list excludes dev-1, must fetch dev-1 via getDevice (L2)
-    fireEvent.change(screen.getByLabelText(/Filter devices by status/i), {
-      target: { value: 'pending_conflict_approval' },
-    });
-
-    await waitFor(() => {
-      expect(getDevice).toHaveBeenCalledWith('dev-1');
-      expect(screen.getByTestId('device-conflict-dev-2')).toHaveTextContent('a'.repeat(64));
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Approve conflict/i }));
-    await waitFor(() => {
-      expect(approveConflict).toHaveBeenCalledWith('dev-2');
-    });
+    const reloaded = container.querySelector('iframe') as HTMLIFrameElement;
+    expect(reloaded).not.toBe(frame);
+    post(CONSOLE_ORIGIN, reloaded.contentWindow, claimRequest);
+    await waitFor(() => expect(claim).toHaveBeenCalledTimes(2));
   });
 
-  it('covers RepApp signed-out prefill warning (L4), tabs, and sign-out', async () => {
-    window.history.replaceState(null, '', '/?bind_id=prefilled-attack');
-    let currentAccount: { accountId: string; email: string } | null = null;
-    const authBackend = {
-      getAccount: vi.fn(async () => currentAccount),
+  it('releases the claim when the frame reports idle after a claim, even if it never went active', async () => {
+    const api = makeApi();
+    const frameState = (state: string) => ({ type: 'nexus-assist/frame-state', state });
+    const { frame } = renderClaim(api);
+    // Idle before any claim changes nothing.
+    post(CONSOLE_ORIGIN, frame.contentWindow, frameState('idle'));
+    post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
+    await screen.findByRole('button', { name: /Cancel claimed session/i });
+    post(CONSOLE_ORIGIN, frame.contentWindow, frameState('busy'));
+    expect(screen.getByRole('button', { name: /Cancel claimed session/i })).toBeInTheDocument();
+
+    // Refused grant, handshake failure, Try again, or Start a new session: the frame reports idle.
+    post(CONSOLE_ORIGIN, frame.contentWindow, frameState('idle'));
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /Cancel claimed session/i })).toBeNull();
+    });
+
+    post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
+    await waitFor(() => expect(api.claim).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('RepApp', () => {
+  const account = { accountId: 'acc-1', email: 'rep@ibp.test' };
+
+  function makeAuth(signedIn: boolean) {
+    let current = signedIn ? account : null;
+    return {
+      getAccount: vi.fn(async () => current),
       logout: vi.fn(async () => {
-        currentAccount = null;
+        current = null;
       }),
     } as unknown as AuthBackend;
+  }
 
-    const api = {
-      startAssistSession: vi.fn(async () => ({ kind: 'session', sessionId: 's', expiresAt: '2026-12-31T00:00:00Z' })),
-      logoutAssistSession: vi.fn(async () => ({ ok: true })),
-      getMe: vi.fn(async () => ({ accountId: 'acc-1', brandId: 'ibuypower', brandName: 'iBUYPOWER', role: 'specialist', isBrandAdmin: false })),
-      getBrand: vi.fn(async () => ({
-        id: 'ibuypower',
-        displayName: 'iBUYPOWER',
-        status: 'active',
-        allowedEmailDomains: ['ibuypower.com'],
-        createdAt: '2026-12-01T00:00:00Z',
-        updatedAt: '2026-12-01T00:00:00Z',
-      })),
-    } as unknown as RepApiClient;
+  it('asks for a sign-in, shows the brand once signed in, and signs out', async () => {
+    const getMe = vi.fn(async () => ({
+      accountId: 'acc-1',
+      brandId: 'ibuypower',
+      brandName: 'iBUYPOWER',
+      seeAllSessions: false,
+    }));
+    const signedOut = withI18n(
+      <RepApp authBackend={makeAuth(false)} apiClient={{ getMe } as unknown as RepApiClient} consoleOrigin={CONSOLE_ORIGIN} />,
+    );
+    expect(await screen.findByText(/Sign in with your Nexus account/i)).toBeInTheDocument();
+    expect(getMe).not.toHaveBeenCalled();
+    signedOut.unmount();
 
-    try {
-      // 1. Signed-out view shows prefill rejection warning immediately (L4)
-      const first = render(
-        <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
-          <RepApp
-            authBackend={authBackend}
-            apiClient={api}
-            consoleOrigin="https://console.assist.test:18446"
-          />
-        </I18nProvider>,
-      );
-      await waitFor(() => {
-        expect(screen.getByText(/Prefilled claim parameters rejected/i)).toBeInTheDocument();
-        expect(screen.getByText(/Sign in with your Nexus account/i)).toBeInTheDocument();
-      });
-      first.unmount();
+    const authBackend = makeAuth(true);
+    withI18n(
+      <RepApp authBackend={authBackend} apiClient={{ getMe } as unknown as RepApiClient} consoleOrigin={CONSOLE_ORIGIN} />,
+    );
+    expect(await screen.findByText('rep@ibp.test (iBUYPOWER)')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Claim' })).toBeInTheDocument();
 
-      // 2. Signed-in -> tabs -> sign-out
-      currentAccount = { accountId: 'acc-1', email: 'rep@ibp.test' };
-      render(
-        <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
-          <RepApp
-            authBackend={authBackend}
-            apiClient={api}
-            consoleOrigin="https://console.assist.test:18446"
-          />
-        </I18nProvider>,
-      );
-
-      await waitFor(() => {
-        expect(screen.getByRole('tab', { name: /Claim/i })).toBeInTheDocument();
-      });
-      // A specialist sees no admin tabs.
-      await waitFor(() => expect(api.getMe).toHaveBeenCalled());
-      expect(screen.queryByRole('tab', { name: /Reps/i })).toBeNull();
-      expect(screen.queryByRole('tab', { name: /Devices/i })).toBeNull();
-      expect(screen.queryByRole('tab', { name: /Audit/i })).toBeNull();
-
-      fireEvent.click(screen.getByRole('button', { name: /Sign out/i }));
-      await waitFor(() => {
-        expect(authBackend.logout).toHaveBeenCalled();
-        expect(screen.getByText(/Sign in with your Nexus account/i)).toBeInTheDocument();
-      });
-    } finally {
-      window.history.replaceState(null, '', '/');
-    }
+    fireEvent.click(screen.getByRole('button', { name: /Sign out/i }));
+    expect(await screen.findByText(/Sign in with your Nexus account/i)).toBeInTheDocument();
+    expect(authBackend.logout).toHaveBeenCalled();
   });
 
-  it('covers RepsAdminTab and AuditTab interactions', async () => {
-    const reps: AssistRepMembership[] = [
+  it('tells an account without access so and shows no tabs', async () => {
+    const getMe = vi.fn().mockRejectedValue(new RepApiError(403, 'forbidden'));
+    const { container } = withI18n(
+      <RepApp authBackend={makeAuth(true)} apiClient={{ getMe } as unknown as RepApiClient} consoleOrigin={CONSOLE_ORIGIN} />,
+    );
+    expect(await screen.findByText('This account does not have Remote Assist access.')).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(container.querySelector('iframe')).toBeNull();
+  });
+});
+
+describe('AuditTab', () => {
+  it('lists the brand log', async () => {
+    const events: AssistAuditEvent[] = [
       {
-        id: 'mem-1',
-        accountId: 'acc-invited',
-        brandId: 'ibuypower',
-        role: 'specialist',
-        status: 'invited',
-        invitedByAccountId: 'acc-owner',
-        approvedByAccountId: null,
-        approvedAt: null,
-        suspendedAt: null,
-        suspendedReason: null,
-        claimLockedUntil: null,
-        createdAt: '2026-12-15T00:00:00Z',
-        updatedAt: '2026-12-15T00:00:00Z',
-      },
-    ];
-    const auditEvents: AssistAuditEvent[] = [
-      {
-        id: 'ev-1',
-        brandId: 'ibuypower',
         seq: '1',
-        eventType: 'rep.approved',
-        actorAccountId: 'acc-owner',
-        targetId: 'mem-1',
-        payload: {},
-        prevHash: '0'.repeat(64),
-        entryHash: 'f'.repeat(64),
+        brandId: 'ibuypower',
+        eventType: 'session.claimed',
+        actorAccountId: 'acc-1',
+        targetId: SESSION_ID,
         createdAt: '2026-12-15T00:00:00Z',
       },
     ];
-    const api = {
-      startAssistSession: vi.fn(async () => ({ kind: 'session', sessionId: 's', expiresAt: '2026-12-31T00:00:00Z' })),
-      logoutAssistSession: vi.fn(async () => ({ ok: true })),
-      listReps: vi.fn().mockResolvedValue(reps),
-      inviteRep: vi.fn().mockResolvedValue({
-        membership: reps[0],
-        enrollmentToken: 'enroll-xyz',
-        enrollmentExpiresAt: '2026-12-16T00:00:00Z',
-      }),
-      approveRep: vi.fn().mockResolvedValue({ ...reps[0], status: 'approved' }),
-      issueEnrollmentLink: vi.fn().mockResolvedValue({
-        membershipId: 'mem-1',
-        enrollmentToken: 'reissued-xyz',
-        enrollmentExpiresAt: '2026-12-16T00:00:00Z',
-      }),
-      suspendRep: vi.fn().mockResolvedValue({ ...reps[0], status: 'suspended' }),
-      listAudit: vi.fn().mockResolvedValue(auditEvents),
-      verifyAudit: vi.fn().mockResolvedValue({
-        valid: true,
-        checkedCount: 1,
-        headSeq: '1',
-        headHash: 'f'.repeat(64),
-      }),
-    } as unknown as RepApiClient;
-
-    // RepsAdminTab
-    const repsView = render(
-      <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
-        <RepsAdminTab api={api} />
-      </I18nProvider>,
-    );
-    await waitFor(() => {
-      expect(screen.getByTestId('rep-row-mem-1')).toBeInTheDocument();
-    });
-    fireEvent.input(screen.getByLabelText(/Account UUID/i), { target: { value: 'acc-new' } });
-    fireEvent.click(screen.getByRole('button', { name: /Invite rep/i }));
-    await waitFor(() => expect(api.inviteRep).toHaveBeenCalledWith('acc-new', 'specialist'));
-    fireEvent.click(screen.getByRole('button', { name: /Approve/i }));
-    await waitFor(() => expect(api.approveRep).toHaveBeenCalledWith('mem-1'));
-    fireEvent.click(screen.getByRole('button', { name: /Suspend/i }));
-    await waitFor(() => expect(api.suspendRep).toHaveBeenCalledWith('mem-1', undefined));
-    repsView.unmount();
-
-    // AuditTab
-    const auditView = render(
-      <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
-        <AuditTab api={api} />
-      </I18nProvider>,
-    );
-    await waitFor(() => {
-      expect(screen.getByText(/#1 rep\.approved/)).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Verify chain/i }));
-    await waitFor(() => {
-      expect(screen.getByText(/Audit chain verified \(1 events\)/i)).toBeInTheDocument();
-    });
-    auditView.unmount();
+    withI18n(<AuditTab api={{ listAudit: vi.fn().mockResolvedValue(events) } as unknown as RepApiClient} />);
+    expect(await screen.findByText('#1 session.claimed')).toBeInTheDocument();
+    expect(screen.getByText('acc-1')).toBeInTheDocument();
+    expect(screen.getByText(SESSION_ID)).toBeInTheDocument();
   });
 });

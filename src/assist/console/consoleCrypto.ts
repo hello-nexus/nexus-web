@@ -1,5 +1,5 @@
 // Per-session non-extractable ECDSA P-256 console signing key (K_con) and
-// exact Spec Sections 3.4 and 5.1 Proof-of-Possession preimage builders.
+// exact Spec Section 5.1 Proof-of-Possession preimage builders.
 // Never imports relayHttp.ts, relayChannel.ts, or relayCrypto.ts.
 
 import {
@@ -16,9 +16,6 @@ import {
 } from '../shared/envelope';
 
 export const CONSOLE_POP_DOMAINS = {
-  claimBind: 'nexus-assist-claim-bind-v3',
-  bindPoll: 'nexus-assist-bind-poll-v3',
-  claimRedeem: 'nexus-assist-claim-redeem-v3',
   leaseRenew: 'nexus-assist-lease-renew-v3',
   consoleEnd: 'nexus-assist-console-end-v3',
 } as const;
@@ -101,57 +98,6 @@ export async function generateConsoleKey(): Promise<ConsoleKeyHandle> {
       return bytesToBase64Url(await sign(message));
     },
   };
-}
-
-/** Spec Section 3.4 step 1: console bind PoP preimage. */
-export function buildConsoleBindSigMessage(input: {
-  claimBindNonce: Uint8Array;
-  consoleKeyFpBytes: Uint8Array;
-}): Uint8Array<ArrayBuffer> {
-  if (input.claimBindNonce.length !== 32 || input.consoleKeyFpBytes.length !== 32) {
-    throw new Error('claimBindNonce and consoleKeyFpBytes must be 32 bytes');
-  }
-  return concatBytes(
-    ascii(CONSOLE_POP_DOMAINS.claimBind),
-    input.claimBindNonce,
-    input.consoleKeyFpBytes,
-  );
-}
-
-/** Spec Section 3.4 step 3: console bind poll PoP preimage. */
-export function buildBindPollSigMessage(input: {
-  bindId: string;
-  pollChallenge: Uint8Array;
-  consoleKeyFpBytes: Uint8Array;
-}): Uint8Array<ArrayBuffer> {
-  if (input.pollChallenge.length !== 32 || input.consoleKeyFpBytes.length !== 32) {
-    throw new Error('pollChallenge and consoleKeyFpBytes must be 32 bytes');
-  }
-  return concatBytes(
-    ascii(CONSOLE_POP_DOMAINS.bindPoll),
-    lv16(utf8(input.bindId)),
-    input.pollChallenge,
-    input.consoleKeyFpBytes,
-  );
-}
-
-/** Spec Section 3.4 step 3: console claim redeem PoP preimage. */
-export function buildClaimRedeemSigMessage(input: {
-  bindId: string;
-  claimRedeemCode: string;
-  redeemChallenge: Uint8Array;
-  consoleKeyFpBytes: Uint8Array;
-}): Uint8Array<ArrayBuffer> {
-  if (input.redeemChallenge.length !== 32 || input.consoleKeyFpBytes.length !== 32) {
-    throw new Error('redeemChallenge and consoleKeyFpBytes must be 32 bytes');
-  }
-  return concatBytes(
-    ascii(CONSOLE_POP_DOMAINS.claimRedeem),
-    lv16(utf8(input.bindId)),
-    lv16(utf8(input.claimRedeemCode)),
-    input.redeemChallenge,
-    input.consoleKeyFpBytes,
-  );
 }
 
 /** Spec Section 5.1 (line ~779): K_con-signed lease renewal preimage. */

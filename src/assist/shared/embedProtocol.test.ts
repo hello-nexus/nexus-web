@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatCustomerCode,
   isTrustedMessage,
+  parseClaimGranted,
   parseClaimRequest,
   parseFrameState,
   resolveConsoleOrigin,
@@ -11,9 +12,8 @@ import {
 
 const good = {
   type: 'nexus-assist/claim-request',
-  bindId: 'dGVzdC1iaW5kLWlkLTEyMzQ',
   locator4: '4821',
-  tabCode: 'A3F9-04C2',
+  consoleKeySpkiDer: 'A'.repeat(122),
 };
 
 describe('embedProtocol', () => {
@@ -21,11 +21,21 @@ describe('embedProtocol', () => {
     expect(parseClaimRequest(good)).toEqual(good);
     expect(parseClaimRequest({ ...good, secret6: '907315' })).toBeNull();
     expect(parseClaimRequest({ ...good, locator4: '482' })).toBeNull();
-    expect(parseClaimRequest({ ...good, bindId: 'bad id!' })).toBeNull();
-    expect(parseClaimRequest({ ...good, tabCode: 'a3f9-04c2' })).toBeNull();
+    expect(parseClaimRequest({ ...good, consoleKeySpkiDer: 'A'.repeat(121) })).toBeNull();
+    expect(parseClaimRequest({ ...good, consoleKeySpkiDer: `${'A'.repeat(121)}=` })).toBeNull();
     expect(parseClaimRequest({ ...good, type: 'other' })).toBeNull();
     expect(parseClaimRequest(null)).toBeNull();
     expect(parseClaimRequest('x')).toBeNull();
+  });
+
+  it('accepts exactly the claim grant shape and nothing else', () => {
+    const message = { type: 'nexus-assist/claim-granted', grant: { session_id: 's' } };
+    expect(parseClaimGranted(message)).toEqual({ grant: { session_id: 's' } });
+    expect(parseClaimGranted({ ...message, token: 'x' })).toBeNull();
+    expect(parseClaimGranted({ ...message, grant: null })).toBeNull();
+    expect(parseClaimGranted({ ...message, grant: [] })).toBeNull();
+    expect(parseClaimGranted({ ...message, type: 'other' })).toBeNull();
+    expect(parseClaimGranted(null)).toBeNull();
   });
 
   it('parses frame state messages strictly', () => {
@@ -58,19 +68,20 @@ describe('embedProtocol', () => {
 
   it('derives frame origins from the host and honors explicit overrides', () => {
     const rep = { protocol: 'https:', host: 'assist.hellonexus.com' };
-    const con = { protocol: 'https:', host: 'console.assist.hellonexus.com' };
-    expect(resolveConsoleOrigin(rep)).toBe('https://console.assist.hellonexus.com');
+    const con = { protocol: 'https:', host: 'assist-console.hellonexus.com' };
+    expect(resolveConsoleOrigin(rep)).toBe('https://assist-console.hellonexus.com');
     expect(resolveRepOrigin(con)).toBe('https://assist.hellonexus.com');
-    expect(resolveConsoleOrigin({ protocol: 'https:', host: 'assist.test:18445' }, 'https://console.assist.test:18446')).toBe(
-      'https://console.assist.test:18446',
+    expect(resolveConsoleOrigin({ protocol: 'https:', host: 'assist.test:18445' }, 'https://assist-console.test:18446')).toBe(
+      'https://assist-console.test:18446',
     );
-    expect(resolveRepOrigin({ protocol: 'https:', host: 'console.assist.test:18446' }, 'https://assist.test:18445')).toBe(
+    expect(resolveRepOrigin({ protocol: 'https:', host: 'assist-console.test:18446' }, 'https://assist.test:18445')).toBe(
       'https://assist.test:18445',
     );
     // Plain http is trusted only on an explicit localhost host; other hosts never yield an origin.
-    expect(resolveConsoleOrigin({ protocol: 'http:', host: 'assist.localhost:3000' })).toBe('http://console.assist.localhost:3000');
+    expect(resolveConsoleOrigin({ protocol: 'http:', host: 'assist.localhost:3000' })).toBe('http://assist-console.localhost:3000');
     expect(resolveConsoleOrigin({ protocol: 'http:', host: 'assist.example.com' })).toBe('');
+    expect(resolveConsoleOrigin({ protocol: 'https:', host: 'example.com' })).toBe('');
     expect(resolveRepOrigin({ protocol: 'https:', host: 'example.com' })).toBe('');
-    expect(resolveConsoleOrigin(rep, 'https://user:pw@evil.example')).toBe('https://console.assist.hellonexus.com');
+    expect(resolveConsoleOrigin(rep, 'https://user:pw@evil.example')).toBe('https://assist-console.hellonexus.com');
   });
 });

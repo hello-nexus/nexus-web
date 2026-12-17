@@ -48,21 +48,15 @@ import {
   type EpochSessionKeys,
   type ResumptionEphemeral,
 } from '../crypto';
-import {
-  checkDirectoryFreshness,
-  resolveActiveApiKey,
-  verifyAllowedConsoleBundle,
-} from '../shared/directory';
 import { isCanonicalHex64, isCanonicalUuid } from '../shared/encoding';
 import {
-  ASSIST_DOMAIN_SEPARATORS,
   importCanonicalP256SpkiDer,
-  parseAndVerifyEnvelope,
+  parseEnvelope,
   requireNonEmptyString,
   requireSafeInt,
   verifyP256IeeeP1363,
 } from '../shared/envelope';
-import { ConsoleApiError } from './consoleApi';
+import { ConsoleApiError, HARD_SESSION_CAP_SEC } from './consoleApi';
 import {
   decodeHandshakeAbort,
   decodeResumptionResponse,
@@ -107,7 +101,6 @@ export const LEASE_IMMEDIATE_RENEW_THRESHOLD_SEC = 120;
 export const MAX_LEASE_LIFETIME_SEC = 180;
 export const MAX_CLOCK_SKEW_SEC = 30;
 export const MAX_EXTENSION_INCREMENT_SEC = 1800;
-export const HARD_SESSION_CAP_SEC = 7200;
 
 export type SupportSessionState =
   | 'IDLE'
@@ -212,8 +205,6 @@ export class SupportSession {
   private readonly anchorMonoStartSec: number;
   private readonly initialLeaseIat: number;
   private readonly initialMaxSessionExp: number;
-  private readonly brandDefaultSec: number;
-  private readonly brandMaxSec: number;
   private leaseSeq: number;
   private leaseExp: number;
   private maxSessionExp: number;
@@ -303,33 +294,14 @@ export class SupportSession {
     this.initialLeaseIat = handoff.initialLeaseIat ?? handoff.initialLeaseExp - MAX_LEASE_LIFETIME_SEC;
     this.nextRenewChallenge = handoff.initialRenewChallenge;
 
-    const dirBrand = handoff.directory.brands.find((b) => b.brand_id === handoff.brandId);
-    if (!dirBrand) {
-      throw new Error(`Brand "${handoff.brandId}" not found in verified directory`);
-    }
-    const defMin = dirBrand.session_policy?.default_duration_min;
-    const maxMin = dirBrand.session_policy?.max_duration_min;
-    if (
-      !Number.isInteger(defMin) ||
-      !Number.isInteger(maxMin) ||
-      defMin < 1 ||
-      defMin > maxMin ||
-      maxMin > 120
-    ) {
-      throw new Error(
-        `Invalid brand session_policy bounds (default=${String(defMin)}, max=${String(maxMin)})`,
-      );
-    }
     if (!Number.isSafeInteger(handoff.initialLeaseMaxBytes) || handoff.initialLeaseMaxBytes <= 0) {
       throw new Error('Invalid initialLeaseMaxBytes');
     }
     this.leaseMaxBytes = handoff.initialLeaseMaxBytes;
-    this.brandDefaultSec = Math.min(defMin * 60, HARD_SESSION_CAP_SEC);
-    this.brandMaxSec = Math.min(maxMin * 60, HARD_SESSION_CAP_SEC);
 
     const estNow = this.getEstimatedServerNowSec();
     this.maxSessionDeadlineMonoSec =
-      nowMono + Math.min(this.brandDefaultSec, Math.max(0, this.maxSessionExp - estNow));
+      nowMono + Math.min(HARD_SESSION_CAP_SEC, Math.max(0, this.maxSessionExp - estNow));
     this.leaseDeadlineMonoSec = Math.min(
       nowMono + Math.min(MAX_LEASE_LIFETIME_SEC, Math.max(0, this.leaseExp - estNow)),
       this.maxSessionDeadlineMonoSec,
@@ -643,11 +615,9 @@ export class SupportSession {
       relayUrl: this.handoff.relayUrl,
       sessionId: this.handoff.sessionId,
       rid: this.handoff.ridRest,
-      directory: this.handoff.directory,
       consoleKeySpkiDer: this.consoleKeySpkiDer,
       getLeaseEnvelope: () => this.activeLeaseEnvelope,
       signWithConsoleKey: (msg) => this.handoff.signWithConsoleKey(msg),
-      getEstimatedServerNowSec: () => this.getEstimatedServerNowSec(),
       webSocketFactory: this.deps.webSocketFactory,
       onPeerUp: () => {
         if (this.restRelay !== relay) return;
@@ -676,10 +646,6 @@ export class SupportSession {
             if (this.restRelay !== relay || gen !== this.lifecycleGeneration || this.ending) return;
             this.handleRestFatalError(err instanceof Error ? err : new Error(String(err)));
           });
-      },
-      onRevoke: (reason) => {
-        if (this.restRelay !== relay) return;
-        this.teardown(`revoked:${reason}`, `Session revoked: ${reason}`);
       },
       onClose: (code, reason) => {
         if (this.restRelay !== relay) return;
@@ -831,7 +797,7 @@ export class SupportSession {
         return;
       }
 
-      // Verify ADa fields against verified redemption & K_dir.
+      // ADa must describe this claim.
       if (adA.protocolVersion !== ASSIST_PROTOCOL_VERSION) {
         throw new Error('ADa protocol_version mismatch');
       }
@@ -851,7 +817,6 @@ export class SupportSession {
       if (adA.webCommit !== this.handoff.webCommit) {
         throw new Error('ADa web_commit mismatch');
       }
-      verifyAllowedConsoleBundle(this.handoff.directory, adA.webCommit);
       if (!constantTimeEqual(adA.repCredHash, repCredHash)) {
         throw new Error('ADa rep_cred_hash mismatch');
       }
@@ -1537,7 +1502,7 @@ export class SupportSession {
           !this.extended &&
           increment > 0 &&
           increment <= MAX_EXTENSION_INCREMENT_SEC &&
-          totalFromStart <= this.brandMaxSec
+          totalFromStart <= HARD_SESSION_CAP_SEC
         ) {
           // Trigger an immediate serialized K_con-signed lease renewal (Spec Section 5.2).
           void this.triggerLeaseRenewal();
@@ -1629,11 +1594,9 @@ export class SupportSession {
       relayUrl: this.handoff.relayUrl,
       sessionId: this.handoff.sessionId,
       rid: this.handoff.ridLive,
-      directory: this.handoff.directory,
       consoleKeySpkiDer: this.consoleKeySpkiDer,
       getLeaseEnvelope: () => this.activeLeaseEnvelope,
       signWithConsoleKey: (msg) => this.handoff.signWithConsoleKey(msg),
-      getEstimatedServerNowSec: () => this.getEstimatedServerNowSec(),
       webSocketFactory: this.deps.webSocketFactory,
       onPeerUp: () => {
         if (this.liveRelay !== relay) return;
@@ -1663,10 +1626,6 @@ export class SupportSession {
               this.freezeForResumption('live_aead_error', { generation: gen, epoch });
             }
           });
-      },
-      onRevoke: (reason) => {
-        if (this.liveRelay !== relay) return;
-        this.teardown(`revoked:${reason}`, `Session revoked: ${reason}`);
       },
       onClose: (code, reason) => {
         if (this.liveRelay !== relay) return;
@@ -1940,11 +1899,9 @@ export class SupportSession {
       relayUrl: this.handoff.relayUrl,
       sessionId: this.handoff.sessionId,
       rid: this.handoff.ridRest,
-      directory: this.handoff.directory,
       consoleKeySpkiDer: this.consoleKeySpkiDer,
       getLeaseEnvelope: () => this.activeLeaseEnvelope,
       signWithConsoleKey: (msg) => this.handoff.signWithConsoleKey(msg),
-      getEstimatedServerNowSec: () => this.getEstimatedServerNowSec(),
       webSocketFactory: this.deps.webSocketFactory,
       onPeerUp: () => {
         if (this.restRelay !== relay || gen !== this.resumptionGeneration) return;
@@ -1966,10 +1923,6 @@ export class SupportSession {
             if (this.restRelay !== relay || gen !== this.lifecycleGeneration || this.ending) return;
             this.handleRestFatalError(err instanceof Error ? err : new Error(String(err)));
           });
-      },
-      onRevoke: (reason) => {
-        if (this.restRelay !== relay) return;
-        this.teardown(`revoked:${reason}`, `Session revoked: ${reason}`);
       },
       onClose: (code, reason) => {
         if (this.restRelay !== relay) return;
@@ -2331,8 +2284,7 @@ export class SupportSession {
 
   /**
    * Executes a single serialized K_con-signed lease renewal, with lost-response
-   * recovery via fetchLeaseRenewChallenge, independent K_dir verification, and
-   * dual delivery to relay + PC.
+   * recovery via fetchLeaseRenewChallenge and dual delivery to relay + PC.
    */
   triggerLeaseRenewal(): Promise<void> {
     const run = async (): Promise<void> => {
@@ -2386,18 +2338,11 @@ export class SupportSession {
 
       if (this.isEnded() || this.ending) return;
 
-      // Independently verify the renewed lease envelope against K_dir (Spec Section 5.3).
+      // The renewed lease must continue this session (Spec Section 5.3).
       try {
         const estNow = this.getEstimatedServerNowSec();
-        checkDirectoryFreshness(this.handoff.directory, estNow);
-        const verified = await parseAndVerifyEnvelope(
-          renewResp.lease,
-          ASSIST_DOMAIN_SEPARATORS.lease,
-          (kid) => resolveActiveApiKey(this.handoff.directory, kid, 'lease', estNow),
-        );
-        if (this.isEnded() || this.ending) return;
-
-        const p = verified.payload;
+        const renewed = parseEnvelope(renewResp.lease);
+        const p = renewed.payload;
         if (requireSafeInt(p.v, 'lease.v') !== 3) throw new Error('lease.v must equal 3');
         const sid = requireNonEmptyString(p.session_id, 'lease.session_id', 64);
         if (!isCanonicalUuid(sid) || sid !== this.handoff.sessionId) {
@@ -2456,18 +2401,18 @@ export class SupportSession {
             this.extended ||
             newMaxSessionExp <= this.maxSessionExp ||
             newMaxSessionExp > this.initialMaxSessionExp + MAX_EXTENSION_INCREMENT_SEC ||
-            newMaxSessionExp - this.initialLeaseIat > this.brandMaxSec
+            newMaxSessionExp - this.initialLeaseIat > HARD_SESSION_CAP_SEC
           ) {
             throw new Error('Renewed lease max_session_exp violates extension ceiling bounds');
           }
           this.extended = true;
           this.maxSessionExp = newMaxSessionExp;
           this.maxSessionDeadlineMonoSec =
-            monoBefore + Math.min(this.brandMaxSec, Math.max(0, newMaxSessionExp - estNow));
+            monoBefore + Math.min(HARD_SESSION_CAP_SEC, Math.max(0, newMaxSessionExp - estNow));
         }
 
         // Install renewed lease.
-        const newEnvelope = copyBytes(verified.envelopeBytes);
+        const newEnvelope = copyBytes(renewed.envelopeBytes);
         wipeBytes(this.activeLeaseEnvelope);
         this.activeLeaseEnvelope = newEnvelope;
         this.leaseSeq = newSeq;

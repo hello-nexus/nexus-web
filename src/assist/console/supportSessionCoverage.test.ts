@@ -30,9 +30,8 @@ import {
   verifyResumptionInitMac,
   type EpochSessionKeys,
 } from '../crypto';
-import type { VerifiedBrandDirectory } from '../shared/directory';
 import { bytesToBase64Url, concatBytes, lv16, lv8 } from '../shared/encoding';
-import { ASSIST_DOMAIN_SEPARATORS, importCanonicalP256SpkiDer } from '../shared/envelope';
+import { importCanonicalP256SpkiDer } from '../shared/envelope';
 import type { LeaseRenewResponse } from './consoleApi';
 import { generateConsoleKey, type ConsoleKeyHandle } from './consoleCrypto';
 import {
@@ -207,13 +206,8 @@ function encodeResumptionResponseFrame(
 
 interface FixtureOpts {
   defaultDurationMin?: number;
-  maxDurationMin?: number;
   initialLeaseRemainingSec?: number;
   initialLeaseMaxBytes?: number;
-  dirExpiresOffsetSec?: number;
-  revokedApiKids?: string[];
-  revokedWebCommits?: string[];
-  omitBrandFromDir?: boolean;
 }
 
 async function createFixture(opts?: FixtureOpts) {
@@ -230,61 +224,12 @@ async function createFixture(opts?: FixtureOpts) {
   const ridLive = bytesToBase64Url(new Uint8Array(16).fill(0x22));
   const relayUrl = 'wss://relay.hellonexus.com/ws/support';
   const defaultMin = opts?.defaultDurationMin ?? 60;
-  const maxMin = opts?.maxDurationMin ?? 90;
   const initialRemaining = opts?.initialLeaseRemainingSec ?? 175;
   const initialMaxBytes = opts?.initialLeaseMaxBytes ?? 536_870_912;
 
-  const directory: VerifiedBrandDirectory = {
-    version: 5,
-    issued_at: baseServerSec - 60,
-    expires_at: baseServerSec + (opts?.dirExpiresOffsetSec ?? 86_400),
-    global_kill_switch: false,
-    revoked_api_kids: opts?.revokedApiKids ?? [],
-    relay_allowlist: [relayUrl],
-    api_keys: [
-      {
-        kid: 'api-k1',
-        spki_der: apiKey.spkiB64Url,
-        spkiDerBytes: apiKey.spkiDer,
-        publicKey: apiKey.publicKey,
-        not_before: baseServerSec - 3600,
-        not_after: baseServerSec + 86_400,
-        purposes: ['rep_cred', 'lease', 'revoke'],
-      },
-    ],
-    console_bundles: {
-      min_security_version: 1,
-      allowed_bundles: [
-        {
-          web_commit: webCommit,
-          security_version: 2,
-          bundle_integrity_digest: 'a'.repeat(64),
-        },
-      ],
-      revoked_web_commits: opts?.revokedWebCommits ?? [],
-    },
-    brands: opts?.omitBrandFromDir
-      ? []
-      : [
-          {
-            brand_id: brandId,
-            brand_name: 'iBUYPOWER',
-            status: 'active',
-            entry_point_app_ids: ['com.ibuypower.nexus'],
-            pc_proof: { min_level: 1, smbios_manufacturers: ['iBUYPOWER'], attestation_pubkeys: [] },
-            session_policy: {
-              default_duration_min: defaultMin,
-              max_duration_min: maxMin,
-              allowed_change_groups: ['lighting'],
-            },
-          },
-        ],
-    payloadDigestHex: 'b'.repeat(64),
-  };
-
   const makeLeaseEnvelope = async (overrides: Record<string, unknown> = {}, kid = 'api-k1') =>
     signEnvelope(
-      ASSIST_DOMAIN_SEPARATORS.lease,
+      'nexus-assist-lease-v3',
       kid,
       {
         v: 3,
@@ -306,7 +251,7 @@ async function createFixture(opts?: FixtureOpts) {
     );
 
   const repCredEnvelope = await signEnvelope(
-    ASSIST_DOMAIN_SEPARATORS.repCred,
+    'nexus-assist-rep-cred-v3',
     'api-k1',
     {
       v: 3,
@@ -363,10 +308,7 @@ async function createFixture(opts?: FixtureOpts) {
     ridLive,
     relayUrl,
     webCommit,
-    bundleIntegrityDigest: 'a'.repeat(64),
-    reportedManufacturer: 'iBUYPOWER',
     reportedModel: 'Y70 Touch',
-    proofLevel: 1,
     repCredentialEnvelope: repCredEnvelope,
     leaseEnvelope,
     repId: 'rep-1',
@@ -379,7 +321,6 @@ async function createFixture(opts?: FixtureOpts) {
     estimatedServerNowSec: baseServerSec + 2,
     serverTimeSec: baseServerSec,
     monoReqStartSec: 0,
-    directory,
     signWithConsoleKey: (msg) => kCon.sign(msg),
     renewLease: renewLeaseSpy,
     endSession: endSessionSpy,
@@ -410,7 +351,6 @@ async function createFixture(opts?: FixtureOpts) {
     apiKey,
     devKey,
     kCon,
-    directory,
     handoff,
     sockets,
     baseServerSec,
@@ -749,11 +689,10 @@ describe('Group 1: Handshake, Attempt Budget (H4, L2), ADa, Low-Order Ya & Pre-A
     expect(initRef.every((b) => b === 0)).toBe(true);
   });
 
-  it('rejects every ServerCPace ADa mismatch and revoked web_commit', async () => {
+  it('rejects every ServerCPace ADa mismatch', async () => {
     const otherDevKey = await generateP256KeyPair();
     const cases: Array<{
       name: string;
-      revokedCommit?: boolean;
       mutateAdA: (
         base: Parameters<typeof buildInitiatorAd>[0],
       ) => Uint8Array<ArrayBuffer>;
@@ -773,15 +712,12 @@ describe('Group 1: Handshake, Attempt Budget (H4, L2), ADa, Low-Order Ya & Pre-A
       { name: 'device_key_spki_der mismatch', mutateAdA: (b) => buildInitiatorAd({ ...b, deviceKeySpkiDer: otherDevKey.spkiDer }) },
       { name: 'console_key_fp', mutateAdA: (b) => buildInitiatorAd({ ...b, consoleKeyFp: otherDevKey.fpBytes }) },
       { name: 'web_commit', mutateAdA: (b) => buildInitiatorAd({ ...b, webCommit: 'f'.repeat(40) }) },
-      { name: 'revoked_web_commit', revokedCommit: true, mutateAdA: (b) => buildInitiatorAd(b) },
       { name: 'rep_cred_hash', mutateAdA: (b) => buildInitiatorAd({ ...b, repCredHash: new Uint8Array(32).fill(0xee) }) },
       { name: 'lease_hash', mutateAdA: (b) => buildInitiatorAd({ ...b, leaseHash: new Uint8Array(32).fill(0xdd) }) },
     ];
 
     for (const tc of cases) {
-      const fixture = await createFixture({
-        revokedWebCommits: tc.revokedCommit ? ['0123456789abcdef0123456789abcdef01234567'] : [],
-      });
+      const fixture = await createFixture();
       const session = new SupportSession(fixture.handoff, {
         webSocketFactory: (u, p) => {
           const s = new FakeWebSocket(u, p);
@@ -1626,24 +1562,10 @@ describe('Group 4: Brand Policy Bounds, Lease Renewal Validation (H5), Expiry & 
     vi.useRealTimers();
   });
 
-  it('fails closed in constructor on missing brand or invalid session_policy (H5)', async () => {
-    const missing = await createFixture({ omitBrandFromDir: true });
-    expect(() => new SupportSession(missing.handoff)).toThrow(/not found in verified directory/);
-
-    const badOrder = await createFixture({ defaultDurationMin: 90, maxDurationMin: 60 });
-    expect(() => new SupportSession(badOrder.handoff)).toThrow(/Invalid brand session_policy/);
-
-    const overCap = await createFixture({ defaultDurationMin: 60, maxDurationMin: 121 });
-    expect(() => new SupportSession(overCap.handoff)).toThrow(/Invalid brand session_policy/);
-
-    const zeroDefault = await createFixture({ defaultDurationMin: 0, maxDurationMin: 60 });
-    expect(() => new SupportSession(zeroDefault.handoff)).toThrow(/Invalid brand session_policy/);
-  });
-
-  it('enforces default=60/max=60 (no extension) and default=60/max=75 (+15m ok, +30m rejected, 2nd extension rejected)', async () => {
-    // Case A: default=60, max=60 -> extension_approved ignored; renewed lease increasing max_session_exp tears down.
+  it('enforces one extension of at most 30 minutes within the 2 hour cap', async () => {
+    // Case A: a 2 hour session cannot be extended; a renewed lease that tries tears down.
     {
-      const fixture = await createFixture({ defaultDurationMin: 60, maxDurationMin: 60 });
+      const fixture = await createFixture({ defaultDurationMin: 120 });
       const session = new SupportSession(fixture.handoff, {
         webSocketFactory: (u, p) => {
           const s = new FakeWebSocket(u, p);
@@ -1686,9 +1608,9 @@ describe('Group 4: Brand Policy Bounds, Lease Renewal Validation (H5), Expiry & 
       expect(session.getSnapshot().endReason).toBe('invalid_renewed_lease');
     }
 
-    // Case B: default=60, max=75 -> +15m succeeds, second extension rejected; +30m rejected.
+    // Case B: +15m succeeds, a second extension is rejected.
     {
-      const fixture = await createFixture({ defaultDurationMin: 60, maxDurationMin: 75 });
+      const fixture = await createFixture({ defaultDurationMin: 60 });
       const session = new SupportSession(fixture.handoff, {
         webSocketFactory: (u, p) => {
           const s = new FakeWebSocket(u, p);
@@ -1748,9 +1670,9 @@ describe('Group 4: Brand Policy Bounds, Lease Renewal Validation (H5), Expiry & 
       expect(session.getSnapshot().state).toBe('ENDED');
     }
 
-    // Case C: default=60, max=75 -> +30m exceeds brandMaxSec (75m) -> rejected!
+    // Case C: an extension of more than 30 minutes is rejected.
     {
-      const fixture = await createFixture({ defaultDurationMin: 60, maxDurationMin: 75 });
+      const fixture = await createFixture({ defaultDurationMin: 60 });
       const session = new SupportSession(fixture.handoff, {
         webSocketFactory: (u, p) => {
           const s = new FakeWebSocket(u, p);
@@ -1760,21 +1682,21 @@ describe('Group 4: Brand Policy Bounds, Lease Renewal Validation (H5), Expiry & 
         nowMonoSec: () => fixture.monoSec,
       });
       await driveToActive(fixture, session);
-      const ext30 = fixture.handoff.initialLeaseIat! + 90 * 60;
+      const tooLong = fixture.handoff.maxSessionExp + 30 * 60 + 1;
       fixture.renewLeaseSpy.mockImplementationOnce(async (nextSeq: number) => {
         const nowEst = fixture.baseServerSec + Math.floor(fixture.monoSec);
         const env = await fixture.makeLeaseEnvelope({
           seq: nextSeq,
           iat: nowEst,
           exp: nowEst + 180,
-          max_session_exp: ext30,
+          max_session_exp: tooLong,
         });
         return {
           lease: bytesToBase64Url(env),
           seq: nextSeq,
           iat: nowEst,
           exp: nowEst + 180,
-          max_session_exp: ext30,
+          max_session_exp: tooLong,
           server_time: nowEst,
           next_renew_challenge: bytesToBase64Url(new Uint8Array(32).fill(nextSeq)),
         };
@@ -1784,10 +1706,9 @@ describe('Group 4: Brand Policy Bounds, Lease Renewal Validation (H5), Expiry & 
     }
   });
 
-  it('rejects renewed leases violating max_bytes continuity, exp > max_session_exp, lifetime > 180s, seq <= leaseSeq, tuple mismatch, expired K_dir, or revoked kid, and clamps leaseDeadlineMonoSec to 180s (H5)', async () => {
+  it('rejects renewed leases violating max_bytes continuity, exp > max_session_exp, lifetime > 180s, seq <= leaseSeq, tuple mismatch, and clamps leaseDeadlineMonoSec to 180s (H5)', async () => {
     const badCases: Array<{
       name: string;
-      opts?: FixtureOpts;
       leaseOverrides: (baseServerSec: number) => Record<string, unknown>;
     }> = [
       { name: 'max_bytes changed', leaseOverrides: () => ({ max_bytes: 123_456 }) },
@@ -1795,12 +1716,10 @@ describe('Group 4: Brand Policy Bounds, Lease Renewal Validation (H5), Expiry & 
       { name: 'lifetime > 180s', leaseOverrides: (s) => ({ iat: s, exp: s + 181 }) },
       { name: 'non-monotonic seq', leaseOverrides: () => ({ seq: 1 }) },
       { name: 'rid_rest mismatch', leaseOverrides: () => ({ rid_rest: bytesToBase64Url(new Uint8Array(16).fill(0x99)) }) },
-      { name: 'expired K_dir', opts: { dirExpiresOffsetSec: -10 }, leaseOverrides: () => ({}) },
-      { name: 'revoked kid', opts: { revokedApiKids: ['api-k1'] }, leaseOverrides: () => ({}) },
     ];
 
     for (const tc of badCases) {
-      const fixture = await createFixture(tc.opts);
+      const fixture = await createFixture();
       const session = new SupportSession(fixture.handoff, {
         webSocketFactory: (u, p) => {
           const s = new FakeWebSocket(u, p);

@@ -1,17 +1,22 @@
-// Messages between the rep page and the console frame it embeds.
-// The secret digits stay in the console origin; only the public bind id,
-// the locator and the tab code cross the frame boundary.
+// Messages between the rep page and the console frame it embeds. The secret digits never leave the
+// console origin, and the rep's account token never enters it.
 
 import { isLocator4 } from './encoding';
 
 export const CLAIM_REQUEST_TYPE = 'nexus-assist/claim-request';
+export const CLAIM_GRANTED_TYPE = 'nexus-assist/claim-granted';
 export const FRAME_STATE_TYPE = 'nexus-assist/frame-state';
 
 export interface ClaimRequestMessage {
   type: typeof CLAIM_REQUEST_TYPE;
-  bindId: string;
   locator4: string;
-  tabCode: string;
+  /** Base64url of the console key's 91-byte P-256 SPKI DER. */
+  consoleKeySpkiDer: string;
+}
+
+export interface ClaimGrantedMessage {
+  type: typeof CLAIM_GRANTED_TYPE;
+  grant: unknown;
 }
 
 /** idle: nothing claimed (or the session is over); busy: a claim is under way; active: dashboard live. */
@@ -22,22 +27,24 @@ export interface FrameStateMessage {
   state: FrameState;
 }
 
-const BIND_ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
-const TAB_CODE_RE = /^[0-9A-F]{4}-[0-9A-F]{4}$/;
-
-export function isBindId(value: unknown): value is string {
-  return typeof value === 'string' && BIND_ID_RE.test(value);
-}
+const CONSOLE_KEY_RE = /^[A-Za-z0-9_-]{122}$/;
 
 export function parseClaimRequest(data: unknown): ClaimRequestMessage | null {
   if (!data || typeof data !== 'object') return null;
   const d = data as Record<string, unknown>;
-  const keys = Object.keys(d).sort().join(',');
-  if (keys !== 'bindId,locator4,tabCode,type') return null;
-  if (d.type !== CLAIM_REQUEST_TYPE) return null;
-  if (!isBindId(d.bindId) || !isLocator4(d.locator4)) return null;
-  if (typeof d.tabCode !== 'string' || !TAB_CODE_RE.test(d.tabCode)) return null;
-  return { type: CLAIM_REQUEST_TYPE, bindId: d.bindId, locator4: d.locator4, tabCode: d.tabCode };
+  if (Object.keys(d).sort().join(',') !== 'consoleKeySpkiDer,locator4,type') return null;
+  if (d.type !== CLAIM_REQUEST_TYPE || !isLocator4(d.locator4)) return null;
+  if (typeof d.consoleKeySpkiDer !== 'string' || !CONSOLE_KEY_RE.test(d.consoleKeySpkiDer)) return null;
+  return { type: CLAIM_REQUEST_TYPE, locator4: d.locator4, consoleKeySpkiDer: d.consoleKeySpkiDer };
+}
+
+/** Returns the grant from a claim-granted message; the caller checks its fields. */
+export function parseClaimGranted(data: unknown): { grant: Record<string, unknown> } | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as Record<string, unknown>;
+  if (Object.keys(d).sort().join(',') !== 'grant,type' || d.type !== CLAIM_GRANTED_TYPE) return null;
+  if (!d.grant || typeof d.grant !== 'object' || Array.isArray(d.grant)) return null;
+  return { grant: d.grant as Record<string, unknown> };
 }
 
 export function parseFrameState(data: unknown): FrameState | null {
@@ -97,19 +104,18 @@ function normalizeOrigin(raw: string | undefined): string {
   }
 }
 
-/**
- * Origin of the console frame, as seen from the rep page. The build-time
- * override covers hosts whose ports differ; otherwise it is the rep host
- * with a `console.` prefix (assist.hellonexus.com ->
- * console.assist.hellonexus.com).
- */
+const REP_LABEL = 'assist.';
+const CONSOLE_LABEL = 'assist-console.';
+
+/** Origin of the console frame, as seen from the rep page: assist.X embeds assist-console.X. */
 export function resolveConsoleOrigin(
   location: { protocol: string; host: string },
   override?: string,
 ): string {
   const configured = normalizeOrigin(override);
   if (configured) return configured;
-  return normalizeOrigin(`${location.protocol}//console.${location.host}`);
+  if (!location.host.startsWith(REP_LABEL)) return '';
+  return normalizeOrigin(`${location.protocol}//${CONSOLE_LABEL}${location.host.slice(REP_LABEL.length)}`);
 }
 
 /** Origin of the rep page, as seen from the console frame. */
@@ -119,6 +125,6 @@ export function resolveRepOrigin(
 ): string {
   const configured = normalizeOrigin(override);
   if (configured) return configured;
-  if (!location.host.startsWith('console.')) return '';
-  return normalizeOrigin(`${location.protocol}//${location.host.slice('console.'.length)}`);
+  if (!location.host.startsWith(CONSOLE_LABEL)) return '';
+  return normalizeOrigin(`${location.protocol}//${REP_LABEL}${location.host.slice(CONSOLE_LABEL.length)}`);
 }

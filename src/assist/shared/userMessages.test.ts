@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endReasonKey, errorKey, UserFacingError } from './userMessages';
+import { endReasonKey, errorKey } from './userMessages';
 
 describe('endReasonKey', () => {
   it('maps known codes and hides everything else, including customer-written text', () => {
@@ -19,12 +19,8 @@ describe('errorKey', () => {
     expect(errorKey({ status: 400 }, 'rep')).toBe('assist.rep.errorGeneric');
   });
 
-  it('passes a failure that already names its locale key', () => {
-    expect(errorKey(new UserFacingError('assist.rep.connect.errorVerify'), 'rep')).toBe('assist.rep.connect.errorVerify');
-  });
-
   it('treats a network failure as unreachable and any other error as generic', () => {
     expect(errorKey(new TypeError('Failed to fetch'), 'console')).toBe('assist.error.unavailable');
-    expect(errorKey(new Error('proof_level 1 is below brand min_level 2'), 'console')).toBe('assist.console.errorGeneric');
+    expect(errorKey(new Error('lease.max_session_exp exceeds the session cap'), 'console')).toBe('assist.console.errorGeneric');
   });
 });

@@ -100,7 +100,7 @@ function parseFrameOrigin(raw: string | undefined): string | null {
 }
 
 function parseExactWssOrigins(raw: string | undefined): string[] {
-  const items = (raw ?? 'wss://relay.hellonexus.com')
+  const items = (raw ?? 'wss://relay-us.hellonexus.com')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
@@ -132,7 +132,6 @@ function parseExactWssOrigins(raw: string | undefined): string[] {
 
 function assistSriAndManifestPlugin(): Plugin {
   const apiOrigin = parseExactHttpsOrigin(process.env.VITE_API_URL) ?? 'https://api.hellonexus.com'
-  const directoryOrigin = parseExactHttpsOrigin(process.env.VITE_ASSIST_DIRECTORY_URL)
   const relayOrigins = parseExactWssOrigins(process.env.VITE_ASSIST_RELAY_ORIGINS)
   const consoleFrameOrigin = parseFrameOrigin(process.env.VITE_ASSIST_CONSOLE_ORIGIN)
 
@@ -155,9 +154,6 @@ function assistSriAndManifestPlugin(): Plugin {
         return html
       }
       const connectSources = ["'self'", apiOrigin]
-      if (directoryOrigin && !connectSources.includes(directoryOrigin)) {
-        connectSources.push(directoryOrigin)
-      }
       for (const ro of relayOrigins) {
         if (!connectSources.includes(ro)) connectSources.push(ro)
       }
@@ -177,13 +173,11 @@ function assistSriAndManifestPlugin(): Plugin {
         rep: string[]
         console: string[]
         apiOrigin: string
-        directoryOrigin: string | null
         relayOrigins: string[]
       } = {
         rep: [],
         console: [],
         apiOrigin,
-        directoryOrigin,
         relayOrigins,
       }
 

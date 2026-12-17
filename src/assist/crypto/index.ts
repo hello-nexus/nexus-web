@@ -49,7 +49,6 @@ export {
   computeInitTranscriptHash,
   computeResumptionInitMac,
   computeResumptionTranscriptHash,
-  computeTabCode,
   computeTranscriptHash,
   verifyResumptionInitMac,
 } from './transcript.ts';

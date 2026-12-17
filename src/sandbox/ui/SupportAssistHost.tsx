@@ -5,10 +5,11 @@
 //   ('idle' | 'code_shown' | 'connected' | 'ended') via `statechange`.
 // - The worker never sees the 10-digit code, rep identity, receipts, or any
 //   approval/offer control.
-// - Approvals (identity and session extension) are native prompts: this element
-//   only shows that a native prompt is waiting and never renders an approve button.
+// - Approvals (identity and session extension) happen in Nexus's own in-app
+//   Allow or Deny prompt: this element only shows that approval is waiting
+//   and never renders an approve button.
 // - Get code / New code act only on a trusted click; the rep's incoming connection
-//   is decided in the native identity prompt.
+//   is decided in the in-app Allow or Deny prompt.
 
 import {
   useCallback,
@@ -27,6 +28,7 @@ import {
   useSupportAssistContext,
 } from '../supportAssistContext';
 import {
+  ASSIST_UNAVAILABLE_ERROR,
   SUPPORT_ASSIST_CONSENT_VERSION,
   approveSupportAssistApp,
   cancelSupportAssistOffer,
@@ -77,7 +79,7 @@ function toCoarseState(state: AssistSessionState): CoarseWorkerState {
 
 function isEligibilityRenderable(e: AssistAppEligibility): boolean {
   if (!e.marketplaceVerified || !e.declaresSupportAssist) return false;
-  if (e.directoryListed === false || e.pcEligible === false) return false;
+  if (e.availability === 'not_offered' || e.pcEligible === false) return false;
   return true;
 }
 
@@ -231,7 +233,7 @@ export function SupportAssistHost(p: HostProps) {
     if (list) setReceiptList(list);
   }, []);
 
-  // Initial eligibility check (local only; makes zero directory fetches before approval).
+  // Local only until the user approves the app.
   useEffect(() => {
     if (!canAttempt || !appId) {
       setEligibility(null);
@@ -308,7 +310,7 @@ export function SupportAssistHost(p: HostProps) {
     return undefined;
   }, [renderable, approved, currentState]);
 
-  // The click is the consent: the offer carries the consent version and the native identity prompt decides.
+  // The click is the consent: the offer carries the consent version and the in-app Allow or Deny prompt decides.
   const handleGetCode = useCallback(async (mode: 'get_code' | 'new_code', e: ReactMouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     if (!isTrustedClick(e)) return;
@@ -330,7 +332,9 @@ export function SupportAssistHost(p: HostProps) {
 
       const offer = await startSupportAssistOffer(appId, SUPPORT_ASSIST_CONSENT_VERSION);
       if (!offer.ok || !offer.displayCode) {
-        setError(offer.error ?? t('assist.host.error.offerFailed'));
+        setError(offer.error === ASSIST_UNAVAILABLE_ERROR
+          ? t('assist.error.unavailable')
+          : offer.error ?? t('assist.host.error.offerFailed'));
         return;
       }
 
@@ -338,7 +342,7 @@ export function SupportAssistHost(p: HostProps) {
       setEligibility((prev) => (prev ? {
         ...prev,
         approved: true,
-        directoryListed: true,
+        availability: 'available',
         brandId: offer.brandId ?? prev.brandId,
         brandName: offer.brandName ?? prev.brandName,
       } : prev));
@@ -620,7 +624,7 @@ export function SupportAssistHost(p: HostProps) {
             </>
           )}
 
-          {/* Waiting for native identity approval (never shows an approve button or rep identity) */}
+          {/* Waiting for in-app identity approval (never shows an approve button or rep identity) */}
           {approved && currentState === 'awaiting_identity_approval' && (
             <>
               <div data-testid="support-assist-native-approval-wait">

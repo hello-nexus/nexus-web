@@ -1,21 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { endReasonKey, errorKey, UserFacingError } from '../shared/userMessages';
+import { endReasonKey, errorKey } from '../shared/userMessages';
 import { Button } from '../../components/common/Button/Button';
 import { Notice, NoticeHeadline, NoticeSecondary } from '../../components/common/Notice/Notice';
 import { TextInput } from '../../components/common/TextInput/TextInput';
 import { useTranslation } from '../../lib/i18n';
 import { probeX25519Support } from '../crypto';
-import {
-  createConsoleDirectoryWatermarkStore,
-  fetchAndVerifyBrandDirectory,
-  type DirectoryWatermarkStore,
-  type VerifiedBrandDirectory,
-} from '../shared/directory';
 import { isSecret6 } from '../shared/encoding';
 import {
   CLAIM_REQUEST_TYPE,
   FRAME_STATE_TYPE,
   formatCustomerCode,
+  isTrustedMessage,
+  parseClaimGranted,
   resolveRepOrigin,
   splitCustomerCode,
   type ClaimRequestMessage,
@@ -23,11 +19,11 @@ import {
   type FrameStateMessage,
 } from '../shared/embedProtocol';
 import {
-  ConsoleApiError,
   createConsoleApiClient,
-  verifyRedemptionResponse,
+  nowMonoSec,
+  verifyClaimGrant,
+  type ClaimGrant,
   type ConsoleApiClient,
-  type ConsoleBindRegistration,
 } from './consoleApi';
 import { generateConsoleKey, type ConsoleKeyHandle } from './consoleCrypto';
 import {
@@ -41,24 +37,13 @@ import { CobrowseViewer } from '../viewer/CobrowseViewer';
 import { SupportSession, type SupportSessionSnapshot } from './supportSession';
 import styles from '../rep/RepApp.module.scss';
 
-export interface ConsoleBootstrapConfig {
-  directoryUrl: string;
-  pinnedDirKeys: Readonly<Record<string, string | Uint8Array>>;
-  pinnedMinVersion: number;
-  pollIntervalMs?: number;
-  /** Test seam: restart an unused bind after this long instead of the claim-window math. */
-  bindRestartDelayMs?: number;
-  /** Exact origin of the rep page that embeds this console. Derived from this host when unset. */
-  repOrigin?: string;
-}
-
 /** The rep page that frames this console; null when the page is not framed. */
 export type ConsoleParentWindow = Pick<Window, 'postMessage'>;
 
 export interface ConsoleAppProps {
-  config: ConsoleBootstrapConfig;
+  /** Exact origin of the rep page that embeds this console. Derived from this host when unset. */
+  repOrigin?: string;
   apiClient?: ConsoleApiClient;
-  watermarkStore?: DirectoryWatermarkStore;
   fetchImpl?: typeof fetch;
   webSocketFactory?: RelayWebSocketFactory;
   onReadyForTunnel?: AssistTunnelStarter;
@@ -66,28 +51,20 @@ export interface ConsoleAppProps {
   parentWindow?: ConsoleParentWindow | null;
 }
 
-// Lifetime of an unclaimed bind.
-const BIND_TTL_MS = 120_000;
-// Time that must remain after the code is typed for the challenge and claim.
-const CLAIM_WINDOW_MS = 45_000;
-// Floor on the restart delay so a short TTL can never make the restart loop hot.
-const MIN_BIND_RESTART_DELAY_MS = 5_000;
-
 type ConsolePhase =
   | 'bootstrapping'
   | 'unsupported'
   | 'not_embedded'
-  | 'waiting_claim'
-  | 'redeeming'
+  | 'code_field'
+  | 'claiming'
   | 'code_entry'
   | 'handoff_ready'
   | 'ended'
   | 'error';
 
 export function ConsoleApp({
-  config,
+  repOrigin: repOriginOverride,
   apiClient,
-  watermarkStore,
   fetchImpl = fetch,
   webSocketFactory,
   onReadyForTunnel,
@@ -96,23 +73,10 @@ export function ConsoleApp({
 }: ConsoleAppProps) {
   const { t } = useTranslation();
   const api = useMemo(() => apiClient ?? createConsoleApiClient({ fetchImpl }), [apiClient, fetchImpl]);
-  const store = useMemo(
-    () => watermarkStore ?? createConsoleDirectoryWatermarkStore(),
-    [watermarkStore],
-  );
-  const pollIntervalMs = Math.max(1000, config.pollIntervalMs ?? 1500);
 
   const [phase, setPhase] = useState<ConsolePhase>('bootstrapping');
   const [error, setError] = useState<string | null>(null);
-  const [directoryPersistence, setDirectoryPersistence] = useState<'indexeddb' | 'memory' | null>(null);
-  const [bindInfo, setBindInfo] = useState<ConsoleBindRegistration | null>(null);
-  const [readyClaim, setReadyClaim] = useState<{
-    bindId: string;
-    claimRedeemCode: string;
-    redeemChallenge: string;
-  } | null>(null);
   const [codeInput, setCodeInput] = useState('');
-  const [claimSent, setClaimSent] = useState(false);
   const [handoff, setHandoff] = useState<AssistConsoleHandoffContext | null>(null);
   const [secretDigits, setSecretDigits] = useState('');
   const [submittingCode, setSubmittingCode] = useState(false);
@@ -120,18 +84,16 @@ export function ConsoleApp({
   const [activeTransport, setActiveTransport] = useState<CobrowseTransport | null>(null);
 
   const kConRef = useRef<ConsoleKeyHandle | null>(null);
-  const directoryRef = useRef<VerifiedBrandDirectory | null>(null);
-  const pollChallengeRef = useRef<string | null>(null);
   const sessionRef = useRef<SupportSession | null>(null);
   const serviceVersionRef = useRef('');
   const endingSessionRef = useRef(false);
   const cancelledRef = useRef(false);
   // The secret digits live only here, in console-origin memory, until the handshake consumes them.
   const pendingSecretRef = useRef('');
-  const bindReceivedAtRef = useRef(0);
+  const claimSentAtSecRef = useRef(0);
   const repOrigin = useMemo(
-    () => resolveRepOrigin(window.location, config.repOrigin),
-    [config.repOrigin],
+    () => resolveRepOrigin(window.location, repOriginOverride),
+    [repOriginOverride],
   );
 
   const disposeConsoleKey = useCallback(() => {
@@ -139,16 +101,13 @@ export function ConsoleApp({
     kConRef.current = null;
   }, []);
 
-  const startBootstrap = useCallback(async (options: { keepCode?: boolean } = {}) => {
+  const startBootstrap = useCallback(async () => {
     cancelledRef.current = false;
     endingSessionRef.current = false;
     setPhase('bootstrapping');
     setError(null);
-    setBindInfo(null);
-    setClaimSent(false);
-    if (!options.keepCode) setCodeInput('');
+    setCodeInput('');
     pendingSecretRef.current = '';
-    setReadyClaim(null);
     setHandoff(null);
     setSecretDigits('');
     setSessionSnap(null);
@@ -171,54 +130,18 @@ export function ConsoleApp({
         return;
       }
 
-      // Spec Section 6.1: directory URL is a required build-time setting with no default.
-      if (!config.directoryUrl.trim()) {
-        throw new UserFacingError('assist.console.errorDirectoryUrlMissing');
-      }
-
-      // Spec Section 6.1: fetch and verify K_dir-signed brand directory before code entry.
-      const { directory, persistence } = await fetchAndVerifyBrandDirectory(
-        config.directoryUrl,
-        {
-          pinnedDirKeys: config.pinnedDirKeys,
-          pinnedMinVersion: config.pinnedMinVersion,
-          watermarkStore: store,
-        },
-        fetchImpl,
-      );
-      if (cancelledRef.current) return;
-      directoryRef.current = directory;
-      setDirectoryPersistence(persistence);
-
       // Spec Section 3.4 step 1: generate non-extractable ECDSA P-256 K_con in memory.
       const kCon = await generateConsoleKey();
       if (cancelledRef.current) return;
       kConRef.current = kCon;
-
-      const registration = await api.registerBind(kCon);
-      if (cancelledRef.current) return;
-      bindReceivedAtRef.current = performance.now();
-      pollChallengeRef.current = registration.poll_challenge;
-      setBindInfo(registration);
-      setPhase('waiting_claim');
+      setPhase('code_field');
     } catch (err) {
       disposeConsoleKey();
       if (cancelledRef.current) return;
       setError(t(errorKey(err, 'console')));
       setPhase('error');
     }
-  }, [
-    api,
-    config.directoryUrl,
-    config.pinnedDirKeys,
-    config.pinnedMinVersion,
-    disposeConsoleKey,
-    fetchImpl,
-    parentWindow,
-    repOrigin,
-    store,
-    t,
-  ]);
+  }, [disposeConsoleKey, parentWindow, repOrigin, t]);
 
   // startBootstrap changes with the language; a language change must not restart the session.
   const startBootstrapRef = useRef(startBootstrap);
@@ -247,82 +170,6 @@ export function ConsoleApp({
     };
   }, [disposeConsoleKey]);
 
-  // Poll bind status at >= 1s intervals until ready, then redeem and verify.
-  useEffect(() => {
-    if (phase !== 'waiting_claim' || !bindInfo || !claimSent) return;
-    let active = true;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-
-    const scheduleNext = () => {
-      if (!active) return;
-      timer = setTimeout(() => void tick(), pollIntervalMs);
-    };
-
-    const tick = async () => {
-      if (!active || !kConRef.current) return;
-      const kCon = kConRef.current;
-      try {
-        let challenge = pollChallengeRef.current;
-        if (!challenge) {
-          const fresh = await api.fetchPollChallenge(bindInfo.bind_id);
-          if (!active) return;
-          challenge = fresh.poll_challenge;
-        }
-        pollChallengeRef.current = null;
-
-        const pollResp = await api.pollBind(kCon, bindInfo.bind_id, challenge);
-        if (!active) return;
-
-        if (pollResp.status === 'pending') {
-          pollChallengeRef.current = pollResp.next_poll_challenge;
-          scheduleNext();
-          return;
-        }
-
-        // status === 'ready': transition to redeeming effect.
-        setReadyClaim({
-          bindId: bindInfo.bind_id,
-          claimRedeemCode: pollResp.claim_redeem_code,
-          redeemChallenge: pollResp.redeem_challenge,
-        });
-        setPhase('redeeming');
-      } catch (err) {
-        if (!active) return;
-        const isTerminal =
-          (err instanceof ConsoleApiError &&
-            (err.status === 404 || err.status === 409 || err.status === 410)) ||
-          Date.now() / 1000 >= bindInfo.expires_at;
-        if (isTerminal) {
-          disposeConsoleKey();
-          setError(t(errorKey(err, 'console')));
-          setPhase('error');
-          return;
-        }
-        // Spec Section 3.4 step 3: on transient poll error while bind_id is unexpired,
-        // clear the consumed challenge so the next tick fetches a fresh /poll/challenge.
-        pollChallengeRef.current = null;
-        scheduleNext();
-      }
-    };
-
-    scheduleNext();
-    return () => {
-      active = false;
-      if (timer) clearTimeout(timer);
-    };
-  }, [api, bindInfo, claimSent, disposeConsoleKey, phase, pollIntervalMs, t]);
-
-  // Restart an unused bind early enough that a code typed just before the
-  // restart still has its claim window. Measured on the local monotonic clock
-  // from receipt, so a skewed wall clock cannot move it.
-  useEffect(() => {
-    if (phase !== 'waiting_claim' || !bindInfo || claimSent) return;
-    const elapsed = performance.now() - bindReceivedAtRef.current;
-    const delay = config.bindRestartDelayMs ?? Math.max(MIN_BIND_RESTART_DELAY_MS, BIND_TTL_MS - CLAIM_WINDOW_MS - elapsed);
-    const timer = setTimeout(() => void startBootstrap({ keepCode: true }), delay);
-    return () => clearTimeout(timer);
-  }, [bindInfo, claimSent, config.bindRestartDelayMs, phase, startBootstrap]);
-
   const postToParent = useCallback(
     (message: ClaimRequestMessage | FrameStateMessage) => {
       if (!parentWindow || !repOrigin) return;
@@ -333,7 +180,8 @@ export function ConsoleApp({
 
   const handleSubmitCode = (e: FormEvent) => {
     e.preventDefault();
-    if (!bindInfo) return;
+    const kCon = kConRef.current;
+    if (!kCon) return;
     const split = splitCustomerCode(codeInput);
     if (!split) {
       setError(t('assist.console.code.error'));
@@ -342,65 +190,43 @@ export function ConsoleApp({
     setError(null);
     pendingSecretRef.current = split.secret6;
     setCodeInput('');
-    setClaimSent(true);
-    // Only the bind id, the locator and the tab code leave this origin.
+    setPhase('claiming');
+    claimSentAtSecRef.current = nowMonoSec();
+    // Only the locator and the public half of the console key leave this origin.
     postToParent({
       type: CLAIM_REQUEST_TYPE,
-      bindId: bindInfo.bind_id,
       locator4: split.locator4,
-      tabCode: bindInfo.tab_code,
+      consoleKeySpkiDer: kCon.spkiDerBase64Url,
     });
   };
 
-  // Redeem the reserved claim with K_con PoP and verify rep_credential + lease.
+  // The rep page claims with the rep's account and hands back the grant for this console key.
   useEffect(() => {
-    if (phase !== 'redeeming' || !readyClaim) return;
-    let active = true;
-
-    const doRedeem = async () => {
+    if (phase !== 'claiming') return;
+    const onMessage = (event: MessageEvent) => {
+      if (!isTrustedMessage(event, repOrigin, parentWindow)) return;
+      const granted = parseClaimGranted(event.data);
       const kCon = kConRef.current;
-      const dir = directoryRef.current;
-      if (!kCon || !dir) return;
+      if (!granted || !kCon) return;
       try {
-        const { response, monoReqStartSec, monoReqEndSec } = await api.redeemClaim(
+        const verified = verifyClaimGrant({
+          grant: granted.grant as unknown as ClaimGrant,
           kCon,
-          readyClaim.bindId,
-          readyClaim.claimRedeemCode,
-          readyClaim.redeemChallenge,
-        );
-        if (!active) return;
-
-        const verified = await verifyRedemptionResponse({
-          response,
-          kCon,
-          directory: dir,
-          monoReqStartSec,
-          monoReqEndSec,
+          monoReqStartSec: claimSentAtSecRef.current,
+          monoReqEndSec: nowMonoSec(),
         });
-        if (!active) return;
-
-        const ctx = buildConsoleHandoffContext({
-          verified,
-          kCon,
-          directory: dir,
-          api,
-        });
-        setHandoff(ctx);
-        setReadyClaim(null);
+        setHandoff(buildConsoleHandoffContext({ verified, kCon, api }));
         setPhase('code_entry');
       } catch (err) {
-        if (!active) return;
+        pendingSecretRef.current = '';
         disposeConsoleKey();
         setError(t(errorKey(err, 'console')));
         setPhase('error');
       }
     };
-
-    void doRedeem();
-    return () => {
-      active = false;
-    };
-  }, [api, disposeConsoleKey, phase, readyClaim, t]);
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [api, disposeConsoleKey, parentWindow, phase, repOrigin, t]);
 
   const startSession = useCallback(async (clean: string) => {
     if (!handoff) return;
@@ -463,7 +289,7 @@ export function ConsoleApp({
   };
 
   // The customer code was entered once, up front: start the secure session
-  // as soon as the approved claim has been redeemed and verified.
+  // as soon as the claim is granted.
   useEffect(() => {
     if (phase !== 'code_entry' || !handoff || !pendingSecretRef.current) return;
     const secret = pendingSecretRef.current;
@@ -474,10 +300,7 @@ export function ConsoleApp({
   // Tell the rep page when the live view is up so it can give the frame the whole window.
   const frameState: FrameState = activeTransport
     ? 'active'
-    : phase === 'redeeming' ||
-        phase === 'code_entry' ||
-        phase === 'handoff_ready' ||
-        (phase === 'waiting_claim' && claimSent)
+    : phase === 'claiming' || phase === 'code_entry' || phase === 'handoff_ready'
       ? 'busy'
       : 'idle';
   useEffect(() => {
@@ -533,12 +356,6 @@ export function ConsoleApp({
           </Notice>
         )}
 
-        {directoryPersistence === 'memory' && (
-          <span className={`${styles.badge} ${styles.badgeWarn}`} data-testid="dir-memory-fallback">
-            {t('assist.console.directoryMemoryFallback')}
-          </span>
-        )}
-
         {phase === 'bootstrapping' && (
           <p className={styles.subtitle}>{t('assist.console.preparing')}</p>
         )}
@@ -556,7 +373,7 @@ export function ConsoleApp({
           </Notice>
         )}
 
-        {phase === 'waiting_claim' && bindInfo && !claimSent && (
+        {phase === 'code_field' && (
           <form
             className={styles.form}
             data-testid="console-code-field"
@@ -585,13 +402,7 @@ export function ConsoleApp({
           </form>
         )}
 
-        {phase === 'waiting_claim' && claimSent && (
-          <p className={styles.subtitle} role="status" data-testid="console-waiting-passkey">
-            {t('assist.console.waitingHandshake')}
-          </p>
-        )}
-
-        {phase === 'redeeming' && (
+        {phase === 'claiming' && (
           <p className={styles.subtitle} role="status">
             {t('assist.console.connecting')}
           </p>
@@ -611,16 +422,12 @@ export function ConsoleApp({
                   <span className={styles.metaLabel}>{t('assist.rep.claim.locatorLabel')}</span>
                   <span className={styles.metaValue}>{handoff.locator4}</span>
                 </div>
-                <div className={styles.metaItem}>
-                  <span className={styles.metaLabel}>{t('assist.rep.admin.pcProofLabel')}</span>
-                  <span className={styles.metaValue} data-testid="console-pc-proof">
-                    {t('assist.pcProof.selfReportedWithModel', {
-                      model: [handoff.reportedManufacturer, handoff.reportedModel]
-                        .filter(Boolean)
-                        .join(' '),
-                    })}
-                  </span>
-                </div>
+                {handoff.reportedModel && (
+                  <div className={styles.metaItem}>
+                    <span className={styles.metaLabel}>{t('assist.console.pcLabel')}</span>
+                    <span className={styles.metaValue}>{handoff.reportedModel}</span>
+                  </div>
+                )}
               </div>
 
               {phase === 'code_entry' ? (

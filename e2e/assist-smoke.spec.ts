@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 const PORT = Number(process.env.PLAYWRIGHT_PORT ?? 9400);
 const REP_URL = `http://assist.localhost:${PORT}`;
-const CONSOLE_URL = `http://console.assist.localhost:${PORT}`;
+const CONSOLE_URL = `http://assist-console.localhost:${PORT}`;
 
 function assertFullAssistHeaders(headers: Record<string, string>, side: 'rep' | 'console' = 'rep') {
   expect(headers['cross-origin-opener-policy']).toBe('same-origin');
@@ -23,7 +23,7 @@ function assertFullAssistHeaders(headers: Record<string, string>, side: 'rep' | 
 }
 
 test.describe('Remote Assist Phase 1 web smoke', () => {
-  test('rep entry serves strict CSP, COOP, and SRI, scrubs prefilled bind_id, shows signed-out warning, and blocks non-rep paths', async ({ page, request }) => {
+  test('rep entry serves strict CSP, COOP, and SRI, asks for a sign-in, and blocks non-rep paths', async ({ page, request }) => {
     const cspErrors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error' && /content security policy/i.test(msg.text())) {
@@ -36,9 +36,7 @@ test.describe('Remote Assist Phase 1 web smoke', () => {
       route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'unauthorized' }) }),
     );
 
-    const response = await page.goto(`${REP_URL}/?bind_id=injected-evil-bind#locator_4=1234`, {
-      waitUntil: 'domcontentloaded',
-    });
+    const response = await page.goto(`${REP_URL}/`, { waitUntil: 'domcontentloaded' });
     expect(response?.status()).toBe(200);
     assertFullAssistHeaders(response?.headers() ?? {});
 
@@ -60,10 +58,6 @@ test.describe('Remote Assist Phase 1 web smoke', () => {
     }
 
     await expect(page.getByRole('heading', { name: 'Nexus Remote Assist' })).toBeVisible();
-    // L4: prefill rejection warning is visible immediately while signed out
-    await expect(page.getByText(/Prefilled claim parameters rejected/i)).toBeVisible();
-    // Prefilled query/hash MUST have been scrubbed from URL
-    expect(page.url()).toBe(`${REP_URL}/`);
     expect(cspErrors).toEqual([]);
 
     // H3: direct /src/assist/*/index.html and /sandbox.html must 404 with full assist headers
@@ -74,7 +68,7 @@ test.describe('Remote Assist Phase 1 web smoke', () => {
     }
   });
 
-  test('console entry serves strict CSP (no wildcard wss:), COOP, SRI, fails closed without directory URL, and blocks non-console paths', async ({ page, request }) => {
+  test('console entry serves strict CSP (no wildcard wss:), COOP, SRI, does nothing unframed, and blocks non-console paths', async ({ page, request }) => {
     const cspErrors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error' && /content security policy/i.test(msg.text())) {
@@ -87,7 +81,7 @@ test.describe('Remote Assist Phase 1 web smoke', () => {
     const headers = response?.headers() ?? {};
     assertFullAssistHeaders(headers, 'console');
     expect(headers['content-security-policy']).not.toMatch(/\bwss:[\s;]/);
-    expect(headers['content-security-policy']).toContain('wss://relay.hellonexus.com');
+    expect(headers['content-security-policy']).toContain('wss://relay-us.hellonexus.com');
 
     // Verify SRI on every script and stylesheet/modulepreload tag in built console entry
     const sriChecks = await page.evaluate(() => {

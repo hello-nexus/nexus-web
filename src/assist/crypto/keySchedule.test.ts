@@ -23,7 +23,6 @@ import {
   computeResumptionKeyConfirmationA,
   computeResumptionKeyConfirmationB,
   computeResumptionTranscriptHash,
-  computeTabCode,
   computeTranscriptHash,
   deriveInitialSessionKeys,
   hexToBytes,
@@ -581,17 +580,11 @@ describe('Nexus Assist v3 independent reference vectors', () => {
     }
   });
 
-  it('computes tab_code in XXXX-XXXX format and signs P-256 preimages in 64-byte IEEE P1363 format', async () => {
+  it('signs P-256 preimages in 64-byte IEEE P1363 format', async () => {
     const inp = VECTORS.handshake_v3.inputs;
-    const consoleKeyFp = hexToBytes(inp.console_key_fp_hex);
     const cNonce = hexToBytes(inp.c_nonce_hex);
     const repCredHash = hexToBytes(inp.rep_cred_hash_hex);
     const leaseHash = hexToBytes(inp.lease_hash_hex);
-
-    const code1 = await computeTabCode('dGVzdC1iaW5kLWlkLTEyMzQ', consoleKeyFp);
-    const code2 = await computeTabCode('dGVzdC1iaW5kLWlkLTEyMzQ', consoleKeyFp);
-    expect(code1).toMatch(/^[0-9A-F]{4}-[0-9A-F]{4}$/);
-    expect(code1).toBe(code2);
 
     const kp = await crypto.subtle.generateKey(
       { name: 'ECDSA', namedCurve: 'P-256' },

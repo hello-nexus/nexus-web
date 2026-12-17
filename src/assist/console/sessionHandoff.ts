@@ -1,5 +1,4 @@
-// Typed handoff between the console bootstrap (claim, directory verification,
-// secret entry) and the session (CPace handshake with the PC and the lease
+// Typed handoff between the console bootstrap (claim, secret entry) and the session (CPace handshake with the PC and the lease
 // renewal loop).
 //
 // Secrets (6-digit PRS, K_con_priv) stay in tab memory only and are never
@@ -16,13 +15,12 @@ import {
   type CPaceSession,
 } from '../crypto';
 import { isSecret6 } from '../shared/encoding';
-import type { VerifiedBrandDirectory } from '../shared/directory';
 import type {
   ConsoleApiClient,
   ConsoleEndReason,
   LeaseRenewChallengeResponse,
   LeaseRenewResponse,
-  VerifiedRedemption,
+  VerifiedClaimGrant,
 } from './consoleApi';
 import type { ConsoleKeyHandle } from './consoleCrypto';
 
@@ -38,10 +36,7 @@ export interface AssistConsoleHandoffContext {
   readonly ridLive: string;
   readonly relayUrl: string;
   readonly webCommit: string;
-  readonly bundleIntegrityDigest: string;
-  readonly reportedManufacturer: string;
   readonly reportedModel: string;
-  readonly proofLevel: number;
   readonly repCredentialEnvelope: Uint8Array<ArrayBuffer>;
   readonly leaseEnvelope: Uint8Array<ArrayBuffer>;
   readonly repId: string;
@@ -54,7 +49,6 @@ export interface AssistConsoleHandoffContext {
   readonly estimatedServerNowSec: number;
   readonly serverTimeSec?: number;
   readonly monoReqStartSec?: number;
-  readonly directory: VerifiedBrandDirectory;
   /** Signs arbitrary handshake/relay preimages with non-extractable K_con_priv. */
   readonly signWithConsoleKey: (
     message: Uint8Array<ArrayBuffer>,
@@ -76,22 +70,18 @@ export interface AssistConsoleHandoffContext {
   ) => Promise<CPaceSession>;
 }
 
-/**
- * Track 2 plug-in callback invoked once the rep enters the 6 secret digits
- * after claim redemption and K_dir verification succeed.
- */
+/** Invoked with the 6 secret digits once the claim is granted and checked. */
 export type AssistTunnelStarter = (
   handoff: AssistConsoleHandoffContext,
   secretDigits6: string,
 ) => Promise<void> | void;
 
 export function buildConsoleHandoffContext(params: {
-  verified: VerifiedRedemption;
+  verified: VerifiedClaimGrant;
   kCon: ConsoleKeyHandle;
-  directory: VerifiedBrandDirectory;
   api: ConsoleApiClient;
 }): AssistConsoleHandoffContext {
-  const { verified, kCon, directory, api } = params;
+  const { verified, kCon, api } = params;
   const { response: resp, repCredential, lease } = verified;
 
   return {
@@ -106,10 +96,7 @@ export function buildConsoleHandoffContext(params: {
     ridLive: resp.rid_live,
     relayUrl: resp.relay_url,
     webCommit: resp.web_commit,
-    bundleIntegrityDigest: verified.bundleIntegrityDigest,
-    reportedManufacturer: verified.reportedManufacturerSanitized,
     reportedModel: verified.reportedModelSanitized,
-    proofLevel: resp.proof_level,
     repCredentialEnvelope: verified.repCredentialEnvelope,
     leaseEnvelope: verified.leaseEnvelope,
     repId: repCredential.rep_id,
@@ -122,7 +109,6 @@ export function buildConsoleHandoffContext(params: {
     estimatedServerNowSec: verified.estimatedServerNowSec,
     serverTimeSec: resp.server_time,
     monoReqStartSec: verified.monoReqStartSec,
-    directory,
     signWithConsoleKey: (msg) => kCon.sign(msg),
     renewLease: (nextSeq, renewChallenge) =>
       api.renewLease(kCon, resp.session_id, nextSeq, renewChallenge),

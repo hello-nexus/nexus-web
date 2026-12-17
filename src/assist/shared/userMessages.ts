@@ -3,24 +3,9 @@
 
 type Scope = 'rep' | 'console';
 
-/** A failure whose message is already a locale key. */
-export class UserFacingError extends Error {
-  readonly key: string;
-
-  constructor(key: string) {
-    super(key);
-    this.name = 'UserFacingError';
-    this.key = key;
-  }
-}
-
 export function errorKey(err: unknown, scope: Scope): string {
-  if (err instanceof UserFacingError) return err.key;
   const generic = scope === 'rep' ? 'assist.rep.errorGeneric' : 'assist.console.errorGeneric';
   const status = (err as { status?: unknown } | null)?.status;
-  const code = (err as { code?: unknown } | null)?.code;
-  // The client's own consistency checks use 409; they are faults, not an expired code.
-  if (code === 'locator_4_mismatch' || code === 'tab_code_mismatch') return generic;
   if (typeof status === 'number') {
     if (status === 401) return 'assist.error.signedOut';
     if (status === 403) return 'assist.error.forbidden';

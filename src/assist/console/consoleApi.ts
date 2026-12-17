@@ -1,7 +1,6 @@
-// Cookieless Rep Console API client (console.assist.hellonexus.com).
-// Every fetch uses credentials: 'omit' and cache: 'no-store' (Spec Sections 1.1, 3.4, 5.1).
+// Cookieless Rep Console API client (assist-console.hellonexus.com).
+// Every fetch uses credentials: 'omit' and cache: 'no-store' (Spec Section 5.1).
 
-import { computeTabCode } from '../crypto/transcript';
 import {
   base64UrlToBytes,
   isCanonicalHex40,
@@ -10,50 +9,26 @@ import {
   isLocator4,
   sanitizeDisplayText,
 } from '../shared/encoding';
+import { parseEnvelope, requireNonEmptyString, requireSafeInt } from '../shared/envelope';
 import {
-  ASSIST_DOMAIN_SEPARATORS,
-  parseAndVerifyEnvelope,
-  requireNonEmptyString,
-  requireSafeInt,
-} from '../shared/envelope';
-import {
-  checkDirectoryFreshness,
-  isRelayUrlAllowed,
-  resolveActiveApiKey,
-  verifyAllowedConsoleBundle,
-  type VerifiedBrandDirectory,
-} from '../shared/directory';
-import {
-  buildBindPollSigMessage,
-  buildClaimRedeemSigMessage,
-  buildConsoleBindSigMessage,
   buildConsoleEndSigMessage,
   buildLeaseRenewSigMessage,
   type ConsoleKeyHandle,
 } from './consoleCrypto';
 
 const DEFAULT_API = 'https://api.hellonexus.com';
-const MAX_REDEMPTION_RTT_SEC = 15;
+const MAX_CLAIM_RTT_SEC = 15;
 const MAX_LEASE_LIFETIME_SEC = 180;
 const MAX_CLOCK_SKEW_SEC = 30;
+/** Longest session the PC, the relay and the API allow. */
+export const HARD_SESSION_CAP_SEC = 7200;
 
 export function getConsoleApiBase(): string {
   return (import.meta.env.VITE_API_URL as string | undefined) ?? DEFAULT_API;
 }
 
-export interface ConsoleBindRegistration {
-  bind_id: string;
-  console_key_fp: string;
-  tab_code: string;
-  poll_challenge: string;
-  expires_at: number;
-}
-
-export type ConsoleBindPollResponse =
-  | { status: 'pending'; next_poll_challenge: string }
-  | { status: 'ready'; claim_redeem_code: string; redeem_challenge: string };
-
-export interface ConsoleRedeemResponse {
+/** nexus-api's answer to the rep page's claim, handed to the console frame. */
+export interface ClaimGrant {
   rep_credential: string;
   lease: string;
   session_id: string;
@@ -65,9 +40,7 @@ export interface ConsoleRedeemResponse {
   rid_live: string;
   relay_url: string;
   web_commit: string;
-  reported_manufacturer?: string;
   reported_model: string;
-  proof_level: number;
   server_time: number;
   next_renew_challenge: string;
 }
@@ -104,19 +77,16 @@ export interface VerifiedLeasePayload {
   max_session_exp: number;
 }
 
-export interface VerifiedRedemption {
-  response: ConsoleRedeemResponse;
+export interface VerifiedClaimGrant {
+  response: ClaimGrant;
   repCredentialEnvelope: Uint8Array<ArrayBuffer>;
   leaseEnvelope: Uint8Array<ArrayBuffer>;
   repCredential: VerifiedRepCredentialPayload;
   lease: VerifiedLeasePayload;
   brandName: string;
-  reportedManufacturerSanitized: string;
   reportedModelSanitized: string;
-  bundleIntegrityDigest: string;
   estimatedServerNowSec: number;
   monoReqStartSec: number;
-  monoReqEndSec: number;
 }
 
 export interface LeaseRenewChallengeResponse {
@@ -150,10 +120,9 @@ export class ConsoleApiError extends Error {
 export interface ConsoleApiClientDeps {
   baseUrl?: string;
   fetchImpl?: typeof fetch;
-  nowMonoSec?: () => number;
 }
 
-function defaultNowMonoSec(): number {
+export function nowMonoSec(): number {
   if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
     return performance.now() / 1000;
   }
@@ -163,7 +132,6 @@ function defaultNowMonoSec(): number {
 export function createConsoleApiClient(deps: ConsoleApiClientDeps = {}) {
   const baseUrl = (deps.baseUrl ?? getConsoleApiBase()).replace(/\/+$/, '');
   const fetchImpl = deps.fetchImpl ?? fetch;
-  const nowMonoSec = deps.nowMonoSec ?? defaultNowMonoSec;
 
   async function postJson<T>(path: string, body?: unknown): Promise<T> {
     const res = await fetchImpl(`${baseUrl}${path}`, {
@@ -188,87 +156,6 @@ export function createConsoleApiClient(deps: ConsoleApiClientDeps = {}) {
   }
 
   return {
-    async registerBind(kCon: ConsoleKeyHandle): Promise<ConsoleBindRegistration> {
-      const challengeResp = await postJson<{ claim_bind_nonce: string; expires_at: number }>(
-        '/assist/console/bind/challenge',
-      );
-      const nonceBytes = base64UrlToBytes(challengeResp.claim_bind_nonce, 'claim_bind_nonce');
-      const sigMsg = buildConsoleBindSigMessage({
-        claimBindNonce: nonceBytes,
-        consoleKeyFpBytes: kCon.fpBytes,
-      });
-      const bindSig = await kCon.signBase64Url(sigMsg);
-
-      const bindResp = await postJson<ConsoleBindRegistration>('/assist/console/bind', {
-        console_key_spki_der: kCon.spkiDerBase64Url,
-        claim_bind_nonce: challengeResp.claim_bind_nonce,
-        bind_sig: bindSig,
-      });
-
-      if (bindResp.console_key_fp !== kCon.fpHex) {
-        throw new Error('Server returned mismatched console_key_fp');
-      }
-      const localTabCode = await computeTabCode(bindResp.bind_id, kCon.fpBytes);
-      if (bindResp.tab_code !== localTabCode) {
-        throw new Error('Server returned mismatched tab_code');
-      }
-      return bindResp;
-    },
-
-    async fetchPollChallenge(bindId: string): Promise<{ poll_challenge: string; expires_at: number }> {
-      return postJson(`/assist/console/bind/${encodeURIComponent(bindId)}/poll/challenge`);
-    },
-
-    async pollBind(
-      kCon: ConsoleKeyHandle,
-      bindId: string,
-      pollChallenge: string,
-    ): Promise<ConsoleBindPollResponse> {
-      const challengeBytes = base64UrlToBytes(pollChallenge, 'poll_challenge');
-      const sigMsg = buildBindPollSigMessage({
-        bindId,
-        pollChallenge: challengeBytes,
-        consoleKeyFpBytes: kCon.fpBytes,
-      });
-      const pollSig = await kCon.signBase64Url(sigMsg);
-      return postJson<ConsoleBindPollResponse>(
-        `/assist/console/bind/${encodeURIComponent(bindId)}/poll`,
-        {
-          poll_challenge: pollChallenge,
-          poll_sig: pollSig,
-        },
-      );
-    },
-
-    async redeemClaim(
-      kCon: ConsoleKeyHandle,
-      bindId: string,
-      claimRedeemCode: string,
-      redeemChallenge: string,
-    ): Promise<{
-      response: ConsoleRedeemResponse;
-      monoReqStartSec: number;
-      monoReqEndSec: number;
-    }> {
-      const challengeBytes = base64UrlToBytes(redeemChallenge, 'redeem_challenge');
-      const sigMsg = buildClaimRedeemSigMessage({
-        bindId,
-        claimRedeemCode,
-        redeemChallenge: challengeBytes,
-        consoleKeyFpBytes: kCon.fpBytes,
-      });
-      const redeemSig = await kCon.signBase64Url(sigMsg);
-      const monoReqStartSec = nowMonoSec();
-      const response = await postJson<ConsoleRedeemResponse>('/assist/console/claim/redeem', {
-        bind_id: bindId,
-        claim_redeem_code: claimRedeemCode,
-        redeem_challenge: redeemChallenge,
-        redeem_sig: redeemSig,
-      });
-      const monoReqEndSec = nowMonoSec();
-      return { response, monoReqStartSec, monoReqEndSec };
-    },
-
     async fetchLeaseRenewChallenge(sessionId: string): Promise<LeaseRenewChallengeResponse> {
       return postJson(`/assist/sessions/${encodeURIComponent(sessionId)}/lease/challenge`);
     },
@@ -422,113 +309,92 @@ function parseLeasePayload(p: Record<string, unknown>): VerifiedLeasePayload {
   };
 }
 
+/** True for a wss:// support relay address without credentials, query or fragment. */
+export function isSupportRelayUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return (
+      u.protocol === 'wss:' &&
+      u.pathname === '/ws/support' &&
+      !u.username &&
+      !u.password &&
+      !u.search &&
+      !u.hash
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Performs independent field-by-field verification of the redemption response,
- * rep_credential, and lease against K_dir and local K_con (Spec Section 3.4 step 4).
+ * Checks that the grant, its rep credential and its lease describe one session for this console key,
+ * within the allowed times (Spec Section 3.4).
  */
-export async function verifyRedemptionResponse(input: {
-  response: ConsoleRedeemResponse;
+export function verifyClaimGrant(input: {
+  grant: ClaimGrant;
   kCon: ConsoleKeyHandle;
-  directory: VerifiedBrandDirectory;
   monoReqStartSec: number;
   monoReqEndSec: number;
-  nowMonoSec?: number;
-}): Promise<VerifiedRedemption> {
-  const { response: resp, kCon, directory, monoReqStartSec, monoReqEndSec } = input;
+}): VerifiedClaimGrant {
+  const { grant, kCon, monoReqStartSec, monoReqEndSec } = input;
   const rttSec = monoReqEndSec - monoReqStartSec;
-  if (!Number.isFinite(rttSec) || rttSec < 0 || rttSec > MAX_REDEMPTION_RTT_SEC) {
-    throw new Error(`Redemption RTT out of bounds (${rttSec.toFixed(2)}s > ${MAX_REDEMPTION_RTT_SEC}s)`);
+  if (!Number.isFinite(rttSec) || rttSec < 0 || rttSec > MAX_CLAIM_RTT_SEC) {
+    throw new Error(`Claim RTT out of bounds (${rttSec.toFixed(2)}s > ${MAX_CLAIM_RTT_SEC}s)`);
   }
-  if (!Number.isSafeInteger(resp.server_time) || resp.server_time <= 0) {
-    throw new Error('Invalid server_time in redemption response');
+  if (!Number.isSafeInteger(grant.server_time) || grant.server_time <= 0) {
+    throw new Error('Invalid server_time in claim grant');
   }
+  const estimatedServerNowSec = Math.floor(grant.server_time + rttSec + 2);
 
-  const monoNow = input.nowMonoSec ?? defaultNowMonoSec();
-  const estimatedServerNowSec = Math.floor(resp.server_time + Math.max(0, monoNow - monoReqStartSec) + 2);
+  const repCredEnvelope = parseEnvelope(requireNonEmptyString(grant.rep_credential, 'rep_credential'));
+  const leaseEnvelope = parseEnvelope(requireNonEmptyString(grant.lease, 'lease'));
+  const repCred = parseRepCredPayload(repCredEnvelope.payload);
+  const lease = parseLeasePayload(leaseEnvelope.payload);
 
-  // Re-verify K_dir freshness against estimated_server_now.
-  checkDirectoryFreshness(directory, estimatedServerNowSec);
-
-  // Verify brand exists and is active in K_dir.
-  const dirBrand = directory.brands.find((b) => b.brand_id === resp.brand_id);
-  if (!dirBrand || dirBrand.status !== 'active') {
-    throw new Error(`Brand "${resp.brand_id}" is not active in verified directory`);
-  }
-
-  // Verify rep_credential and lease signatures against active, non-revoked,
-  // purpose-matched K_api keys from K_dir.
-  const verifiedRepCred = await parseAndVerifyEnvelope(
-    resp.rep_credential,
-    ASSIST_DOMAIN_SEPARATORS.repCred,
-    (kid) => resolveActiveApiKey(directory, kid, 'rep_cred', estimatedServerNowSec),
-  );
-  const verifiedLease = await parseAndVerifyEnvelope(
-    resp.lease,
-    ASSIST_DOMAIN_SEPARATORS.lease,
-    (kid) => resolveActiveApiKey(directory, kid, 'lease', estimatedServerNowSec),
-  );
-
-  const repCred = parseRepCredPayload(verifiedRepCred.payload);
-  const lease = parseLeasePayload(verifiedLease.payload);
-
-  // Spec Section 5.2 / 5.3: initial redemption lease must have seq === 1.
   if (lease.seq !== 1) {
-    throw new Error('Initial redemption lease.seq must equal 1');
+    throw new Error('Initial lease.seq must equal 1');
+  }
+  if (!isSupportRelayUrl(grant.relay_url)) {
+    throw new Error(`relay_url "${grant.relay_url}" is not a support relay address`);
+  }
+  const renewChallenge = requireNonEmptyString(grant.next_renew_challenge, 'next_renew_challenge', 64);
+  if (base64UrlToBytes(renewChallenge, 'next_renew_challenge').length !== 32) {
+    throw new Error('next_renew_challenge must be 32 bytes');
   }
 
-  // Validate API-supplied proof_level meets the verified brand directory minimum.
-  if (!Number.isSafeInteger(resp.proof_level) || resp.proof_level < dirBrand.pc_proof.min_level) {
-    throw new Error(
-      `proof_level ${String(resp.proof_level)} is below brand min_level ${dirBrand.pc_proof.min_level}`,
-    );
+  if (repCred.session_id !== lease.session_id || lease.session_id !== grant.session_id) {
+    throw new Error('session_id mismatch across rep_credential, lease, and grant');
   }
-
-  // Verify web_commit against K_dir console_bundles allowlist and revocation list.
-  const allowedBundle = verifyAllowedConsoleBundle(directory, resp.web_commit);
-
-  // Verify relay_url against K_dir relay_allowlist.
-  if (!isRelayUrlAllowed(directory, resp.relay_url)) {
-    throw new Error(`relay_url "${resp.relay_url}" is not in verified relay_allowlist`);
-  }
-
-  // Exact field-by-field equality across rep_credential, lease, and redemption response.
-  if (repCred.session_id !== lease.session_id || lease.session_id !== resp.session_id) {
-    throw new Error('session_id mismatch across rep_credential, lease, and response');
-  }
-  if (repCred.brand_id !== lease.brand_id || lease.brand_id !== resp.brand_id) {
-    throw new Error('brand_id mismatch across rep_credential, lease, and response');
+  if (repCred.brand_id !== lease.brand_id || lease.brand_id !== grant.brand_id) {
+    throw new Error('brand_id mismatch across rep_credential, lease, and grant');
   }
   if (repCred.rep_id !== lease.rep_id) {
     throw new Error('rep_id mismatch between rep_credential and lease');
   }
-  if (
-    repCred.device_key_fp !== lease.device_key_fp ||
-    lease.device_key_fp !== resp.device_key_fp
-  ) {
-    throw new Error('device_key_fp mismatch across rep_credential, lease, and response');
+  if (repCred.device_key_fp !== lease.device_key_fp || lease.device_key_fp !== grant.device_key_fp) {
+    throw new Error('device_key_fp mismatch across rep_credential, lease, and grant');
   }
   if (
     repCred.console_key_fp !== lease.console_key_fp ||
-    lease.console_key_fp !== resp.console_key_fp ||
-    resp.console_key_fp !== kCon.fpHex
+    lease.console_key_fp !== grant.console_key_fp ||
+    grant.console_key_fp !== kCon.fpHex
   ) {
     throw new Error('console_key_fp mismatch with local K_con');
   }
-  if (repCred.web_commit !== resp.web_commit) {
-    throw new Error('web_commit mismatch between rep_credential and response');
+  if (repCred.web_commit !== grant.web_commit) {
+    throw new Error('web_commit mismatch between rep_credential and grant');
   }
   if (
-    lease.rid_rest !== resp.rid_rest ||
-    lease.rid_live !== resp.rid_live ||
+    lease.rid_rest !== grant.rid_rest ||
+    lease.rid_live !== grant.rid_live ||
     lease.rid_rest === lease.rid_live
   ) {
     throw new Error('rid_rest / rid_live mismatch or collision');
   }
-  if (!isLocator4(resp.locator_4)) {
+  if (!isLocator4(grant.locator_4)) {
     throw new Error('locator_4 must be 4 ASCII digits');
   }
 
-  // Validate timestamps and bounds against K_dir brand policy.
   const checkTimeWindow = (iat: number, exp: number, label: string) => {
     const lifetime = exp - iat;
     if (lifetime <= 0 || lifetime > MAX_LEASE_LIFETIME_SEC) {
@@ -547,27 +413,23 @@ export async function verifyRedemptionResponse(input: {
   if (lease.exp > lease.max_session_exp) {
     throw new Error('lease.exp exceeds lease.max_session_exp');
   }
-  const maxAllowedInitialDurationSec = dirBrand.session_policy.default_duration_min * 60;
-  const sessionCeilingDuration = lease.max_session_exp - lease.iat;
-  if (sessionCeilingDuration <= 0 || sessionCeilingDuration > maxAllowedInitialDurationSec) {
-    throw new Error('lease.max_session_exp exceeds verified brand default_duration_min');
+  const sessionDurationSec = lease.max_session_exp - lease.iat;
+  if (sessionDurationSec <= 0 || sessionDurationSec > HARD_SESSION_CAP_SEC) {
+    throw new Error('lease.max_session_exp exceeds the session cap');
   }
 
   return {
-    response: resp,
-    repCredentialEnvelope: verifiedRepCred.envelopeBytes,
-    leaseEnvelope: verifiedLease.envelopeBytes,
+    response: grant,
+    repCredentialEnvelope: repCredEnvelope.envelopeBytes,
+    leaseEnvelope: leaseEnvelope.envelopeBytes,
     repCredential: repCred,
     lease,
-    brandName: sanitizeDisplayText(dirBrand.brand_name, 80),
-    reportedManufacturerSanitized: sanitizeDisplayText(
-      typeof resp.reported_manufacturer === 'string' ? resp.reported_manufacturer : '',
+    brandName: sanitizeDisplayText(repCred.brand_name, 80),
+    reportedModelSanitized: sanitizeDisplayText(
+      typeof grant.reported_model === 'string' ? grant.reported_model : '',
       120,
     ),
-    reportedModelSanitized: sanitizeDisplayText(resp.reported_model || '', 120),
-    bundleIntegrityDigest: allowedBundle.bundle_integrity_digest,
     estimatedServerNowSec,
     monoReqStartSec,
-    monoReqEndSec,
   };
 }

@@ -1,77 +1,50 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { errorKey, UserFacingError } from '../shared/userMessages';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { errorKey } from '../shared/userMessages';
 import { Button } from '../../components/common/Button/Button';
 import { Notice } from '../../components/common/Notice/Notice';
 import { useTranslation } from '../../lib/i18n';
 import {
+  CLAIM_GRANTED_TYPE,
   isTrustedMessage,
   parseClaimRequest,
   parseFrameState,
+  type ClaimGrantedMessage,
   type ClaimRequestMessage,
 } from '../shared/embedProtocol';
-import type {
-  BeginClaimChallengeResponse,
-  RepApiClient,
-  VerifyClaimAssertionResponse,
-} from './repApi';
+import type { RepApiClient } from './repApi';
 import styles from './RepApp.module.scss';
 
 export interface ClaimTabProps {
   api: RepApiClient;
   /** Exact origin of the console frame; messages from any other origin are ignored. */
   consoleOrigin: string;
-  /** Shared with the prefill guard so it can exempt the console frame's own messages. */
-  frameRef?: RefObject<HTMLIFrameElement | null>;
 }
 
 type ClaimPhase = 'idle' | 'checking' | 'claimed';
 
-export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
+export function ClaimTab({ api, consoleOrigin }: ClaimTabProps) {
   const { t } = useTranslation();
-  const ownFrameRef = useRef<HTMLIFrameElement | null>(null);
-  const iframeRef = frameRef ?? ownFrameRef;
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [frameKey, setFrameKey] = useState(0);
   const [frameActive, setFrameActive] = useState(false);
   const [phase, setPhase] = useState<ClaimPhase>('idle');
-  const [claimedSession, setClaimedSession] = useState<VerifyClaimAssertionResponse | null>(null);
+  const [claimedSessionId, setClaimedSessionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const challengeRef = useRef<BeginClaimChallengeResponse | null>(null);
   const claimInFlightRef = useRef(false);
   const wasActiveRef = useRef(false);
   const claimGenRef = useRef(0);
 
   const reset = useCallback(() => {
     claimGenRef.current += 1;
-    challengeRef.current = null;
     claimInFlightRef.current = false;
     wasActiveRef.current = false;
     setPhase('idle');
-    setClaimedSession(null);
+    setClaimedSessionId(null);
     setFrameActive(false);
     setLoading(false);
     setFrameKey((k) => k + 1);
   }, []);
-
-  const runVerify = useCallback(async () => {
-    const challenge = challengeRef.current;
-    if (!challenge) return;
-    const gen = claimGenRef.current;
-    setError(null);
-    setLoading(true);
-    try {
-      const verified = await api.verifyClaim(challenge.challenge_id);
-      if (gen !== claimGenRef.current) return;
-      challengeRef.current = null;
-      setClaimedSession(verified);
-      setPhase('claimed');
-    } catch (err) {
-      if (gen !== claimGenRef.current) return;
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  }, [api]);
 
   const startClaim = useCallback(
     async (req: ClaimRequestMessage) => {
@@ -81,25 +54,22 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
       setError(null);
       setPhase('checking');
       try {
-        const challenge = await api.beginClaimChallenge(req.locator4, req.bindId);
+        const grant = await api.claim(req.locator4, req.consoleKeySpkiDer);
         if (gen !== claimGenRef.current) return;
-        // The console computed this code from its own key. A server that
-        // answers with another key for this bind id cannot match it.
-        if (challenge.tab_code !== req.tabCode) {
-          throw new UserFacingError('assist.rep.connect.errorVerify');
-        }
-        challengeRef.current = challenge;
-        await runVerify();
+        // Addressed to the exact console origin, so a frame that navigated away receives nothing.
+        const message: ClaimGrantedMessage = { type: CLAIM_GRANTED_TYPE, grant };
+        iframeRef.current?.contentWindow?.postMessage(message, consoleOrigin);
+        setClaimedSessionId(grant.session_id);
+        setPhase('claimed');
       } catch (err) {
         if (gen !== claimGenRef.current) return;
-        challengeRef.current = null;
         claimInFlightRef.current = false;
         setPhase('idle');
         setError(t(errorKey(err, 'rep')));
         setFrameKey((k) => k + 1);
       }
     },
-    [api, runVerify, t],
+    [api, consoleOrigin, t],
   );
 
   const startClaimRef = useRef(startClaim);
@@ -125,24 +95,21 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
         claimGenRef.current += 1;
         claimInFlightRef.current = false;
         wasActiveRef.current = false;
-        challengeRef.current = null;
         setLoading(false);
         setPhase('idle');
-        setClaimedSession(null);
+        setClaimedSessionId(null);
         setFrameActive(false);
       }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [consoleOrigin, iframeRef]);
+  }, [consoleOrigin]);
 
   const handleCancelSession = async (sessionId: string) => {
-    const cleanId = sessionId.trim();
-    if (!cleanId) return;
     setError(null);
     setLoading(true);
     try {
-      await api.cancelClaimedSession(cleanId);
+      await api.cancelClaimedSession(sessionId);
       reset();
     } catch (err) {
       setError(t(errorKey(err, 'rep')));
@@ -186,7 +153,7 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
         )}
       </section>
 
-      {phase === 'claimed' && claimedSession && !frameActive && (
+      {phase === 'claimed' && claimedSessionId && !frameActive && (
         <section className={styles.card}>
           <h2 className={styles.sectionTitle}>{t('assist.rep.claim.cancelHeading')}</h2>
           <div className={styles.row}>
@@ -194,7 +161,7 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
               type="button"
               tone="danger"
               loading={loading}
-              onClick={() => void handleCancelSession(claimedSession.session_id)}
+              onClick={() => void handleCancelSession(claimedSessionId)}
             >
               {t('assist.rep.claim.cancelSessionButton')}
             </Button>

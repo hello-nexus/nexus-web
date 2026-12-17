@@ -2,21 +2,15 @@
 // (Spec Section 5.3, relay-host-wire.md).
 //
 // Never shares code paths with relayHttp.ts, relayChannel.ts, or relayCrypto.ts.
-// - Connects only to a K_dir-allowlisted wss:// URL with subprotocol "nexus-assist-v3".
+// - Connects only to a wss:// support relay address with subprotocol "nexus-assist-v3".
 // - Verifies negotiated subprotocol on open.
 // - Waits for {"e":"challenge","nonce":"<16B base64url>"} as the first frame.
 // - Authenticates with K_con_priv client_pop over exact Section 5.3 preimage (no "v" field).
 // - Enforces MAX_FRAME_BYTES = 262,144 on both inbound and outbound binary frames.
 
 import { ascii, concatBytes, lv16, MAX_FRAME_BYTES, utf8, wipeBytes } from '../crypto';
-import { isRelayUrlAllowed, resolveActiveApiKey, type VerifiedBrandDirectory } from '../shared/directory';
 import { base64UrlToBytes, bytesToBase64Url } from '../shared/encoding';
-import {
-  ASSIST_DOMAIN_SEPARATORS,
-  parseAndVerifyEnvelope,
-  requireNonEmptyString,
-  requireSafeInt,
-} from '../shared/envelope';
+import { isSupportRelayUrl } from './consoleApi';
 import { parseStrictJsonObject } from './handshakeWire';
 
 export const SUPPORT_RELAY_SUBPROTOCOL = 'nexus-assist-v3';
@@ -46,18 +40,15 @@ export interface SupportRelayClientOptions {
   readonly relayUrl: string;
   readonly sessionId: string;
   readonly rid: string;
-  readonly directory: VerifiedBrandDirectory;
   readonly consoleKeySpkiDer: Uint8Array<ArrayBuffer>;
   readonly getLeaseEnvelope: () => Uint8Array<ArrayBuffer>;
   readonly signWithConsoleKey: (
     message: Uint8Array<ArrayBuffer>,
   ) => Promise<Uint8Array<ArrayBuffer>>;
-  readonly getEstimatedServerNowSec: () => number;
   readonly webSocketFactory?: RelayWebSocketFactory;
   readonly onPeerUp?: () => void;
   readonly onPeerDown?: () => void;
   readonly onBinaryFrame?: (frame: Uint8Array<ArrayBuffer>) => void;
-  readonly onRevoke?: (reason: string) => void;
   readonly onClose?: (code: number, reason: string) => void;
   readonly onError?: (err: Error) => void;
 }
@@ -120,8 +111,8 @@ export class SupportRelayClient {
   private recvQueue: Promise<void> = Promise.resolve();
 
   constructor(opts: SupportRelayClientOptions) {
-    if (!isRelayUrlAllowed(opts.directory, opts.relayUrl)) {
-      throw new Error(`Relay URL "${opts.relayUrl}" is not in verified K_dir relay_allowlist`);
+    if (!isSupportRelayUrl(opts.relayUrl)) {
+      throw new Error(`Relay URL "${opts.relayUrl}" is not a support relay address`);
     }
     this.opts = opts;
   }
@@ -185,9 +176,7 @@ export class SupportRelayClient {
       this.ws = null;
       const code = ev.code;
       const reason = ev.reason ?? '';
-      // Serialize close notification behind any already-queued inbound frames
-      // so a revoke control frame immediately followed by 4403 close is verified
-      // and delivered before onClose runs (Spec Section 5.4).
+      // Frames queued before the close are handled first.
       this.recvQueue = this.recvQueue.then(() => {
         if (gen !== this.generation || this.state === 'closed') return;
         this.state = 'closed';
@@ -415,36 +404,6 @@ export class SupportRelayClient {
     if (ev === 'peer-down') {
       if (this.socketClosed) return;
       this.opts.onPeerDown?.();
-      return;
-    }
-
-    if (ev === 'revoke') {
-      if (typeof obj.notice !== 'string') {
-        return;
-      }
-      try {
-        const nowSec = this.opts.getEstimatedServerNowSec();
-        const verified = await parseAndVerifyEnvelope(
-          obj.notice,
-          ASSIST_DOMAIN_SEPARATORS.revoke,
-          (kid) => resolveActiveApiKey(this.opts.directory, kid, 'revoke', nowSec),
-        );
-        if (gen !== this.generation || this.isClosed) return;
-        const p = verified.payload;
-        if (requireSafeInt(p.v, 'revoke.v') !== 3) {
-          return;
-        }
-        const sid = requireNonEmptyString(p.session_id, 'revoke.session_id', 64);
-        if (sid !== this.opts.sessionId) {
-          return;
-        }
-        requireSafeInt(p.iat, 'revoke.iat');
-        const reason = requireNonEmptyString(p.reason, 'revoke.reason', 128);
-        this.close(WS_CLOSE_NORMAL, 'revoked');
-        this.opts.onRevoke?.(reason);
-      } catch {
-        // Ignore unverified/forged revoke notices (Spec Section 5.4).
-      }
       return;
     }
 

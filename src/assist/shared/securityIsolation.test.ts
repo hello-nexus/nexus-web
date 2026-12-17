@@ -107,8 +107,7 @@ describe('server.js host isolation, full assist security headers, M2 exact conne
         rep: ['/assets/rep-123.js'],
         console: ['/assets/console-456.js'],
         apiOrigin: 'https://api.hellonexus.com',
-        directoryOrigin: 'https://static.hellonexus.com',
-        relayOrigins: ['wss://relay.hellonexus.com'],
+        relayOrigins: ['wss://relay-us.hellonexus.com'],
       }),
     );
 
@@ -173,7 +172,7 @@ describe('server.js host isolation, full assist security headers, M2 exact conne
       // The rep page is never framed; it frames only the console origin.
       expect(headers.get('x-frame-options')).toBe('DENY');
       expect(csp).toContain("frame-ancestors 'none'");
-      expect(csp).toContain('frame-src https://console.assist.hellonexus.com;');
+      expect(csp).toContain('frame-src https://assist-console.hellonexus.com;');
     } else {
       // The console may be framed by exactly the rep origin and nothing else.
       expect(headers.get('x-frame-options')).toBeNull();
@@ -222,26 +221,26 @@ describe('server.js host isolation, full assist security headers, M2 exact conne
     expectFullAssistHeaders(postRes.headers, "connect-src 'self' https://api.hellonexus.com;");
   });
 
-  it('serves only console built files on console.assist.hellonexus.com with exact connect-src (no wildcard wss:)', async () => {
-    const root = await reqHost('console.assist.hellonexus.com', '/');
+  it('serves only console built files on assist-console.hellonexus.com with exact connect-src (no wildcard wss:)', async () => {
+    const root = await reqHost('assist-console.hellonexus.com', '/');
     expect(root.status).toBe(200);
     expect(root.text).toContain('ASSIST_CONSOLE');
     const csp = root.headers.get('content-security-policy') ?? '';
     expect(csp).not.toMatch(/\bwss:[\s;]/);
     expectFullAssistHeaders(
       root.headers,
-      "connect-src 'self' https://api.hellonexus.com https://static.hellonexus.com wss://relay.hellonexus.com;",
+      "connect-src 'self' https://api.hellonexus.com wss://relay-us.hellonexus.com;",
       'console',
     );
 
-    const consoleAsset = await reqHost('console.assist.hellonexus.com', '/assets/console-456.js');
+    const consoleAsset = await reqHost('assist-console.hellonexus.com', '/assets/console-456.js');
     expect(consoleAsset.status).toBe(200);
-    expectFullAssistHeaders(consoleAsset.headers, 'wss://relay.hellonexus.com', 'console');
+    expectFullAssistHeaders(consoleAsset.headers, 'wss://relay-us.hellonexus.com', 'console');
 
     for (const p of ['/sandbox.html', '/src/assist/console/index.html', '/assets/rep-123.js', '/assets/app-789.js']) {
-      const r = await reqHost('console.assist.hellonexus.com', p);
-      expect(r.status, `console.assist.hellonexus.com${p} must be 404`).toBe(404);
-      expectFullAssistHeaders(r.headers, 'wss://relay.hellonexus.com', 'console');
+      const r = await reqHost('assist-console.hellonexus.com', p);
+      expect(r.status, `assist-console.hellonexus.com${p} must be 404`).toBe(404);
+      expectFullAssistHeaders(r.headers, 'wss://relay-us.hellonexus.com', 'console');
     }
   });
 

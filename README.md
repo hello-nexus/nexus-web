@@ -41,7 +41,7 @@ npm start          # serves dist/ at http://localhost:3000 (override with PORT)
 
 With `npm start`, `http://localhost:3000/` is the marketing page,
 `http://my.localhost:3000/` is the app surface, `http://assist.localhost:3000/`
-is the Remote Assist rep portal, and `http://console.assist.localhost:3000/` is
+is the Remote Assist rep portal, and `http://assist-console.localhost:3000/` is
 the isolated Remote Assist session console (browsers resolve `*.localhost` to
 loopback). In `npm run dev` there is no host routing: the SPA is at `/` and the
 marketing page at `/site/` (trailing slash).
@@ -67,7 +67,7 @@ The app routes a small set of top-level surfaces from the URL path:
 
 | Path | Purpose |
 |---|---|
-| `/` | **Host-dependent** in the standalone deployment: `my.*` hosts (my.hellonexus.com, my.localhost) get the dashboard; `assist.*` (`assist.hellonexus.com`, `assist.localhost`) serves the Remote Assist rep portal (`src/assist/rep/index.html`); `console.assist.*` (`console.assist.hellonexus.com`, `console.assist.localhost`) serves the isolated Remote Assist session console (`src/assist/console/index.html`); every other host gets the marketing page (`dist/site/index.html`). Embedded/dev builds always serve the dashboard. On a remote origin without a reachable local service the dashboard shows the launch/download gate (`app/ServiceGatePage.tsx`). |
+| `/` | **Host-dependent** in the standalone deployment: `my.*` hosts (my.hellonexus.com, my.localhost) get the dashboard; `assist.*` (`assist.hellonexus.com`, `assist.localhost`) serves the Remote Assist rep portal (`src/assist/rep/index.html`); `assist-console.*` (`assist-console.hellonexus.com`, `assist-console.localhost`) serves the isolated Remote Assist session console (`src/assist/console/index.html`); every other host gets the marketing page (`dist/site/index.html`). Embedded/dev builds always serve the dashboard. On a remote origin without a reachable local service the dashboard shows the launch/download gate (`app/ServiceGatePage.tsx`). |
 | `/panel/:deviceId` | Kiosk panel surface for embedded touchscreens. |
 | `/panel/phone` | Mobile remote surface (paired via QR). |
 | `/r/pair` | iOS Universal Link landing page (App Store / browser fallback). |
@@ -123,7 +123,7 @@ Everything ships from `src/`. Top-level folders:
 | `api/` | Typed REST/WS clients for `nexus-service` + the cloud API - one file per domain (`cooling`, `lighting`, `displays`, `keeb`, `gallery`, `panel`, `internetPairing`…). Host resolution lives in `api/service.ts`. |
 | `app/` | Desktop **dashboard shell**: `Dashboard.tsx`, sidebar, pairing modals, panel entrypoint + routing, window caption buttons. `app/public/` holds the emailed account landings and the account pieces the Build portal reuses (see Surfaces above). `app/cobrowse/` holds the customer-side Remote Assist co-browse capture (rrweb DOM recording, canvas sampling, input replay, rep-attribution header, and service WebSocket transport). |
 | `assets/` | Static image assets bundled into the app (e.g. `flags/` for locale flags). |
-| `assist/` | Remote Assist standalone web entries and protocol stack: `rep/` (rep portal), `console/` (isolated session console), `viewer/` (co-browse replay viewer), `crypto/` (CPace/AEAD), and `shared/` (co-browse codec, signed directory, embed protocol). Standalone build only (excluded from `build:service`). |
+| `assist/` | Remote Assist standalone web entries and protocol stack: `rep/` (rep portal), `console/` (isolated session console), `viewer/` (co-browse replay viewer), `crypto/` (CPace/AEAD), and `shared/` (co-browse codec, embed protocol). Standalone build only (excluded from `build:service`). |
 | `components/` | Shared React components - `common/` (design-system primitives), `views/` (full dashboard sections), `icons/`. |
 | `diag/` | Renderer diagnostics - the memory/health probe that reports JS-heap, DOM-node, and reconnect samples to the service log (`/diagnostics/client-mem`) on significant change. |
 | `hooks/` | Reusable hooks, mostly data/state (`useDevices`, `useCooling`, `useMultiplexSocket`…). |
@@ -198,11 +198,11 @@ file, so avoid writing it in a fixture or a doc comment.
   `git rev-parse HEAD` when building inside the `nexus-web` checkout). If
   unresolved, `build-info.json` is omitted and Remote Assist stays unavailable
   for that bundle.
-- `VITE_ASSIST_DIRECTORY_URL` / `VITE_ASSIST_RELAY_ORIGINS` /
-  `VITE_ASSIST_CONSOLE_ORIGIN` - standalone build-time CSP and manifest
-  overrides for the Remote Assist `rep` and `console` entries (`server.js` also
-  accepts runtime overrides `ASSIST_API_ORIGIN`, `ASSIST_DIRECTORY_URL`,
-  `ASSIST_RELAY_ORIGINS`, `ASSIST_REP_ORIGIN`, and `ASSIST_CONSOLE_ORIGIN`).
+- `VITE_ASSIST_RELAY_ORIGINS` / `VITE_ASSIST_CONSOLE_ORIGIN` - standalone
+  build-time CSP and manifest overrides for the Remote Assist `rep` and
+  `console` entries (`server.js` also accepts runtime overrides
+  `ASSIST_API_ORIGIN`, `ASSIST_RELAY_ORIGINS`, `ASSIST_REP_ORIGIN`, and
+  `ASSIST_CONSOLE_ORIGIN`).
 - `VITE_RELAY_URL` - relay origin override for local relay testing.
 - `VITE_LAN_SEALED` - set to `1` to force the LAN-sealed transport (also
   toggleable at runtime via `localStorage['nexus.lanSealed']`). Debug flag.

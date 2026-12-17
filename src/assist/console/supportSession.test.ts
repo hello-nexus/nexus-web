@@ -1,5 +1,5 @@
 // Comprehensive vitest suite for Phase 1 Web Track 2 (Console Session):
-// - Relay client (subprotocol, allowlist, MAX_FRAME_BYTES, challenge PoP, peer-up/down, revoke)
+// - Relay client (subprotocol, relay address, MAX_FRAME_BYTES, challenge PoP, peer-up/down, 4403)
 // - CPace handshake + byte-for-byte interop test against assist-v3-vectors.json
 // - AEAD channels, liveness responses + 30s watchdog, duplicated peer-up, both arrival orders
 // - Resumption (R1/R2/R3, resume_ack, resume_client_ready, up to 3 pre-discard R1 retries,
@@ -45,10 +45,8 @@ import {
   importX25519PrivateKeyForTest,
   startDeterministicCPaceForTest,
 } from '../crypto/testing';
-import type { VerifiedBrandDirectory } from '../shared/directory';
 import { bytesToBase64Url, concatBytes, lv16, lv8 } from '../shared/encoding';
 import {
-  ASSIST_DOMAIN_SEPARATORS,
   importCanonicalP256SpkiDer,
   verifyP256IeeeP1363,
 } from '../shared/envelope';
@@ -216,7 +214,6 @@ interface TestFixture {
   apiKey: Awaited<ReturnType<typeof generateP256KeyPair>>;
   devKey: Awaited<ReturnType<typeof generateP256KeyPair>>;
   kCon: ConsoleKeyHandle;
-  directory: VerifiedBrandDirectory;
   handoff: AssistConsoleHandoffContext;
   sockets: FakeWebSocket[];
   monoSec: number;
@@ -230,7 +227,6 @@ interface TestFixture {
 async function createTestFixture(opts?: {
   initialLeaseRemainingSec?: number;
   defaultDurationMin?: number;
-  maxDurationMin?: number;
 }): Promise<TestFixture> {
   const apiKey = await generateP256KeyPair();
   const devKey = await generateP256KeyPair();
@@ -239,7 +235,6 @@ async function createTestFixture(opts?: {
   const baseServerSec = 1_770_000_000;
   const initialRemaining = opts?.initialLeaseRemainingSec ?? 175;
   const defaultMin = opts?.defaultDurationMin ?? 60;
-  const maxMin = opts?.maxDurationMin ?? 90;
 
   const sessionId = '550e8400-e29b-41d4-a716-446655440000';
   const brandId = 'ibuypower';
@@ -249,54 +244,9 @@ async function createTestFixture(opts?: {
   const ridLive = bytesToBase64Url(new Uint8Array(16).fill(0x22));
   const relayUrl = 'wss://relay.hellonexus.com/ws/support';
 
-  const directory: VerifiedBrandDirectory = {
-    v: 3,
-    version: 1,
-    iat: baseServerSec - 60,
-    exp: baseServerSec + 86400,
-    global_kill_switch: false,
-    revoked_api_kids: [],
-    revoked_console_commits: [],
-    relay_allowlist: [relayUrl],
-    api_keys: [
-      {
-        kid: 'api-k1',
-        publicKey: apiKey.publicKey,
-        spkiDer: apiKey.spkiDer,
-        purposes: ['rep_cred', 'lease', 'host_ticket', 'revoke'],
-        not_before: baseServerSec - 3600,
-        not_after: baseServerSec + 86400,
-      },
-    ],
-    console_bundles: {
-      min_security_version: 1,
-      revoked_web_commits: [],
-      allowed_bundles: [
-        {
-          web_commit: webCommit,
-          security_version: 1,
-          bundle_integrity_digest: 'a'.repeat(64),
-        },
-      ],
-    },
-    brands: [
-      {
-        brand_id: brandId,
-        brand_name: 'iBUYPOWER',
-        status: 'active',
-        pc_proof: { min_level: 1, attestation_pubkeys: [] },
-        session_policy: {
-          default_duration_min: defaultMin,
-          max_duration_min: maxMin,
-        },
-      },
-    ],
-    envelopeDigestHex: 'b'.repeat(64),
-  };
-
   const makeLeaseEnvelope = (overrides: Partial<Record<string, unknown>> = {}) =>
     signEnvelope(
-      ASSIST_DOMAIN_SEPARATORS.lease,
+      'nexus-assist-lease-v3',
       'api-k1',
       {
         v: 3,
@@ -318,7 +268,7 @@ async function createTestFixture(opts?: {
     );
 
   const repCredEnvelope = await signEnvelope(
-    ASSIST_DOMAIN_SEPARATORS.repCred,
+    'nexus-assist-rep-cred-v3',
     'api-k1',
     {
       v: 3,
@@ -379,10 +329,7 @@ async function createTestFixture(opts?: {
     ridLive,
     relayUrl,
     webCommit,
-    bundleIntegrityDigest: 'a'.repeat(64),
-    reportedManufacturer: 'iBUYPOWER',
     reportedModel: 'Y70 Touch',
-    proofLevel: 1,
     repCredentialEnvelope: repCredEnvelope,
     leaseEnvelope,
     repId: 'rep-1',
@@ -395,7 +342,6 @@ async function createTestFixture(opts?: {
     estimatedServerNowSec: baseServerSec + 2,
     serverTimeSec: baseServerSec,
     monoReqStartSec: 0,
-    directory,
     signWithConsoleKey: (msg) => kCon.sign(msg),
     renewLease: renewLeaseSpy,
     fetchLeaseRenewChallenge: fetchRenewChallengeSpy,
@@ -430,7 +376,6 @@ async function createTestFixture(opts?: {
     apiKey,
     devKey,
     kCon,
-    directory,
     handoff,
     sockets,
     monoSec: 0,
@@ -795,21 +740,29 @@ function liveSend(session: SupportSession, bytes: Uint8Array): Promise<void> {
 }
 
 describe('SupportRelayClient (Spec Section 5.3 & relay-host-wire.md)', () => {
-  it('rejects non-allowlisted relay URLs and mismatched/missing subprotocol', async () => {
+  it('rejects relay URLs that are not a support relay address and mismatched/missing subprotocol', async () => {
     const fixture = await createTestFixture();
-    expect(
-      () =>
-        new SupportRelayClient({
-          relayUrl: 'wss://evil.example.com/ws/support',
-          sessionId: fixture.handoff.sessionId,
-          rid: fixture.handoff.ridRest,
-          directory: fixture.directory,
-          consoleKeySpkiDer: fixture.kCon.spkiDer,
-          getLeaseEnvelope: () => fixture.handoff.leaseEnvelope,
-          signWithConsoleKey: (m) => fixture.kCon.sign(m),
-          getEstimatedServerNowSec: () => fixture.baseServerSec,
-        }),
-    ).toThrow(/relay_allowlist/);
+    for (const relayUrl of [
+      'ws://relay-us.hellonexus.com/ws/support',
+      'https://relay-us.hellonexus.com/ws/support',
+      'wss://relay-us.hellonexus.com/ws',
+      'wss://user:pw@relay-us.hellonexus.com/ws/support',
+      'wss://relay-us.hellonexus.com/ws/support?x=1',
+      'not a url',
+    ]) {
+      expect(
+        () =>
+          new SupportRelayClient({
+            relayUrl,
+            sessionId: fixture.handoff.sessionId,
+            rid: fixture.handoff.ridRest,
+            consoleKeySpkiDer: fixture.kCon.spkiDer,
+            getLeaseEnvelope: () => fixture.handoff.leaseEnvelope,
+            signWithConsoleKey: (m) => fixture.kCon.sign(m),
+          }),
+        relayUrl,
+      ).toThrow(/not a support relay address/);
+    }
 
     const onClose = vi.fn();
     const onError = vi.fn();
@@ -818,11 +771,9 @@ describe('SupportRelayClient (Spec Section 5.3 & relay-host-wire.md)', () => {
       relayUrl: fixture.handoff.relayUrl,
       sessionId: fixture.handoff.sessionId,
       rid: fixture.handoff.ridRest,
-      directory: fixture.directory,
       consoleKeySpkiDer: fixture.kCon.spkiDer,
       getLeaseEnvelope: () => fixture.handoff.leaseEnvelope,
       signWithConsoleKey: (m) => fixture.kCon.sign(m),
-      getEstimatedServerNowSec: () => fixture.baseServerSec,
       webSocketFactory: (url, protos) => {
         createdSocket = new FakeWebSocket(url, protos);
         return createdSocket;
@@ -838,29 +789,27 @@ describe('SupportRelayClient (Spec Section 5.3 & relay-host-wire.md)', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('authenticates with exact K_con client_pop signature, rejects oversized frames, and verifies revoke notices', async () => {
+  it('authenticates with exact K_con client_pop signature, and reports a 4403 close', async () => {
     const fixture = await createTestFixture();
     const onPeerUp = vi.fn();
     const onPeerDown = vi.fn();
-    const onRevoke = vi.fn();
+    const onClose = vi.fn();
     let ws!: FakeWebSocket;
 
     const client = new SupportRelayClient({
       relayUrl: fixture.handoff.relayUrl,
       sessionId: fixture.handoff.sessionId,
       rid: fixture.handoff.ridRest,
-      directory: fixture.directory,
       consoleKeySpkiDer: fixture.kCon.spkiDer,
       getLeaseEnvelope: () => fixture.handoff.leaseEnvelope,
       signWithConsoleKey: (m) => fixture.kCon.sign(m),
-      getEstimatedServerNowSec: () => fixture.baseServerSec,
       webSocketFactory: (url, protos) => {
         ws = new FakeWebSocket(url, protos);
         return ws;
       },
       onPeerUp,
       onPeerDown,
-      onRevoke,
+      onClose,
     });
     client.connect();
     ws.open(SUPPORT_RELAY_SUBPROTOCOL);
@@ -891,44 +840,9 @@ describe('SupportRelayClient (Spec Section 5.3 & relay-host-wire.md)', () => {
     expect(onPeerUp).toHaveBeenCalledTimes(1);
     expect(onPeerDown).toHaveBeenCalledTimes(1);
 
-    // Forged revoke notice is ignored.
-    const forgedNotice = await signEnvelope(
-      ASSIST_DOMAIN_SEPARATORS.revoke,
-      'api-k1',
-      { v: 3, session_id: fixture.handoff.sessionId, reason: 'forged', iat: fixture.baseServerSec },
-      fixture.devKey.sign, // wrong key
-    );
-    ws.receiveText({ e: 'revoke', notice: bytesToBase64Url(forgedNotice) });
-    await flushMicrotasks();
-    expect(onRevoke).not.toHaveBeenCalled();
-
-    // Revoke notice missing required iat is ignored (L1).
-    const missingIatNotice = await signEnvelope(
-      ASSIST_DOMAIN_SEPARATORS.revoke,
-      'api-k1',
-      { v: 3, session_id: fixture.handoff.sessionId, reason: 'no_iat' },
-      fixture.apiKey.sign,
-    );
-    ws.receiveText({ e: 'revoke', notice: bytesToBase64Url(missingIatNotice) });
-    await flushMicrotasks();
-    expect(onRevoke).not.toHaveBeenCalled();
-
-    // Valid K_api-signed revoke notice followed immediately by close 4403 still delivers onRevoke (M3).
-    const validNotice = await signEnvelope(
-      ASSIST_DOMAIN_SEPARATORS.revoke,
-      'api-k1',
-      {
-        v: 3,
-        session_id: fixture.handoff.sessionId,
-        reason: 'admin_revoked',
-        iat: fixture.baseServerSec,
-      },
-      fixture.apiKey.sign,
-    );
-    ws.receiveText({ e: 'revoke', notice: bytesToBase64Url(validNotice) });
     ws.serverClose(4403, 'revoked');
     await flushMicrotasks(20);
-    expect(onRevoke).toHaveBeenCalledWith('admin_revoked');
+    expect(onClose).toHaveBeenCalledWith(4403, 'revoked');
     expect(client.isClosed).toBe(true);
   });
 
@@ -940,11 +854,9 @@ describe('SupportRelayClient (Spec Section 5.3 & relay-host-wire.md)', () => {
       relayUrl: fixture.handoff.relayUrl,
       sessionId: fixture.handoff.sessionId,
       rid: fixture.handoff.ridRest,
-      directory: fixture.directory,
       consoleKeySpkiDer: fixture.kCon.spkiDer,
       getLeaseEnvelope: () => fixture.handoff.leaseEnvelope,
       signWithConsoleKey: (m) => fixture.kCon.sign(m),
-      getEstimatedServerNowSec: () => fixture.baseServerSec,
       webSocketFactory: (url, protos) => {
         ws = new FakeWebSocket(url, protos);
         return ws;

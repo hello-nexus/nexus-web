@@ -112,7 +112,6 @@ function loadAssistManifest(distDir) {
         console: new Set(Array.isArray(raw.console) ? raw.console : []),
         fontFiles,
         apiOrigin: parseExactHttpsOrigin(raw.apiOrigin) ?? 'https://api.hellonexus.com',
-        directoryOrigin: parseExactHttpsOrigin(raw.directoryOrigin),
         relayOrigins: parseExactWssOrigins(raw.relayOrigins),
       };
     } catch {
@@ -124,8 +123,7 @@ function loadAssistManifest(distDir) {
     console: new Set(extractHtmlAssets(join(distDir, 'src', 'assist', 'console', 'index.html'))),
     fontFiles,
     apiOrigin: 'https://api.hellonexus.com',
-    directoryOrigin: null,
-    relayOrigins: ['wss://relay.hellonexus.com'],
+    relayOrigins: ['wss://relay-us.hellonexus.com'],
   };
 }
 
@@ -145,16 +143,16 @@ function isAssistRepHost(req) {
 
 function isAssistConsoleHost(req) {
   const host = hostOf(req);
-  return host === 'console.assist.hellonexus.com' || host === 'console.assist.localhost';
+  return host === 'assist-console.hellonexus.com' || host === 'assist-console.localhost';
 }
 
 // Frame policy: the console may be framed only by the rep origin, and the rep
 // page may frame only the console origin. Both are fixed values, never read
 // from request headers.
 const ASSIST_REP_ORIGIN_DEFAULT = 'https://assist.hellonexus.com';
-const ASSIST_CONSOLE_ORIGIN_DEFAULT = 'https://console.assist.hellonexus.com';
+const ASSIST_CONSOLE_ORIGIN_DEFAULT = 'https://assist-console.hellonexus.com';
 
-function setAssistSecurityHeaders(res, csp) {
+function setAssistSecurityHeaders(res, csp, host = '') {
   res.setHeader('Content-Security-Policy', csp);
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   if (csp.includes("frame-ancestors 'none'")) {
@@ -163,6 +161,9 @@ function setAssistSecurityHeaders(res, csp) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Cache-Control', 'no-store');
+  if (host && host !== 'localhost' && !host.endsWith('.localhost')) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  }
 }
 
 export function createApp(options = {}) {
@@ -171,10 +172,6 @@ export function createApp(options = {}) {
   const apiOrigin =
     parseExactHttpsOrigin(options.apiOrigin ?? process.env.ASSIST_API_ORIGIN ?? process.env.VITE_API_URL) ??
     manifest.apiOrigin;
-  const directoryOrigin =
-    parseExactHttpsOrigin(
-      options.directoryUrl ?? process.env.ASSIST_DIRECTORY_URL ?? process.env.VITE_ASSIST_DIRECTORY_URL,
-    ) ?? manifest.directoryOrigin;
   const envRelayOrigins = parseExactWssOrigins(
     options.relayOrigins ?? process.env.ASSIST_RELAY_ORIGINS ?? process.env.VITE_ASSIST_RELAY_ORIGINS,
   );
@@ -183,20 +180,19 @@ export function createApp(options = {}) {
       ? envRelayOrigins
       : manifest.relayOrigins.length > 0
         ? manifest.relayOrigins
-        : ['wss://relay.hellonexus.com'];
+        : ['wss://relay-us.hellonexus.com'];
 
   const repFrameOrigin =
-    parseFrameOrigin(options.repOrigin ?? process.env.ASSIST_REP_ORIGIN) ?? ASSIST_REP_ORIGIN_DEFAULT;
+    parseFrameOrigin(options.repOrigin ?? process.env.ASSIST_REP_ORIGIN ?? process.env.VITE_ASSIST_REP_ORIGIN) ??
+    ASSIST_REP_ORIGIN_DEFAULT;
   const consoleFrameOrigin =
-    parseFrameOrigin(options.consoleOrigin ?? process.env.ASSIST_CONSOLE_ORIGIN) ??
-    ASSIST_CONSOLE_ORIGIN_DEFAULT;
+    parseFrameOrigin(
+      options.consoleOrigin ?? process.env.ASSIST_CONSOLE_ORIGIN ?? process.env.VITE_ASSIST_CONSOLE_ORIGIN,
+    ) ?? ASSIST_CONSOLE_ORIGIN_DEFAULT;
   const assistRepCspFor = () =>
     `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${apiOrigin}; frame-src ${consoleFrameOrigin}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none';`;
 
   const consoleConnectSources = ["'self'", apiOrigin];
-  if (directoryOrigin && !consoleConnectSources.includes(directoryOrigin)) {
-    consoleConnectSources.push(directoryOrigin);
-  }
   for (const ro of relayOrigins) {
     if (!consoleConnectSources.includes(ro)) consoleConnectSources.push(ro);
   }
@@ -218,8 +214,9 @@ export function createApp(options = {}) {
       return next();
     }
 
+    const host = hostOf(req);
     const csp = repHost ? assistRepCspFor() : assistConsoleCspFor();
-    setAssistSecurityHeaders(res, csp);
+    setAssistSecurityHeaders(res, csp, host);
 
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.status(405).type('text/plain').send('Method Not Allowed');
@@ -234,7 +231,7 @@ export function createApp(options = {}) {
     if (req.path === '/') {
       res.sendFile(entryFile, { root: distDir }, (err) => {
         if (err && !res.headersSent) {
-          setAssistSecurityHeaders(res, csp);
+          setAssistSecurityHeaders(res, csp, host);
           const status = err.statusCode || 500;
           const body = status === 404 ? 'Not Found' : 'Internal Server Error';
           res.status(status).type('text/plain').send(body);
@@ -246,7 +243,7 @@ export function createApp(options = {}) {
     if (req.path.startsWith('/assets/') && allowedAssets.has(req.path)) {
       res.sendFile(req.path.slice(1), { root: distDir }, (err) => {
         if (err && !res.headersSent) {
-          setAssistSecurityHeaders(res, csp);
+          setAssistSecurityHeaders(res, csp, host);
           const status = err.statusCode || 404;
           const body = status === 404 ? 'Not Found' : 'Internal Server Error';
           res.status(status).type('text/plain').send(body);
@@ -258,7 +255,7 @@ export function createApp(options = {}) {
     if (req.path.startsWith('/fonts/') && manifest.fontFiles.has(req.path)) {
       res.sendFile(req.path.slice(1), { root: distDir }, (err) => {
         if (err && !res.headersSent) {
-          setAssistSecurityHeaders(res, csp);
+          setAssistSecurityHeaders(res, csp, host);
           const status = err.statusCode || 404;
           const body = status === 404 ? 'Not Found' : 'Internal Server Error';
           res.status(status).type('text/plain').send(body);
@@ -496,10 +493,11 @@ app.get(['/login', '/register', '/recover', '/account', '/u', '/u/:username'], (
   });
 
   app.use((_err, req, res, _next) => {
+    const host = hostOf(req);
     if (isAssistRepHost(req)) {
-      setAssistSecurityHeaders(res, assistRepCspFor());
+      setAssistSecurityHeaders(res, assistRepCspFor(), host);
     } else if (isAssistConsoleHost(req)) {
-      setAssistSecurityHeaders(res, assistConsoleCspFor());
+      setAssistSecurityHeaders(res, assistConsoleCspFor(), host);
     }
     if (!res.headersSent) {
       res.status(500).type('text/plain').send('Internal Server Error');

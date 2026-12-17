@@ -1,30 +1,7 @@
-// Canonical SignedEnvelope parser, ECDSA P-256 IEEE P1363 verifier, and strict
-// RFC 8259 JSON parser (Spec Section 3.3).
+// SignedEnvelope parser, ECDSA P-256 IEEE P1363 verifier, and strict RFC 8259
+// JSON parser (Spec Section 3.3).
 
-import {
-  ascii,
-  base64UrlToBytes,
-  concatBytes,
-  hexToBytes,
-  lv16,
-  lv8,
-  sha256,
-  bytesToHex,
-} from './encoding';
-
-export const ASSIST_DOMAIN_SEPARATORS = {
-  repCred: 'nexus-assist-rep-cred-v3',
-  lease: 'nexus-assist-lease-v3',
-  hostTicket: 'nexus-assist-host-ticket-v3',
-  revoke: 'nexus-assist-revoke-v3',
-  brandDir: 'nexus-assist-brand-dir-v3',
-  extend: 'nexus-assist-extend-v3',
-  audit: 'nexus-assist-audit-v3',
-  pcAttest: 'nexus-assist-pc-attest-v3',
-} as const;
-
-export type AssistEnvelopeDomainSeparator =
-  (typeof ASSIST_DOMAIN_SEPARATORS)[keyof typeof ASSIST_DOMAIN_SEPARATORS];
+import { base64UrlToBytes, bytesToHex, hexToBytes, sha256 } from './encoding';
 
 export const ENVELOPE_MAX_KID_BYTES = 64;
 export const ENVELOPE_MAX_PAYLOAD_BYTES = 65000;
@@ -338,104 +315,45 @@ export function parseStrictJsonBytes(bytes: Uint8Array): unknown {
   return result;
 }
 
-export interface VerifiedEnvelope {
-  kid: string;
+export interface ParsedEnvelope {
   envelopeBytes: Uint8Array<ArrayBuffer>;
-  payloadBytes: Uint8Array<ArrayBuffer>;
-  payloadDigestHex: string;
   payload: Record<string, unknown>;
 }
 
 /**
- * Parses a binary SignedEnvelope (`lv8(kid) || lv16(payload) || sig(64)`),
- * enforces exact byte bounds and zero trailing bytes, verifies the ECDSA P-256
- * signature BEFORE parsing JSON, and returns the strictly parsed JSON object.
+ * Parses a base64url SignedEnvelope (`lv8(kid) || lv16(payload) || sig(64)`) received from nexus-api
+ * over HTTPS. The signature is not checked here: the PC and the relay verify it.
  */
-export async function parseAndVerifyEnvelope(
-  envelopeInput: Uint8Array | string,
-  domainSep: AssistEnvelopeDomainSeparator,
-  resolveKey: (kid: string) => Promise<CryptoKey | null> | CryptoKey | null,
-): Promise<VerifiedEnvelope> {
-  if (typeof envelopeInput === 'string') {
-    if (envelopeInput.length > ENVELOPE_MAX_BASE64URL_LEN) {
-      throw new Error(`SignedEnvelope exceeds max size (${ENVELOPE_MAX_TOTAL_BYTES} bytes)`);
-    }
-  } else if (envelopeInput.length > ENVELOPE_MAX_TOTAL_BYTES) {
+export function parseEnvelope(envelope: string): ParsedEnvelope {
+  if (envelope.length > ENVELOPE_MAX_BASE64URL_LEN) {
     throw new Error(`SignedEnvelope exceeds max size (${ENVELOPE_MAX_TOTAL_BYTES} bytes)`);
   }
-
-  const raw =
-    typeof envelopeInput === 'string'
-      ? base64UrlToBytes(envelopeInput, 'SignedEnvelope')
-      : (() => {
-          const copy = new Uint8Array(new ArrayBuffer(envelopeInput.length));
-          copy.set(envelopeInput);
-          return copy;
-        })();
-
+  const raw = base64UrlToBytes(envelope, 'SignedEnvelope');
   if (raw.length < 1 + 1 + 2 + 1 + ECDSA_P256_SIG_BYTES) {
     throw new Error('SignedEnvelope truncated');
   }
-
   const kidLen = raw[0];
   if (kidLen < 1 || kidLen > ENVELOPE_MAX_KID_BYTES) {
     throw new Error(`SignedEnvelope kid length out of range: ${kidLen}`);
   }
-  const kidEnd = 1 + kidLen;
-  if (raw.length < kidEnd + 2 + ECDSA_P256_SIG_BYTES) {
+  const payloadStart = 1 + kidLen + 2;
+  if (raw.length < payloadStart + ECDSA_P256_SIG_BYTES) {
     throw new Error('SignedEnvelope truncated before payload length');
   }
-  const kidBytes = raw.slice(1, kidEnd);
-  for (let i = 0; i < kidBytes.length; i += 1) {
-    const b = kidBytes[i];
-    if (b === 0x00 || b > 0x7f) {
-      throw new Error('SignedEnvelope kid must be 1..64 NUL-free ASCII bytes');
-    }
-  }
-  const kid = new TextDecoder('ascii', { fatal: true }).decode(kidBytes);
-
-  const payloadLen = (raw[kidEnd] << 8) | raw[kidEnd + 1];
+  const payloadLen = (raw[payloadStart - 2] << 8) | raw[payloadStart - 1];
   if (payloadLen < 1 || payloadLen > ENVELOPE_MAX_PAYLOAD_BYTES) {
     throw new Error(`SignedEnvelope payload length out of range: ${payloadLen}`);
   }
-  const payloadStart = kidEnd + 2;
   const payloadEnd = payloadStart + payloadLen;
-  const sigEnd = payloadEnd + ECDSA_P256_SIG_BYTES;
-  if (raw.length !== sigEnd) {
+  if (raw.length !== payloadEnd + ECDSA_P256_SIG_BYTES) {
     throw new Error('SignedEnvelope length mismatch or trailing bytes');
   }
 
-  const payloadBytes = new Uint8Array(new ArrayBuffer(payloadLen));
-  payloadBytes.set(raw.subarray(payloadStart, payloadEnd));
-
-  const sigBytes = new Uint8Array(new ArrayBuffer(ECDSA_P256_SIG_BYTES));
-  sigBytes.set(raw.subarray(payloadEnd, sigEnd));
-
-  const publicKey = await resolveKey(kid);
-  if (!publicKey) {
-    throw new Error(`unknown or revoked signing key id: ${kid}`);
-  }
-
-  // Verify signature over exact received kid and payload bytes BEFORE parsing JSON.
-  const sigInput = concatBytes(ascii(domainSep), lv8(ascii(kid)), lv16(payloadBytes));
-  const ok = await verifyP256IeeeP1363(publicKey, sigInput, sigBytes);
-  if (!ok) {
-    throw new Error(`SignedEnvelope signature verification failed for ${domainSep}`);
-  }
-
-  const parsed = parseStrictJsonBytes(payloadBytes);
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+  const payload = parseStrictJsonBytes(raw.subarray(payloadStart, payloadEnd));
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     throw new Error('SignedEnvelope payload must be a JSON object');
   }
-
-  const payloadDigestHex = bytesToHex(await sha256(payloadBytes));
-  return {
-    kid,
-    envelopeBytes: raw,
-    payloadBytes,
-    payloadDigestHex,
-    payload: parsed as Record<string, unknown>,
-  };
+  return { envelopeBytes: raw, payload: payload as Record<string, unknown> };
 }
 
 export function requireSafeInt(value: unknown, field: string): number {
@@ -445,27 +363,12 @@ export function requireSafeInt(value: unknown, field: string): number {
   return value;
 }
 
-export function requireNonNegSafeInt(value: unknown, field: string): number {
-  const n = requireSafeInt(value, field);
-  if (n < 0) {
-    throw new Error(`field "${field}" must be non-negative`);
-  }
-  return n;
-}
-
 export function requireNonEmptyString(value: unknown, field: string, maxLen?: number): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
     throw new Error(`field "${field}" must be a non-empty string`);
   }
   if (maxLen !== undefined && value.length > maxLen) {
     throw new Error(`field "${field}" exceeds max length ${maxLen}`);
-  }
-  return value;
-}
-
-export function requireBoolean(value: unknown, field: string): boolean {
-  if (typeof value !== 'boolean') {
-    throw new Error(`field "${field}" must be a boolean`);
   }
   return value;
 }
