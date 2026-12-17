@@ -20,6 +20,7 @@ const samples: CbMessage[] = [
   },
   { type: 'mut', seq: 2, events: [{ type: 3, data: { source: 0 } }] },
   { type: 'asset', hash: 'abc123', mime: 'image/png', bytes: bytes(300) },
+  { type: 'asset', hash: 'def456', mime: 'image/svg+xml', url: 'http://127.0.0.1:9400/a/b.svg', bytes: bytes(12) },
   { type: 'canvas', nodeId: 42, w: 320, h: 200, seq: 9, bytes: bytes(5000) },
   { type: 'file', id: 'f1', name: 'logs.zip', mime: 'application/zip', size: 70000, offset: 65536, bytes: bytes(10) },
   { type: 'input', input: { kind: 'down', x: 10, y: 20, button: 0, buttons: 1, mods: 3 } },
