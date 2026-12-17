@@ -40,6 +40,7 @@ import {
   MAX_FRAME_PLAINTEXT_BYTES,
   sha256,
   startResumptionEphemeral,
+  utf8,
   verifyKeyConfirmationA,
   verifyResumptionKeyConfirmationA,
   wipeBytes,
@@ -89,6 +90,7 @@ import {
   WS_CLOSE_NORMAL,
   type RelayWebSocketFactory,
 } from './supportRelayClient';
+import { CB_MAX_FRAME_BYTES } from '../shared/cobrowseCodec';
 import type { CobrowseTransport } from '../shared/cobrowseTransport';
 
 export const MAX_CONSOLE_HANDSHAKE_ATTEMPTS = 3;
@@ -144,6 +146,15 @@ export interface SupportSessionDeps {
   readonly resumptionEphemeralFactory?: () => Promise<ResumptionEphemeral>;
   readonly onStateChange?: (snapshot: SupportSessionSnapshot) => void;
   readonly onActive?: (transport: CobrowseTransport) => void;
+}
+
+function decodeCbBase64(d: unknown): Uint8Array<ArrayBuffer> | null {
+  if (typeof d !== 'string' || d.length === 0 || d.length > Math.ceil((CB_MAX_FRAME_BYTES * 4) / 3) + 8) return null;
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(d) || d.length % 4 !== 0) return null;
+  const binary = atob(d);
+  const out = new Uint8Array(new ArrayBuffer(binary.length));
+  for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
+  return out;
 }
 
 function defaultNowMonoSec(): number {
@@ -327,7 +338,7 @@ export class SupportSession {
       sessionId: handoff.sessionId,
       brandId: handoff.brandId,
       brandName: handoff.brandName,
-      sendFrame: (plaintext: Uint8Array): Promise<void> => this.sendSealedLiveFrame(plaintext),
+      sendFrame: (bytes: Uint8Array): Promise<void> => this.sendCbFrame(bytes),
       onFrame: (listener) => {
         this.liveListeners.add(listener);
         return () => {
@@ -1256,7 +1267,8 @@ export class SupportSession {
     return next;
   }
 
-  private sendSealedLiveFrame(plaintext: Uint8Array): Promise<void> {
+  /** Live leg send; cb traffic uses the REST leg, this stays for the live leg AEAD contract. */
+  sendSealedLiveFrame(plaintext: Uint8Array): Promise<void> {
     const run = async (): Promise<void> => {
       if (this.state !== 'ACTIVE_CONNECTED' || this.ending) {
         throw new Error('Session is not active');
@@ -1536,9 +1548,40 @@ export class SupportSession {
         return;
       }
 
+      case 'cb': {
+        const bytes = decodeCbBase64(obj.d);
+        if (!bytes) {
+          this.freezeForResumption('invalid_cb_frame');
+          return;
+        }
+        for (const listener of this.liveListeners) {
+          try {
+            listener(bytes);
+          } catch {
+            // Ignore listener errors.
+          }
+        }
+        return;
+      }
+
       default:
         this.freezeForResumption(`unknown_control_${msgType}`);
     }
+  }
+
+  /** cb frames travel as {"t":"cb","d":base64} on the sealed REST leg; the service forwards the bytes unchanged. */
+  private sendCbFrame(bytes: Uint8Array): Promise<void> {
+    if (this.state !== 'ACTIVE_CONNECTED' || this.ending) {
+      return Promise.reject(new Error('Session is not active'));
+    }
+    if (bytes.byteLength > CB_MAX_FRAME_BYTES) {
+      return Promise.reject(new Error('cb frame exceeds the frame cap'));
+    }
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return this.sendSealedRestFrame(utf8(JSON.stringify({ t: 'cb', d: btoa(binary) })), false);
   }
 
   private enterActiveConnected(isInitial: boolean): void {

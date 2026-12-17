@@ -556,12 +556,47 @@ function restSend(session: SupportSession): Promise<void> {
   ).sendSealedRestFrame(utf8('{"t":"probe"}'), false);
 }
 
+function liveSend(session: SupportSession, bytes: Uint8Array): Promise<void> {
+  return (session as unknown as { sendSealedLiveFrame(p: Uint8Array): Promise<void> }).sendSealedLiveFrame(bytes);
+}
+
 describe('Group 1: Handshake, Attempt Budget (H4, L2), ADa, Low-Order Ya & Pre-Approval', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   });
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('carries cb frames as base64 on the sealed REST leg in both directions and rejects a malformed one', async () => {
+    const fixture = await createFixture();
+    const session = new SupportSession(fixture.handoff, {
+      webSocketFactory: (u, p) => {
+        const s = new FakeWebSocket(u, p);
+        fixture.sockets.push(s);
+        return s;
+      },
+      nowMonoSec: () => fixture.monoSec,
+    });
+    const { restWs, hostRestAead } = await driveToActive(fixture, session);
+    const got: number[][] = [];
+    session.getTransport().onFrame((b) => got.push(Array.from(b)));
+    const payload = Uint8Array.from([1, 2, 3, 250, 251]);
+    restWs.receiveBinary(
+      await hostRestAead.seal(utf8(JSON.stringify({ t: 'cb', d: btoa(String.fromCharCode(...payload)) }))),
+    );
+    await waitForCondition(() => got.length === 1, 'cb delivered');
+    expect(got[0]).toEqual(Array.from(payload));
+
+    const before = restWs.sentBinaries.length;
+    await session.getTransport().sendFrame(payload);
+    const sent = JSON.parse(new TextDecoder().decode(await hostRestAead.open(restWs.sentBinaries[before])));
+    expect(sent).toEqual({ t: 'cb', d: btoa(String.fromCharCode(...payload)) });
+    await expect(session.getTransport().sendFrame(new Uint8Array(190_001))).rejects.toThrow(/cap/);
+
+    restWs.receiveBinary(await hostRestAead.seal(utf8('{"t":"cb","d":"not base64!"}')));
+    await waitForCondition(() => session.getSnapshot().state === 'FROZEN_FOR_RESUMPTION', 'bad cb freezes');
+    session.teardown('done');
   });
 
   it('counts HandshakeAbort in AWAITING_SERVER_CPACE against 3-attempt budget (H4), requires explicit retry, and rejects 4th startHandshake', async () => {
@@ -1083,7 +1118,7 @@ describe('Group 2: AEAD Framing, Send Errors (H3), Key-Limit Rekey (H2) & Live L
         ).rejects.toThrow(/aead_send_error|Simulated WebSocket send failure/);
       } else {
         liveWs.throwOnNextBinarySend = true;
-        await expect(session.getTransport().sendFrame(utf8('hello'))).rejects.toThrow(
+        await expect(liveSend(session, utf8('hello'))).rejects.toThrow(
           /Simulated WebSocket send failure/,
         );
       }
@@ -1162,7 +1197,7 @@ describe('Group 2: AEAD Framing, Send Errors (H3), Key-Limit Rekey (H2) & Live L
       const liveAead = (session as unknown as { liveAead: AssistAeadChannel }).liveAead;
       (liveAead as unknown as { sendCounter: number }).sendCounter = MAX_APP_FRAMES_PER_KEY;
       const beforeLen = restWs.sentBinaries.length;
-      await expect(session.getTransport().sendFrame(utf8('telemetry'))).rejects.toThrow(
+      await expect(liveSend(session, utf8('telemetry'))).rejects.toThrow(
         /AEAD key limit/,
       );
       expect(session.getSnapshot().state).toBe('FROZEN_FOR_RESUMPTION');
@@ -2347,7 +2382,7 @@ describe('Group 7: Review 2 Residual Fixes (M1, L1, L2)', () => {
     expect(session.getSnapshot().state).toBe('ACTIVE_CONNECTED');
 
     // 1. sendSealedLiveFrame() rejects live sends immediately.
-    await expect(session.getTransport().sendFrame(utf8('live-during-end'))).rejects.toThrow(
+    await expect(liveSend(session, utf8('live-during-end'))).rejects.toThrow(
       /not active/i,
     );
 

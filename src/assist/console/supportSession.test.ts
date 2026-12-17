@@ -790,6 +790,10 @@ async function driveHostResumptionStep(params: {
 
 // --- Tests ---
 
+function liveSend(session: SupportSession, bytes: Uint8Array): Promise<void> {
+  return (session as unknown as { sendSealedLiveFrame(p: Uint8Array): Promise<void> }).sendSealedLiveFrame(bytes);
+}
+
 describe('SupportRelayClient (Spec Section 5.3 & relay-host-wire.md)', () => {
   it('rejects non-allowlisted relay URLs and mismatched/missing subprotocol', async () => {
     const fixture = await createTestFixture();
@@ -1152,7 +1156,7 @@ describe('SupportSession Handshake, Interop Vectors, Liveness & Arrival Orders',
 
       const liveReceived0: string[] = [];
       session.getTransport().onFrame((pt) => liveReceived0.push(new TextDecoder().decode(pt)));
-      await session.getTransport().sendFrame(hexToBytes(v.outputs.aead_frames[3].plaintext_hex));
+      await liveSend(session, hexToBytes(v.outputs.aead_frames[3].plaintext_hex));
       expect(bytesToHex(liveWs0.sentBinaries[0])).toBe(v.outputs.aead_frames[3].frame_hex);
       liveWs0.receiveBinary(hexToBytes(v.outputs.aead_frames[4].frame_hex));
       await waitForCondition(() => liveReceived0.length >= 1, 'live0 recv');
@@ -1239,7 +1243,7 @@ describe('SupportSession Handshake, Interop Vectors, Liveness & Arrival Orders',
         liveWsN.receiveBinary(hexToBytes(ep.outputs.aead_frames[2].frame_hex));
         await waitForCondition(() => liveReceivedN.length >= 1, `live ep${ep.epoch} recv`);
         expect(liveReceivedN[0]).toBe(ep.outputs.aead_frames[2].plaintext_utf8);
-        await session.getTransport().sendFrame(hexToBytes(ep.outputs.aead_frames[3].plaintext_hex));
+        await liveSend(session, hexToBytes(ep.outputs.aead_frames[3].plaintext_hex));
         expect(bytesToHex(liveWsN.sentBinaries[0])).toBe(ep.outputs.aead_frames[3].frame_hex);
         unsub();
 

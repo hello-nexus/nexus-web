@@ -29,11 +29,12 @@ export class ViewerController {
   private readonly retryTimer: ReturnType<typeof setInterval>;
   private disposed = false;
 
-  constructor(
-    private readonly transport: CobrowseTransport,
-    root: HTMLElement,
-    private readonly hooks: ViewerControllerHooks,
-  ) {
+  private readonly transport: CobrowseTransport;
+  private readonly hooks: ViewerControllerHooks;
+
+  constructor(transport: CobrowseTransport, root: HTMLElement, hooks: ViewerControllerHooks) {
+    this.transport = transport;
+    this.hooks = hooks;
     this.host = new ReplayHost(root, { onResize: (size) => hooks.onViewport(size) });
     this.offFrame = transport.onFrame((bytes) => this.onFrame(bytes));
     this.offResume = transport.onResume(() => {

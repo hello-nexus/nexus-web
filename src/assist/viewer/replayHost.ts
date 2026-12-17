@@ -44,10 +44,12 @@ export class ReplayHost {
   private size: Size | null = null;
   private scale = 1;
 
-  constructor(
-    private readonly root: HTMLElement,
-    private readonly opts: ReplayHostOptions,
-  ) {
+  private readonly root: HTMLElement;
+  private readonly opts: ReplayHostOptions;
+
+  constructor(root: HTMLElement, opts: ReplayHostOptions) {
+    this.root = root;
+    this.opts = opts;
     this.sweepTimer = setInterval(() => this.sweep(), SWEEP_MS);
   }
 

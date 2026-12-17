@@ -39,7 +39,7 @@
 .host {
   position: absolute;
   overflow: hidden;
-  background: #000;
+  background: var(--backdrop-base);
 
   iframe {
     border: 0;
@@ -59,7 +59,8 @@
   outline: none;
 
   &:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
 }
 
