@@ -14,6 +14,8 @@ export interface ToastInput {
   body?: string;
   action?: ToastAction;
   durationMs?: number;
+  /** Hides the title from a Remote Assist rep. */
+  assistMask?: boolean;
 }
 
 interface ToastItem extends ToastInput {
@@ -97,7 +99,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 }
               }}
             >
-              <div className={styles.title}>{toast.title}</div>
+              <div className={styles.title} data-assist-mask={toast.assistMask ? '' : undefined}>{toast.title}</div>
               {toast.body && <div className={styles.body}>{toast.body}</div>}
               {toast.action && (
                 <Button

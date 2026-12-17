@@ -146,6 +146,7 @@ export function TransferWidget({ widget }: WidgetProps) {
         <div className={styles.pasteRow}>
           <textarea
             className={styles.pasteInput}
+            data-assist-mask=""
             value={pasteText}
             placeholder={t('transfer.pasteText')}
             aria-label={t('transfer.pasteText')}

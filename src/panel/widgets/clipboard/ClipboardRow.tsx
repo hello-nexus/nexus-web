@@ -59,7 +59,7 @@ export const ClipboardRow = memo(function ClipboardRow({
   const removeLabel = t('panel.widget.clipboard.remove');
 
   return (
-    <li className={styles.row} data-unavailable={reason ? 'true' : undefined}
+    <li className={styles.row} data-assist-mask="" data-unavailable={reason ? 'true' : undefined}
       data-compact={compact ? 'true' : 'false'}
       data-status={status}>
       <button

@@ -32,6 +32,8 @@ export interface PopoverProps {
   role?: 'dialog' | 'menu' | 'listbox';
   /** Accessible label for the popover container. */
   ariaLabel?: string;
+  /** Hides the whole popover from a Remote Assist rep. */
+  assistMask?: boolean;
   /** Render in document.body at fixed coordinates, so a scrolling or clipping
    *  ancestor cannot cut it off. Flips to the other side when it would leave
    *  the viewport. */
@@ -77,6 +79,7 @@ export function Popover({
   className,
   role = 'dialog',
   ariaLabel,
+  assistMask = false,
   portal = false,
   boundsRef,
   gap = GAP,
@@ -194,6 +197,7 @@ export function Popover({
       style={portal ? { top: coords?.top ?? 0, left: coords?.left ?? 0, visibility: coords ? undefined : 'hidden' } : undefined}
       onMouseDown={() => { pressedWithinRef.current = true; }}
       data-portaled-popover={portal || undefined}
+      data-assist-mask={assistMask ? '' : undefined}
       data-skin-part="surface"
     >
       {children}

@@ -183,15 +183,17 @@ export function CalendarSourceModal({ open, usedColors, onAdd, source, onSave, o
         ) : (
         <div className={styles.field}>
           <span className={styles.label}>{t('panel.widget.calendar.add.address')}</span>
-          <TextInput
-            value={url}
-            placeholder={ADDRESS_PLACEHOLDER}
-            ariaLabel={t('panel.widget.calendar.add.address')}
-            onInput={value => { setUrl(value); setError(null); scheduleProbe(value); }}
-            onBlur={value => runProbe(value)}
-            invalid={error !== null}
-            autoComplete="off"
-          />
+          <div data-assist-mask="">
+            <TextInput
+              value={url}
+              placeholder={ADDRESS_PLACEHOLDER}
+              ariaLabel={t('panel.widget.calendar.add.address')}
+              onInput={value => { setUrl(value); setError(null); scheduleProbe(value); }}
+              onBlur={value => runProbe(value)}
+              invalid={error !== null}
+              autoComplete="off"
+            />
+          </div>
           {error && <p id={errorId} className={styles.error} role="alert">{error}</p>}
           <span className={styles.note}>{t('panel.widget.calendar.add.readOnly')}</span>
           <TroubleshootLink className={styles.helpLink} label={t('panel.widget.calendar.add.addressHelp')} href={ADD_CALENDAR_GUIDE_URL} />
