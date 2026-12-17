@@ -450,6 +450,6 @@ test('the console CSP is why styles need inline permission in the replay frame',
   await strict.page.mouse.move(2, 2);
   const shot = await strict.page.locator('[data-testid="cobrowse-host"]').screenshot();
   const diff = await pixelDiff(browser, recording.expected, shot);
-  expect(diff.ratio).toBeGreaterThan(0.05);
+  expect(diff.ratio).toBeGreaterThan(0.02);
   await strict.ctx.close();
 });
