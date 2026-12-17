@@ -188,6 +188,8 @@ export interface UiPrefs {
   recentStaticColors?: string[];
   /** Lighting widget history of effect keys, most recent first. Absent from a service that predates the field. */
   recentAnimations?: string[];
+  /** Widget types last added through any Add a widget picker, most recent first, at most four. Absent from a service that predates the field. */
+  recentWidgets?: string[];
 }
 
 export interface UpdatePrefs {

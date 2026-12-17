@@ -27,6 +27,7 @@ import { useTopicCallback } from './useMultiplexSocket';
 import { useTranslation } from '../lib/i18n';
 import { sanitizeAppOrder, sanitizePinnedTail } from '../app/sidebarApps';
 import { withSidebarHidden } from '../lib/sidebarVisibility';
+import { pushRecent } from '../panel/widgets/lighting/recents';
 
 /**
  * Unified user-settings hook.
@@ -132,6 +133,7 @@ export interface UiSettingsValue {
   hiddenSidebarDevices: string[];
   recentStaticColors: string[];
   recentAnimations: string[];
+  recentWidgets: string[];
   // Display-unit choices, server-mirrored under the preferences `units` block.
   // monitoringTempUnit governs in-app hardware temps only (default 'c');
   // outdoor weather keeps its own per-widget unit. See lib/units.ts.
@@ -265,6 +267,7 @@ function fromNexusSettings(src: NexusSettings): UiSettingsValue {
     hiddenSidebarDevices: src.general.hiddenSidebarDevices,
     recentStaticColors: src.general.recentStaticColors,
     recentAnimations: src.general.recentAnimations,
+    recentWidgets: src.general.recentWidgets,
     monitoringTempUnit: src.general.monitoringTempUnit,
     timeFormat: src.general.timeFormat,
     numberFormat: src.general.numberFormat,
@@ -336,6 +339,7 @@ function toNexusSettings(src: UiSettingsValue): NexusSettings {
       hiddenSidebarDevices: src.hiddenSidebarDevices,
       recentStaticColors: src.recentStaticColors,
       recentAnimations: src.recentAnimations,
+      recentWidgets: src.recentWidgets,
       monitoringTempUnit: src.monitoringTempUnit,
       timeFormat: src.timeFormat,
       numberFormat: src.numberFormat,
@@ -436,7 +440,7 @@ function toServerPatch(patch: Patch): PreferencesPatch {
   if (patch.preferredGpuId !== undefined) cooling.preferredGpuId = patch.preferredGpuId;
   if (Object.keys(cooling).length > 0) out.cooling = cooling;
   // ui block
-  const ui: Partial<{ showConflictAlerts: boolean; autoKillConflictsAtStartup: boolean; notifyConflictLaunches: boolean; endConflictsOnLaunch: boolean; pinnedSidebarApps: string[]; sidebarAppOrder: string[]; sidebarCollapsed: boolean; oemAppSeeded: boolean; lightingDashboardMode: DashboardMode; coolingDashboardMode: DashboardMode; showUncontrolledLightingDevices: boolean; showUncontrolledCoolingDevices: boolean; lightingView3d: boolean; coolingView3d: boolean; coolingFlowMode: CoolingFlowMode; coolingCollisionShapes: boolean; hiddenSidebarDevices: string[]; recentStaticColors: string[]; recentAnimations: string[] }> = {};
+  const ui: Partial<{ showConflictAlerts: boolean; autoKillConflictsAtStartup: boolean; notifyConflictLaunches: boolean; endConflictsOnLaunch: boolean; pinnedSidebarApps: string[]; sidebarAppOrder: string[]; sidebarCollapsed: boolean; oemAppSeeded: boolean; lightingDashboardMode: DashboardMode; coolingDashboardMode: DashboardMode; showUncontrolledLightingDevices: boolean; showUncontrolledCoolingDevices: boolean; lightingView3d: boolean; coolingView3d: boolean; coolingFlowMode: CoolingFlowMode; coolingCollisionShapes: boolean; hiddenSidebarDevices: string[]; recentStaticColors: string[]; recentAnimations: string[]; recentWidgets: string[] }> = {};
   if (patch.showConflictAlerts !== undefined) ui.showConflictAlerts = patch.showConflictAlerts;
   if (patch.autoKillConflictsAtStartup !== undefined) ui.autoKillConflictsAtStartup = patch.autoKillConflictsAtStartup;
   if (patch.notifyConflictLaunches !== undefined) ui.notifyConflictLaunches = patch.notifyConflictLaunches;
@@ -456,6 +460,7 @@ function toServerPatch(patch: Patch): PreferencesPatch {
   if (patch.hiddenSidebarDevices !== undefined) ui.hiddenSidebarDevices = patch.hiddenSidebarDevices;
   if (patch.recentStaticColors !== undefined) ui.recentStaticColors = patch.recentStaticColors;
   if (patch.recentAnimations !== undefined) ui.recentAnimations = patch.recentAnimations;
+  if (patch.recentWidgets !== undefined) ui.recentWidgets = patch.recentWidgets;
   if (Object.keys(ui).length > 0) out.ui = ui;
   // update block
   const update: Partial<{ updateMode: UpdateMode; updateChannel: UpdateChannel; lastDismissedUpdateVersion: string }> = {};
@@ -562,6 +567,7 @@ function applyServerToLocal(server: ServerPreferences, base: UiSettingsValue): U
     hiddenSidebarDevices: server.ui?.hiddenSidebarDevices ?? base.hiddenSidebarDevices,
     recentStaticColors: server.ui?.recentStaticColors ?? base.recentStaticColors,
     recentAnimations: server.ui?.recentAnimations ?? base.recentAnimations,
+    recentWidgets: server.ui?.recentWidgets ?? base.recentWidgets,
     monitoringDetailedCollapsed: server.monitoring?.detailedCollapsed ?? base.monitoringDetailedCollapsed,
     monitoringEventsEnabled: server.monitoring?.eventsEnabled ?? base.monitoringEventsEnabled,
     monitoringFpsOverlayEnabled: server.monitoring?.fpsOverlayEnabled ?? base.monitoringFpsOverlayEnabled,
@@ -893,6 +899,27 @@ export function useUiSettingsUpdateSafe(): (patch: Patch) => void {
 }
 
 const NO_OP_UPDATE = () => {};
+
+/** How many recently added widgets the Add a widget pickers remember. */
+export const RECENT_WIDGETS_CAP = 4;
+const NO_RECENTS: readonly string[] = [];
+
+/**
+ * The widgets last added through any Add a widget picker, most recent first, and the call that records one. Outside a
+ * UiSettingsProvider (a bare catalog, tests) the list is empty and recording does nothing.
+ */
+export function useRecentWidgets(): { recents: readonly string[]; record: (type: string) => void } {
+  const ctx = useContext(UiSettingsContext);
+  const recents = ctx?.settings.recentWidgets ?? NO_RECENTS;
+  const latest = useRef(recents);
+  latest.current = recents;
+  const update = ctx?.update ?? NO_OP_UPDATE;
+  const record = useCallback((type: string) => {
+    latest.current = pushRecent(latest.current, type, RECENT_WIDGETS_CAP);
+    update({ recentWidgets: [...latest.current] });
+  }, [update]);
+  return { recents, record };
+}
 
 /**
  * Read-only accessor for the preferred CPU/GPU temperature sensor ids.

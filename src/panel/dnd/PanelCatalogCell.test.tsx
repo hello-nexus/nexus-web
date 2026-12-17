@@ -15,7 +15,8 @@ vi.mock('../widgets/registry', () => ({
     type === 'missing' ? undefined : {
       meta: { i18nKey: `panel.widget.${type}` },
       Widget: () => <div>{`stub preview=${usePanelPreview()} detached=${useDetachedPreview()}`}</div>,
-      Preview: () => <div>static facet</div>,
+      // An SDK app has no static facet: the catalog runs its own widget with preview set, which is how it draws sample data.
+      Preview: type === 'noFacet' ? undefined : () => <div>static facet</div>,
     },
 }));
 
@@ -88,6 +89,25 @@ describe('PanelCatalogCell', () => {
     expect(screen.queryByText('static facet')).toBeNull();
     expect((container.querySelector('.panel-card > div') as HTMLElement).style.pointerEvents).toBe('');
     expect(container.querySelector('[data-panel-catalog]')?.className).not.toMatch(/catalogCell\b/);
+  });
+
+  it('runs a widget with no static facet in preview mode, never detached, so it draws sample data and no live data', () => {
+    render(<PanelCatalogCell widget={{ ...widget, type: 'noFacet' }} label="Sdk" />);
+    expect(screen.getByText('stub preview=true detached=false')).toBeInTheDocument();
+  });
+
+  it('keeps a quiet tile for a widget the registry does not know: blank, named, selectable, with its note', () => {
+    const onClick = vi.fn();
+    const { container } = render(<PanelCatalogCell quietFailure widget={{ ...widget, type: 'missing' }} label="Mine" badge="Waiting" onClick={onClick} />);
+    expect(screen.getByText('Waiting')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Mine' }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('.panel-card')?.textContent).toBe('');
+  });
+
+  it('draws nothing for an unknown widget outside a quiet list', () => {
+    const { container } = render(<PanelCatalogCell widget={{ ...widget, type: 'missing' }} label="Mine" />);
+    expect(container.firstChild).toBeNull();
   });
 
   it('draws the inert static facet in preview mode', () => {

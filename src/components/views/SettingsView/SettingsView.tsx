@@ -102,6 +102,7 @@ export function SettingsView({ serviceOnline, connectionState, platform, tab: ur
       hiddenSidebarDevices: ui.hiddenSidebarDevices,
       recentStaticColors: ui.recentStaticColors,
       recentAnimations: ui.recentAnimations,
+      recentWidgets: ui.recentWidgets,
       monitoringTempUnit: ui.monitoringTempUnit,
       timeFormat: ui.timeFormat,
       numberFormat: ui.numberFormat,

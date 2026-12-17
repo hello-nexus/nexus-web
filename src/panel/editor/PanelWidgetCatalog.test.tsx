@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PanelWidgetCatalog } from './PanelWidgetCatalog';
 import type { PanelSurface } from '../types';
@@ -10,6 +10,11 @@ vi.mock('../../lib/i18n', () => ({
 // Curation only applies on beta/prod; DEV_TOOLS builds show everything. Pin the
 // curated (non-dev) path so the delist assertions below are meaningful.
 vi.mock('../../lib/devTools', () => ({ DEV_TOOLS: false }));
+
+const recent = vi.hoisted(() => ({ list: [] as string[], record: vi.fn() }));
+vi.mock('../../hooks/useUiSettings', () => ({
+  useRecentWidgets: () => ({ recents: recent.list, record: recent.record }),
+}));
 
 interface MockMeta {
   i18nKey: string;
@@ -140,6 +145,8 @@ vi.mock('../dnd/PanelDragCells', () => ({
 describe('PanelWidgetCatalog', () => {
   beforeEach(() => {
     localStorage.clear();
+    recent.list = [];
+    recent.record.mockClear();
   });
 
   it('keeps the add-widget search input unfocused when the sheet opens', () => {
@@ -235,6 +242,77 @@ describe('PanelWidgetCatalog', () => {
     // Focus opens the shared HoverTooltip immediately (no rest delay).
     fireEvent.focus(chip);
     expect(screen.getByRole('tooltip')).toHaveTextContent('panel.add.preferSize');
+  });
+
+  describe('Recently added', () => {
+    const heading = () => screen.queryByRole('heading', { name: 'panel.add.recent' });
+    const recentTiles = () => within(screen.getByRole('region', { name: 'panel.add.recent' })).getAllByRole('button').map(b => b.textContent);
+
+    it('is hidden while nothing was added', () => {
+      render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} />);
+      expect(heading()).toBeNull();
+    });
+
+    it('sits above the full list with the last adds, most recent first', () => {
+      recent.list = ['media', 'clock'];
+      render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} />);
+      expect(recentTiles()).toEqual(['panel.widget.media', 'panel.widget.clock']);
+      const region = screen.getByRole('region', { name: 'panel.add.recent' });
+      const fullList = region.nextElementSibling as HTMLElement;
+      expect(within(fullList).getAllByRole('button').length).toBeGreaterThan(2);
+      expect(region.compareDocumentPosition(fullList) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('skips a widget that is gone, delisted, or not offered on this host', () => {
+      recent.list = ['app:gone', 'discord', 'lighting', 'clock'];
+      render(<PanelWidgetCatalog surface="q60" onAdd={vi.fn()} />);
+      expect(recentTiles()).toEqual(['panel.widget.clock']);
+    });
+
+    it('hides the section when every remembered widget is skipped', () => {
+      recent.list = ['app:gone', 'lighting'];
+      render(<PanelWidgetCatalog surface="q60" onAdd={vi.fn()} />);
+      expect(heading()).toBeNull();
+    });
+
+    it('is narrowed by the search like the rest of the catalog', () => {
+      recent.list = ['media', 'clock'];
+      render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} />);
+      fireEvent.change(screen.getByPlaceholderText('panel.add.searchPlaceholder'), { target: { value: 'clock' } });
+      expect(recentTiles()).toEqual(['panel.widget.clock']);
+      fireEvent.change(screen.getByPlaceholderText('panel.add.searchPlaceholder'), { target: { value: 'zzz' } });
+      expect(heading()).toBeNull();
+    });
+
+    it('records what the user adds, and only an add', () => {
+      const onAdd = vi.fn();
+      render(<PanelWidgetCatalog surface="desktop" onAdd={onAdd} />);
+      fireEvent.click(screen.getByRole('button', { name: 'panel.widget.media' }));
+      expect(onAdd).toHaveBeenCalledWith('media', '2x2');
+      expect(recent.record).toHaveBeenCalledWith('media');
+    });
+
+    it('does not appear in a collection or a single-widget playlist, and records nothing there', () => {
+      recent.list = ['media'];
+      const { unmount } = render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} collection={{ items: [{ type: 'clock', name: 'Clock' }], emptyLabel: '', action: null }} />);
+      expect(heading()).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'panel.widget.clock' }));
+      expect(recent.record).not.toHaveBeenCalled();
+      unmount();
+      render(<PanelWidgetCatalog surface="q60" onAdd={vi.fn()} playlist={{ order: ['clock'], enabled: [], onChange: vi.fn() }} />);
+      expect(heading()).toBeNull();
+    });
+
+    it.each([
+      ['the desktop add sheet', 'desktop', 'desktop-modal'],
+      ['a device page panel', 'monitor', 'desktop-modal'],
+      ['the phone panel sheet', 'phone', 'panel-sheet'],
+      ['a panel sheet on an LCD', 'lcd-square', 'panel-sheet'],
+    ] as const)('shows in %s', (_name, surface, variant) => {
+      recent.list = ['clock'];
+      render(<PanelWidgetCatalog surface={surface} variant={variant} onAdd={vi.fn()} />);
+      expect(recentTiles()).toEqual(['panel.widget.clock']);
+    });
   });
 
   describe('as a collection of chosen widgets', () => {

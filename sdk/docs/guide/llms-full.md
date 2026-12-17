@@ -3407,7 +3407,7 @@ File `widget.mjs`:
 const { React, UI, SDK } = globalThis.__nexusRuntime;
 const { createElement: h, useEffect } = React;
 const { Stack, Text, Ring } = UI;
-const { mount, useLocalState, useSensor, useSettings } = SDK;
+const { mount, useLocalState, useSensor, useSettings, usePreview } = SDK;
 
 function App() {
   const { sensor } = useSettings();
@@ -3415,7 +3415,9 @@ function App() {
   const [pin, setPin] = useLocalState({ pattern: '', id: '' });
   const id = pin.pattern === sensor && pin.id ? pin.id : sensor;
   // The reading is an object, not a number, and undefined until the first one arrives.
-  const reading = useSensor(id);
+  const live = useSensor(id);
+  // The catalog preview has its data stubbed: draw sample values there.
+  const reading = usePreview() ? { id: 'sample', name: 'CPU', value: 62, formatted: '62 C' } : live;
   useEffect(() => {
     if (reading && reading.id !== pin.id) setPin({ pattern: sensor, id: reading.id });
   }, [reading, pin.id, sensor]);

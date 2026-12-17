@@ -4767,6 +4767,7 @@
   "panel.add.full": "Je dashboard is vol. Verwijder een widget of maak er een kleiner om ruimte te maken.",
   "panel.add.noMatches": "Geen widgets komen overeen",
   "panel.add.preferSize": "Voorkeur {size}",
+  "panel.add.recent": "Onlangs toegevoegd",
   "panel.add.searchPlaceholder": "Widgets zoeken...",
   "panel.add.sizePreference": "Gewenste widgetgrootte",
   "panel.add.someTooLarge": "Niet genoeg ruimte voor deze grootte. Probeer een kleinere grootte.",
