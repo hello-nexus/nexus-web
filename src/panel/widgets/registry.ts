@@ -196,7 +196,6 @@ function makeOffAppManifest(id: string, name: string): AppManifest {
 export function getCatalogEntries(): Array<[string, AppManifest]> {
   const builtIns = Object.entries(APP_REGISTRY);
   const listings = getAllMarketplaceListings();
-  // Widgets Wingman made come last, after every built-in and Marketplace one.
   const marketplace = [...listings.filter(l => !isWingmanListing(l)), ...listings.filter(isWingmanListing)].map((listing): [string, AppManifest] => [
     typeForMarketplace(listing.id),
     makeMarketplaceAppManifest(

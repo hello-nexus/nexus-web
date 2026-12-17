@@ -292,6 +292,21 @@ describe('PanelWidgetCatalog', () => {
       expect(recent.record).toHaveBeenCalledWith('media');
     });
 
+    it('holds its list steady while the user keeps adding, and reads the new one on the next open', () => {
+      recent.list = ['media', 'clock'];
+      const { unmount } = render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} />);
+      expect(recentTiles()).toEqual(['panel.widget.media', 'panel.widget.clock']);
+      // The add updates the stored list at once, as the real hook does; the open catalog does not follow it.
+      recent.record.mockImplementation((type: string) => { recent.list = [type, ...recent.list.filter(x => x !== type)].slice(0, 4); });
+      fireEvent.click(screen.getByRole('button', { name: 'panel.widget.lighting' }));
+      fireEvent.click(screen.getByRole('button', { name: 'panel.widget.mixer' }));
+      expect(recent.list).toEqual(['mixer', 'lighting', 'media', 'clock']);
+      expect(recentTiles()).toEqual(['panel.widget.media', 'panel.widget.clock']);
+      unmount();
+      render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} />);
+      expect(recentTiles()).toEqual(['panel.widget.mixer', 'panel.widget.lighting', 'panel.widget.media', 'panel.widget.clock']);
+    });
+
     it('does not appear in a collection or a single-widget playlist, and records nothing there', () => {
       recent.list = ['media'];
       const { unmount } = render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} collection={{ items: [{ type: 'clock', name: 'Clock' }], emptyLabel: '', action: null }} />);

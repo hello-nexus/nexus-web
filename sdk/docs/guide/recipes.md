@@ -807,8 +807,7 @@ File `manifest.json`:
 File `widget.mjs`:
 
 ```js
-// No build step and no import statements: a worker has no import map, so everything
-// comes from the host runtime. Elements are React.createElement calls, not JSX.
+// No imports: a worker has no import map, so everything comes from the host runtime. No JSX.
 const { React, UI, SDK } = globalThis.__nexusRuntime;
 const { createElement: h, useEffect } = React;
 const { Stack, Text, Ring } = UI;

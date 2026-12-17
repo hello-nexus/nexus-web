@@ -242,10 +242,12 @@ export function PanelWidgetCatalog({
     return label.includes(normalised) || type.toLowerCase().includes(normalised);
   };
   const visible = entries.filter(([type, def]) => matchesSearch(type, def));
-  // The last widgets added from any picker. Ones this host does not list, or that are gone, drop out; search narrows it too.
+  // The list as it stood before this visit's first add, so tiles do not shift under the pointer; a new visit reads the current one.
+  const [frozenRecents, setFrozenRecents] = useState<readonly string[] | null>(null);
+  const shownRecents = frozenRecents ?? recentWidgets.recents;
   const recentEntries: CatalogEntry[] = collection || playlist
     ? []
-    : recentWidgets.recents.flatMap(type => {
+    : shownRecents.flatMap(type => {
         const def = entryByType.get(type);
         return def && matchesSearch(type, def) ? [[type, def] as CatalogEntry] : [];
       });
@@ -430,7 +432,10 @@ export function PanelWidgetCatalog({
               return;
             }
             const widgetId = onAdd(w.type, w.size);
-            if (!collection) recentWidgets.record(w.type);
+            if (!collection) {
+              setFrozenRecents(cur => cur ?? recentWidgets.recents);
+              recentWidgets.record(w.type);
+            }
             if (variant === 'desktop-modal' && onEditWidget && typeof widgetId === 'string') {
               setAdded({ type: w.type, widgetId, stage: 'added' });
             }
