@@ -60,6 +60,7 @@ vi.mock('../../../hooks/useSensors', async (importOriginal) => {
 
 import { ActionEditor, DeckKeyInspector, defaultActionFor, defaultNexusAction, pickerKindIcon } from './DeckKeyInspector';
 import { ANIMATE_EFFECTS } from '../../../types/lighting';
+import { PanelPagesProvider } from '../../engine/PanelPagesContext';
 
 describe('defaultNexusAction - every op is armed the moment it is picked', () => {
   // The executor's nexus branches all guard on their own field, so an op whose
@@ -1691,5 +1692,24 @@ describe('Panel page target on a physical Stream Deck', () => {
     await waitFor(() => expect(fetchService).toHaveBeenCalledWith('/panel/devices'));
     await act(async () => { await Promise.resolve(); });
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps the target panel when the key is edited on that panel', () => {
+    const onChange = vi.fn();
+    const value = {
+      deviceId: 'touch-monitor', pages: [{ id: 'f', label: 'First', widgets: [] }, { id: 'g', label: 'Second', widgets: [] }], activePageId: 'f',
+      goToPageId: vi.fn(), stepPage: vi.fn(), setPageIcon: vi.fn(), reorderPages: vi.fn(),
+    };
+    render(
+      <PanelPagesProvider value={value}>
+        <ActionEditor action={{ type: 'panelPage', op: 'goto', deviceId: 'touch-monitor', pageId: 'f' }} onChange={onChange} showType={false} allowed={[]} />
+      </PanelPagesProvider>,
+    );
+    fireEvent.click(screen.getByLabelText('panel.settings.deck.targetPage'));
+    fireEvent.click(screen.getByRole('option', { name: 'Second' }));
+    expect(onChange).toHaveBeenLastCalledWith({ type: 'panelPage', op: 'goto', deviceId: 'touch-monitor', pageId: 'g' });
+    fireEvent.click(screen.getByLabelText('panel.settings.deck.panelPage.op'));
+    fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.panelPage.next' }));
+    expect(onChange).toHaveBeenLastCalledWith({ type: 'panelPage', op: 'next', deviceId: 'touch-monitor' });
   });
 });

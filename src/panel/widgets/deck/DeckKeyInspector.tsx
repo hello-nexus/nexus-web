@@ -585,6 +585,9 @@ function PanelPageFields({ action, onChange }: { action: Extract<DeckAction, { t
     onChange({ type: 'panelPage', op: 'goto', deviceId: first.id, pageId: first.layout?.pages?.[0]?.id });
   }, [freezeSeed, useOwnPanel, devicesLoaded, action, devices, onChange]);
 
+  // Kept on the own panel too: a Stream Deck sharing the preset has no panel of its own to fall back on.
+  const target = action.deviceId ? { deviceId: action.deviceId } : {};
+
   const opSelect = (
     <SelectField
       label={t('panel.settings.deck.panelPage.op')}
@@ -593,16 +596,14 @@ function PanelPageFields({ action, onChange }: { action: Extract<DeckAction, { t
       onChange={op => {
         const nextOp = op as typeof action.op;
         if (nextOp !== 'goto') {
-          onChange(useOwnPanel ? { type: 'panelPage', op: nextOp } : { type: 'panelPage', op: nextOp, deviceId: action.deviceId });
+          onChange({ type: 'panelPage', op: nextOp, ...target });
           return;
         }
         const pagesList = useOwnPanel
           ? (panelPages?.pages ?? [])
           : (devices.find(d => d.id === action.deviceId)?.layout?.pages ?? []);
         const nextPageId = action.pageId || pagesList[0]?.id;
-        onChange(useOwnPanel
-          ? { type: 'panelPage', op: 'goto', pageId: nextPageId }
-          : { type: 'panelPage', op: 'goto', deviceId: action.deviceId, pageId: nextPageId });
+        onChange({ type: 'panelPage', op: 'goto', ...target, pageId: nextPageId });
       }}
     />
   );
@@ -623,7 +624,7 @@ function PanelPageFields({ action, onChange }: { action: Extract<DeckAction, { t
               label={t('panel.settings.deck.targetPage')}
               value={action.pageId ?? ''}
               options={pageOptions}
-              onChange={pageId => onChange({ type: 'panelPage', op: 'goto', pageId })}
+              onChange={pageId => onChange({ type: 'panelPage', op: 'goto', ...target, pageId })}
             />
             {pageMissing && <Notice tone="warning">{t('panel.settings.deck.panelPage.deletedHint')}</Notice>}
           </>

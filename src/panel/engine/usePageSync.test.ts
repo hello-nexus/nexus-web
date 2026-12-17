@@ -1,7 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { usePageSync } from './usePageSync';
-import type { PanelLayout } from '../types';
+import { activatePageOf, pruneEmptyPages } from './panelLayoutOps';
+import type { PanelLayout, PanelWidget } from '../types';
 
 const layoutOf = (ids: string[], activePageId?: string): PanelLayout => ({
   layoutSchemaVersion: 2, surface: 'y70', pages: ids.map(id => ({ id, widgets: [] })), activePageId,
@@ -45,5 +46,27 @@ describe('usePageSync when the page list changes', () => {
     const { result, rerender } = mount(layoutOf(['A', 'B', 'C'], 'A'));
     rerender({ layout: layoutOf(['C', 'B', 'A'], 'B') });
     expect(result.current.activePageIndex).toBe(1);
+  });
+
+  it('stays with the widget when the drag empties the page it came from', () => {
+    const w = (id: string): PanelWidget => ({ id, type: 'clock', size: '2x2', col: 0, row: 0 });
+    const pagesOf = (...widgets: string[][]) => ['A', 'B', 'C'].map((id, i) => ({ id, widgets: widgets[i].map(w) }));
+    const before: PanelLayout = { ...layoutOf([], 'A'), pages: pagesOf(['a'], ['b'], ['c']) };
+    const { result, rerender } = mount(before);
+    rerender({ layout: before, pageDragging: true });
+    act(() => result.current.setActivePageIndex(2));
+    const dropped = pruneEmptyPages(activatePageOf({ ...before, pages: pagesOf([], ['b'], ['c', 'a']) }, 'a'));
+    rerender({ layout: dropped });
+    expect(dropped.activePageId).toBe('C');
+    expect(result.current.activePageIndex).toBe(1);
+  });
+});
+
+describe('activatePageOf', () => {
+  it('leaves a single-page layout and an unknown widget alone', () => {
+    const single: PanelLayout = { ...layoutOf([]), pages: [{ id: 'A', widgets: [{ id: 'a', type: 'clock', size: '2x2', col: 0, row: 0 }] }] };
+    expect(activatePageOf(single, 'a')).toBe(single);
+    const two = layoutOf(['A', 'B'], 'A');
+    expect(activatePageOf(two, 'missing')).toBe(two);
   });
 });

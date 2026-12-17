@@ -42,6 +42,7 @@ import { panelWidgetPaddingRatio, panelWidgetRadiusFactor, sizeToSpan, type Grid
 import { firstPageView, foldIntoFirstPage, heldPages, layoutRowExtent, overflowLayout, repaginatePanelLayout, restoreOverflowPositions, withHeldPages, type PaginateCapacity } from './engine/paginate';
 import {
   BLANK_PAGE_ID,
+  activatePageOf,
   allCellsForPage,
   appendWidget,
   canAppendWidget,
@@ -1938,7 +1939,8 @@ export function PanelContent({
     // this is reachable only if the layout filled under an open sheet; leave
     // the sheet open rather than closing it on a widget that was never added.
     if (appended === base) return;
-    setLayout(onBlankPage ? pruneEmptyPages(appended) : appended);
+    const shown = activatePageOf(appended, next.id);
+    setLayout(onBlankPage ? pruneEmptyPages(shown) : shown);
     setPendingScrollId(next.id);
     closeSheet();
   }, [activePageIndex, allFiltered, blankPageId, closeSheet, paginatedLayout, capacity, setLayout, singlePage]);
@@ -2616,7 +2618,7 @@ export function PanelContent({
         // Prune empty pages for page widgets (drag-rendered phantom page unless
         // a widget landed on it, AND a source page this drag emptied). Moving a
         // docked widget keeps all existing pages untouched.
-        setLayout(isWidgetDocked(layoutForDrop, activeId) ? preview : pruneEmptyPages(preview));
+        setLayout(isWidgetDocked(layoutForDrop, activeId) ? preview : pruneEmptyPages(activatePageOf(preview, activeId)));
         // Drop-confirm ring at the widget's final cell (next frame, after the
         // new layout paints).
         requestAnimationFrame(() => {

@@ -155,6 +155,13 @@ export function pruneEmptyPages(layout: PanelLayout): PanelLayout {
   return { ...layout, pages, activePageId };
 }
 
+/** Stores the page holding `widgetId` as the active one, so page keys and other clients step from the page on screen. */
+export function activatePageOf(layout: PanelLayout, widgetId: string): PanelLayout {
+  const page = layout.pages.find(p => p.widgets.some(w => w.id === widgetId));
+  if (!page || layout.pages.length < 2 || layout.activePageId === page.id) return layout;
+  return { ...layout, activePageId: page.id };
+}
+
 /**
  * Removes a widget by id. The cell stays empty: no later widget
  * shifts up to fill. Pages the removal empties are pruned so the user
