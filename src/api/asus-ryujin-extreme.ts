@@ -1,6 +1,6 @@
 import { fetchService, isTunnelActive, postServiceFormResult, putService } from './service';
 
-export type RyujinRotation = 0 | 90;
+export type RyujinRotation = 0 | 90 | 180 | 270;
 export type RyujinSensorCount = 2 | 3;
 /** The White Edition has no hardware-monitor screen: its non-image mode is the built-in animation, 'default'. */
 export type RyujinScreenMode = 'monitor' | 'image' | 'default';
