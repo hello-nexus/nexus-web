@@ -87,6 +87,10 @@ export function DragTargetHighlight({
       const w = p.widgets.find(w => w.id === overId);
       if (w) { targetPageId = p.id; targetCol = w.col; targetRow = w.row; break; }
     }
+    if (targetPageId === null) {
+      const d = paginatedLayout.docked?.find(w => w.id === overId);
+      if (d) { targetPageId = pageId; targetCol = d.col; targetRow = d.row; }
+    }
   }
    
   if (targetPageId !== pageId) return null;
