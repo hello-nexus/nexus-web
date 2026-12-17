@@ -115,4 +115,36 @@ describe('PanelCatalogCell', () => {
     expect(screen.getByText('static facet')).toBeInTheDocument();
     expect((container.querySelector('.panel-card > div') as HTMLElement).style.pointerEvents).toBe('none');
   });
+
+  it('renders hover rename and delete buttons on the card without triggering card selection', () => {
+    const onClick = vi.fn();
+    const onRename = vi.fn();
+    const onDelete = vi.fn();
+    const { container } = render(
+      <PanelCatalogCell
+        widget={widget}
+        label="Clock"
+        onClick={onClick}
+        onRename={onRename}
+        renameAriaLabel="Rename"
+        onDelete={onDelete}
+        deleteAriaLabel="Delete"
+      />,
+    );
+    const renameBtn = screen.getByRole('button', { name: 'Rename' });
+    const deleteBtn = screen.getByRole('button', { name: 'Delete' });
+    expect(renameBtn).toHaveAttribute('data-card-delete', 'hover');
+    expect(deleteBtn).toHaveAttribute('data-card-delete', 'hover');
+    expect(container.querySelector('.panel-card')?.contains(renameBtn)).toBe(true);
+    expect(container.querySelector('.panel-card')?.contains(deleteBtn)).toBe(true);
+    expect(renameBtn.className).toMatch(/catalogRenameBtn/);
+    expect(deleteBtn.className).toMatch(/catalogDeleteBtn/);
+    fireEvent.click(renameBtn);
+    fireEvent.click(deleteBtn);
+    expect(onRename).toHaveBeenCalledTimes(1);
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(onClick).not.toHaveBeenCalled();
+    fireEvent.keyDown(renameBtn, { key: 'Enter' });
+    expect(onClick).not.toHaveBeenCalled();
+  });
 });

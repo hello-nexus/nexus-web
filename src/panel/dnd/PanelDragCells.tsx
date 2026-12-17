@@ -9,6 +9,7 @@ import type { DeckEditView } from '../widgets/types';
 import { WidgetCellLabel } from '../widgets/common/WidgetCellLabel';
 import { PanelDetachedProvider, PanelPreviewProvider } from '../widgets/common/PanelPreviewContext';
 import { ErrorBoundary } from '../../components/common/ErrorBoundary/ErrorBoundary';
+import { CardDeleteButton } from '../../components/common/CardDeleteButton/CardDeleteButton';
 import { MenuArrowButton } from '../../components/common/DeviceCanvas/MenuArrowButton';
 import { EditHint } from '../../components/common/EditHint/EditHint';
 import { BackgroundSplitHint, type BackgroundMenuPoint } from './BackgroundEditHint';
@@ -628,12 +629,22 @@ export function PanelCatalogCell({
   detached = false,
   quietFailure = false,
   notes,
+  onRename,
+  renameAriaLabel,
+  onDelete,
+  deleteAriaLabel,
 }: {
   widget: PanelWidget;
   /** A widget that fails to render leaves an empty tile instead of the crash report, for a small thumbnail. */
   quietFailure?: boolean;
   /** Short notes under the name, for a tile that needs them. */
   notes?: readonly string[];
+  /** Optional hover rename button at the thumbnail's top left. */
+  onRename?: () => void;
+  renameAriaLabel?: string;
+  /** Optional hover delete button at the thumbnail's top right. */
+  onDelete?: () => void;
+  deleteAriaLabel?: string;
   /** Runs the widget for real (live data, working controls) but attached to no placement, instead of the inert catalog preview. */
   detached?: boolean;
   /** Applied to the preview alone, for a host whose chrome is not drawn in the panel's font. */
@@ -684,6 +695,7 @@ export function PanelCatalogCell({
     onClick?.();
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.target !== e.currentTarget) return;
     if (onClick && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       activate();
@@ -716,6 +728,21 @@ export function PanelCatalogCell({
             )}
           </div>
         </div>
+      )}
+      {onRename && (
+        <CardDeleteButton
+          className={styles.catalogRenameBtn}
+          onDelete={onRename}
+          ariaLabel={renameAriaLabel ?? label}
+          icon={<Pencil size={11} strokeWidth={2.5} aria-hidden />}
+        />
+      )}
+      {onDelete && (
+        <CardDeleteButton
+          className={styles.catalogDeleteBtn}
+          onDelete={onDelete}
+          ariaLabel={deleteAriaLabel ?? t('common.delete')}
+        />
       )}
     </div>
   );

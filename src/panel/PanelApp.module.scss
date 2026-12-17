@@ -884,6 +884,31 @@
   opacity: 0.4;
 }
 
+.catalogRenameBtn {
+  position: absolute;
+  top: 0.3rem;
+  left: 0.3rem;
+  z-index: 2;
+}
+
+.catalogDeleteBtn {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.3rem;
+  z-index: 2;
+}
+
+.catalogCell .catalogRenameBtn:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.catalogCell:hover [data-card-delete='hover'],
+.catalogCell:focus-within [data-card-delete='hover'] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .cell {
   // Snap-back after a press; the shrink itself rides .cellPressHint's duration.
   --panel-press-duration: 100ms;

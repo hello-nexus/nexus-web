@@ -95,6 +95,19 @@ describe('Lighting tab options', () => {
     render(<SavedEffectSections effect={null} query="beacon" kind="code" onSelect={() => {}} />);
     expect(screen.getByRole('button', { name: 'lighting.studio.delete' })).toBeInTheDocument();
   });
+
+  it('replaces the top-left edit button with rename when given onRename, alongside the delete X', () => {
+    const onRename = vi.fn();
+    const onSelect = vi.fn();
+    render(<SavedEffectSections effect={null} query="beacon" kind="code" onSelect={onSelect} onRename={onRename} />);
+    const rename = screen.getByRole('button', { name: 'wingman.widgets.rename' });
+    expect(rename).toHaveAttribute('data-card-delete', 'hover');
+    expect(screen.getByRole('button', { name: 'lighting.studio.delete' })).toHaveAttribute('data-card-delete', 'hover');
+    expect(screen.queryByRole('button', { name: 'lighting.effects.editWithWingman' })).toBeNull();
+    fireEvent.click(rename);
+    expect(onRename).toHaveBeenCalledWith(expect.objectContaining({ id: 'wmcode', name: 'Wingman Beacon' }));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
 });
 
 describe('CustomEffectsGrid', () => {

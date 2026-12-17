@@ -113,6 +113,10 @@ vi.mock('../dnd/PanelDragCells', () => ({
     onPointerLeave,
     previewScope,
     notes,
+    onRename,
+    renameAriaLabel,
+    onDelete,
+    deleteAriaLabel,
   }: {
     widget: { size: string };
     previewScope?: { attrs: Record<string, string> };
@@ -124,28 +128,36 @@ vi.mock('../dnd/PanelDragCells', () => ({
     onEditAdded?: () => void;
     onPointerLeave?: () => void;
     notes?: readonly string[];
+    onRename?: () => void;
+    renameAriaLabel?: string;
+    onDelete?: () => void;
+    deleteAriaLabel?: string;
   }) => (
-    <button
-      type="button"
-      data-size={widget.size}
-      data-hint={disabledHint}
-      data-scope-skin={previewScope?.attrs['data-panel-skin']}
-      disabled={disabled}
-      // Mirrors the real cell: while the overlay is up the card edits (or does
-      // nothing) instead of adding again, and leaving it clears the overlay.
-      onClick={() => {
-        if (addedStage) {
-          if (addedStage === 'edit') onEditAdded?.();
-          return;
-        }
-        onClick();
-      }}
-      onPointerLeave={onPointerLeave}
-    >
-      {label}
-      {notes?.map(note => <span key={note} data-testid="badge">{note}</span>)}
-      {addedStage && <span data-testid={`added-${label}`}>{addedStage}</span>}
-    </button>
+    <div data-testid={`tile-${label}`}>
+      <button
+        type="button"
+        data-size={widget.size}
+        data-hint={disabledHint}
+        data-scope-skin={previewScope?.attrs['data-panel-skin']}
+        disabled={disabled}
+        // Mirrors the real cell: while the overlay is up the card edits (or does
+        // nothing) instead of adding again, and leaving it clears the overlay.
+        onClick={() => {
+          if (addedStage) {
+            if (addedStage === 'edit') onEditAdded?.();
+            return;
+          }
+          onClick();
+        }}
+        onPointerLeave={onPointerLeave}
+      >
+        {label}
+        {notes?.map(note => <span key={note} data-testid="badge">{note}</span>)}
+        {addedStage && <span data-testid={`added-${label}`}>{addedStage}</span>}
+      </button>
+      {onRename && <button type="button" aria-label={renameAriaLabel ?? 'rename'} onClick={onRename} />}
+      {onDelete && <button type="button" aria-label={deleteAriaLabel ?? 'delete'} onClick={onDelete} />}
+    </div>
   ),
 }));
 
@@ -413,6 +425,33 @@ describe('PanelWidgetCatalog', () => {
       expect(screen.getByRole('radio', { name: '4x2' })).toBeInTheDocument();
       expect(screen.getByRole('radio', { name: '2x2' })).toBeInTheDocument();
       expect(screen.queryByTestId('selection')).toBeNull();
+    });
+
+    it('wires collection hover rename and delete callbacks to each tile type', () => {
+      const onAdd = vi.fn();
+      const onRename = vi.fn();
+      const onDelete = vi.fn();
+      render(
+        <PanelWidgetCatalog
+          surface="desktop"
+          onAdd={onAdd}
+          collection={collection({
+            onRename,
+            renameAriaLabel: 'Rename widget',
+            onDelete,
+            deleteAriaLabel: 'Delete widget',
+          })}
+        />,
+      );
+      const renameBtns = screen.getAllByRole('button', { name: 'Rename widget' });
+      const deleteBtns = screen.getAllByRole('button', { name: 'Delete widget' });
+      expect(renameBtns).toHaveLength(2);
+      expect(deleteBtns).toHaveLength(2);
+      fireEvent.click(renameBtns[1]);
+      fireEvent.click(deleteBtns[0]);
+      expect(onRename).toHaveBeenCalledWith('clock');
+      expect(onDelete).toHaveBeenCalledWith('media');
+      expect(onAdd).not.toHaveBeenCalled();
     });
   });
 

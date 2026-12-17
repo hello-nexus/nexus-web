@@ -18,6 +18,7 @@ import styles from './SettingsSection.module.scss';
  */
 export function SettingsSection({
   title,
+  titleAction,
   description,
   footer,
   fill,
@@ -33,6 +34,8 @@ export function SettingsSection({
 }: {
   // Omit for a titleless box (e.g. the welcome screen's preferences group).
   title?: ReactNode;
+  // Optional control right after the title on the same row, opposite `action`.
+  titleAction?: ReactNode;
   // The one place a section's explanatory text lives: a muted line under the
   // title, outside the box. Laid out as a column, so each child becomes its own
   // stacked line - a sentence with inline markup must be wrapped in a single
@@ -58,13 +61,18 @@ export function SettingsSection({
   // Deep-link target: a scroll request naming this id reveals and shines the section.
   anchorId?: string;
 }) {
-  const hasHeader = title !== undefined || description !== undefined || action !== undefined;
+  const hasHeader = title !== undefined || titleAction !== undefined || description !== undefined || action !== undefined;
   return (
     <section className={[styles.section, fill ? styles.fill : '', flush ? styles.flush : '', className ?? ''].filter(Boolean).join(' ')} aria-label={ariaLabel} data-search-anchor={anchorId}>
       {hasHeader && (
         <div className={styles.header}>
           <div className={styles.titleRow}>
-            {title !== undefined && <SectionHeader style={titleStyle}>{title}</SectionHeader>}
+            {(title !== undefined || titleAction !== undefined) && (
+              <div className={styles.titleLead}>
+                {title !== undefined && <SectionHeader style={titleStyle}>{title}</SectionHeader>}
+                {titleAction}
+              </div>
+            )}
             {action !== undefined && <div className={styles.action}>{action}</div>}
           </div>
           {description !== undefined && <div className={styles.description}>{description}</div>}

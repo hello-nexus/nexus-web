@@ -57,7 +57,7 @@ function useListedEffects(kind: EffectKind, newestFirst = false): SavedEffect[] 
   }, [saved, kind, newestFirst]);
 }
 
-function CustomEffectCell({ effect, active, published, copiedFrom, draft, gpuAvailable, onSelect, onDelete, onEdit }: {
+function CustomEffectCell({ effect, active, published, copiedFrom, draft, gpuAvailable, onSelect, onDelete, onEdit, editAriaLabel }: {
   effect: SavedEffect;
   active: boolean;
   /** The user's own effect, listed in the Marketplace. */
@@ -70,8 +70,9 @@ function CustomEffectCell({ effect, active, published, copiedFrom, draft, gpuAva
   onSelect: () => void;
   /** Absent for a tile with no delete X of its own. */
   onDelete?: () => void;
-  /** Present when this tile offers an edit button: the Studio for a Studio effect, Wingman for a code effect. */
+  /** Present when this tile offers a top-left pencil button (Studio/Wingman edit, or rename). */
   onEdit?: () => void;
+  editAriaLabel?: string;
 }) {
   const { t } = useTranslation();
   const key = customEffectKey(effect.id);
@@ -90,7 +91,7 @@ function CustomEffectCell({ effect, active, published, copiedFrom, draft, gpuAva
       onDelete={onDelete}
       deleteAriaLabel={t('lighting.studio.delete')}
       onEdit={onEdit}
-      editAriaLabel={t(isCodeEffect(effect) ? 'lighting.effects.editWithWingman' : 'lighting.effects.editInStudio')}
+      editAriaLabel={editAriaLabel ?? t(isCodeEffect(effect) ? 'lighting.effects.editWithWingman' : 'lighting.effects.editInStudio')}
       cornerBadge={published ? (
         <HoverTooltip body={t('lighting.studio.publishedBadge')} side="top">
           <span className={`${styles.publishedBadge} ${onEdit ? styles.publishedBadgeBesideEdit : ''}`} data-testid="effect-published-badge"><Store aria-hidden={true} /></span>
@@ -115,7 +116,7 @@ function NewDraftCell({ recipe, label }: { recipe: StudioRecipe; label: string }
  * it leads with a create tile; with `draft`, the edited effect's tile shows the
  * unsaved recipe.
  */
-export function SavedEffectSections({ effect, query, username, gpuAvailable = true, draft, flat, kind = 'all', newestFirst, noCardDelete, onSelect, onCreate, onDeleted, onEditStudio, onEditCode }: {
+export function SavedEffectSections({ effect, query, username, gpuAvailable = true, draft, flat, kind = 'all', newestFirst, noCardDelete, onSelect, onCreate, onDeleted, onEditStudio, onEditCode, onRename }: {
   /** Running effect key, highlighted when it is one of these. */
   effect: string | null;
   query: string;
@@ -138,6 +139,8 @@ export function SavedEffectSections({ effect, query, username, gpuAvailable = tr
   onEditStudio?: (id: string) => void;
   /** Gives each code effect an edit button; the host passes it only where Wingman exists. */
   onEditCode?: (effect: { name: string }) => void;
+  /** Gives each tile a top-left hover rename button in place of the edit button. */
+  onRename?: (effect: SavedEffect) => void;
 }) {
   const { t } = useTranslation();
   const saved = useListedEffects(kind, newestFirst);
@@ -180,7 +183,10 @@ export function SavedEffectSections({ effect, query, username, gpuAvailable = tr
           gpuAvailable={gpuAvailable}
           onSelect={() => onSelect(customEffectKey(item.id))}
           onDelete={noCardDelete ? undefined : () => setPendingDelete(item)}
-          onEdit={isCodeEffect(item) ? (onEditCode && (() => onEditCode(item))) : (onEditStudio && (() => onEditStudio(item.id)))}
+          onEdit={onRename
+            ? () => onRename(item)
+            : isCodeEffect(item) ? (onEditCode && (() => onEditCode(item))) : (onEditStudio && (() => onEditStudio(item.id)))}
+          editAriaLabel={onRename ? t('wingman.widgets.rename') : undefined}
         />
       ))}
     </div>

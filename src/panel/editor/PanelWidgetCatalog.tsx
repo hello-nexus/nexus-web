@@ -160,6 +160,10 @@ export interface PanelWidgetCatalogProps {
     emptyLabel: string;
     action: ReactNode;
     selection?: ReactNode;
+    onRename?: (type: string) => void;
+    renameAriaLabel?: string;
+    onDelete?: (type: string) => void;
+    deleteAriaLabel?: string;
   };
 }
 
@@ -450,6 +454,10 @@ export function PanelWidgetCatalog({
           addedStage={added?.type === w.type ? added.stage : null}
           onEditAdded={added?.type === w.type ? () => onEditWidget?.(added.widgetId) : undefined}
           onPointerLeave={added?.type === w.type ? () => setAdded(null) : undefined}
+          onRename={collection?.onRename ? () => collection.onRename!(w.type) : undefined}
+          renameAriaLabel={collection?.renameAriaLabel}
+          onDelete={collection?.onDelete ? () => collection.onDelete!(w.type) : undefined}
+          deleteAriaLabel={collection?.deleteAriaLabel}
         />
       );
       return playlist

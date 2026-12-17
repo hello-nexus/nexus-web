@@ -98,10 +98,10 @@ export function useWidgetSessions() {
     });
   }, []);
 
-  /** Forgets every widget session whose widget is gone, so a widget made later under the same id starts empty. Drafts stay. */
-  const prune = useCallback((widgetIds: ReadonlySet<string>) => {
+  /** Forgets every session whose owner is gone, so one made later under the same key starts empty. Drafts stay. */
+  const prune = useCallback((keepKeys: ReadonlySet<string>, isDraft: (key: string) => boolean = (k) => k.startsWith(DRAFT_SESSION_PREFIX)) => {
     setSessions((all) => {
-      const gone = Object.keys(all).filter((key) => !key.startsWith(DRAFT_SESSION_PREFIX) && !widgetIds.has(key));
+      const gone = Object.keys(all).filter((key) => !isDraft(key) && !keepKeys.has(key));
       if (gone.length === 0) return all;
       const rest = { ...all };
       for (const key of gone) {

@@ -46,6 +46,13 @@
   gap: var(--space-sm);
 }
 
+.titleLead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
 .action {
   flex-shrink: 0;
 }

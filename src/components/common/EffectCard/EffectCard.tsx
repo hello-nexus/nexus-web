@@ -175,7 +175,7 @@ export function EffectCard({
         tabIndex={disabled ? -1 : 0}
         className={className}
         onClick={disabled ? undefined : onClick}
-        onKeyDown={e => { if (!disabled && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick?.(); } }}
+        onKeyDown={e => { if (!disabled && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick?.(); } }}
         aria-pressed={noPressedState ? undefined : active}
         aria-expanded={ariaExpanded}
         aria-disabled={disabled || undefined}

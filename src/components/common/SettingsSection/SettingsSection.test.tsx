@@ -48,6 +48,28 @@ describe('SettingsSection slots', () => {
     );
     expect(container.querySelector('section')?.children).toHaveLength(2);
   });
+
+  it('places titleAction right after the title on the same row as action', () => {
+    const { container } = render(
+      <SettingsSection
+        title="Preview"
+        titleAction={<button type="button">Add</button>}
+        action={<button type="button">2x2</button>}
+      >
+        <div>stage</div>
+      </SettingsSection>,
+    );
+    const titleRow = container.querySelector(`.${styles.titleRow}`) as HTMLElement;
+    const title = screen.getByText('Preview');
+    const add = screen.getByRole('button', { name: 'Add' });
+    const size = screen.getByRole('button', { name: '2x2' });
+    expect(titleRow.contains(title)).toBe(true);
+    expect(titleRow.contains(add)).toBe(true);
+    expect(titleRow.contains(size)).toBe(true);
+    expect(title.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(add.compareDocumentPosition(size) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(add.parentElement).toBe(title.parentElement);
+  });
 });
 
 // jsdom applies no CSS, so the always-on gap is guarded on the stylesheet source.
