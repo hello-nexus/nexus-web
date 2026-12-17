@@ -12,6 +12,7 @@ import {
   marketplaceIdFromType,
   typeForMarketplace,
 } from '../../widgets/marketplaceRegistry';
+import { isWingmanListing } from '../../widgets/origin';
 import type { AppManifest } from './types';
 import { sizeToSpan } from '../engine/grid';
 import {
@@ -166,7 +167,7 @@ export function lookupApp(type: string): AppManifest | undefined {
     return makeMarketplaceAppManifest(
       id, listing.name, listing.sizes, listing.defaultSize, !!listing.page, listing.iconUrl,
       !!listing.immersive, !!listing.singleInstance, listing.surfaces, listing.gridSizes,
-      !!listing.immersiveDoubleSwipe, !!listing.freeform,
+      !!listing.immersiveDoubleSwipe, !!listing.freeform, listing.samplePreview !== false,
     );
   }
   return APP_REGISTRY[type];
@@ -194,12 +195,13 @@ function makeOffAppManifest(id: string, name: string): AppManifest {
  */
 export function getCatalogEntries(): Array<[string, AppManifest]> {
   const builtIns = Object.entries(APP_REGISTRY);
-  const marketplace = getAllMarketplaceListings().map((listing): [string, AppManifest] => [
+  const listings = getAllMarketplaceListings();
+  const marketplace = [...listings.filter(l => !isWingmanListing(l)), ...listings.filter(isWingmanListing)].map((listing): [string, AppManifest] => [
     typeForMarketplace(listing.id),
     makeMarketplaceAppManifest(
       listing.id, listing.name, listing.sizes, listing.defaultSize, !!listing.page, listing.iconUrl,
       !!listing.immersive, !!listing.singleInstance, listing.surfaces, listing.gridSizes,
-      !!listing.immersiveDoubleSwipe, !!listing.freeform,
+      !!listing.immersiveDoubleSwipe, !!listing.freeform, listing.samplePreview !== false,
     ),
   ]);
   return [...builtIns, ...marketplace];
@@ -215,6 +217,8 @@ const VALID_MARKETPLACE_SIZES: ReadonlyArray<PanelWidgetSize> = ['1x1', '2x2', '
 // preview instead of a blank sandbox load. Empty until an SDK app without a
 // native built-in equivalent needs one; the mechanism stays wired for that case.
 const MARKETPLACE_PREVIEWS: Record<string, AppManifest['Preview']> = {};
+
+const BlankPreview: AppManifest['Preview'] = () => null;
 
 // Synthesise an AppManifest for a marketplace app. Sizes come from
 // the listing's manifest so a 1x1 app stays 1x1 and a 4x2-only
@@ -233,6 +237,7 @@ export function makeMarketplaceAppManifest(
   manifestGridSizes?: string[],
   immersiveDoubleSwipe = false,
   freeform = false,
+  samplePreview = true,
 ): AppManifest {
   // A manifest that names panel surfaces ("y70") is limited to them; the
   // legacy vocabulary ("dashboard", "cell", "page") names none and stays open.
@@ -285,7 +290,8 @@ export function makeMarketplaceAppManifest(
     // manifest flag, since a widget that ignores its size reads as a stretched
     // cell rather than a fullscreen view.
     Touch: immersive ? MarketplaceTouch : undefined,
-    Preview: MARKETPLACE_PREVIEWS[id],
+    // A Wingman widget with no sample data stays blank in the catalog: its tile never runs against live data there.
+    Preview: samplePreview ? MARKETPLACE_PREVIEWS[id] : BlankPreview,
     // A page-capable SDK widget becomes click-through into a desktop section
     // view (Dashboard.renderSystemView). The wrapper reads the marketplace type
     // from its props and spawns the bundle's page surface.

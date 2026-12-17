@@ -4767,6 +4767,7 @@
   "panel.add.full": "La tua dashboard è piena. Rimuovi un widget o ridimensionalo per fare spazio.",
   "panel.add.noMatches": "Nessun widget trovato",
   "panel.add.preferSize": "Preferisci {size}",
+  "panel.add.recent": "Aggiunti di recente",
   "panel.add.searchPlaceholder": "Cerca widget...",
   "panel.add.sizePreference": "Dimensione preferita del widget",
   "panel.add.someTooLarge": "Spazio insufficiente per questa dimensione. Prova una dimensione più piccola.",

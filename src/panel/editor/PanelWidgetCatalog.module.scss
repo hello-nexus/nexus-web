@@ -68,3 +68,15 @@
   font-weight: var(--weight-heading);
   line-height: 1.4;
 }
+
+.recents {
+  margin-bottom: 16px;
+}
+
+.sectionTitle {
+  margin: 0 0 8px;
+  color: var(--text-dim);
+  font-family: var(--panel-font);
+  font-size: var(--type-small);
+  font-weight: var(--weight-heading);
+}

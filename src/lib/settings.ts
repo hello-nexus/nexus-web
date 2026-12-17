@@ -201,6 +201,8 @@ export interface GeneralSettings {
   // Lighting widget history, most recent first. Server-mirrored under ui.recentStaticColors / ui.recentAnimations.
   recentStaticColors: string[];
   recentAnimations: string[];
+  // Widget types added through any Add a widget picker, most recent first. Server-mirrored under ui.recentWidgets.
+  recentWidgets: string[];
   // Display-unit choices. Server-mirrored under the preferences `units` block
   // so they follow the profile. See lib/units.ts for their meaning. The
   // monitoring temperature unit governs in-app hardware temps only; outdoor
@@ -286,6 +288,7 @@ export function getDefaultSettings(): NexusSettings {
       hiddenSidebarDevices: [],
       recentStaticColors: [],
       recentAnimations: [],
+      recentWidgets: [],
       monitoringTempUnit: DEFAULT_TEMP_UNIT,
       timeFormat: DEFAULT_TIME_FORMAT,
       numberFormat: DEFAULT_NUMBER_FORMAT,

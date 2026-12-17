@@ -4767,6 +4767,7 @@
   "panel.add.full": "Tu panel está lleno. Quita un widget o cambia su tamaño para hacer espacio.",
   "panel.add.noMatches": "Ningún widget encontrado",
   "panel.add.preferSize": "Preferir {size}",
+  "panel.add.recent": "Añadidos recientemente",
   "panel.add.searchPlaceholder": "Buscar widgets...",
   "panel.add.sizePreference": "Tamaño de widget preferido",
   "panel.add.someTooLarge": "No hay espacio para este tamaño. Prueba un tamaño más pequeño.",

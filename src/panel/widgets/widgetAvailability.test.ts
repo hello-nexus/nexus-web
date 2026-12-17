@@ -368,6 +368,35 @@ describe('marketplace listing derives from the preinstalled + page signal', () =
   }
   afterEach(() => _resetMarketplaceRegistryForTests());
 
+  it('lists widgets Wingman made after every built-in and Marketplace widget, whatever their names', () => {
+    _seedMarketplaceRegistryForTests([
+      listing({ id: 'local.wingman.alpha', name: 'Alpha', source: 'wingman', sizes: ['2x2'] }),
+      listing({ id: 'com.test.zulu', name: 'Zulu', source: 'user', sizes: ['2x2'] }),
+      listing({ id: 'local.wingman.bravo', name: 'Bravo', source: 'wingman', sizes: ['2x2'] }),
+      listing({ id: 'com.test.mike', name: 'Mike', source: 'user', sizes: ['2x2'] }),
+    ]);
+    const types = getCatalogEntries().map(([type]) => type);
+    const tail = types.slice(-4);
+    expect(tail).toEqual([
+      typeForMarketplace('com.test.mike'), typeForMarketplace('com.test.zulu'),
+      typeForMarketplace('local.wingman.alpha'), typeForMarketplace('local.wingman.bravo'),
+    ]);
+  });
+
+  it('gives a Wingman widget with no sample data a blank catalog face, and every other app its normal one', () => {
+    _seedMarketplaceRegistryForTests([
+      listing({ id: 'local.wingman.bare', name: 'Bare', source: 'wingman', samplePreview: false }),
+      listing({ id: 'local.wingman.sampled', name: 'Sampled', source: 'wingman', samplePreview: true }),
+      listing({ id: 'local.wingman.older', name: 'Older', source: 'wingman' }),
+      listing({ id: 'com.test.plain', name: 'Plain', source: 'user' }),
+    ]);
+    const preview = (id: string) => lookupApp(typeForMarketplace(id))!.Preview;
+    expect(preview('local.wingman.bare')).toBeTypeOf('function');
+    expect(preview('local.wingman.sampled')).toBeUndefined();
+    expect(preview('local.wingman.older')).toBeUndefined();
+    expect(preview('com.test.plain')).toBeUndefined();
+  });
+
   it('delists a general-purpose SDK app (native equivalent already covers it)', () => {
     _seedMarketplaceRegistryForTests([
       listing({ id: 'com.hellonexus.weather', name: 'Weather', page: true }),

@@ -4767,6 +4767,7 @@
   "panel.add.full": "Panonuz dolu. Yer açmak için bir widget'ı kaldırın veya boyutunu değiştirin.",
   "panel.add.noMatches": "Eşleşen widget yok",
   "panel.add.preferSize": "{size} tercih et",
+  "panel.add.recent": "Son eklenenler",
   "panel.add.searchPlaceholder": "Widget ara...",
   "panel.add.sizePreference": "Tercih edilen widget boyutu",
   "panel.add.someTooLarge": "Bu boyut için yeterli yer yok. Daha küçük bir boyut deneyin.",

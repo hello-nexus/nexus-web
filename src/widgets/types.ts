@@ -96,6 +96,8 @@ export interface AppInstalledListing {
   contentHash?: string | null;
   /** A non-first-party app does not run until the user approves what it asks for. */
   consentRequired?: boolean;
+  /** Wingman widgets only: the source draws sample data for the catalog preview. False means a blank tile there. */
+  samplePreview?: boolean;
   requestedCapabilities?: string[];
   missingCapabilities?: string[];
   /** The user chose "always allow" for this local app's key presses and typed text. */

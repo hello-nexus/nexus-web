@@ -7,6 +7,7 @@ import { Notice } from '../../components/common/Notice/Notice';
 import { ChipGroup } from '../../components/common/ChipGroup/ChipGroup';
 import { SearchInput } from '../../components/common/SearchInput/SearchInput';
 import { usePersistentState } from '../../hooks/usePersistentState';
+import { useRecentWidgets } from '../../hooks/useUiSettings';
 import { useTranslation } from '../../lib/i18n';
 import { hostedDisplayKeyboard, singleWidgetSurfaceSize, surfaceSupportsTextInput, type ForcedGrid, type PanelLayout, type PanelSurface, type PanelWidget, type PanelWidgetSize } from '../types';
 import { sizeToSpan } from '../engine/grid';
@@ -199,6 +200,7 @@ export function PanelWidgetCatalog({
     const id = setTimeout(() => setAdded(prev => (prev && prev.stage === 'added' ? { ...prev, stage: 'edit' } : prev)), ADDED_BEAT_MS);
     return () => clearTimeout(id);
   }, [added]);
+  const recentWidgets = useRecentWidgets();
   const [preferredSize, setPreferredSize] = usePersistentState<CatalogPreferredSize>(CATALOG_SIZE_KEY, '2x2');
   const changePreferredSize = (key: string) => setPreferredSize(key === '4x2' ? '4x2' : '2x2');
   const sizePrefOptions = SIZE_PREF_KEYS.map(size => ({
@@ -240,6 +242,15 @@ export function PanelWidgetCatalog({
     return label.includes(normalised) || type.toLowerCase().includes(normalised);
   };
   const visible = entries.filter(([type, def]) => matchesSearch(type, def));
+  // The list as it stood before this visit's first add, so tiles do not shift under the pointer; a new visit reads the current one.
+  const [frozenRecents, setFrozenRecents] = useState<readonly string[] | null>(null);
+  const shownRecents = frozenRecents ?? recentWidgets.recents;
+  const recentEntries: CatalogEntry[] = collection || playlist
+    ? []
+    : shownRecents.flatMap(type => {
+        const def = entryByType.get(type);
+        return def && matchesSearch(type, def) ? [[type, def] as CatalogEntry] : [];
+      });
   const visibleItems = (collectionItems ?? []).filter(item =>
     !normalised || item.name.toLowerCase().includes(normalised) || item.type.toLowerCase().includes(normalised));
   const visibleCount = collectionItems ? visibleItems.length : visible.length;
@@ -421,6 +432,10 @@ export function PanelWidgetCatalog({
               return;
             }
             const widgetId = onAdd(w.type, w.size);
+            if (!collection) {
+              setFrozenRecents(cur => cur ?? recentWidgets.recents);
+              recentWidgets.record(w.type);
+            }
             if (variant === 'desktop-modal' && onEditWidget && typeof widgetId === 'string') {
               setAdded({ type: w.type, widgetId, stage: 'added' });
             }
@@ -532,7 +547,15 @@ export function PanelWidgetCatalog({
               </SortableContext>
             </DndContext>
           ) : (
-            <div className={panelStyles.grid}>{renderPacked(visible)}</div>
+            <>
+              {recentEntries.length > 0 && (
+                <section className={styles.recents} aria-label={t('panel.add.recent')}>
+                  <h3 className={styles.sectionTitle}>{t('panel.add.recent')}</h3>
+                  <div className={panelStyles.grid}>{renderPacked(recentEntries)}</div>
+                </section>
+              )}
+              <div className={panelStyles.grid}>{renderPacked(visible)}</div>
+            </>
           )}
           {visibleCount === 0 && <div className={styles.empty}>{collection && !normalised ? collection.emptyLabel : t('panel.add.noMatches')}</div>}
         </div>
