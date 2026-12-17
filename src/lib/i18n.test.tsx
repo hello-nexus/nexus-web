@@ -13,6 +13,17 @@ describe('t() interpolation', () => {
     const keys = "$$ $& $` $' $1";
     expect(result.current.t('sdk.confirm.sendKeys', { keys })).toBe(`Press ${keys}`);
   });
+
+  it('does not double-interpolate when a param value contains another placeholder', () => {
+    const customWrapper = ({ children }: { children: ReactNode }) => (
+      <I18nProvider initialLanguage="en" initialTranslations={{ ask: 'Update "{name}": {request}' }}>
+        {children}
+      </I18nProvider>
+    );
+    const { result } = renderHook(() => useTranslation(), { wrapper: customWrapper });
+    expect(result.current.t('ask', { name: '{request}', request: 'make it faster' })).toBe('Update "{request}": make it faster');
+    expect(result.current.t('ask', { name: '{toString}', request: 'slower' })).toBe('Update "{toString}": slower');
+  });
 });
 
 type Strings = Record<string, string>;

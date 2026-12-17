@@ -19,15 +19,27 @@ vi.mock('../../../lib/i18n', () => ({
   }),
 }));
 
-const refreshList = vi.hoisted(() => vi.fn());
-const customState = vi.hoisted(() => ({ loaded: true, raw: [] as { id: string; audio: boolean }[] }));
+const toastPush = vi.hoisted(() => vi.fn());
+vi.mock('../../common/Toast/Toast', () => ({
+  useToastSafe: () => ({ push: toastPush }),
+}));
+
+const refreshList = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const customState = vi.hoisted(() => ({
+  loaded: true,
+  raw: [] as { id: string; audio: boolean }[],
+  useCustomEffects: vi.fn((...args: [boolean?]) => { void args; return customState.raw; }),
+  isRenameTimestamp: vi.fn((...args: [string, number]) => { void args; return false; }),
+}));
 const topic = vi.hoisted(() => ({ handler: null as null | (() => void), name: '' }));
 vi.mock('../../../api/customEffects', () => ({
+  CUSTOM_EFFECT_PREFIX: 'custom:',
   customEffectKey: (id: string) => `custom:${id}`,
   customEffectId: (key: string) => key.slice('custom:'.length),
   customEffectsLoaded: () => customState.loaded,
+  isRenameTimestamp: (id: string, ts: number) => customState.isRenameTimestamp(id, ts),
   refreshCustomEffects: refreshList,
-  useCustomEffects: () => customState.raw,
+  useCustomEffects: (enabled?: boolean) => customState.useCustomEffects(enabled),
 }));
 vi.mock('../../../hooks/useMultiplexSocket', () => ({
   useTopicCallback: (name: string, enabled: boolean, fn: () => void) => {
@@ -42,10 +54,16 @@ vi.mock('../../../hooks/useAudioState', () => ({
 }));
 
 const lighting = vi.hoisted(() => ({
-  startAnimate: vi.fn(() => Promise.resolve({})),
+  fetchCurrentSync: vi.fn(),
+  fetchAnimateSettings: vi.fn(),
+  setLightingPaused: vi.fn(),
+  startAnimate: vi.fn(() => Promise.resolve({ error: false })),
   invalidateShaderSource: vi.fn(),
 }));
 vi.mock('../../../api/lighting', () => ({
+  fetchCurrentSync: lighting.fetchCurrentSync,
+  fetchAnimateSettings: lighting.fetchAnimateSettings,
+  setLightingPaused: lighting.setLightingPaused,
   startAnimate: lighting.startAnimate,
   invalidateShaderSource: lighting.invalidateShaderSource,
 }));
@@ -60,11 +78,15 @@ const code = (id: string, name: string, updatedAt: number) => ({
   recipe: { v: 1 as const, kind: 'code' as const, params: [], speed: 50, hue: 0, saturation: 1, contrast: 1 },
 });
 const studio = { id: 'fx1', name: 'Studio one', updatedAt: 5, marketId: null, marketAuthor: null, downloaded: null, recipe: { v: 1, blocks: [] } };
-const library = vi.hoisted(() => ({ list: [] as unknown[], rename: vi.fn() }));
+const library = vi.hoisted(() => ({
+  list: [] as unknown[],
+  useSavedEffects: vi.fn((...args: [boolean?]) => { void args; return library.list; }),
+  rename: vi.fn(),
+}));
 vi.mock('../../../panel/widgets/lighting/studio/studioLibrary', () => ({
   EFFECT_NAME_MAX: 40,
   isCodeEffect: (s: { recipe: { kind?: string } }) => s.recipe.kind === 'code',
-  useSavedEffects: () => library.list,
+  useSavedEffects: (enabled?: boolean) => library.useSavedEffects(enabled),
   renameCodeEffect: (...a: unknown[]) => library.rename(...a),
 }));
 
@@ -82,6 +104,8 @@ vi.mock('../../../panel/widgets/lighting/studio/CustomEffectsGrid', () => ({
   CustomEffectsGrid: (props: {
     query: string;
     effect: string | null;
+    items?: { id: string; name: string }[];
+    renameAriaLabel?: string;
     onSelect: (k: string) => void;
     onRename?: (e: unknown) => void;
     onDeleted?: (id: string, nextId: string | null) => void;
@@ -91,6 +115,7 @@ vi.mock('../../../panel/widgets/lighting/studio/CustomEffectsGrid', () => ({
       <div>
         <span data-testid="query">{props.query}</span>
         <span data-testid="selected">{props.effect ?? ''}</span>
+        <span data-testid="order">{(props.items ?? []).map(i => i.id).join(',')}</span>
         <button type="button" onClick={() => props.onSelect('custom:wmbeacon')}>card-beacon</button>
         <button type="button" onClick={() => props.onSelect('custom:wmsweep')}>card-sweep</button>
         {props.onRename && <button type="button" onClick={() => props.onRename!(code('wmbeacon', 'Beacon', 2))}>rename-beacon</button>}
@@ -105,8 +130,8 @@ vi.mock('../../../panel/widgets/lighting/studio/CustomEffectsGrid', () => ({
 const probe: { current: ReturnType<typeof useLightingWorkspace> | null } = { current: null };
 const onSelect = vi.fn();
 
-function Harness({ gpuAvailable = true }: { gpuAvailable?: boolean }) {
-  const workspace = useLightingWorkspace(true);
+function Harness({ enabled = true, gpuAvailable = true }: { enabled?: boolean; gpuAvailable?: boolean }) {
+  const workspace = useLightingWorkspace(enabled);
   useEffect(() => { probe.current = workspace; });
   return (
     <div ref={workspace.columnRef}>
@@ -128,22 +153,44 @@ beforeEach(() => {
   vi.clearAllMocks();
   customState.loaded = true;
   customState.raw = [{ id: 'wmbeacon', audio: false }, { id: 'wmsweep', audio: true }];
+  customState.isRenameTimestamp.mockReturnValue(false);
   library.list = [code('wmbeacon', 'Beacon', 2), code('wmsweep', 'Sweep', 1), studio];
-  library.rename.mockResolvedValue(null);
+  library.rename.mockResolvedValue({ kind: 'ok' });
+  lighting.fetchCurrentSync.mockResolvedValue({ sync: 'none', paused: false });
+  lighting.fetchAnimateSettings.mockResolvedValue({ effect: 'rainbow', states: {}, templates: {} });
+  lighting.setLightingPaused.mockResolvedValue({ paused: false });
+  lighting.startAnimate.mockResolvedValue({ error: false });
   probe.current = null;
   grid.props = null;
   studioPreview.props = null;
 });
 
 describe('WingmanLightingTab', () => {
-  it('lists only code effects, newest first, with tile hover rename and hover delete (no toolbar rename/delete)', () => {
+  it('lists only code effects in workspace order, with tile hover rename (via renameAriaLabel) and hover delete', () => {
     render(<Harness />);
-    expect(grid.props).toMatchObject({ kind: 'code', newestFirst: true });
+    expect(grid.props).toMatchObject({ kind: 'code', renameAriaLabel: 'wingman.widgets.rename' });
+    expect(screen.getByTestId('order')).toHaveTextContent('wmbeacon,wmsweep');
     expect(grid.props?.noCardDelete).toBeUndefined();
     expect(typeof grid.props?.onRename).toBe('function');
     expect(screen.getByText('wingman.lighting.catalog.title')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'wingman.widgets.rename' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'lighting.studio.delete' })).toBeNull();
+  });
+
+  it('does not fetch while disabled, and refreshes custom effects when returning to the tab', () => {
+    const { rerender } = render(<Harness enabled={false} />);
+    expect(customState.useCustomEffects).toHaveBeenCalledWith(false);
+    expect(library.useSavedEffects).toHaveBeenCalledWith(false);
+    expect(refreshList).not.toHaveBeenCalled();
+
+    rerender(<Harness enabled={true} />);
+    expect(customState.useCustomEffects).toHaveBeenLastCalledWith(true);
+    expect(library.useSavedEffects).toHaveBeenLastCalledWith(true);
+    expect(refreshList).toHaveBeenCalledTimes(1);
+
+    rerender(<Harness enabled={false} />);
+    rerender(<Harness enabled={true} />);
+    expect(refreshList).toHaveBeenCalledTimes(2);
   });
 
   it('shows empty preview and empty list when Wingman has made none, even with Studio effects saved', () => {
@@ -168,10 +215,24 @@ describe('WingmanLightingTab', () => {
     expect(lighting.startAnimate).not.toHaveBeenCalled();
   });
 
-  it('applies the selected effect via startAnimate only from the Apply button beside Preview, and hides Apply on + New', () => {
+  it('applies the selected effect with its saved look, unpauses if paused, shows a toast on failure, and hides Apply on + New', async () => {
+    lighting.fetchCurrentSync.mockResolvedValueOnce({ sync: 'custom:wmbeacon', paused: true });
+    lighting.fetchAnimateSettings.mockResolvedValueOnce({
+      effect: 'custom:wmbeacon',
+      states: { 'custom:wmbeacon': { speed: 72, intensity: 0.9, hue: 0.35, colorize: 0.2, saturation: 1.4, contrast: 0.8, params: { u_glow: 0.9 } } },
+      templates: {},
+    });
     render(<Harness />);
     fireEvent.click(screen.getByRole('button', { name: 'wingman.lighting.apply' }));
-    expect(lighting.startAnimate).toHaveBeenCalledExactlyOnceWith('custom:wmbeacon');
+    await waitFor(() => expect(lighting.startAnimate).toHaveBeenCalledTimes(1));
+    expect(lighting.setLightingPaused).toHaveBeenCalledExactlyOnceWith(false);
+    expect(lighting.startAnimate).toHaveBeenCalledWith('custom:wmbeacon', 72, 0.9, 0.35, 0.2, 1.4, 0.8, { u_glow: 0.9 }, true, undefined);
+    expect(toastPush).not.toHaveBeenCalled();
+
+    // Failure (e.g. HTTP 409 lighting disabled) shows a user-facing toast.
+    lighting.startAnimate.mockResolvedValueOnce(null as never);
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.lighting.apply' }));
+    await waitFor(() => expect(toastPush).toHaveBeenCalledWith({ title: 'wingman.lighting.applyFailed' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'wingman.lighting.createNew' }));
     expect(probe.current?.selected).toBeNull();
@@ -179,17 +240,25 @@ describe('WingmanLightingTab', () => {
     expect(screen.queryByRole('button', { name: 'wingman.lighting.apply' })).toBeNull();
   });
 
-  it('refetches on lighting broadcasts, invalidates shader source when an effect updates, and selects a newly saved effect', () => {
+  it('refetches on lighting broadcasts, invalidates shader only on real shader updates (not renames), and selects a newly saved effect', () => {
     const { rerender } = render(<Harness />);
     expect(topic.name).toBe('lighting');
+    const initialRefreshes = refreshList.mock.calls.length;
     topic.handler!();
-    expect(refreshList).toHaveBeenCalledTimes(1);
+    expect(refreshList).toHaveBeenCalledTimes(initialRefreshes + 1);
 
-    library.list = [code('wmbeacon', 'Beacon', 9), code('wmsweep', 'Sweep', 1), studio];
+    // Name-only rename bumps updatedAt but must not trigger a shader recompile.
+    customState.isRenameTimestamp.mockImplementation((id: string, ts: number) => id === 'wmbeacon' && ts === 5);
+    library.list = [code('wmbeacon', 'Renamed Beacon', 5), code('wmsweep', 'Sweep', 1), studio];
+    rerender(<Harness />);
+    expect(lighting.invalidateShaderSource).not.toHaveBeenCalled();
+
+    // A subsequent shader save invalidates the cached source.
+    library.list = [code('wmbeacon', 'Renamed Beacon', 9), code('wmsweep', 'Sweep', 1), studio];
     rerender(<Harness />);
     expect(lighting.invalidateShaderSource).toHaveBeenCalledWith('custom:wmbeacon');
 
-    library.list = [code('wmbeacon', 'Beacon', 9), code('wmsweep', 'Sweep', 1), code('wmnova', 'Nova', 20), studio];
+    library.list = [code('wmbeacon', 'Renamed Beacon', 9), code('wmsweep', 'Sweep', 1), code('wmnova', 'Nova', 20), studio];
     rerender(<Harness />);
     expect(screen.getByTestId('studio-preview')).toHaveTextContent('custom:wmnova');
   });
@@ -201,17 +270,31 @@ describe('WingmanLightingTab', () => {
     expect(screen.getByTestId('query')).toHaveTextContent('bea');
   });
 
-  it('renames an effect from its hover rename action, trimming and blocking duplicate names', async () => {
+  it('renames an effect from its hover rename action, blocking duplicates and distinguishing server taken vs failure', async () => {
     render(<Harness />);
     fireEvent.click(screen.getByText('rename-sweep'));
     const field = await screen.findByDisplayValue('Sweep');
     fireEvent.change(field, { target: { value: ' beacon ' } });
     expect(screen.getByText('lighting.studio.nameTaken')).toBeInTheDocument();
+
+    // Server-side race collision shows nameTaken rather than generic failure.
+    library.rename.mockResolvedValueOnce({ kind: 'taken' });
+    fireEvent.change(field, { target: { value: 'Lighthouse' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(await screen.findByText('lighting.studio.nameTaken')).toBeInTheDocument();
+
+    // Generic server failure shows rename.failed.
+    library.rename.mockResolvedValueOnce({ kind: 'failed', error: 'HTTP 500' });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(await screen.findByText('wingman.lighting.rename.failed')).toBeInTheDocument();
+
+    // Succeeding closes the prompt with the trimmed name.
+    library.rename.mockResolvedValueOnce({ kind: 'ok' });
     fireEvent.change(field, { target: { value: '  Lighthouse ' } });
     fireEvent.keyDown(field, { key: 'Enter' });
-    await waitFor(() => expect(library.rename).toHaveBeenCalledTimes(1));
-    expect(library.rename.mock.calls[0][0]).toMatchObject({ id: 'wmsweep' });
-    expect(library.rename.mock.calls[0][1]).toBe('Lighthouse');
+    await waitFor(() => expect(library.rename).toHaveBeenCalledTimes(3));
+    expect(library.rename.mock.calls[2][0]).toMatchObject({ id: 'wmsweep' });
+    expect(library.rename.mock.calls[2][1]).toBe('Lighthouse');
   });
 
   it('moves selection to the neighbor when the selected effect is deleted, and keeps selection when another is deleted', () => {

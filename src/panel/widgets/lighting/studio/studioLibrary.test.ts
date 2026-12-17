@@ -91,18 +91,20 @@ describe('studioLibrary', () => {
       rename.mockResolvedValue({ entry: {} });
       const lib = await fresh();
       const [effect] = lib.getSavedEffects();
-      expect(await lib.renameCodeEffect(effect as never, 'Lighthouse')).toBeNull();
+      expect(await lib.renameCodeEffect(effect as never, 'Lighthouse')).toEqual({ kind: 'ok' });
       expect(rename).toHaveBeenCalledWith('wmbeacon1', 'Lighthouse');
       expect(put).not.toHaveBeenCalled();
       expect(fetchSource).not.toHaveBeenCalled();
     });
 
-    it('reports the service refusing the rename', async () => {
+    it('distinguishes name collisions from generic rename failures', async () => {
       list = [{ id: 'wmbeacon1', name: 'beacon', recipe: JSON.stringify(code()), updatedAt: 2, audio: false }];
-      rename.mockResolvedValue({ error: 'another effect already uses this name' });
       const lib = await fresh();
       const [effect] = lib.getSavedEffects();
-      expect(await lib.renameCodeEffect(effect as never, 'x')).toBe('another effect already uses this name');
+      rename.mockResolvedValueOnce({ error: 'another effect already uses this name', taken: true });
+      expect(await lib.renameCodeEffect(effect as never, 'x')).toEqual({ kind: 'taken' });
+      rename.mockResolvedValueOnce({ error: 'HTTP 500' });
+      expect(await lib.renameCodeEffect(effect as never, 'x')).toEqual({ kind: 'failed', error: 'HTTP 500' });
     });
 
     it('never lets a code recipe through the Marketplace parse or the block-recipe check', async () => {

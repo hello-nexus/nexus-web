@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
-import { invalidateShaderSource, startAnimate } from '../../../api/lighting';
-import { customEffectId, customEffectKey, customEffectsLoaded, refreshCustomEffects, useCustomEffects } from '../../../api/customEffects';
+import { invalidateShaderSource } from '../../../api/lighting';
+import { customEffectId, customEffectKey, customEffectsLoaded, isRenameTimestamp, refreshCustomEffects, useCustomEffects } from '../../../api/customEffects';
 import { useAudioState } from '../../../hooks/useAudioState';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import type { EffectState } from '../../../types/lighting';
@@ -12,6 +12,7 @@ import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { PromptModal } from '../../common/PromptModal/PromptModal';
 import { SearchInput } from '../../common/SearchInput/SearchInput';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
+import { useToastSafe } from '../../common/Toast/Toast';
 import { isNameTaken } from '../../../lib/nameCollision';
 import { CustomEffectsGrid } from '../../../panel/widgets/lighting/studio/CustomEffectsGrid';
 import { StudioPreview } from '../../../panel/widgets/lighting/studio/StudioPreview';
@@ -20,7 +21,7 @@ import {
 } from '../../../panel/widgets/lighting/studio/studioLibrary';
 import { DEFAULT_PREVIEW_CHROME, previewStageHeight } from './widgetsWorkspace';
 import { useObservedRef } from './WingmanWidgetsTab';
-import { codeEffectState, orderEffects } from './lightingWorkspace';
+import { applyLightingEffect, codeEffectState, orderEffects } from './lightingWorkspace';
 import historyStyles from './WingmanHistoryPanel.module.scss';
 import widgetStyles from './WingmanWidgetsTab.module.scss';
 import styles from './WingmanLightingTab.module.scss';
@@ -31,7 +32,11 @@ import styles from './WingmanLightingTab.module.scss';
  */
 export function useLightingWorkspace(enabled: boolean) {
   const rawEntries = useCustomEffects(enabled);
-  const saved = useSavedEffects();
+  const saved = useSavedEffects(enabled);
+  // Refetch on returning to the tab or reconnecting online so edits/deletes made elsewhere are picked up.
+  useEffect(() => {
+    if (enabled) void refreshCustomEffects();
+  }, [enabled]);
   // Wingman saves effects through the service, which announces every lighting change; the list follows.
   useTopicCallback('lighting', enabled, () => { void refreshCustomEffects(); });
   const codeEffects = useMemo(() => saved.filter(isCodeEffect), [saved]);
@@ -53,7 +58,9 @@ export function useLightingWorkspace(enabled: boolean) {
       next.set(item.id, item.updatedAt);
       const oldTs = prev.get(item.id);
       if (oldTs !== undefined) {
-        if (item.updatedAt > oldTs) invalidateShaderSource(customEffectKey(item.id));
+        if (item.updatedAt > oldTs && !isRenameTimestamp(item.id, item.updatedAt)) {
+          invalidateShaderSource(customEffectKey(item.id));
+        }
       } else if (baselineReadyRef.current && (!newestAdded || item.updatedAt > newestAdded.updatedAt)) {
         newestAdded = item;
       }
@@ -122,10 +129,15 @@ type LightingWorkspace = ReturnType<typeof useLightingWorkspace>;
 /** The "Apply" control right after the "Preview" label, shown while an effect is selected. */
 export function WingmanLightingApplyButton({ workspace }: { workspace: LightingWorkspace }) {
   const { t } = useTranslation();
+  const { push } = useToastSafe();
   const target = workspace.selected;
   if (!target) return null;
+  const apply = async () => {
+    const ok = await applyLightingEffect(customEffectKey(target.id)).catch(() => false);
+    if (!ok) push({ title: t('wingman.lighting.applyFailed') });
+  };
   return (
-    <Button size="sm" tone="accent" onClick={() => { void startAnimate(customEffectKey(target.id)).catch(() => {}); }}>
+    <Button size="sm" tone="accent" onClick={() => { void apply(); }}>
       {t('wingman.lighting.apply')}
     </Button>
   );
@@ -195,12 +207,13 @@ export function WingmanLightingList({ workspace, gpuAvailable = true, onSelect, 
           <div className={styles.grid}>
             <CustomEffectsGrid
               kind="code"
-              newestFirst
+              items={effects}
               effect={selected ? customEffectKey(selected.id) : null}
               query={query}
               gpuAvailable={gpuAvailable}
               onSelect={(key) => onSelect(customEffectId(key))}
               onRename={(effect) => { if (isCodeEffect(effect)) setRenaming(effect); }}
+              renameAriaLabel={t('wingman.widgets.rename')}
               onDeleted={handleDeleted}
             />
           </div>
@@ -221,8 +234,9 @@ export function WingmanLightingList({ workspace, gpuAvailable = true, onSelect, 
         onConfirm={async value => {
           const target = renaming;
           if (!target) return null;
-          const error = await renameCodeEffect(target, value.trim());
-          if (error) return t('wingman.lighting.rename.failed');
+          const result = await renameCodeEffect(target, value.trim());
+          if (result.kind === 'taken') return t('lighting.studio.nameTaken');
+          if (result.kind === 'failed') return t('wingman.lighting.rename.failed');
           setRenaming(null);
           return null;
         }}

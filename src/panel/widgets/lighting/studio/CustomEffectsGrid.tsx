@@ -4,6 +4,7 @@ import { HoverTooltip } from '../../../../components/common/HoverTooltip/HoverTo
 import { EffectCard } from '../../../../components/common/EffectCard/EffectCard';
 import { CollapsibleSection } from '../../../../components/common/CollapsibleSection/CollapsibleSection';
 import { ConfirmModal } from '../../../../components/common/ConfirmModal/ConfirmModal';
+import { useToastSafe } from '../../../../components/common/Toast/Toast';
 import { customEffectKey } from '../../../../api/customEffects';
 import { useEffectThumbnail } from '../../../../hooks/useEffectThumbnail';
 import { useTranslation } from '../../../../lib/i18n';
@@ -49,12 +50,13 @@ function useRecipeStill(recipe: StudioRecipe | null): string | null {
 /** Which saved effects a grid lists: the Studio's own, Wingman's code effects, or all of them (the Lighting page's Custom category). */
 export type EffectKind = 'all' | 'studio' | 'code';
 
-function useListedEffects(kind: EffectKind, newestFirst = false): SavedEffect[] {
-  const saved = useSavedEffects();
+function useListedEffects(kind: EffectKind, newestFirst = false, items?: readonly SavedEffect[]): readonly SavedEffect[] {
+  const saved = useSavedEffects(items === undefined);
   return useMemo(() => {
+    if (items !== undefined) return items;
     const listed = kind === 'all' ? saved : saved.filter(s => isCodeEffect(s) === (kind === 'code'));
     return newestFirst ? [...listed].sort((a, b) => b.updatedAt - a.updatedAt) : listed;
-  }, [saved, kind, newestFirst]);
+  }, [items, saved, kind, newestFirst]);
 }
 
 function CustomEffectCell({ effect, active, published, copiedFrom, draft, gpuAvailable, onSelect, onDelete, onEdit, editAriaLabel }: {
@@ -116,7 +118,7 @@ function NewDraftCell({ recipe, label }: { recipe: StudioRecipe; label: string }
  * it leads with a create tile; with `draft`, the edited effect's tile shows the
  * unsaved recipe.
  */
-export function SavedEffectSections({ effect, query, username, gpuAvailable = true, draft, flat, kind = 'all', newestFirst, noCardDelete, onSelect, onCreate, onDeleted, onEditStudio, onEditCode, onRename }: {
+export function SavedEffectSections({ effect, query, username, gpuAvailable = true, draft, flat, kind = 'all', newestFirst, items, noCardDelete, onSelect, onCreate, onDeleted, onEditStudio, onEditCode, onRename, renameAriaLabel }: {
   /** Running effect key, highlighted when it is one of these. */
   effect: string | null;
   query: string;
@@ -129,6 +131,8 @@ export function SavedEffectSections({ effect, query, username, gpuAvailable = tr
   kind?: EffectKind;
   /** Lists the most recently saved first, instead of the store's order. */
   newestFirst?: boolean;
+  /** Pre-ordered effect list owned by the host; skips the internal saved-effects read and sort when given. */
+  items?: readonly SavedEffect[];
   /** Leaves the delete X off each tile, for a host that deletes from its own selection. */
   noCardDelete?: boolean;
   onSelect: (key: string) => void;
@@ -141,9 +145,12 @@ export function SavedEffectSections({ effect, query, username, gpuAvailable = tr
   onEditCode?: (effect: { name: string }) => void;
   /** Gives each tile a top-left hover rename button in place of the edit button. */
   onRename?: (effect: SavedEffect) => void;
+  /** Accessible label for the hover rename button when `onRename` is set. */
+  renameAriaLabel?: string;
 }) {
   const { t } = useTranslation();
-  const saved = useListedEffects(kind, newestFirst);
+  const { push } = useToastSafe();
+  const saved = useListedEffects(kind, newestFirst, items);
   const [collapsed, setCollapsed] = useState<ReadonlySet<Section>>(() => new Set());
   const [pendingDelete, setPendingDelete] = useState<SavedEffect | null>(null);
 
@@ -186,7 +193,7 @@ export function SavedEffectSections({ effect, query, username, gpuAvailable = tr
           onEdit={onRename
             ? () => onRename(item)
             : isCodeEffect(item) ? (onEditCode && (() => onEditCode(item))) : (onEditStudio && (() => onEditStudio(item.id)))}
-          editAriaLabel={onRename ? t('wingman.widgets.rename') : undefined}
+          editAriaLabel={onRename ? (renameAriaLabel ?? t('lighting.devices.rename')) : undefined}
         />
       ))}
     </div>
@@ -217,7 +224,12 @@ export function SavedEffectSections({ effect, query, username, gpuAvailable = tr
             const order = sections.flatMap(s => s.items).map(s => s.id);
             const at = order.indexOf(target.id);
             const nextId = order[at + 1] ?? order[at - 1] ?? null;
-            void deleteEffect(target.id).then(ok => { if (ok) onDeleted?.(target.id, nextId); });
+            void deleteEffect(target.id)
+              .then(ok => {
+                if (ok) onDeleted?.(target.id, nextId);
+                else push({ title: t('lighting.studio.deleteFailed') });
+              })
+              .catch(() => { push({ title: t('lighting.studio.deleteFailed') }); });
           }
           setPendingDelete(null);
         }}
@@ -230,7 +242,7 @@ export function SavedEffectSections({ effect, query, username, gpuAvailable = tr
 /** The Studio's My effects: every saved effect in one headerless grid, in its own scroller, with a create tile when given `onCreate`. */
 export function CustomEffectsGrid({ query, ...rest }: Parameters<typeof SavedEffectSections>[0]) {
   const { t } = useTranslation();
-  const saved = useListedEffects(rest.kind ?? 'all');
+  const saved = useListedEffects(rest.kind ?? 'all', rest.newestFirst, rest.items);
   const none = query.trim() !== '' && saved.length > 0 && !saved.some(s => matchesAllWords(query, [s.name]));
   return (
     <div className={pageStyles.animateGridWrap}>

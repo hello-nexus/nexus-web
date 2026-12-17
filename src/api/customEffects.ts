@@ -34,6 +34,12 @@ let snapshot: CustomEffectEntry[] = [];
 let loaded = false;
 let inflight: Promise<void> | null = null;
 const listeners = new Set<() => void>();
+const renamedAt = new Map<string, number>();
+
+/** True when `updatedAt` came from a name-only rename (shader source unchanged). */
+export function isRenameTimestamp(id: string, updatedAt: number): boolean {
+  return renamedAt.get(id) === updatedAt;
+}
 
 function publish(next: CustomEffectEntry[]): void {
   snapshot = next;
@@ -71,19 +77,28 @@ export async function putCustomEffect(
   if (!response.ok || !json || json.error) {
     return { error: json?.msg ?? (typeof json?.error === 'string' ? json.error : `HTTP ${status}`) };
   }
+  renamedAt.delete(id);
   const i = snapshot.findIndex(e => e.id === id);
   publish(i < 0 ? [...snapshot, json] : snapshot.map(e => (e.id === id ? json : e)));
   return { entry: json };
 }
 
+export type RenameCustomEffectResult =
+  | { entry: CustomEffectEntry }
+  | { error: string; taken?: boolean };
+
 /** Changes only an effect's name, in the service, so the source and recipe it holds (which Wingman may have just changed) are never sent back. */
-export async function renameCustomEffect(id: string, name: string): Promise<{ entry: CustomEffectEntry } | { error: string }> {
+export async function renameCustomEffect(id: string, name: string): Promise<RenameCustomEffectResult> {
   const { response, status } = await authFetchWithStatus(`/lighting/custom-effects/${encodeURIComponent(id)}`, { method: 'PATCH', body: { name } });
   if (!response) return { error: `HTTP ${status || 'unreachable'}` };
   const json = await response.json().catch(() => null) as (CustomEffectEntry & { error?: unknown; msg?: string }) | null;
   if (!response.ok || !json || json.error) {
-    return { error: json?.msg ?? (typeof json?.error === 'string' ? json.error : `HTTP ${status}`) };
+    const error = json?.msg ?? (typeof json?.error === 'string' ? json.error : `HTTP ${status}`);
+    // 409 is the service's name-collision status; match the message too for an older service returning 400.
+    const taken = status === 409 || error === 'another effect already uses this name';
+    return taken ? { error, taken: true } : { error };
   }
+  renamedAt.set(id, json.updatedAt);
   publish(snapshot.map(e => (e.id === id ? json : e)));
   return { entry: json };
 }
@@ -92,6 +107,7 @@ export async function renameCustomEffect(id: string, name: string): Promise<{ en
 export async function deleteCustomEffect(id: string): Promise<boolean> {
   const ok = await deleteService(`/lighting/custom-effects/${encodeURIComponent(id)}`).catch(() => null);
   if (!ok) return false;
+  renamedAt.delete(id);
   publish(snapshot.filter(e => e.id !== id));
   return true;
 }

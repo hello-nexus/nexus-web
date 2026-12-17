@@ -34,4 +34,11 @@ describe('isNameTaken', () => {
   it('still flags a collision with a DIFFERENT id when excludeId is set', () => {
     expect(isNameTaken(ITEMS, 'Gaming', 'b')).toBe(true);
   });
+
+  it('normalizes Unicode to NFC so composed and decomposed names match like the service', () => {
+    const items: NameCollisionItem[] = [{ id: 'a', name: 'Caf\u00e9' }];
+    expect(isNameTaken(items, 'Cafe\u0301')).toBe(true);
+    expect(isNameTaken(items, 'CAFE\u0301')).toBe(true);
+    expect(isNameTaken(items, 'Cafe\u0301', 'a')).toBe(false);
+  });
 });

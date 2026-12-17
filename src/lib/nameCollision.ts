@@ -12,7 +12,7 @@ export interface NameCollisionItem {
  * name as a no-op, matching the server's collision rule.
  */
 export function isNameTaken(items: NameCollisionItem[], name: string, excludeId?: string): boolean {
-  const trimmed = name.trim().toLowerCase();
+  const trimmed = name.trim().normalize('NFC').toLowerCase();
   if (!trimmed) return false;
-  return items.some(item => item.id !== excludeId && item.name.trim().toLowerCase() === trimmed);
+  return items.some(item => item.id !== excludeId && item.name.trim().normalize('NFC').toLowerCase() === trimmed);
 }

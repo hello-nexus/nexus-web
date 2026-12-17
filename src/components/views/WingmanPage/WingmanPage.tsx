@@ -48,6 +48,7 @@ import { ScanTab } from './scan/ScanTab';
 import { WingmanLightingApplyButton, WingmanLightingList, WingmanLightingPreviewPane, useLightingWorkspace } from './WingmanLightingTab';
 import {
   createdEffectIdFromExchange,
+  effectIdFromSessionKey,
   isLightingDraftKey,
   isWidgetDraftKey,
   lightingAskPrompt,
@@ -161,13 +162,14 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const lightingSessions = useWidgetSessions();
   const [draftKey, setDraftKey] = useState(newDraftSessionKey);
   const [lightingDraftKey, setLightingDraftKey] = useState(newLightingDraftSessionKey);
-  // A running new-item ask keeps the chat on its draft until the user picks an item: a newly created item takes the
-  // selection while the ask still runs, and the chat must not jump to it (or to another item) before the answer lands.
+  // A running new-item ask keeps the chat on its draft until the user picks an item on that tab: a newly created item takes
+  // the selection while the ask still runs, and the chat must not jump to it (or to another item) before the answer lands.
   const [askSession, setAskSession] = useState<string | null>(null);
-  const pickedDuringAsk = useRef(false);
-  const widgetDraftAsking = asker.state === 'loading' && askOrigin === 'widgets' && askSession !== null && isWidgetDraftKey(askSession) && !pickedDuringAsk.current;
+  const [widgetPickedDuringAsk, setWidgetPickedDuringAsk] = useState(false);
+  const [lightingPickedDuringAsk, setLightingPickedDuringAsk] = useState(false);
+  const widgetDraftAsking = asker.state === 'loading' && askOrigin === 'widgets' && askSession !== null && isWidgetDraftKey(askSession) && !widgetPickedDuringAsk;
   const widgetSessionKey = widgetDraftAsking ? askSession : workspace.changing?.id ?? draftKey;
-  const lightingDraftAsking = asker.state === 'loading' && askOrigin === 'lighting' && askSession !== null && isLightingDraftKey(askSession) && !pickedDuringAsk.current;
+  const lightingDraftAsking = asker.state === 'loading' && askOrigin === 'lighting' && askSession !== null && isLightingDraftKey(askSession) && !lightingPickedDuringAsk;
   const lightingSessionKeyCurrent = lightingDraftAsking
     ? askSession
     : lightingWorkspace.changing
@@ -358,9 +360,14 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     setLeftHome(true);
     setAskOrigin(origin);
     setAskSession(session ?? null);
-    pickedDuringAsk.current = false;
-    if (origin === 'widgets') setSuggestionsSpent(true);
-    if (origin === 'lighting') setLightingSuggestionsSpent(true);
+    if (origin === 'widgets') {
+      setWidgetPickedDuringAsk(false);
+      setSuggestionsSpent(true);
+    }
+    if (origin === 'lighting') {
+      setLightingPickedDuringAsk(false);
+      setLightingSuggestionsSpent(true);
+    }
     if (override === undefined) editDraft('chat', '');
     const store = origin === 'lighting' ? lightingSessions : sessions;
     const knownBefore = new Set((session ? store.get(session).exchanges : exchanges).map((e) => e.id));
@@ -370,14 +377,14 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     if (result.kind === 'ok') {
       sent = result.exchange;
       if (origin === 'lighting' && session) {
-        const writtenId = createdEffectIdFromExchange(result.exchange);
+        const landed = result.sessionId || session;
+        const writtenId = createdEffectIdFromExchange(result.exchange) ?? (landed !== session ? effectIdFromSessionKey(landed) : null);
         if (writtenId) {
           invalidateShaderSource(customEffectKey(writtenId));
           lightingWorkspace.notifyWritten(writtenId);
         }
         void refreshCustomEffects();
-        // A new-effect draft that saved an effect moves onto that effect's stable session key.
-        const landed = writtenId && isLightingDraftKey(session) ? lightingSessionKey(writtenId) : session;
+        // The service attaches a new-effect draft onto `effect-<id>` when create_lighting_effect saves.
         if (landed !== session) {
           lightingSessions.rekey(session, landed);
           setLightingDraftKey((cur) => (cur === session ? newLightingDraftSessionKey() : cur));
@@ -406,6 +413,14 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
       let caught: WingmanExchange[] | null;
       if (origin === 'lighting' && session) {
         const page = await lightingSessions.refresh(session);
+        // The service may have moved a draft onto the lighting effect it created before the request failed.
+        if (page?.sessionId && page.sessionId !== session) {
+          lightingSessions.rekey(session, page.sessionId);
+          setLightingDraftKey((cur) => (cur === session ? newLightingDraftSessionKey() : cur));
+          const attachedId = effectIdFromSessionKey(page.sessionId);
+          if (attachedId) lightingWorkspace.select(attachedId);
+          void lightingSessions.refresh(page.sessionId);
+        }
         void refreshCustomEffects();
         caught = page?.exchanges ?? null;
       } else if (session) {
@@ -429,10 +444,6 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
         if (writtenId) {
           invalidateShaderSource(customEffectKey(writtenId));
           lightingWorkspace.notifyWritten(writtenId);
-          if (isLightingDraftKey(session)) {
-            lightingSessions.rekey(session, lightingSessionKey(writtenId));
-            setLightingDraftKey((cur) => (cur === session ? newLightingDraftSessionKey() : cur));
-          }
         }
       }
       if (sent) asker.reset();
@@ -452,7 +463,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     if (sent === null && fromBox) editDraft('widgets', (cur) => (cur === '' ? request : cur));
   };
 
-  // Mirrors submitWidgets for the Lighting effects tab: each effect uses its stable draft session key.
+  // Mirrors submitWidgets for the Lighting effects tab: each effect uses its server-side `effect-<id>` session key.
   const submitLighting = async (request: string, target = lightingWorkspace.changing, fromBox = true) => {
     const text = request.trim();
     if (!text || inputLocked) return;
@@ -609,13 +620,13 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   useEffect(() => { editDraft('lighting', (d) => (d.length > lightingLimit ? d.slice(0, lightingLimit) : d)); }, [lightingLimit]);
 
   const selectWidget = (id: string) => {
-    pickedDuringAsk.current = true;
+    setWidgetPickedDuringAsk(true);
     workspace.select(id);
     setDrawerOpen(false);
   };
 
   const selectLighting = (id: string) => {
-    pickedDuringAsk.current = true;
+    setLightingPickedDuringAsk(true);
     lightingWorkspace.select(id);
     setDrawerOpen(false);
   };
@@ -781,7 +792,11 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
                   exchange={exchange}
                   latest={i === 0}
                   optionsDisabled={interactionBlocked}
-                  onOption={(prompt) => { void send(prompt, tab, activeSessionKey ?? undefined); }}
+                  onOption={(prompt) => {
+                    void (widgetsTab ? submitWidgets(prompt, workspace.changing, false)
+                      : lightingTab ? submitLighting(prompt, lightingWorkspace.changing, false)
+                      : send(prompt, 'chat'));
+                  }}
                 />
               ))}
               {(viewSession ? viewSession.hasMore && viewSession.loading : loadingOlder) && (
@@ -889,14 +904,14 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
               ? <WingmanWidgetsList
                   workspace={workspace}
                   onSelect={selectWidget}
-                  onNew={() => { pickedDuringAsk.current = true; workspace.startNew(); setDraftKey(newDraftSessionKey()); setSuggestionsSpent(false); setDrawerOpen(false); }}
+                  onNew={() => { setWidgetPickedDuringAsk(true); workspace.startNew(); setDraftKey(newDraftSessionKey()); setSuggestionsSpent(false); setDrawerOpen(false); }}
                 />
               : lightingTab
                 ? <WingmanLightingList
                     workspace={lightingWorkspace}
                     gpuAvailable={gpuAvailable}
                     onSelect={selectLighting}
-                    onNew={() => { pickedDuringAsk.current = true; lightingWorkspace.startNew(); setLightingDraftKey(newLightingDraftSessionKey()); setLightingSuggestionsSpent(false); setDrawerOpen(false); }}
+                    onNew={() => { setLightingPickedDuringAsk(true); lightingWorkspace.startNew(); setLightingDraftKey(newLightingDraftSessionKey()); setLightingSuggestionsSpent(false); setDrawerOpen(false); }}
                   />
                 : <WingmanHistoryPanel exchanges={exchanges} onNearEnd={() => { void loadOlder(); }} onSelect={scrollToExchange} />}
           </div>

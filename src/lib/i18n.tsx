@@ -79,14 +79,11 @@ export function I18nProvider({ children, initialLanguage, initialTranslations }:
   useLocaleLoader(language, localeModules, setTranslations);
 
   const t = useCallback((key: string, params?: Record<string, string | number>): string => {
-    let text = translations[key] ?? key;
-    if (params) {
-      for (const [k, v] of Object.entries(params)) {
-        const value = String(v);
-        text = text.replaceAll(`{${k}}`, () => value);
-      }
-    }
-    return text;
+    const text = translations[key] ?? key;
+    if (!params) return text;
+    return text.replace(/\{([^{}]+)\}/g, (match, name: string) =>
+      Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match,
+    );
   }, [translations]);
 
   const setLanguage = useCallback((lang: Language) => {

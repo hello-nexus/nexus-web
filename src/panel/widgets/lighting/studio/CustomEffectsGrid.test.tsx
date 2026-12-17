@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { CustomEffectsGrid, SavedEffectSections } from './CustomEffectsGrid';
 import { makeBlock } from './studioCompiler';
 
+const toastPush = vi.hoisted(() => vi.fn());
+vi.mock('../../../../components/common/Toast/Toast', () => ({ useToastSafe: () => ({ push: toastPush }) }));
+const deleteEffectMock = vi.hoisted(() => vi.fn(async () => true));
 vi.mock('../../../../lib/i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../../../../hooks/useEffectThumbnail', () => ({ useEffectThumbnail: () => null }));
 const still = vi.fn((recipe: { speed: number }) => `data:still-${recipe.speed}`);
@@ -12,7 +15,7 @@ vi.mock('./studioLibrary', async importOriginal => ({
   isMarketCopy: (await importOriginal<typeof import('./studioLibrary')>()).isMarketCopy,
   isCodeEffect: (await importOriginal<typeof import('./studioLibrary')>()).isCodeEffect,
   migrateLegacyEffects: async () => {},
-  deleteEffect: async () => true,
+  deleteEffect: (...args: unknown[]) => deleteEffectMock(...(args as [])),
   useSavedEffects: () => [
     { id: 'fxa', name: 'Alpha', updatedAt: 1, recipe: { v: 1, blocks: [makeBlock('plasma'), makeBlock('palette')], speed: 50, hue: 0, saturation: 1, contrast: 1 } },
     { id: 'fxb', name: 'Beta', updatedAt: 1, recipe: { v: 1, blocks: [makeBlock('rings'), makeBlock('palette')], speed: 50, hue: 0, saturation: 1, contrast: 1 } },
@@ -96,17 +99,42 @@ describe('Lighting tab options', () => {
     expect(screen.getByRole('button', { name: 'lighting.studio.delete' })).toBeInTheDocument();
   });
 
-  it('replaces the top-left edit button with rename when given onRename, alongside the delete X', () => {
+  it('replaces the top-left edit button with rename when given onRename, using renameAriaLabel or a non-Wingman default', () => {
     const onRename = vi.fn();
     const onSelect = vi.fn();
-    render(<SavedEffectSections effect={null} query="beacon" kind="code" onSelect={onSelect} onRename={onRename} />);
-    const rename = screen.getByRole('button', { name: 'wingman.widgets.rename' });
+    const { unmount } = render(<SavedEffectSections effect={null} query="beacon" kind="code" onSelect={onSelect} onRename={onRename} renameAriaLabel="Custom Rename" />);
+    const rename = screen.getByRole('button', { name: 'Custom Rename' });
     expect(rename).toHaveAttribute('data-card-delete', 'hover');
     expect(screen.getByRole('button', { name: 'lighting.studio.delete' })).toHaveAttribute('data-card-delete', 'hover');
     expect(screen.queryByRole('button', { name: 'lighting.effects.editWithWingman' })).toBeNull();
     fireEvent.click(rename);
     expect(onRename).toHaveBeenCalledWith(expect.objectContaining({ id: 'wmcode', name: 'Wingman Beacon' }));
     expect(onSelect).not.toHaveBeenCalled();
+    unmount();
+
+    // Without renameAriaLabel, falls back to the shared lighting rename key, never a wingman.* key.
+    render(<SavedEffectSections effect={null} query="beacon" kind="code" onSelect={onSelect} onRename={onRename} />);
+    expect(screen.getByRole('button', { name: 'lighting.devices.rename' })).toBeInTheDocument();
+  });
+
+  it('renders a caller-supplied items list in its exact order', () => {
+    const ordered = [
+      { id: 'wmcode', name: 'Wingman Beacon', updatedAt: 1, marketId: null, marketAuthor: null, downloaded: null, recipe: { v: 1 as const, kind: 'code' as const, params: [], speed: 50, hue: 0, saturation: 1, contrast: 1 } },
+      { id: 'wmnew', name: 'Wingman Newer', updatedAt: 9, marketId: null, marketAuthor: null, downloaded: null, recipe: { v: 1 as const, kind: 'code' as const, params: [], speed: 50, hue: 0, saturation: 1, contrast: 1 } },
+    ];
+    const { container } = render(<CustomEffectsGrid effect={null} query="" kind="code" items={ordered} onSelect={() => {}} />);
+    expect(Array.from(container.querySelectorAll('[data-effect-key]')).map(n => n.getAttribute('data-effect-key'))).toEqual(['custom:wmcode', 'custom:wmnew']);
+  });
+
+  it('shows an error toast and skips onDeleted when deleting an effect fails', async () => {
+    toastPush.mockClear();
+    deleteEffectMock.mockResolvedValueOnce(false);
+    const onDeleted = vi.fn();
+    render(<CustomEffectsGrid effect={null} query="" username="me" onSelect={() => {}} onCreate={() => {}} onDeleted={onDeleted} />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'lighting.studio.delete' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'lighting.studio.delete' }).at(-1)!);
+    await waitFor(() => expect(toastPush).toHaveBeenCalledWith({ title: 'lighting.studio.deleteFailed' }));
+    expect(onDeleted).not.toHaveBeenCalled();
   });
 });
 

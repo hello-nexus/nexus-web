@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { invalidateShaderSource } from '../../../../api/lighting';
 import {
   customEffectKey, deleteCustomEffect, getCustomEffects, putCustomEffect, refreshCustomEffects, renameCustomEffect, useCustomEffects,
-  type CustomEffectEntry,
+  type CustomEffectEntry, type RenameCustomEffectResult,
 } from '../../../../api/customEffects';
 import { isSensorBinding } from '../../../../lib/sensorBinding';
 import { isCodeKind, parseCodeRecipe, type CodeRecipe } from '../../../../lib/codeRecipe';
@@ -127,16 +127,16 @@ export function getSavedEffects(): SavedEffect[] {
   return parseAll(getCustomEffects());
 }
 
-export function useSavedEffects(): SavedEffect[] {
-  const list = useCustomEffects();
+export function useSavedEffects(enabled = true): SavedEffect[] {
+  const list = useCustomEffects(enabled);
   return useMemo(() => parseAll(list), [list]);
 }
 
 /** The effects the Studio can open: a code effect is never among them. */
 export const getStudioEffects = (): SavedStudioEffect[] => getSavedEffects().filter(isStudioEffect);
 
-export function useStudioEffects(): SavedStudioEffect[] {
-  const all = useSavedEffects();
+export function useStudioEffects(enabled = true): SavedStudioEffect[] {
+  const all = useSavedEffects(enabled);
   return useMemo(() => all.filter(isStudioEffect), [all]);
 }
 
@@ -205,10 +205,18 @@ export async function unlinkEffect(effect: SavedStudioEffect): Promise<string | 
   return null;
 }
 
-/** Renames a code effect through the service, which changes only the name. Null on success, else the reason. */
-export async function renameCodeEffect(effect: SavedCodeEffect, name: string): Promise<string | null> {
-  const result = await renameCustomEffect(effect.id, name);
-  return 'error' in result ? result.error : null;
+export type RenameCodeEffectResult =
+  | { kind: 'ok' }
+  | { kind: 'taken' }
+  | { kind: 'failed'; error: string };
+
+/** Renames a code effect through the service, which changes only the name. */
+export async function renameCodeEffect(effect: SavedCodeEffect, name: string): Promise<RenameCodeEffectResult> {
+  const result = await renameCustomEffect(effect.id, name).catch((): RenameCustomEffectResult => ({ error: 'HTTP unreachable' }));
+  if ('error' in result) {
+    return result.taken ? { kind: 'taken' } : { kind: 'failed', error: result.error };
+  }
+  return { kind: 'ok' };
 }
 
 export async function deleteEffect(id: string): Promise<boolean> {

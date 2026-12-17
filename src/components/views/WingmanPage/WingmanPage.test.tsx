@@ -72,12 +72,23 @@ vi.mock('../../../hooks/useWingmanCloud', () => ({
 vi.mock('../../../api/aiIntegration', () => ({ fetchAssistantStatus: vi.fn(), loadModel: vi.fn(), unloadModel: vi.fn(), selectModel: vi.fn(), selectActiveModel: vi.fn() }));
 const customEffectsApi = vi.hoisted(() => ({ refresh: vi.fn(() => Promise.resolve()) }));
 vi.mock('../../../api/customEffects', () => ({
+  CUSTOM_EFFECT_PREFIX: 'custom:',
   customEffectKey: (id: string) => `custom:${id}`,
   refreshCustomEffects: customEffectsApi.refresh,
 }));
-const lightingApi = vi.hoisted(() => ({ invalidate: vi.fn() }));
+const lightingApi = vi.hoisted(() => ({
+  invalidate: vi.fn(),
+  fetchCurrentSync: vi.fn(),
+  fetchAnimateSettings: vi.fn(),
+  setLightingPaused: vi.fn(),
+  startAnimate: vi.fn(),
+}));
 vi.mock('../../../api/lighting', () => ({
   invalidateShaderSource: lightingApi.invalidate,
+  fetchCurrentSync: lightingApi.fetchCurrentSync,
+  fetchAnimateSettings: lightingApi.fetchAnimateSettings,
+  setLightingPaused: lightingApi.setLightingPaused,
+  startAnimate: lightingApi.startAnimate,
 }));
 vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopic: () => null, useTopicCallback: () => undefined }));
 
@@ -294,12 +305,13 @@ describe('WingmanPage', () => {
     expect((await screen.findByTestId('lighting-list')).getAttribute('data-gpu')).toBe('false');
   });
 
-  it('tweaks the selected lighting effect and creates a new one directly in the Lighting effects tab', async () => {
+  it('tweaks the selected lighting effect and creates a new one using server-side effect sessions', async () => {
     const { lightingSessionKey, isLightingDraftKey } = await import('./lightingWorkspace');
     vi.mocked(askWingman)
-      .mockResolvedValueOnce({ kind: 'ok', exchange: makeExchange('le1') } as never)
+      .mockResolvedValueOnce({ kind: 'ok', exchange: makeExchange('le1'), sessionId: 'effect-wmbeacon' } as never)
       .mockResolvedValueOnce({
         kind: 'ok',
+        sessionId: 'effect-wmaurora',
         exchange: {
           ...makeExchange('le2'),
           actions: [{ tool: 'create_lighting_effect', args: {}, ok: true, summary: '{"ok":true,"key":"custom:wmaurora","name":"Aurora","status":"created"}', ts: '2026-01-01T00:00:00Z' }],
@@ -311,6 +323,7 @@ describe('WingmanPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'wingman.input.send' }));
     await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(1));
     expect(vi.mocked(askWingman).mock.calls[0][0]).toBe('wingman.lighting.askUpdate name=Beacon request=make it warmer');
+    expect(vi.mocked(askWingman).mock.calls[0][3]).toBe('effect-wmbeacon');
     expect(vi.mocked(askWingman).mock.calls[0][3]).toBe(lightingSessionKey('wmbeacon'));
     // Stays on the Lighting effects tab rather than switching to Actions.
     expect(screen.getByRole('tab', { name: 'wingman.lighting.tab' })).toHaveAttribute('aria-selected', 'true');
@@ -325,6 +338,58 @@ describe('WingmanPage', () => {
     await waitFor(() => expect(lightingWorkspace.notifyWritten).toHaveBeenCalledWith('wmaurora'));
     expect(lightingApi.invalidate).toHaveBeenCalledWith('custom:wmaurora');
     expect(customEffectsApi.refresh).toHaveBeenCalled();
+  });
+
+  it('sends option chips on the Lighting effects tab with target context on the effect session', async () => {
+    vi.mocked(fetchWingmanSession).mockResolvedValue({
+      exchanges: [makeExchange('opt1', { options: [{ label: 'Faster', prompt: 'Make it faster' }] })],
+      hasMore: false,
+    });
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'ok', exchange: makeExchange('opt2'), sessionId: 'effect-wmbeacon' } as never);
+    render(<WingmanPage serviceOnline tab="lighting" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Faster' }));
+    await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(askWingman).mock.calls[0][0]).toBe('wingman.lighting.askUpdate name=Beacon request=Make it faster');
+    expect(vi.mocked(askWingman).mock.calls[0][3]).toBe('effect-wmbeacon');
+  });
+
+  it('recovers a lighting draft attached on the service when the ask response is lost on the way', async () => {
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'error' });
+    vi.mocked(fetchWingmanSession).mockImplementation(async (key: string) => (
+      key.startsWith('draft-effect-')
+        ? { exchanges: [makeExchange('ld1', { question: 'wingman.lighting.askCreate request=wingman.lighting.example.aurora' })], hasMore: false, sessionId: 'effect-wmaurora' }
+        : { exchanges: [], hasMore: false }
+    ));
+    render(<WingmanPage serviceOnline tab="lighting" />);
+    await screen.findByTestId('lighting-preview-pane');
+    fireEvent.click(screen.getByRole('button', { name: 'lighting-list-plus' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.lighting.example.aurora' }));
+    await waitFor(() => expect(lightingWorkspace.select).toHaveBeenCalledWith('wmaurora'));
+    expect(screen.queryByText('search.ai.error')).toBeNull();
+  });
+
+  it('keeps an in-flight lighting draft ask visible even if the user picks a widget on the Widgets tab meanwhile', async () => {
+    let resolveAsk!: (v: unknown) => void;
+    vi.mocked(askWingman).mockImplementation(() => new Promise(r => { resolveAsk = r; }) as never);
+    workspace.widgets = [
+      { id: 'local.wingman.cpu', name: 'CPU' },
+      { id: 'local.wingman.clock', name: 'Clock' },
+    ];
+    render(<WingmanPage serviceOnline tab="lighting" />);
+    await screen.findByTestId('lighting-preview-pane');
+    fireEvent.click(screen.getByRole('button', { name: 'lighting-list-plus' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.lighting.example.aurora' }));
+    await screen.findByText('wingman.typing');
+
+    // Switch to Widgets, click a widget, and return to Lighting: lighting draft typing indicator must stay.
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'pick local.wingman.clock' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.lighting.tab' }));
+    expect(screen.getByText('wingman.typing')).toBeInTheDocument();
+
+    await act(async () => {
+      resolveAsk({ kind: 'ok', exchange: makeExchange('ldone'), sessionId: 'effect-wmaurora' });
+    });
   });
 
   it('loads each lighting effect session separately when switching thumbnails', async () => {

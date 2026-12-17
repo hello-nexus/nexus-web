@@ -1,37 +1,45 @@
 import { DRAFT_SESSION_PREFIX } from '../../../hooks/useWidgetSessions';
+import {
+  fetchAnimateSettings,
+  fetchCurrentSync,
+  setLightingPaused,
+  startAnimate,
+  type AnimateSettings,
+} from '../../../api/lighting';
+import { CUSTOM_EFFECT_PREFIX } from '../../../api/customEffects';
 import type { WingmanExchange } from '../../../api/wingman';
-import type { EffectState } from '../../../types/lighting';
+import { publishControlSync } from '../../../lib/controlSync';
+import { defaultStateFor, type EffectState } from '../../../types/lighting';
 import type { SavedCodeEffect } from '../../../panel/widgets/lighting/studio/studioLibrary';
 import { MAX_ASK_CHARS } from './wingmanUtils';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
-/** Prefix for a saved lighting effect's stable draft session key (passes service IsValidKey without storage). */
-export const LIGHTING_SESSION_PREFIX = `${DRAFT_SESSION_PREFIX}fx`;
+const EFFECT_ID_RE = /^[a-z0-9]{1,32}$/;
 
-/** Prefix for an unsaved lighting effect's draft session key, distinct from widget drafts and bound effect keys. */
-export const LIGHTING_DRAFT_PREFIX = `${DRAFT_SESSION_PREFIX}newfx`;
+/** Prefix for a saved lighting effect's server-side session key (`effect-<id>`). */
+export const LIGHTING_SESSION_PREFIX = 'effect-';
 
-export const isLightingSessionKey = (key: string): boolean => key.startsWith(LIGHTING_SESSION_PREFIX);
+/** Prefix for an unsaved lighting effect's draft session key (`draft-effect-<token>`), distinct from widget drafts. */
+export const LIGHTING_DRAFT_PREFIX = `${DRAFT_SESSION_PREFIX}effect-`;
+
+export const isLightingSessionKey = (key: string): boolean =>
+  key.startsWith(LIGHTING_SESSION_PREFIX) && EFFECT_ID_RE.test(key.slice(LIGHTING_SESSION_PREFIX.length));
 export const isLightingDraftKey = (key: string): boolean => key.startsWith(LIGHTING_DRAFT_PREFIX);
 export const isWidgetDraftKey = (key: string): boolean =>
-  key.startsWith(DRAFT_SESSION_PREFIX) && !isLightingSessionKey(key) && !isLightingDraftKey(key);
+  key.startsWith(DRAFT_SESSION_PREFIX) && !isLightingDraftKey(key);
 
-function fnv1a32(text: string, seed: number): string {
-  let hash = seed >>> 0;
-  for (let i = 0; i < text.length; i++) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash.toString(16).padStart(8, '0');
-}
-
-/** Stable `draft-` key derived from a lighting effect id so each effect keeps its own service session without storage. */
+/** Server-side session key for a saved lighting effect (`effect-<id>`). */
 export function lightingSessionKey(effectId: string): string {
-  return `${LIGHTING_SESSION_PREFIX}${fnv1a32(effectId, 0x811c9dc5)}${fnv1a32(`fx:${effectId}`, 0x9e3779b1)}`;
+  return `${LIGHTING_SESSION_PREFIX}${effectId}`;
 }
 
-/** Fresh draft key for a lighting effect not created yet. Matches the service's `^draft-[A-Za-z0-9]{8,64}$` rule. */
+/** The lighting effect id behind an `effect-<id>` session key, or null for any other key. */
+export function effectIdFromSessionKey(key: string): string | null {
+  return isLightingSessionKey(key) ? key.slice(LIGHTING_SESSION_PREFIX.length) : null;
+}
+
+/** Fresh draft key for a lighting effect not created yet. Matches the service's `^draft-effect-[A-Za-z0-9]{8,64}$` rule. */
 export function newLightingDraftSessionKey(): string {
   const random = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
@@ -62,15 +70,37 @@ export function lightingTextLimit(t: T, target: SavedCodeEffect | null): number 
   return Math.max(1, MAX_ASK_CHARS - lightingAskPrompt(t, '', target).length);
 }
 
-const SUMMARY_KEY_RE = /"key"\s*:\s*"custom:([^"]+)"/;
+const SUMMARY_KEY_PREFIX_RE = /^\{"ok"\s*:\s*true\s*,\s*"key"\s*:\s*"custom:([a-z0-9]{1,32})"(?=[,}])/;
+
+function effectIdFromSummary(summary: string): string | null {
+  if (!summary.startsWith('{')) return null;
+  try {
+    const parsed = JSON.parse(summary) as { ok?: unknown; key?: unknown };
+    if (
+      parsed
+      && typeof parsed === 'object'
+      && parsed.ok === true
+      && typeof parsed.key === 'string'
+      && parsed.key.startsWith(CUSTOM_EFFECT_PREFIX)
+    ) {
+      const id = parsed.key.slice(CUSTOM_EFFECT_PREFIX.length);
+      return EFFECT_ID_RE.test(id) ? id : null;
+    }
+    return null;
+  } catch {
+    // The service summarizes action output at 200 chars, which can truncate a trailing note field.
+    const match = SUMMARY_KEY_PREFIX_RE.exec(summary);
+    return match?.[1] ?? null;
+  }
+}
 
 /** The id of the lighting effect this exchange last saved via `create_lighting_effect`, or null. */
 export function createdEffectIdFromExchange(exchange: WingmanExchange): string | null {
   for (let i = exchange.actions.length - 1; i >= 0; i--) {
     const action = exchange.actions[i];
     if (!action.ok || action.tool !== 'create_lighting_effect') continue;
-    const match = SUMMARY_KEY_RE.exec(action.summary);
-    if (match?.[1]) return match[1];
+    const id = effectIdFromSummary(action.summary);
+    if (id) return id;
   }
   return null;
 }
@@ -86,4 +116,54 @@ export function codeEffectState(effect: SavedCodeEffect): EffectState {
     contrast: effect.recipe.contrast,
     params: Object.fromEntries(effect.recipe.params.map(p => [p.name, p.def])),
   };
+}
+
+/** Resolves an effect's saved Lighting-page look (saved state, else selected preset slot, else defaults). */
+export function savedEffectLook(settings: AnimateSettings | null, key: string): EffectState {
+  const bundle = settings?.templates?.[key];
+  const slot = bundle?.slots?.length
+    ? bundle.slots[Math.min(Math.max(bundle.selected ?? 0, 0), bundle.slots.length - 1)] ?? undefined
+    : undefined;
+  const saved = settings?.states?.[key] ?? slot;
+  if (!saved) return defaultStateFor(key);
+  return {
+    ...defaultStateFor(key),
+    ...saved,
+    params: { ...(saved.params ?? {}) },
+    ...(saved.sensors ? { sensors: saved.sensors } : {}),
+  };
+}
+
+/**
+ * Applies a lighting effect on devices using its saved Lighting-page look and the same headless-start route the
+ * Lighting page uses, resuming first when lighting is currently paused. False when the service did not accept it.
+ */
+export async function applyLightingEffect(effectKey: string): Promise<boolean> {
+  const [sync, settings] = await Promise.all([
+    fetchCurrentSync().catch(() => null),
+    fetchAnimateSettings().catch(() => null),
+  ]);
+  if (!sync || !settings) return false;
+  if (sync.paused) {
+    const resumed = await setLightingPaused(false).catch(() => null);
+    if (!resumed) return false;
+  }
+  const look = savedEffectLook(settings, effectKey);
+  const started = await startAnimate(
+    effectKey,
+    look.speed,
+    look.intensity,
+    look.hue,
+    look.colorize,
+    look.saturation,
+    look.contrast,
+    look.params,
+    true,
+    look.sensors,
+  ).catch(() => null);
+  if (!started || (typeof started === 'object' && 'error' in started && (started as { error?: unknown }).error)) {
+    return false;
+  }
+  publishControlSync({ domain: 'lighting', mode: 'animate', rawSync: effectKey, effect: effectKey });
+  return true;
 }

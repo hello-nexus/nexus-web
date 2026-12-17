@@ -158,19 +158,28 @@ describe('renameCustomEffect', () => {
     return { mod, calls };
   };
 
-  it('PATCHes only the name and publishes the entry the service returns', async () => {
+  it('PATCHes only the name, publishes the entry, and marks its updatedAt as a rename-only timestamp', async () => {
     const { mod, calls } = await load({ ok: true, status: 200, body: { id: 'wmx', name: 'new', recipe: '{}', updatedAt: 2, audio: false } });
     const result = await mod.renameCustomEffect('wmx', 'new');
     expect('entry' in result).toBe(true);
     expect(calls[0]).toEqual({ path: '/lighting/custom-effects/wmx', opts: { method: 'PATCH', body: { name: 'new' } } });
     expect(mod.getCustomEffects()[0].name).toBe('new');
+    expect(mod.isRenameTimestamp('wmx', 2)).toBe(true);
+    expect(mod.isRenameTimestamp('wmx', 3)).toBe(false);
     vi.doUnmock('./service');
   });
 
-  it('returns the service message on a refusal and leaves the list alone', async () => {
-    const { mod } = await load({ ok: false, status: 400, body: { error: true, msg: 'another effect already uses this name' } });
-    expect(await mod.renameCustomEffect('wmx', 'new')).toEqual({ error: 'another effect already uses this name' });
-    expect(mod.getCustomEffects()[0].name).toBe('old');
+  it('flags name collisions on 409 or legacy 400 and leaves generic failures untagged', async () => {
+    const { mod: m409 } = await load({ ok: false, status: 409, body: { error: true, msg: 'another effect already uses this name' } });
+    expect(await m409.renameCustomEffect('wmx', 'new')).toEqual({ error: 'another effect already uses this name', taken: true });
+    expect(m409.getCustomEffects()[0].name).toBe('old');
+
+    const { mod: m400 } = await load({ ok: false, status: 400, body: { error: true, msg: 'another effect already uses this name' } });
+    expect(await m400.renameCustomEffect('wmx', 'new')).toEqual({ error: 'another effect already uses this name', taken: true });
+
+    const { mod: m500 } = await load({ ok: false, status: 500, body: { error: true, msg: 'boom' } });
+    expect(await m500.renameCustomEffect('wmx', 'new')).toEqual({ error: 'boom' });
+
     expect(await (await load(null)).mod.renameCustomEffect('wmx', 'n')).toEqual({ error: 'HTTP unreachable' });
     vi.doUnmock('./service');
   });

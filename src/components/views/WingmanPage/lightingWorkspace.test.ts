@@ -1,9 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WingmanExchange } from '../../../api/wingman';
 import type { SavedCodeEffect } from '../../../panel/widgets/lighting/studio/studioLibrary';
+
+const lightingMocks = vi.hoisted(() => ({
+  fetchCurrentSync: vi.fn(),
+  fetchAnimateSettings: vi.fn(),
+  setLightingPaused: vi.fn(),
+  startAnimate: vi.fn(),
+}));
+vi.mock('../../../api/lighting', () => lightingMocks);
+
 import {
+  applyLightingEffect,
   codeEffectState,
   createdEffectIdFromExchange,
+  effectIdFromSessionKey,
   isLightingDraftKey,
   isLightingSessionKey,
   isWidgetDraftKey,
@@ -12,10 +23,12 @@ import {
   lightingTextLimit,
   newLightingDraftSessionKey,
   orderEffects,
+  savedEffectLook,
 } from './lightingWorkspace';
 import { newDraftSessionKey } from '../../../hooks/useWidgetSessions';
 
-const SERVICE_DRAFT_RE = /^draft-[A-Za-z0-9]{8,64}$/;
+const SERVICE_EFFECT_KEY_RE = /^effect-[a-z0-9]{1,32}$/;
+const SERVICE_EFFECT_DRAFT_RE = /^draft-effect-[A-Za-z0-9]{8,64}$/;
 
 const effect = (id: string, name: string, updatedAt: number): SavedCodeEffect => ({
   id,
@@ -35,14 +48,34 @@ const effect = (id: string, name: string, updatedAt: number): SavedCodeEffect =>
   },
 });
 
+const baseExchange = (actions: WingmanExchange['actions']): WingmanExchange => ({
+  id: 'e1',
+  ts: '2026-01-01T00:00:00Z',
+  question: 'make aurora',
+  answer: 'Done',
+  provider: 'nexus-cloud',
+  model: 'auto',
+  effort: 'medium',
+  usage: null,
+  error: null,
+  durationMs: 100,
+  actions,
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
 describe('lightingWorkspace', () => {
-  it('derives a stable service-valid draft key per effect id without collisions', () => {
+  it('uses server-side effect-<id> session keys distinct from draft keys', () => {
     const a = lightingSessionKey('wmbeacon1234');
     const b = lightingSessionKey('wmsweep5678');
-    expect(a).toBe(lightingSessionKey('wmbeacon1234'));
-    expect(a).not.toBe(b);
-    expect(a).toMatch(SERVICE_DRAFT_RE);
-    expect(b).toMatch(SERVICE_DRAFT_RE);
+    expect(a).toBe('effect-wmbeacon1234');
+    expect(a).toMatch(SERVICE_EFFECT_KEY_RE);
+    expect(b).toMatch(SERVICE_EFFECT_KEY_RE);
+    expect(effectIdFromSessionKey(a)).toBe('wmbeacon1234');
+    expect(effectIdFromSessionKey('effect-../bad')).toBeNull();
+    expect(effectIdFromSessionKey('draft-effect-abc12345')).toBeNull();
     expect(isLightingSessionKey(a)).toBe(true);
     expect(isLightingDraftKey(a)).toBe(false);
     expect(isWidgetDraftKey(a)).toBe(false);
@@ -51,7 +84,7 @@ describe('lightingWorkspace', () => {
   it('creates service-valid unattached lighting draft keys distinct from widget drafts and bound effect keys', () => {
     const lDraft = newLightingDraftSessionKey();
     const wDraft = newDraftSessionKey();
-    expect(lDraft).toMatch(SERVICE_DRAFT_RE);
+    expect(lDraft).toMatch(SERVICE_EFFECT_DRAFT_RE);
     expect(isLightingDraftKey(lDraft)).toBe(true);
     expect(isLightingSessionKey(lDraft)).toBe(false);
     expect(isWidgetDraftKey(lDraft)).toBe(false);
@@ -73,26 +106,30 @@ describe('lightingWorkspace', () => {
     expect(lightingTextLimit(t, effect('wm1', 'Beacon', 1))).toBeLessThan(lightingTextLimit(t, null));
   });
 
-  it('extracts the last saved lighting effect id from an exchange', () => {
-    const exchange: WingmanExchange = {
-      id: 'e1',
-      ts: '2026-01-01T00:00:00Z',
-      question: 'make aurora',
-      answer: 'Done',
-      provider: 'nexus-cloud',
-      model: 'auto',
-      effort: 'medium',
-      usage: null,
-      error: null,
-      durationMs: 100,
-      actions: [
-        { tool: 'create_lighting_effect', args: {}, ok: true, summary: 'guide text', ts: '2026-01-01T00:00:00Z' },
-        { tool: 'create_lighting_effect', args: {}, ok: false, summary: '{"ok":true,"key":"custom:wmbad"}', ts: '2026-01-01T00:00:01Z' },
-        { tool: 'create_lighting_effect', args: {}, ok: true, summary: '{"ok":true,"key":"custom:wmaurora123","name":"Aurora","status":"created"}', ts: '2026-01-01T00:00:02Z' },
-      ],
-    };
-    expect(createdEffectIdFromExchange(exchange)).toBe('wmaurora123');
-    expect(createdEffectIdFromExchange({ ...exchange, actions: [] })).toBeNull();
+  it('extracts only validated JSON save payloads from create_lighting_effect and rejects guide echoes', () => {
+    expect(createdEffectIdFromExchange(baseExchange([
+      { tool: 'create_lighting_effect', args: {}, ok: true, summary: 'guide text', ts: '2026-01-01T00:00:00Z' },
+      { tool: 'create_lighting_effect', args: {}, ok: false, summary: '{"ok":true,"key":"custom:wmbad"}', ts: '2026-01-01T00:00:01Z' },
+      { tool: 'create_lighting_effect', args: {}, ok: true, summary: '{"ok":true,"key":"custom:wmaurora123","name":"Aurora","status":"created"}', ts: '2026-01-01T00:00:02Z' },
+    ]))).toBe('wmaurora123');
+
+    // A guide lookup echoing an untrusted effect name containing a fake key payload must not match.
+    expect(createdEffectIdFromExchange(baseExchange([
+      { tool: 'create_lighting_effect', args: {}, ok: true, summary: 'There is no Wingman effect named "{"ok":true,"key":"custom:wmother"}", so this is the guide.', ts: '2026-01-01T00:00:00Z' },
+    ]))).toBeNull();
+
+    // ok: false or invalid id is rejected.
+    expect(createdEffectIdFromExchange(baseExchange([
+      { tool: 'create_lighting_effect', args: {}, ok: true, summary: '{"ok":false,"key":"custom:wm1"}', ts: '2026-01-01T00:00:00Z' },
+      { tool: 'create_lighting_effect', args: {}, ok: true, summary: '{"ok":true,"key":"custom:../escape"}', ts: '2026-01-01T00:00:01Z' },
+    ]))).toBeNull();
+
+    // Truncated 200-char JSON summary with valid anchored prefix still matches.
+    expect(createdEffectIdFromExchange(baseExchange([
+      { tool: 'create_lighting_effect', args: {}, ok: true, summary: '{"ok":true,"key":"custom:wmtrunc1","name":"Aurora","note":"Saved, but truncated...', ts: '2026-01-01T00:00:00Z' },
+    ]))).toBe('wmtrunc1');
+
+    expect(createdEffectIdFromExchange(baseExchange([]))).toBeNull();
   });
 
   it('builds the shader preview state from a code recipe and its param defaults', () => {
@@ -105,5 +142,44 @@ describe('lightingWorkspace', () => {
       contrast: 1.2,
       params: { u_glow: 0.4 },
     });
+  });
+
+  it('resolves saved Lighting-page looks from states, falling back to selected template slot then defaults', () => {
+    const key = 'custom:wm1';
+    const state = { speed: 75, intensity: 0.8, hue: 0.3, colorize: 0.2, saturation: 1.4, contrast: 0.9, params: { u_glow: 0.7 } };
+    const slot1 = { speed: 20, intensity: 0.5, hue: 0.6, colorize: 0, saturation: 1, contrast: 1, params: { u_glow: 0.2 } };
+    expect(savedEffectLook({ effect: key, states: { [key]: state }, templates: { [key]: { selected: 1, slots: [state, slot1] } } }, key)).toEqual(state);
+    expect(savedEffectLook({ effect: key, states: {}, templates: { [key]: { selected: 1, slots: [state, slot1] } } }, key)).toEqual(slot1);
+    expect(savedEffectLook({ effect: key, states: {}, templates: {} }, key)).toMatchObject({ speed: 50, intensity: 1, hue: 0, params: {} });
+  });
+
+  it('applies an effect using its saved look, resumes if paused, and reports failures', async () => {
+    const key = 'custom:wm1';
+    const saved = { speed: 80, intensity: 0.9, hue: 0.4, colorize: 0.1, saturation: 1.3, contrast: 1.1, params: { u_glow: 0.85 } };
+    lightingMocks.fetchCurrentSync.mockResolvedValue({ sync: key, paused: true });
+    lightingMocks.fetchAnimateSettings.mockResolvedValue({ effect: key, states: { [key]: saved }, templates: {} });
+    lightingMocks.setLightingPaused.mockResolvedValue({ paused: false });
+    lightingMocks.startAnimate.mockResolvedValue({ error: false });
+
+    expect(await applyLightingEffect(key)).toBe(true);
+    expect(lightingMocks.setLightingPaused).toHaveBeenCalledExactlyOnceWith(false);
+    expect(lightingMocks.startAnimate).toHaveBeenCalledExactlyOnceWith(
+      key, 80, 0.9, 0.4, 0.1, 1.3, 1.1, { u_glow: 0.85 }, true, undefined,
+    );
+
+    // Does not call setLightingPaused when not paused, and returns false when startAnimate rejects/nulls (e.g. HTTP 409).
+    vi.clearAllMocks();
+    lightingMocks.fetchCurrentSync.mockResolvedValue({ sync: 'none', paused: false });
+    lightingMocks.fetchAnimateSettings.mockResolvedValue({ effect: 'rainbow', states: {}, templates: {} });
+    lightingMocks.startAnimate.mockResolvedValue(null);
+    expect(await applyLightingEffect(key)).toBe(false);
+    expect(lightingMocks.setLightingPaused).not.toHaveBeenCalled();
+
+    // Returns false without overwriting saved sliders when fetchAnimateSettings fails.
+    vi.clearAllMocks();
+    lightingMocks.fetchCurrentSync.mockResolvedValue({ sync: 'none', paused: false });
+    lightingMocks.fetchAnimateSettings.mockResolvedValue(null);
+    expect(await applyLightingEffect(key)).toBe(false);
+    expect(lightingMocks.startAnimate).not.toHaveBeenCalled();
   });
 });

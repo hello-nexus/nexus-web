@@ -34,8 +34,9 @@
   &:focus-visible { opacity: 1; pointer-events: auto; }
 }
 
-// Coarse pointers (touch): always show the X since :hover is unreliable.
-@media (pointer: coarse) {
+// Touch and hover-less surfaces (including touchscreen PC WebViews that report hover: none, pointer: none):
+// always show the hover action button since :hover is unavailable.
+@media (hover: none), (pointer: coarse) {
   .root[data-card-delete='hover'] {
     opacity: 1;
     pointer-events: auto;
