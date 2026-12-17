@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
 import { Button } from '../../common/Button/Button';
 import { FlashProgress } from '../../common/FlashProgress/FlashProgress';
-import { SettingRow, SettingSelect } from '../../common/SettingRow/SettingRow';
+import { SettingRow, SettingSelect, SettingToggle } from '../../common/SettingRow/SettingRow';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import { Slider } from '../../common/Slider/Slider';
@@ -234,6 +234,15 @@ export function AsusRyujinExtremeDevicePage({ initialModel, onSectionNavigate }:
               }}
             />
           </SettingRow>}
+          {strixLc3 && <SettingToggle
+            label={t('devices.asus-ryujin-extreme.screenOffDuringSleep')}
+            checked={state?.screenOffDuringSleep ?? false}
+            disabled={!ready}
+            onChange={screenOffDuringSleep => {
+              setState(prev => prev && { ...prev, screenOffDuringSleep });
+              void commit({ screenOffDuringSleep });
+            }}
+          />}
           <SettingRow label={t('devices.asus-ryujin-extreme.screenMode')}>
             <ChipGroup
               ariaLabel={t('devices.asus-ryujin-extreme.screenMode')}

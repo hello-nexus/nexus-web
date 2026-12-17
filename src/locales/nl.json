@@ -935,6 +935,7 @@
   "devices.asus-ryujin-extreme.screenModeDefault": "Ingebouwde animatie",
   "devices.asus-ryujin-extreme.screenModeImage": "Afbeelding of GIF",
   "devices.asus-ryujin-extreme.screenModeMonitor": "Hardwaremonitor",
+  "devices.asus-ryujin-extreme.screenOffDuringSleep": "Scherm uit in slaapstand",
   "devices.asus-ryujin-extreme.sensor.cpuTemp": "CPU-temperatuur",
   "devices.asus-ryujin-extreme.sensor.fanRpm": "Ventilatorsnelheid",
   "devices.asus-ryujin-extreme.sensor.gpuTemp": "GPU-temperatuur",

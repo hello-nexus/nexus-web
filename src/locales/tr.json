@@ -935,6 +935,7 @@
   "devices.asus-ryujin-extreme.screenModeDefault": "Yerleşik animasyon",
   "devices.asus-ryujin-extreme.screenModeImage": "Resim veya GIF",
   "devices.asus-ryujin-extreme.screenModeMonitor": "Donanım monitörü",
+  "devices.asus-ryujin-extreme.screenOffDuringSleep": "Uyku sırasında ekran kapalı",
   "devices.asus-ryujin-extreme.sensor.cpuTemp": "CPU sıcaklığı",
   "devices.asus-ryujin-extreme.sensor.fanRpm": "Fan hızı",
   "devices.asus-ryujin-extreme.sensor.gpuTemp": "GPU sıcaklığı",

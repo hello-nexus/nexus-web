@@ -935,6 +935,7 @@
   "devices.asus-ryujin-extreme.screenModeDefault": "內建動畫",
   "devices.asus-ryujin-extreme.screenModeImage": "圖片或 GIF",
   "devices.asus-ryujin-extreme.screenModeMonitor": "硬體監控",
+  "devices.asus-ryujin-extreme.screenOffDuringSleep": "睡眠時關閉螢幕",
   "devices.asus-ryujin-extreme.sensor.cpuTemp": "CPU 溫度",
   "devices.asus-ryujin-extreme.sensor.fanRpm": "風扇轉速",
   "devices.asus-ryujin-extreme.sensor.gpuTemp": "GPU 溫度",

@@ -935,6 +935,7 @@
   "devices.asus-ryujin-extreme.screenModeDefault": "Animación integrada",
   "devices.asus-ryujin-extreme.screenModeImage": "Imagen o GIF",
   "devices.asus-ryujin-extreme.screenModeMonitor": "Monitor de hardware",
+  "devices.asus-ryujin-extreme.screenOffDuringSleep": "Pantalla apagada al suspender",
   "devices.asus-ryujin-extreme.sensor.cpuTemp": "Temperatura de la CPU",
   "devices.asus-ryujin-extreme.sensor.fanRpm": "Velocidad del ventilador",
   "devices.asus-ryujin-extreme.sensor.gpuTemp": "Temperatura de la GPU",

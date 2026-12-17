@@ -14,6 +14,8 @@ export interface RyujinDisplayState {
   brightness: number;
   /** Null when a connected STRIX LC III shows an unknown angle, or one the page does not offer. */
   rotation: number | null;
+  /** STRIX LC III "Screen off during sleep"; false on every other model. */
+  screenOffDuringSleep: boolean;
   sensorCount: RyujinSensorCount;
   /** Sensor ids per reading position; the unused third slot is still sent. */
   slots: string[];
@@ -35,6 +37,7 @@ export interface RyujinDisplayState {
 export interface RyujinDisplayPatch {
   brightness?: number;
   rotation?: RyujinRotation;
+  screenOffDuringSleep?: boolean;
   sensorCount?: RyujinSensorCount;
   slots?: string[];
   screenMode?: RyujinScreenMode;

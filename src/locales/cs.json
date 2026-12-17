@@ -944,6 +944,7 @@
   "devices.asus-ryujin-extreme.screenModeDefault": "Vestavěná animace",
   "devices.asus-ryujin-extreme.screenModeImage": "Obrázek nebo GIF",
   "devices.asus-ryujin-extreme.screenModeMonitor": "Hardwarový monitor",
+  "devices.asus-ryujin-extreme.screenOffDuringSleep": "Obrazovka vypnutá při spánku",
   "devices.asus-ryujin-extreme.sensor.cpuTemp": "Teplota CPU",
   "devices.asus-ryujin-extreme.sensor.fanRpm": "Otáčky ventilátoru",
   "devices.asus-ryujin-extreme.sensor.gpuTemp": "Teplota GPU",

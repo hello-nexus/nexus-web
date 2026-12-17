@@ -32,6 +32,7 @@ const base = {
   isConnected: true,
   brightness: 60,
   rotation: 0,
+  screenOffDuringSleep: false,
   sensorCount: 3,
   slots: ['cpu-temp', 'gpu-temp', 'pump-rpm'],
   availableSensors: ['cpu-temp', 'gpu-temp', 'liquid-temp', 'pump-rpm', 'fan-rpm'],
@@ -239,6 +240,38 @@ describe('AsusRyujinExtremeDevicePage', () => {
       fireEvent.click(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"180"\}/ }));
     });
     expect(mockSet).toHaveBeenCalledWith({ rotation: 180 });
+  });
+
+  it('a STRIX LC III LCD shows the screen off during sleep switch and sends only the flipped value', async () => {
+    await mount({ ...base, model: 'strix-lc3', screenMode: 'default' });
+    const toggle = screen.getByRole('switch', { name: 'devices.asus-ryujin-extreme.screenOffDuringSleep' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(mockSet).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    expect(mockSet).toHaveBeenCalledTimes(1);
+    expect(mockSet).toHaveBeenCalledWith({ screenOffDuringSleep: true });
+
+    cleanup();
+    vi.clearAllMocks();
+    mockSet.mockResolvedValue(true);
+    await mount({ ...base, model: 'strix-lc3', screenMode: 'default', screenOffDuringSleep: true });
+    const on = screen.getByRole('switch', { name: 'devices.asus-ryujin-extreme.screenOffDuringSleep' });
+    expect(on).toHaveAttribute('aria-checked', 'true');
+    await act(async () => {
+      fireEvent.click(on);
+    });
+    expect(mockSet).toHaveBeenCalledWith({ screenOffDuringSleep: false });
+  });
+
+  it('only the STRIX LC III LCD shows the screen off during sleep switch', async () => {
+    for (const model of ['extreme', 'white'] as const) {
+      await mount({ ...base, model, screenMode: model === 'white' ? 'default' : 'monitor' });
+      expect(screen.getByRole('slider', { name: /brightnessAria/ })).toBeInTheDocument();
+      expect(screen.queryByRole('switch', { name: 'devices.asus-ryujin-extreme.screenOffDuringSleep' })).toBeNull();
+      cleanup();
+    }
   });
 
   it('a STRIX LC III LCD at an unknown angle checks no rotation chip and still sends the chosen one', async () => {
