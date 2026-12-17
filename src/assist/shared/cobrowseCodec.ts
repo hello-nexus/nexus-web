@@ -35,7 +35,8 @@ export interface CbInput {
 export type CbMessage =
   | { type: 'snap'; seq: number; viewport: CbViewport; events: unknown[] }
   | { type: 'mut'; seq: number; events: unknown[] }
-  | { type: 'asset'; hash: string; mime: string; bytes: Uint8Array }
+  /** url is the customer-origin URL the bytes answer, so the rep can map references to a local blob. */
+  | { type: 'asset'; hash: string; mime: string; url?: string; bytes: Uint8Array }
   | { type: 'canvas'; nodeId: number; w: number; h: number; seq: number; bytes: Uint8Array }
   | {
       type: 'file';
@@ -187,7 +188,7 @@ export function encodeCb(msg: CbMessage): Uint8Array {
       payload = jsonBytes({ seq: msg.seq, events: msg.events });
       break;
     case 'asset':
-      payload = withBytes({ hash: msg.hash, mime: msg.mime }, msg.bytes);
+      payload = withBytes({ hash: msg.hash, mime: msg.mime, url: msg.url }, msg.bytes);
       break;
     case 'canvas':
       payload = withBytes(
@@ -254,7 +255,10 @@ export function decodeCb(frame: Uint8Array): CbMessage {
     }
     case CB_TYPE_BYTE.asset: {
       const { header, bytes } = splitBytes(payload);
-      return { type: 'asset', hash: str(header.hash, 'hash', 128), mime: str(header.mime, 'mime', 128), bytes };
+      const url = optStr(header, 'url', 8192);
+      const asset: CbMessage = { type: 'asset', hash: str(header.hash, 'hash', 128), mime: str(header.mime, 'mime', 128), bytes };
+      if (url !== undefined) asset.url = url;
+      return asset;
     }
     case CB_TYPE_BYTE.canvas: {
       const { header, bytes } = splitBytes(payload);
