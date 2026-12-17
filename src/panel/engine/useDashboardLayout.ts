@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchPreferences, savePreferences } from '../../api/profiles';
+import { actorHeaders, saveActor, type InputSource } from '../../app/cobrowse/attribution';
 import { useTopicCallback } from '../../hooks/useMultiplexSocket';
 import type { PanelLayout } from '../types';
 import { defaultLayoutForDashboard } from './defaultLayout';
@@ -47,10 +48,14 @@ export interface UseDashboardLayoutResult {
   redo: () => void;
 }
 
-function saveLayout(layout: PanelLayout): Promise<void> {
-  return savePreferences({ panel: { dashboardLayout: layout } })
-    .then(() => broadcastLayoutChanged())
-    .catch(() => {});
+/** Resolves false when the save failed. */
+function saveLayout(layout: PanelLayout, actor: InputSource): Promise<boolean> {
+  return savePreferences({ panel: { dashboardLayout: layout } }, actorHeaders(actor))
+    .then(saved => {
+      broadcastLayoutChanged();
+      return saved !== null;
+    })
+    .catch(() => false);
 }
 
 export function useDashboardLayout(): UseDashboardLayoutResult {
@@ -65,6 +70,7 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
   const saving = useRef(0);
   const writeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingWrite = useRef<PanelLayout | null>(null);
+  const pendingActor = useRef<InputSource | null>(null);
   const lastSave = useRef<Promise<void>>(Promise.resolve());
   // Depth, so overlapping switches keep edits off until the last one lands.
   const replacing = useRef(0);
@@ -100,6 +106,17 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
   // bake-in app here), and setLayout persists whatever normalize returned.
   useAppsChangedSync(fetchLayout);
 
+  const save = useCallback((next: PanelLayout) => {
+    const actor = saveActor(pendingActor.current);
+    pendingActor.current = null;
+    saving.current++;
+    lastSave.current = saveLayout(next, actor).then(saved => {
+      saving.current--;
+      // A refused rep edit must not stay on screen, or the customer's next save would carry it.
+      if (!saved && actor === 'rep') void fetchLayout();
+    });
+  }, [fetchLayout]);
+
   const commitLayout = useCallback((next: PanelLayout, recordEdit: boolean) => {
     if (replacing.current > 0) return;
     const normalized = collapseToSinglePage(normalizePanelLayout(next, 'desktop'));
@@ -110,14 +127,14 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
     dashboardEnd = normalized;
     setLayoutState(normalized);
     pendingWrite.current = normalized;
+    pendingActor.current = saveActor(pendingActor.current);
     if (writeTimer.current) clearTimeout(writeTimer.current);
     writeTimer.current = setTimeout(() => {
       writeTimer.current = null;
       pendingWrite.current = null;
-      saving.current++;
-      lastSave.current = saveLayout(normalized).finally(() => { saving.current--; });
+      save(normalized);
     }, 250);
-  }, []);
+  }, [save]);
 
   // Every user edit goes through setLayout; an undo or redo commits without recording.
   const setLayout = useCallback((next: PanelLayout) => commitLayout(next, true), [commitLayout]);
@@ -138,11 +155,10 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
       clearTimeout(writeTimer.current);
       writeTimer.current = null;
       pendingWrite.current = null;
-      saving.current++;
-      lastSave.current = saveLayout(pending).finally(() => { saving.current--; });
+      save(pending);
     }
     await lastSave.current;
-  }, []);
+  }, [save]);
 
   const replaceFromService = useCallback(async <T,>(op: () => Promise<T>): Promise<T> => {
     replacing.current++;

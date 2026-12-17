@@ -390,8 +390,8 @@ export const deleteProfile = (id: string) =>
 export const fetchPreferences = (signal?: AbortSignal) =>
   fetchService<Preferences>('/preferences', signal);
 
-export const savePreferences = (patch: PreferencesPatch) =>
-  postService('/preferences', patch);
+export const savePreferences = (patch: PreferencesPatch, headers?: Record<string, string>) =>
+  postService('/preferences', patch, undefined, headers);
 
 export interface SharingConfig {
   primaryProfileId: string | null;

@@ -380,8 +380,8 @@ export const fetchPanelDevices = () =>
   fetchService<{ devices: PanelDeviceRecord[] }>('/panel/devices')
     .then(list => (list ? { ...list, devices: list.devices.map(canonicalPanelRecord) } : list));
 
-export const patchPanelDevice = (id: string, patch: PanelDevicePatch) =>
-  postService<PanelDeviceRecord>(`/panel/devices/${encodeURIComponent(id)}`, patch).then(canonicalPanelRecord);
+export const patchPanelDevice = (id: string, patch: PanelDevicePatch, headers?: Record<string, string>) =>
+  postService<PanelDeviceRecord>(`/panel/devices/${encodeURIComponent(id)}`, patch, undefined, headers).then(canonicalPanelRecord);
 
 // Personalization reset: clears the record's layout/theme/widget state
 // (defaults reseed on the next read) and deletes its uploaded media.
@@ -519,7 +519,7 @@ async function readErrorMsg(response: Response | null): Promise<string | undefin
   }
 }
 
-export async function patchPanelDeviceWithStatus(id: string, patch: PanelDevicePatch): Promise<PanelDevicePatchResult> {
+export async function patchPanelDeviceWithStatus(id: string, patch: PanelDevicePatch, extraHeaders?: Record<string, string>): Promise<PanelDevicePatchResult> {
   if (isTunnelActive()) {
     const { response, status } = await relayRequestWithStatus(
       'POST', `/panel/devices/${encodeURIComponent(id)}`, patch, { timeoutMs: RELAY_BOOT_TIMEOUT_MS });
@@ -531,7 +531,7 @@ export async function patchPanelDeviceWithStatus(id: string, patch: PanelDeviceP
     let token = await getToken();
     const url = resolveHttp(`/panel/devices/${encodeURIComponent(id)}`);
     const buildInit = (): RequestInit => {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const headers: Record<string, string> = { ...extraHeaders, 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
       return { ...directFetchInit(), method: 'POST', headers, body: JSON.stringify(patch) };
     };

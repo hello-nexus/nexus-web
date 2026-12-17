@@ -20,6 +20,16 @@ export function markRepInput(): void {
   source = 'rep';
 }
 
+/** Who a delayed save acts for: the rep once the rep took part in any edit it carries, even after the session ends. */
+export function saveActor(pending: InputSource | null = null): InputSource {
+  return pending === 'rep' || source === 'rep' ? 'rep' : 'customer';
+}
+
+/** The actor header a save scheduled by the rep sends itself, since the session's fetch patch may be gone by then. */
+export function actorHeaders(actor: InputSource): Record<string, string> | undefined {
+  return actor === 'rep' ? { [ACTOR_HEADER]: 'rep' } : undefined;
+}
+
 /** The page's own fetch, unmarked and unpatched, for the session's internal reads. */
 export function sessionFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   return (rawFetch ?? window.fetch.bind(window))(input, init);

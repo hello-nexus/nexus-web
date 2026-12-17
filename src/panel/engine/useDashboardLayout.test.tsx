@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PanelLayout } from '../types';
 import { defaultLayoutForDashboard } from './defaultLayout';
+import { ACTOR_HEADER, markRepInput, startAttribution } from '../../app/cobrowse/attribution';
 
 const fetchPreferencesMock = vi.fn();
 const savePreferencesMock = vi.fn();
@@ -105,7 +106,7 @@ describe('useDashboardLayout', () => {
 
     expect(savePreferencesMock).toHaveBeenCalledWith({
       panel: { dashboardLayout: expect.objectContaining({ surface: 'desktop' }) },
-    });
+    }, undefined);
     expect(broadcastLayoutChangedMock).toHaveBeenCalledTimes(1);
   });
 
@@ -372,5 +373,31 @@ describe('useDashboardLayout history', () => {
     const again = renderHook(() => useLayout());
     await waitFor(() => expect(again.result.current.loaded).toBe(true));
     expect(again.result.current.canUndo).toBe(false);
+  });
+
+  it('reloads the stored layout when the service refuses a rep edit, and keeps a rep save marked after the session ends', async () => {
+    const single = (type: string): PanelLayout => ({
+      layoutSchemaVersion: 2,
+      surface: 'desktop',
+      pages: [{ id: 'p1', widgets: [{ id: `w-${type}`, type, size: '4x4', col: 0, row: 0 }] }],
+    });
+    fetchPreferencesMock.mockResolvedValue({ panel: { dashboardLayout: single('clock') } });
+    savePreferencesMock.mockImplementation((_body: unknown, headers?: Record<string, string>) =>
+      Promise.resolve(headers?.[ACTOR_HEADER] === 'rep' ? null : { error: false, msg: 'ok' }));
+    const stop = startAttribution();
+    try {
+      const { result } = renderHook(() => useDashboardLayout());
+      await waitFor(() => expect(result.current.loaded).toBe(true));
+
+      markRepInput();
+      act(() => { result.current.setLayout(single('web-view')); });
+      stop();
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+
+      expect(savePreferencesMock.mock.calls[0][1]).toEqual({ [ACTOR_HEADER]: 'rep' });
+      await waitFor(() => expect(result.current.layout.pages[0].widgets[0].type).toBe('clock'));
+    } finally {
+      stop();
+    }
   });
 });

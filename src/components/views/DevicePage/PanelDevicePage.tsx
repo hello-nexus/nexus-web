@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowLeft, Trash2, Upload, Sparkles, LayoutDashboard, Palette, Settings, Download, Unplug, Camera, Wallpaper, ExternalLink } from 'lucide-react';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
+import { actorHeaders, saveActor, type InputSource } from '../../../app/cobrowse/attribution';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { Notice } from '../../common/Notice/Notice';
 import { splitPanelFontStyle } from '../../../panel/theme/panelFont';
@@ -1034,16 +1035,21 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     pushToast({ title: t('devices.panels.saveFailedTitle'), body: t('devices.panels.saveFailedBody') });
   }, [pushToast, t]);
 
-  const writeRecordPatch = useCallback((id: string, patch: PanelDevicePatch) => {
+  const writeRecordPatch = useCallback((id: string, patch: PanelDevicePatch, actor: InputSource = saveActor()) => {
     pendingWritesRef.current += 1;
     writeSeqRef.current += 1;
-    return patchPanelDevice(id, patch)
+    // A refused rep edit must not stay on screen, or the customer's next save would carry it: read the record back.
+    const failed = () => {
+      if (actor === 'rep') missedBroadcastRef.current = true;
+      reportWriteFailed();
+    };
+    return patchPanelDevice(id, patch, actorHeaders(actor))
       .then(saved => {
         broadcastLayoutChanged();
-        if (saved === null) reportWriteFailed();
+        if (saved === null) failed();
         else if (saved.layout) setKnownLayout(saved.layout);
       })
-      .catch(reportWriteFailed)
+      .catch(failed)
       .finally(() => {
         pendingWritesRef.current -= 1;
         if (pendingWritesRef.current === 0 && missedBroadcastRef.current) {
@@ -1094,7 +1100,8 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     // Per-device editing path. If no device for this surface is registered
     // yet (no panel of this kind has ever connected), allocate one on first
     // edit so the user's changes persist.
-    const persist = (id: string) => writeRecordPatch(id, { layout: stored });
+    const actor = saveActor();
+    const persist = (id: string) => writeRecordPatch(id, { layout: stored }, actor);
     if (editingDeviceId) {
       void persist(editingDeviceId);
       return;

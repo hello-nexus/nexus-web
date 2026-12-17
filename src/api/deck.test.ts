@@ -77,7 +77,7 @@ describe('updateDeckPreset', () => {
   it('PUTs the patch and returns the full preset', async () => {
     vi.mocked(putService).mockResolvedValue({ preset: PRESET });
     const result = await updateDeckPreset('p1', { name: 'Renamed' });
-    expect(putService).toHaveBeenCalledWith('/deck/presets/p1', { name: 'Renamed' });
+    expect(putService).toHaveBeenCalledWith('/deck/presets/p1', { name: 'Renamed' }, undefined);
     expect(result).toEqual(PRESET);
   });
 });

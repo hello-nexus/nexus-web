@@ -4,6 +4,7 @@ import {
   createDeckPreset, updateDeckPreset, deleteDeckPreset,
   type DeckInstance, type DeckInstanceMode, type DeckPresetFull, type DeckPresetSummary,
 } from '../../../api/deck';
+import { actorHeaders, saveActor, type InputSource } from '../../../app/cobrowse/attribution';
 import { useMultiplex, useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { useUndoRedo } from '../../../hooks/useUndoRedo';
 import { makePresetDeckTarget, type DeckTarget } from './deckTarget';
@@ -191,7 +192,7 @@ function useOwnDeckInstance(
   // preset id, superseding any still-pending one. `generation` guards a
   // response landing after a newer edit has already been scheduled (and
   // possibly already resolved).
-  const pendingPutRef = useRef<{ timer: ReturnType<typeof setTimeout>; run: () => void; grow?: { cols: number; rows: number } } | null>(null);
+  const pendingPutRef = useRef<{ timer: ReturnType<typeof setTimeout>; run: () => void; grow?: { cols: number; rows: number }; actor: InputSource } | null>(null);
   const generationRef = useRef(0);
 
   const flushPending = useCallback(() => {
@@ -210,18 +211,22 @@ function useOwnDeckInstance(
     // first grow forward instead of letting a later call's schedulePut
     // silently drop it from the eventual PUT.
     const carriedGrow = grow ?? pendingPutRef.current?.grow;
+    const scheduledActor = saveActor(pendingPutRef.current?.actor);
     if (pendingPutRef.current) clearTimeout(pendingPutRef.current.timer);
     const generation = ++generationRef.current;
     const run = () => {
       pendingPutRef.current = null;
+      const actor = saveActor(scheduledActor);
       const patch = carriedGrow ? { deck, cols: carriedGrow.cols, rows: carriedGrow.rows } : { deck };
-      void updateDeckPreset(presetId, patch).then(full => {
+      void updateDeckPreset(presetId, patch, actorHeaders(actor)).then(full => {
         if (generationRef.current !== generation || presetIdRef.current !== presetId) return;
         if (full) setPreset(normalizePresetDeck(full));
+        // A refused rep edit must not stay on screen, or the customer's next save would carry it.
+        else if (actor === 'rep') void loadAll();
       });
     };
-    pendingPutRef.current = { timer: setTimeout(run, AUTO_SAVE_DEBOUNCE_MS), run, grow: carriedGrow };
-  }, []);
+    pendingPutRef.current = { timer: setTimeout(run, AUTO_SAVE_DEBOUNCE_MS), run, grow: carriedGrow, actor: scheduledActor };
+  }, [loadAll]);
 
   const applyDeck = useCallback((next: DeckConfig) => {
     const current = presetRef.current;

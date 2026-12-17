@@ -413,7 +413,7 @@ async function authFetch(path: string, opts: RequestOptions = {}): Promise<Respo
 
   try {
     const token = await getToken();
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { ...opts.headers };
     if (token) headers['Authorization'] = `Bearer ${token}`;
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
 
@@ -610,8 +610,8 @@ export async function fetchSystemAccent(): Promise<string | null> {
   return hex && /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : null;
 }
 
-export async function postService<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T | null> {
-  const r = await authFetch(path, { method: 'POST', body, signal });
+export async function postService<T>(path: string, body: unknown, signal?: AbortSignal, headers?: Record<string, string>): Promise<T | null> {
+  const r = await authFetch(path, { method: 'POST', body, signal, headers });
   return r ? (await r.json()) as T : null;
 }
 
@@ -632,8 +632,8 @@ export async function pickSystemPath(folder: boolean): Promise<string | null> {
   return res?.path ?? null;
 }
 
-export async function putService<T>(path: string, body: unknown): Promise<T | null> {
-  const r = await authFetch(path, { method: 'PUT', body });
+export async function putService<T>(path: string, body: unknown, headers?: Record<string, string>): Promise<T | null> {
+  const r = await authFetch(path, { method: 'PUT', body, headers });
   return r ? (await r.json()) as T : null;
 }
 
