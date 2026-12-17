@@ -27,7 +27,7 @@ export function AccountSignInModal({ open, onClose, title, body, onSignedIn }: A
   }, [open]);
 
   return (
-    <DeviceModal open={open} onClose={onClose} title={title} icon={<UserRound size={18} />}>
+    <DeviceModal open={open} onClose={onClose} title={title} icon={<UserRound size={18} />} noRep>
       <div className={styles.embedded}>
         {subtab === 'login' && <p className={styles.subtitle}>{body ?? t('account.signIn.subtitle')}</p>}
         <AccountSignedOut

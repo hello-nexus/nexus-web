@@ -79,6 +79,11 @@ function isPrivilegedPickerKind(kind: DeckPickerKind): boolean {
   return kind === 'display' || kind === 'deviceSetting' || (PRIVILEGED_DECK_ACTION_TYPES as ReadonlySet<string>).has(kind);
 }
 
+/** Action kinds that reach the host OS (programs, files, URLs, keystrokes, power); a Remote Assist rep cannot author them. */
+const NO_REP_KINDS: ReadonlySet<string> = new Set([
+  'launchApp', 'openUrl', 'openFile', 'openFolder', 'hotkey', 'hotkeySwitch', 'text', 'power', 'system', 'playAudio',
+]);
+
 function deckAuthoringLocked(surface?: PanelSurface, desktopEditor?: boolean): boolean {
   return surface === 'phone' && !desktopEditor;
 }
@@ -318,21 +323,31 @@ export function ActionEditor({ action, onChange, showType, allowed, surface, des
   return (
     <>
       {showType && (
-        <SelectField
-          label={t('panel.settings.deck.actionType')}
-          value={actionPickerKind(action)}
-          options={allowed.map(k => ({ value: k, label: t(`panel.settings.deck.action.${k}`), disabled: locked && isPrivilegedPickerKind(k) }))}
-          onChange={k => onChange(defaultActionForPickerKind(k as Exclude<DeckPickerKind, 'folder'>))}
-        />
+        <div data-assist-no-rep="" style={{ display: 'contents' }}>
+          <SelectField
+            label={t('panel.settings.deck.actionType')}
+            value={actionPickerKind(action)}
+            options={allowed.map(k => ({ value: k, label: t(`panel.settings.deck.action.${k}`), disabled: locked && isPrivilegedPickerKind(k) }))}
+            onChange={k => onChange(defaultActionForPickerKind(k as Exclude<DeckPickerKind, 'folder'>))}
+          />
+        </div>
       )}
       <ActionFields action={action} onChange={onChange} allowed={allowed} surface={surface} desktopEditor={desktopEditor} pageCount={pageCount} pageStarts={pageStarts} />
     </>
   );
 }
 
-function ActionFields({ action, onChange, allowed, surface, desktopEditor, pageCount, pageStarts }: {
+interface ActionFieldsProps {
   action: DeckAction; onChange: (a: DeckAction) => void; allowed: DeckPickerKind[]; surface?: PanelSurface; desktopEditor?: boolean; pageCount?: number; pageStarts?: number[];
-}) {
+}
+
+function ActionFields(props: ActionFieldsProps) {
+  return NO_REP_KINDS.has(props.action.type)
+    ? <div data-assist-no-rep="" style={{ display: 'contents' }}><ActionFieldsBody {...props} /></div>
+    : <ActionFieldsBody {...props} />;
+}
+
+function ActionFieldsBody({ action, onChange, allowed, surface, desktopEditor, pageCount, pageStarts }: ActionFieldsProps) {
   const { t } = useTranslation();
   const audioOut = useServiceOptions('/system/audio/devices', d => ((d as { outputs?: { id: string; name: string }[] })?.outputs ?? []).map(x => ({ value: x.id, label: x.name })));
   const audioIn = useServiceOptions('/system/audio/devices', d => ((d as { inputs?: { id: string; name: string }[] })?.inputs ?? []).map(x => ({ value: x.id, label: x.name })));
@@ -1377,6 +1392,7 @@ function PickerKindItem({ kind, active, onPick, locked = false }: { kind: DeckPi
       aria-selected={active}
       aria-disabled={locked || undefined}
       disabled={locked}
+      data-assist-no-rep={NO_REP_KINDS.has(kind) ? '' : undefined}
       className={`${styles.kindItem} ${active ? styles.kindItemActive : ''} ${locked ? styles.kindItemLocked : ''}`}
       // No transform here: the drag visual is a portal-rendered DragOverlay
       // (StreamDeckDevicePage), so it isn't clipped by the picker's overflow.

@@ -12,7 +12,6 @@ import { restrictToVerticalAxis, restrictToParentElement } from '@dnd-kit/modifi
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
-import { useReadOnly } from '../../../lib/readOnlyContext';
 import { fetchDisplays, type Display } from '../../../api/displays';
 import { SettingsSection } from '../common/SettingsRow/SettingsRow';
 import type { WidgetSettingsProps } from '../types';
@@ -24,9 +23,8 @@ function SortableDisplayRow({ display, position, showBadge }: {
   showBadge: boolean;
 }) {
   const { t } = useTranslation();
-  const readOnly = useReadOnly();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: display.id, disabled: readOnly });
+    useSortable({ id: display.id });
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,

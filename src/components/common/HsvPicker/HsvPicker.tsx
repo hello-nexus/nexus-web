@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useReadOnly } from '../../../lib/readOnlyContext';
 import { useTranslation } from '../../../lib/i18n';
 import { hexToHsv, hsvToHex } from '../../../lib/settings';
 import styles from './HsvPicker.module.scss';
@@ -33,7 +32,6 @@ export interface HsvPickerProps {
 interface Hsv { h: number; s: number; v: number }
 
 export function HsvPicker({ value, onPreview, onCommit, mixed = false, mixedLabel }: HsvPickerProps) {
-  const readOnly = useReadOnly();
   const { t } = useTranslation();
   const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(value));
   // The field reads from `hsv` unless the user is typing in it; a host that does
@@ -140,7 +138,7 @@ export function HsvPicker({ value, onPreview, onCommit, mixed = false, mixedLabe
         ref={svRef}
         className={styles.svSquare}
         style={{ backgroundColor: `hsl(${h}, 100%, 50%)` }}
-        onPointerDown={readOnly ? undefined : e => { e.currentTarget.setPointerCapture(e.pointerId); handleDrag(e, readSv); }}
+        onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); handleDrag(e, readSv); }}
       >
         <div className={styles.svWhiteGradient} />
         <div className={styles.svBlackGradient} />
@@ -151,7 +149,7 @@ export function HsvPicker({ value, onPreview, onCommit, mixed = false, mixedLabe
       <div
         ref={hueRef}
         className={styles.hueSlider}
-        onPointerDown={readOnly ? undefined : e => { e.currentTarget.setPointerCapture(e.pointerId); handleDrag(e, readHue); }}
+        onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); handleDrag(e, readHue); }}
       >
         {!mixed && <div className={styles.hueCursor} style={{ left: `${(h / 360) * 100}%` }} />}
       </div>
@@ -160,8 +158,7 @@ export function HsvPicker({ value, onPreview, onCommit, mixed = false, mixedLabe
         className={styles.hexInput}
         value={hexDraft ?? (mixed ? '' : hex.toUpperCase())}
         placeholder={mixed ? mixedLabel : undefined}
-        disabled={readOnly}
-        onChange={e => { if (!readOnly) handleHexChange(e.target.value); }}
+        onChange={e => handleHexChange(e.target.value)}
         onFocus={() => setHexDraft(hex.toUpperCase())}
         onBlur={() => setHexDraft(null)}
         spellCheck={false}

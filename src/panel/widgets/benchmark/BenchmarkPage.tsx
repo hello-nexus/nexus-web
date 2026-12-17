@@ -310,7 +310,7 @@ export function BenchmarkPage({ serviceOnline, connectionState, tab: urlTab, onT
               )
               : undefined}
             actions={(
-              <ChipGroup ariaLabel={t('benchmark.results.pickLabel')} options={pickOptions} activeKey={activePick} allowInReadOnly onChange={onPick} />
+              <ChipGroup ariaLabel={t('benchmark.results.pickLabel')} options={pickOptions} activeKey={activePick} onChange={onPick} />
             )}
           />
         </div>

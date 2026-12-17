@@ -83,7 +83,7 @@ export function CalendarEventPopover({ event, anchor, fmt, look, boundsRef, onCl
               {linkify(collapseBlankLines(event.notes)).map((part, i) => (part.href
                 ? (
                   <HoverTooltip key={i} body={part.href}>
-                    <a className={styles.link} href={part.href} target="_blank" rel="noopener noreferrer">{shortenUrl(part.href)}</a>
+                    <a className={styles.link} href={part.href} target="_blank" rel="noopener noreferrer" data-assist-no-rep="">{shortenUrl(part.href)}</a>
                   </HoverTooltip>
                 )
                 : <span key={i}>{part.text}</span>))}

@@ -17,12 +17,6 @@ import { SUPPORT_ASSIST_CONSENT_VERSION } from '../supportAssistClient';
 import * as serviceApi from '../../api/service';
 import en from '../../locales/en.json';
 
-const assistModeMock = vi.hoisted(() => ({ value: false }));
-
-vi.mock('../../api/assistTransport', () => ({
-  isAssistMode: () => assistModeMock.value,
-}));
-
 vi.mock('../../lib/i18n', () => ({
   useTranslation: () => ({
     language: 'en',
@@ -110,7 +104,6 @@ describe('ui-support-assist contract and host renderer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     serviceApi.setActiveTransport(null);
-    assistModeMock.value = false;
     setTrustedEventVerifierForTest((e) => e.isTrusted === true || TRUSTED_EVENTS.has(e.nativeEvent));
     authFetchSpy.mockResolvedValue({ response: jsonResponse({ ok: false }, 404), status: 404 });
     blobSpy.mockResolvedValue(null);
@@ -119,7 +112,6 @@ describe('ui-support-assist contract and host renderer', () => {
   afterEach(() => {
     setTrustedEventVerifierForTest(null);
     serviceApi.setActiveTransport(null);
-    assistModeMock.value = false;
     vi.useRealTimers();
   });
 
@@ -129,7 +121,7 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(spec.events).toEqual(['statechange']);
   });
 
-  it('renders nothing and makes zero service calls when undeclared, non-page, preview, assist mode, or tunnel active', () => {
+  it('renders nothing and makes zero service calls when undeclared, non-page, preview, or tunnel active', () => {
     const cases = [
       { declared: false },
       { surface: 'cell' as const },
@@ -144,12 +136,6 @@ describe('ui-support-assist contract and host renderer', () => {
     }
     expect(authFetchSpy).not.toHaveBeenCalled();
 
-    assistModeMock.value = true;
-    const { container: c1, unmount: u1 } = renderHost();
-    expect(c1.querySelector('[data-testid="support-assist-host"]')).toBeNull();
-    u1();
-
-    assistModeMock.value = false;
     serviceApi.setActiveTransport('relay');
     const { container: c2, unmount: u2 } = renderHost();
     expect(c2.querySelector('[data-testid="support-assist-host"]')).toBeNull();

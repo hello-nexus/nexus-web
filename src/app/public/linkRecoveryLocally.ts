@@ -1,5 +1,4 @@
 import { loopbackFetchInit, resolveHttp } from '../../api/service';
-import { isAssistMode } from '../../api/assistTransport';
 
 /**
  * Hands the link's token to a Nexus service running on this computer, which
@@ -7,7 +6,6 @@ import { isAssistMode } from '../../api/assistTransport';
  * service, it is waiting on no reset, or the link belongs to another device.
  */
 export async function linkRecoveryLocally(token: string): Promise<boolean> {
-  if (isAssistMode()) return false;
   try {
     const pair = await fetch(resolveHttp('/pair'), loopbackFetchInit);
     if (!pair.ok) return false;

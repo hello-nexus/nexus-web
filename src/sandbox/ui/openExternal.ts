@@ -4,7 +4,6 @@
 // default browser. window.open is the fallback when the service is not
 // reachable (a web-hosted remote panel), never the first choice: a kiosk
 // WebView has nowhere to put a new window.
-import { isAssistMode } from '../../api/assistTransport';
 import { postService } from '../../api/service';
 
 const HTTPS = /^https:\/\/[^\s/]+/i;
@@ -19,10 +18,6 @@ export function isExternalHttpsUrl(url: unknown): url is string {
 // link press in product telemetry.
 export async function openExternalUrl(url: string, appId?: string): Promise<void> {
   if (!isExternalHttpsUrl(url)) return;
-  if (isAssistMode()) {
-    window.open(url, '_blank', 'noopener');
-    return;
-  }
   let opened = false;
   try {
     const res = await postService<{ error?: boolean }>('/system/open-url', appId ? { url, appId } : { url });

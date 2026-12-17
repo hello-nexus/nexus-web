@@ -3,7 +3,6 @@ import { isMultiSelectModifier } from '../../../../lib/platform';
 import { CircleSlash, Cpu, EyeOff, Fan, GaugeCircle, Gpu, Link2, Link2Off, MousePointerClick, Pencil, Pin, PinOff, Plus, RotateCcw, Unplug } from 'lucide-react';
 import { type FanChannel, type FanRole, isFanUnresponsive } from '../../../../api/cooling';
 import { useUnitPrefs } from '../../../../hooks/useUiSettings';
-import { useReadOnly } from '../../../../lib/readOnlyContext';
 import { useTranslation } from '../../../../lib/i18n';
 import { Badge } from '../../../../components/common/Badge/Badge';
 import { formatNumber } from '../../../../lib/units';
@@ -173,8 +172,7 @@ export const FanCard = memo(function FanCard({
   // separate from assist/context read-only so assist sessions still show the
   // duty bar, mode readout, and allow card selection to inspect the curve.
   const isHardwareReadOnly = channel.readOnly ?? false;
-  const contextReadOnly = useReadOnly();
-  const isReadOnly = isHardwareReadOnly || contextReadOnly;
+  const isReadOnly = isHardwareReadOnly;
   // A fan Nexus cannot drive says so in the badge under its name, and takes no
   // selection - the lighting rail's rule for an un-driven device.
   // Read-only channels render no badge at all (their branch is null), but they

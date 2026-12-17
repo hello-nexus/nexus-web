@@ -1,6 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import classNames from 'classnames';
-import { useReadOnly } from '../../../lib/readOnlyContext';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 import styles from './Button.module.scss';
 
@@ -32,7 +31,6 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   rel?: string;
   children?: ReactNode;
   /** Opts a non-mutating button (e.g. refresh, export, end session, tab/nav) out of global read-only disabling. */
-  allowInReadOnly?: boolean;
   /** Focus handle for callers that manage focus (modal autofocus). Reaches the
    *  <button> only: the `href` branch renders an <a>, and `title` wraps the
    *  element in HoverTooltip, which clones it with its own ref. */
@@ -54,7 +52,6 @@ export function Button({
   loading = false,
   loadingHidesLabel = false,
   disabled,
-  allowInReadOnly = false,
   className,
   children,
   type = 'button',
@@ -64,9 +61,8 @@ export function Button({
   rel,
   ...rest
 }: ButtonProps) {
-  const readOnly = useReadOnly();
   const isIconOnly = !children && Boolean(icon);
-  const isDisabled = disabled || loading || (readOnly && !allowInReadOnly);
+  const isDisabled = disabled || loading;
   const hideLabel = loading && loadingHidesLabel;
 
   const classes = classNames(
@@ -96,12 +92,11 @@ export function Button({
 
   const el = href ? (
     <a href={isDisabled ? undefined : href} target={target} rel={rel} className={classes}
-       data-assist-allow={allowInReadOnly ? 'true' : undefined}
        aria-disabled={isDisabled || undefined}>
       {content}
     </a>
   ) : (
-    <button ref={ref} type={type} disabled={isDisabled} data-loading={loading || undefined} data-assist-allow={allowInReadOnly ? 'true' : undefined} className={classes} {...rest}>
+    <button ref={ref} type={type} disabled={isDisabled} data-loading={loading || undefined} className={classes} {...rest}>
       {content}
     </button>
   );

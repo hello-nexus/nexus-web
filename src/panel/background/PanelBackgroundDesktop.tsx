@@ -60,6 +60,7 @@ export function PanelBackgroundDesktop({ opacity = 1 }: { opacity?: number }) {
       className={styles.backgroundMedia}
       data-ready="true"
       data-panel-bg-layer
+      data-assist-mask=""
       style={{ '--panel-background-opacity': opacity } as CSSProperties}
       aria-hidden
     >

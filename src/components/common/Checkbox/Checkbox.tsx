@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { useReadOnly } from '../../../lib/readOnlyContext';
 import styles from './Checkbox.module.scss';
 
 export interface CheckboxProps {
@@ -13,8 +12,7 @@ export interface CheckboxProps {
 
 /** A labelled native checkbox: the one tick-box for dialogs and forms (use Toggle for an immediate setting). */
 export function Checkbox({ checked, onChange, label, disabled: disabledProp, className }: CheckboxProps) {
-  const readOnly = useReadOnly();
-  const disabled = disabledProp || readOnly;
+  const disabled = disabledProp;
   return (
     <label className={`${styles.checkbox} ${disabled ? styles.disabled : ''} ${className ?? ''}`}>
       <input

@@ -40,7 +40,6 @@ export function ComponentHealthGrid({ components, onNavigate, details }: Compone
             className={styles.healthCard}
             interactive
             dashHover
-            allowInAssist
             icon={Icon && <Icon size={18} />}
             title={t(domainTitleKey(tile.domain))}
             actions={<Badge label={t(statusLabelKey(tile.status))} color={statusColor(tile.status)} />}

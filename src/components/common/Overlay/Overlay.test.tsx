@@ -33,6 +33,22 @@ describe('Overlay a11y mechanism', () => {
     expect(document.activeElement).toBe(screen.getByText('last'));
   });
 
+  it('marks the whole dialog off limits to a rep only when noRep is set', () => {
+    const { unmount } = render(
+      <Overlay open noRep onClose={vi.fn()} ariaLabel="Marked">
+        <button>inside</button>
+      </Overlay>,
+    );
+    expect(screen.getByText('inside').closest('[data-assist-no-rep]')).not.toBeNull();
+    unmount();
+    render(
+      <Overlay open onClose={vi.fn()} ariaLabel="Plain">
+        <button>inside</button>
+      </Overlay>,
+    );
+    expect(screen.getByText('inside').closest('[data-assist-no-rep]')).toBeNull();
+  });
+
   it('focuses the first focusable element on open by default', () => {
     render(
       <Overlay open onClose={vi.fn()} ariaLabel="Test">

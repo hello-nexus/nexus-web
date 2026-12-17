@@ -91,6 +91,7 @@ export function CameraWidget({ widget, immersive = false }: WidgetProps & { imme
       {capturing && state.stream && (
         <video
           ref={attachPreview}
+          data-assist-mask=""
           className={styles.video}
           data-fit={immersive ? 'contain' : 'cover'}
           autoPlay

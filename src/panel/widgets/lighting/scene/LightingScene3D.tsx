@@ -29,6 +29,8 @@ export interface LightingScene3DProps {
   onIdentify?: (deviceId: string) => void;
   /** After a camera commit, so the active layout preset can save it. */
   onLayoutCommit?: () => void;
+  /** The canvas backdrop shows the screen capture, which must not reach a Remote Assist rep. */
+  maskBackground?: boolean;
 }
 
 const PRESETS: CameraPreset[] = ['front', 'angle', 'side', 'top'];
@@ -110,7 +112,7 @@ function BackdropButton({ value, onChange }: { value: Backdrop; onChange: (next:
 
 export default function LightingScene3D({
   api, devices, selectedDeviceId, onSelectDevice, shaderEffect, shaderState, shaderPaused, audioRef,
-  onIdentify, onLayoutCommit,
+  onIdentify, onLayoutCommit, maskBackground,
 }: LightingScene3DProps) {
   const { t } = useTranslation();
   const leds = useSceneLeds(api, devices);
@@ -151,6 +153,7 @@ export default function LightingScene3D({
         shaderEffect={shaderEffect}
         shaderState={shaderState}
         shaderPaused={shaderPaused}
+        maskBackground={maskBackground}
         audioRef={audioRef}
         onPick={onPick}
         onCamera={onCamera}

@@ -180,6 +180,7 @@ function InstallButton({ app, installedVersion, onNeedsSignIn, onInstalled }: {
         <Button
           type="button"
           tone="accent"
+          data-assist-no-rep=""
           onClick={e => { e.stopPropagation(); void openExternalUrl(hardware.url); }}
         >
           {t('store.viewProduct')}
@@ -420,6 +421,7 @@ function Description({ text }: { text: string }) {
           key={i}
           className={styles.descriptionLink}
           href={part}
+          data-assist-no-rep=""
           target="_blank"
           rel="noopener noreferrer"
           onClick={e => { e.preventDefault(); void openExternalUrl(part); }}

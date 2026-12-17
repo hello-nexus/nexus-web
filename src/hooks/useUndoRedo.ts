@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { useReadOnly } from '../lib/readOnlyContext';
 import { isApplePlatform } from '../lib/platform';
 import { isActiveHistoryScope } from '../components/common/Overlay/modalStack';
 
@@ -120,9 +119,8 @@ export interface UseUndoRedoResult<T> {
 const resolve = <T,>(s: SnapshotSource<T>): T => (typeof s === 'function' ? (s as () => T)() : s);
 
 export function useUndoRedo<T>(opts: UseUndoRedoOptions<T> = {}): UseUndoRedoResult<T> {
-  const readOnly = useReadOnly();
   const { maxDepth = 50, enabled: enabledProp = true, onUndo, onRedo } = opts;
-  const enabled = enabledProp && !readOnly;
+  const enabled = enabledProp;
   const [stacks, setStacks] = useState<{ undo: T[]; redo: T[] }>(() => opts.store?.read() ?? { undo: [], redo: [] });
   const stacksRef = useRef(stacks);
   stacksRef.current = stacks;

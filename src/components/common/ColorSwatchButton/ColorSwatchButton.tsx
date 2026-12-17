@@ -1,5 +1,4 @@
 import { forwardRef } from 'react';
-import { useReadOnly } from '../../../lib/readOnlyContext';
 import styles from './ColorSwatchButton.module.scss';
 
 export interface ColorSwatchButtonProps {
@@ -18,8 +17,7 @@ export interface ColorSwatchButtonProps {
  */
 export const ColorSwatchButton = forwardRef<HTMLButtonElement, ColorSwatchButtonProps>(
   function ColorSwatchButton({ color, ariaLabel, open = false, disabled: disabledProp, onClick }, ref) {
-    const readOnly = useReadOnly();
-    const disabled = disabledProp || readOnly;
+    const disabled = disabledProp;
     return (
       <button
         ref={ref}

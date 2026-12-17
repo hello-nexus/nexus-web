@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react';
 import { Music } from 'lucide-react';
-import { useReadOnly } from '../../../lib/readOnlyContext';
 import { useTranslation } from '../../../lib/i18n';
 import { CardDeleteButton } from '../CardDeleteButton/CardDeleteButton';
 import { EditHint } from '../EditHint/EditHint';
@@ -92,8 +91,7 @@ export function EffectCard({
   audio, meta, onDelete, deleteAriaLabel, editHint, ariaExpanded, layoutKey,
   asDiv, noPressedState, thumbOverlay, thumbStatic, cornerBadge, ariaLabel, dataEffectKey, overlay, thumbAspect, thumbRound, hideLabel, labelClassName, metaSans, nonInteractive, disabled: disabledProp,
 }: EffectCardProps) {
-  const readOnly = useReadOnly();
-  const disabled = disabledProp || readOnly;
+  const disabled = disabledProp;
   const { t } = useTranslation();
   // An image that fails to load leaves the plain tile until a new one arrives, never a broken-image glyph.
   const [failedUrl, setFailedUrl] = useState<string | null>(null);

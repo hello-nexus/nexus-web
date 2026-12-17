@@ -29,7 +29,7 @@ export function AssistSessionChip() {
   };
 
   return (
-    <div className={styles.wrap} ref={ref}>
+    <div className={styles.wrap} ref={ref} data-assist-no-rep="">
       <button
         type="button"
         className={classNames(styles.chip, styles.chipActive, { [styles.chipOpen]: open })}
