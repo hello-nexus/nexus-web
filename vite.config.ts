@@ -2,6 +2,8 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import hoverGuard from './scripts/hover-guard-postcss'
 import { createHash } from 'crypto'
+import { execFileSync } from 'child_process'
+import { buildInfoJson, parseWebCommit } from './scripts/web-build-info'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { dirname, resolve, sep } from 'path'
 
@@ -275,9 +277,30 @@ function assistSriAndManifestPlugin(): Plugin {
   }
 }
 
+// Writes build-info.json into the web root with this build's git commit.
+function webBuildInfoPlugin(): Plugin {
+  return {
+    name: 'nexus-web-build-info',
+    apply: 'build',
+    generateBundle() {
+      let commit = parseWebCommit(process.env.NEXUS_WEB_COMMIT)
+      if (!commit) {
+        try {
+          commit = parseWebCommit(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: __dirname, encoding: 'utf8' }))
+        } catch {
+          commit = null
+        }
+      }
+      if (!commit) this.error('build-info.json needs the web commit: run in a git checkout or set NEXUS_WEB_COMMIT to a 40 character hex commit')
+      this.emitFile({ type: 'asset', fileName: 'build-info.json', source: buildInfoJson(commit) })
+    },
+  }
+}
+
 export default defineConfig({
   plugins: [
     react(),
+    webBuildInfoPlugin(),
     ...(!isServiceBuild ? [assistSriAndManifestPlugin()] : []),
     ...(releaseSourcemaps ? [moveSourcemapsOutOfDist()] : []),
   ],
