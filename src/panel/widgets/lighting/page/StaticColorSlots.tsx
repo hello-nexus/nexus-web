@@ -79,13 +79,13 @@ export function StaticColorSlots({ slots, state, specs, onChange, onCommit, chil
             {slots.map(slot => {
               const selected = slot.id === active.id;
               return (
-                <HoverTooltip key={slot.id} body={t(slot.labelKey)} side="top">
+                <HoverTooltip key={slot.id} body={slot.label ?? t(slot.labelKey)} side="top">
                   <button
                     type="button"
                     className={`${styles.staticSwatch} ${selected ? styles.staticSwatchActive : ''}`}
                     style={{ backgroundColor: slotHex(slot, state.params, specs), backgroundImage: slotRangeImage(slot, state.params, specs) }}
                     onClick={() => setActiveId(slot.id)}
-                    aria-label={t(slot.labelKey)}
+                    aria-label={slot.label ?? t(slot.labelKey)}
                     aria-pressed={selected}
                   />
                 </HoverTooltip>

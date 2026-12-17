@@ -79,8 +79,10 @@ export const SIMPLE_EFFECT_KEYS = [
  * default HSV comes from those uniforms' hint_range annotations.
  */
 export interface EffectColorSlot {
-  id: 'a' | 'b' | 'c' | 'd' | 'fill_bg';
+  id: string;
   labelKey: string;
+  /** The name to show as written, for a custom effect's own slot; `labelKey` is then unused. */
+  label?: string;
   /** The wheel picks a hue range (u_<id>Span, share of the wheel) the effect
    *  steps through instead of a single hue. */
   range?: boolean;
@@ -98,6 +100,8 @@ export interface EffectDef {
   labelKey: string;
   /** The effect owns these colours instead of using the global tint. */
   colors?: EffectColorSlot[];
+  /** With `colors`: the effect still applies the Contrast adjustment, so its slider stays. */
+  keepsContrast?: boolean;
   /** The colour of the unlit area, picked alongside the global wheel rather than replacing it. */
   background?: EffectColorSlot;
   /** Computed via {@link categoryOf} - the EFFECT_CATEGORY map below is the source of truth. */

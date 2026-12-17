@@ -112,6 +112,13 @@ describe('customEffectDef for a code effect', () => {
     expect(def.audio).toBe(true);
   });
 
+  it('gives each color the recipe declares a picker slot under its own name, and keeps Contrast', () => {
+    const def = customEffectDef(entry({ ...codeRecipe([]), colors: [{ name: 'u_slime', label: 'Slime', hue: 0.33, sat: 1, val: 1 }] }), t);
+    expect(def.colors).toEqual([{ id: 'slime', labelKey: '', label: 'Slime' }]);
+    expect(def.keepsContrast).toBe(true);
+    expect(customEffectDef(entry(codeRecipe([])), t)).not.toHaveProperty('colors');
+  });
+
   it('shows no sliders for a malformed code recipe, never a block-knob guess', () => {
     const bad = { ...codeRecipe([{ name: 'time', label: 'x', min: 0, max: 1, def: 0 }]), blocks: [{ uid: 'b1', type: 'wipe' }], knobs: [{ uid: 'b1', key: 'speed' }] };
     expect(customEffectDef(entry(bad), t).params).toEqual([]);

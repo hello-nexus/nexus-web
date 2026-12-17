@@ -154,10 +154,17 @@ export function customEffectDef(entry: CustomEffectEntry, t: (key: string) => st
   } catch {
     /* unreadable recipe: no knobs */
   }
-  // A code effect's sliders are the params its recipe declares; it has no blocks or knobs.
+  // A code effect's sliders and color pickers are the ones its recipe declares; it has no blocks or knobs.
   if (isCodeKind(shape)) {
     const code = parseCodeRecipe(shape);
-    return { key: customEffectKey(entry.id), labelKey: '', params: (code?.params ?? []).map(p => ({ name: p.name, label: p.label })), audio: entry.audio };
+    return {
+      key: customEffectKey(entry.id),
+      labelKey: '',
+      params: (code?.params ?? []).map(p => ({ name: p.name, label: p.label })),
+      // A slot's id is the uniform name less its u_, the form the built-in slots use.
+      ...(code?.colors ? { colors: code.colors.map(c => ({ id: c.name.slice(2), labelKey: '', label: c.label })), keepsContrast: true } : {}),
+      audio: entry.audio,
+    };
   }
   const types = new Map((shape.blocks ?? []).map(b => [b.uid, b.type]));
   const params = (shape.knobs ?? [])

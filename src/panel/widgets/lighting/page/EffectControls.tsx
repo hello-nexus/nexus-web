@@ -158,7 +158,7 @@ export const EffectControls = memo(function EffectControls({
             min={Math.round(satSpec.min * 100)} max={Math.round(satSpec.max * 100)}
             onChange={(v, commit) => onChange({ saturation: v / 100 }, commit)} onCommit={onCommit} />
         )}
-        {loaded && !isSimple && !ownsColors && contrastSpec && (
+        {loaded && !isSimple && (!ownsColors || def.keepsContrast) && contrastSpec && (
           <Slider orientation="stacked" editable trackFill label={t('lighting.controls.contrast')}
             value={clampDisplay(Math.round(state.contrast * 100), Math.round(contrastSpec.min * 100), Math.round(contrastSpec.max * 100))}
             min={Math.round(contrastSpec.min * 100)} max={Math.round(contrastSpec.max * 100)}

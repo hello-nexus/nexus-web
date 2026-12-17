@@ -134,7 +134,10 @@ export function codeEffectState(effect: SavedCodeEffect): EffectState {
     colorize: 0,
     saturation: effect.recipe.saturation,
     contrast: effect.recipe.contrast,
-    params: Object.fromEntries(effect.recipe.params.map(p => [p.name, p.def])),
+    params: Object.fromEntries([
+      ...effect.recipe.params.map(p => [p.name, p.def]),
+      ...(effect.recipe.colors ?? []).flatMap(c => [[`${c.name}Hue`, c.hue], [`${c.name}Sat`, c.sat], [`${c.name}Val`, c.val]]),
+    ]),
   };
 }
 
