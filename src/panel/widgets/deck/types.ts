@@ -76,6 +76,8 @@ export interface DeckPageAction {
   target?: number; // goto: 0-based page index
 }
 
+export type DeckPanelPageOp = 'goto' | 'next' | 'prev';
+
 // ── Live monitoring tile ──
 // Every category the monitoring widget's own picker offers, in that picker's
 // order (sensorPicker.ts' DEVICE_OPTION_KEYS). Left out: the legacy 'fan',
@@ -107,6 +109,9 @@ export type DeckAction =
   | { type: 'toggle'; on: DeckAction; off: DeckAction; state?: DeckToggleState }
   | { type: 'page'; op: DeckPageOp; target?: number }
   | { type: 'pageIndicator' }
+  // Switches a Nexus Panel page by stable PanelPage.id (never positional index).
+  // deviceId omitted targets the panel this Deck widget sits on.
+  | { type: 'panelPage'; op: DeckPanelPageOp; pageId?: string; deviceId?: string }
   // Physical-deck-only: the deck's own screen brightness/blank state. No-op
   // on the touch widget (see deckExecutor); a physical Stream Deck's service
   // handler applies these on key press.

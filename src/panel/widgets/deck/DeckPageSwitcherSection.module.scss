@@ -1,0 +1,120 @@
+@use '../../../styles/text' as *;
+
+.root {
+  display: flex;
+  flex-direction: column;
+}
+
+.pageList {
+  display: flex;
+  flex-direction: column;
+}
+
+.pageItem {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.pageRow {
+  display: flex;
+  align-items: center;
+  padding: 8px 0;
+}
+
+.pageMain {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pageBadge {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  margin-right: 10px;
+  color: #ffffff;
+  background: color-mix(in srgb, var(--deck-page-accent, #8b5cf6) 45%, transparent);
+
+  &[data-active='true'] {
+    background: var(--deck-page-accent, #8b5cf6);
+  }
+
+  svg {
+    width: 17px;
+    height: 17px;
+  }
+}
+
+.pageEmoji {
+  font-size: var(--type-heading);
+}
+
+.pageThumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pageName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  @include text-body;
+  color: var(--text);
+}
+
+.pageActions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  margin-left: 8px;
+
+  > * + * {
+    margin-left: 4px;
+  }
+}
+
+.iconPickerWrap {
+  padding: 4px 0 10px;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    @include text-button;
+    cursor: pointer;
+
+    svg {
+      margin-right: 4px;
+    }
+  }
+}

@@ -33,15 +33,18 @@ function widgetRect(w: PanelWidget, cols: number): WidgetRect {
  * fit is found within (cols, rows).
  */
 export function firstFreeRect(
-  existing: PanelWidget[],
+  existing: readonly PanelWidget[],
   cols: number,
   rows: number,
   colSpan: number,
   rowSpan: number,
+  reserved?: readonly PanelWidget[],
 ): { col: number; row: number } | null {
   const cs = Math.max(1, Math.min(colSpan, cols));
   const rs = Math.max(1, rowSpan);
-  const rects = existing.map(w => widgetRect(w, cols));
+  const rects = reserved && reserved.length > 0
+    ? [...existing, ...reserved].map(w => widgetRect(w, cols))
+    : existing.map(w => widgetRect(w, cols));
   for (let r = 0; r + rs <= rows; r++) {
     for (let c = 0; c + cs <= cols; c++) {
       const candidate = { col: c, row: r, colSpan: cs, rowSpan: rs };
@@ -53,25 +56,42 @@ export function firstFreeRect(
   return null;
 }
 
-/** True if any two widgets on the page overlap at the given column count. */
-export function pageHasOverlap(widgets: readonly PanelWidget[], cols: number): boolean {
+/** True if any two widgets on the page overlap, or any widget overlaps a reserved (docked) widget. */
+export function pageHasOverlap(
+  widgets: readonly PanelWidget[],
+  cols: number,
+  reserved?: readonly PanelWidget[],
+): boolean {
   const rects = widgets.map(w => widgetRect(w, cols));
   for (let i = 0; i < rects.length; i++) {
     for (let j = i + 1; j < rects.length; j++) {
       if (rectsOverlap(rects[i], rects[j])) return true;
     }
   }
+  if (reserved && reserved.length > 0) {
+    const reservedRects = reserved.map(w => widgetRect(w, cols));
+    for (const r of rects) {
+      for (const res of reservedRects) {
+        if (rectsOverlap(r, res)) return true;
+      }
+    }
+  }
   return false;
 }
 
-/** True if every widget sits inside the grid and none overlap. */
-export function pageFitsGrid(widgets: readonly PanelWidget[], cols: number, rows: number): boolean {
+/** True if every widget sits inside the grid and none overlap each other or reserved (docked) widgets. */
+export function pageFitsGrid(
+  widgets: readonly PanelWidget[],
+  cols: number,
+  rows: number,
+  reserved?: readonly PanelWidget[],
+): boolean {
   for (const w of widgets) {
     const rect = widgetRect(w, cols);
     if (rect.col < 0 || rect.row < 0) return false;
     if (rect.col + rect.colSpan > cols || rect.row + rect.rowSpan > rows) return false;
   }
-  return !pageHasOverlap(widgets, cols);
+  return !pageHasOverlap(widgets, cols, reserved);
 }
 
 /**
@@ -124,6 +144,7 @@ export function repackToFit(
   cols: number,
   rows: number,
   columnMajor = cols > rows,
+  reserved?: readonly PanelWidget[],
 ): PanelWidget[] {
   const ordered = widgets
     .map((w, i) => ({ w, i }))
@@ -136,7 +157,7 @@ export function repackToFit(
       if (secondaryA !== secondaryB) return secondaryA - secondaryB;
       return a.i - b.i;
     });
-  const occupied: WidgetRect[] = [];
+  const occupied: WidgetRect[] = reserved ? reserved.map(w => widgetRect(w, cols)) : [];
   const out = new Array<PanelWidget>(widgets.length);
   for (const { w, i } of ordered) {
     const span = sizeToSpan(w.size);
@@ -244,11 +265,14 @@ export function restoreOverflowPositions(next: PanelLayout, stored: PanelLayout,
   return { ...next, pages };
 }
 
-/** Rows down to the bottom edge of the lowest widget on any page. */
+/** Rows down to the bottom edge of the lowest widget on any page or dock. */
 export function layoutRowExtent(layout: PanelLayout): number {
   let bottom = 0;
   for (const page of layout.pages) {
     for (const w of page.widgets) bottom = Math.max(bottom, w.row + Math.max(1, sizeToSpan(w.size).rows));
+  }
+  if (layout.docked) {
+    for (const w of layout.docked) bottom = Math.max(bottom, w.row + Math.max(1, sizeToSpan(w.size).rows));
   }
   return bottom;
 }
@@ -272,6 +296,30 @@ export function repaginatePanelLayout(layout: PanelLayout, capacity: PaginateCap
   const cols = Math.max(1, Math.floor(capacity.gridCols));
   const rows = Math.max(1, Math.floor(capacity.pageRows));
   let changed = false;
+
+  let docked = layout.docked;
+  if (docked && docked.length > 0) {
+    const clampedDocked = docked.map(w => {
+      const span = sizeToSpan(w.size);
+      const colSpan = Math.max(1, Math.min(span.cols, cols));
+      const rowSpan = Math.max(1, span.rows);
+      const col = Math.max(0, Math.min(w.col, cols - colSpan));
+      const row = Math.max(0, Math.min(w.row, Math.max(0, rows - rowSpan)));
+      return { ...w, col, row };
+    });
+    let nextDocked = clampedDocked;
+    if (pageHasOverlap(clampedDocked, cols)) {
+      const repackedDocked = repackToFit(docked, cols, rows);
+      if (pageFitsGrid(repackedDocked, cols, rows)) nextDocked = repackedDocked;
+    }
+    const dockedChanged = nextDocked.some((w, i) => w.col !== docked![i].col || w.row !== docked![i].row);
+    if (dockedChanged) {
+      docked = nextDocked;
+      changed = true;
+    }
+  }
+  const reserved = docked && docked.length > 0 ? docked : undefined;
+
   const takenIds = new Set(layout.pages.map(p => p.id));
   const pages: PanelPage[] = layout.pages.flatMap(page => {
     const clamped = page.widgets.map(w => {
@@ -285,14 +333,19 @@ export function repaginatePanelLayout(layout: PanelLayout, capacity: PaginateCap
     // Repack from the original (pre-clamp) positions to keep reading order,
     // but only adopt it if it actually fits.
     let widgets = clamped;
-    if (pageHasOverlap(clamped, cols)) {
-      const repacked = repackToFit(page.widgets, cols, rows);
-      if (pageFitsGrid(repacked, cols, rows)) widgets = repacked;
+    if (pageHasOverlap(clamped, cols, reserved)) {
+      const repacked = repackToFit(page.widgets, cols, rows, cols > rows, reserved);
+      if (pageFitsGrid(repacked, cols, rows, reserved)) widgets = repacked;
     }
-    // One widget cannot overlap anything; a lone oversize widget stays clamped.
-    if (widgets.length > 1 && !pageFitsGrid(widgets, cols, rows)) {
+    // One widget cannot overlap siblings; when docked widgets exist, only reflow a
+    // lone overlapping widget if free space exists around the dock (idempotent).
+    const needsReflow = widgets.length > 1
+      ? !pageFitsGrid(widgets, cols, rows, reserved)
+      : widgets.length === 1 && reserved !== undefined && !pageFitsGrid(widgets, cols, rows, reserved)
+        && firstFreeRect([], cols, rows, widgetRect(widgets[0], cols).colSpan, widgetRect(widgets[0], cols).rowSpan, reserved) !== null;
+    if (needsReflow) {
       changed = true;
-      return reflowPage(page, cols, rows, overflowPageIds(page.id, takenIds));
+      return reflowPage(page, cols, rows, overflowPageIds(page.id, takenIds), undefined, reserved);
     }
     const pageChanged = widgets.some((w, i) =>
       w.col !== page.widgets[i].col || w.row !== page.widgets[i].row);
@@ -300,7 +353,7 @@ export function repaginatePanelLayout(layout: PanelLayout, capacity: PaginateCap
     changed = true;
     return [{ ...page, widgets }];
   });
-  return changed ? { ...layout, pages } : layout;
+  return changed ? { ...layout, pages, ...(docked ? { docked } : {}) } : layout;
 }
 
 /**
@@ -312,7 +365,14 @@ export function repaginatePanelLayout(layout: PanelLayout, capacity: PaginateCap
  * a re-run finds a lone widget and changes nothing. `first` is placed ahead of
  * the rest.
  */
-function reflowPage(page: PanelPage, cols: number, rows: number, idFor: (n: number) => string, first?: string): PanelPage[] {
+function reflowPage(
+  page: PanelPage,
+  cols: number,
+  rows: number,
+  idFor: (n: number) => string,
+  first?: string,
+  reserved?: readonly PanelWidget[],
+): PanelPage[] {
   const out: PanelPage[] = [];
   let current: PanelWidget[] = [];
   const close = () => {
@@ -329,10 +389,10 @@ function reflowPage(page: PanelPage, cols: number, rows: number, idFor: (n: numb
       close();
       continue;
     }
-    let slot = firstFreeRect(current, cols, rows, rect.colSpan, rect.rowSpan);
+    let slot = firstFreeRect(current, cols, rows, rect.colSpan, rect.rowSpan, reserved);
     if (!slot && current.length > 0) {
       close();
-      slot = firstFreeRect(current, cols, rows, rect.colSpan, rect.rowSpan);
+      slot = firstFreeRect(current, cols, rows, rect.colSpan, rect.rowSpan, reserved);
     }
     current.push({ ...w, col: slot?.col ?? 0, row: slot?.row ?? 0 });
   }
@@ -363,11 +423,14 @@ export function reflowLayoutToPages(
 ): { layout: PanelLayout; dropped: PanelWidget[] } {
   const cols = Math.max(1, Math.floor(capacity.gridCols));
   const rows = Math.max(1, Math.floor(capacity.pageRows));
-  if (layout.pages.every(p => pageFitsGrid(p.widgets, cols, rows))) return { layout, dropped: [] };
+  const reserved = layout.docked && layout.docked.length > 0 ? layout.docked : undefined;
+  if (layout.pages.every(p => pageFitsGrid(p.widgets, cols, rows, reserved))) return { layout, dropped: [] };
   const dropped: PanelWidget[] = [];
   const pages: PanelPage[] = [];
   layout.pages.forEach((page, index) => {
-    const reflowed = pageFitsGrid(page.widgets, cols, rows) ? [page] : reflowPage(page, cols, rows, () => createUuid(), index === 0 ? layout.immersiveOnLoadWidgetId : undefined);
+    const reflowed = pageFitsGrid(page.widgets, cols, rows, reserved)
+      ? [page]
+      : reflowPage(page, cols, rows, () => createUuid(), index === 0 ? layout.immersiveOnLoadWidgetId : undefined, reserved);
     for (const [n, out] of reflowed.entries()) {
       // A stored page stays even when emptied: activePageId may name it.
       if (n === 0 || pages.length + (layout.pages.length - index - 1) < maxPages) pages.push(out);
@@ -396,16 +459,26 @@ function insideGrid(rect: WidgetRect, cols: number, rows: number): boolean {
 
 // Places each widget on one page in order: it keeps its cell when that sits inside
 // the grid clear of those already placed, else takes the first free rect.
-function fillPage(widgets: readonly PanelWidget[], cols: number, rows: number): { placed: PanelWidget[]; overflow: PanelWidget[] } {
+function fillPage(
+  widgets: readonly PanelWidget[],
+  cols: number,
+  rows: number,
+  reserved?: readonly PanelWidget[],
+): { placed: PanelWidget[]; overflow: PanelWidget[] } {
   const placed: PanelWidget[] = [];
   const overflow: PanelWidget[] = [];
+  const reservedRects = reserved ? reserved.map(w => widgetRect(w, cols)) : [];
   for (const w of widgets) {
     const rect = widgetRect(w, cols);
-    if (insideGrid(rect, cols, rows) && !placed.some(o => rectsOverlap(widgetRect(o, cols), rect))) {
+    if (
+      insideGrid(rect, cols, rows)
+      && !placed.some(o => rectsOverlap(widgetRect(o, cols), rect))
+      && !reservedRects.some(o => rectsOverlap(o, rect))
+    ) {
       placed.push(w);
       continue;
     }
-    const slot = firstFreeRect(placed, cols, rows, rect.colSpan, rect.rowSpan);
+    const slot = firstFreeRect(placed, cols, rows, rect.colSpan, rect.rowSpan, reserved);
     if (slot) placed.push({ ...w, col: slot.col, row: slot.row });
     else overflow.push(w);
   }
@@ -423,12 +496,13 @@ export function fitLayoutToSinglePage(
   if (layout.pages.length === 0) return { layout, dropped: [] };
   const cols = Math.max(1, Math.floor(capacity.gridCols));
   const rows = Math.max(1, Math.floor(capacity.pageRows));
+  const reserved = layout.docked && layout.docked.length > 0 ? layout.docked : undefined;
   const all = layout.pages.flatMap(p => p.widgets);
-  if (layout.pages.length === 1 && pageFitsGrid(all, cols, rows)) return { layout, dropped: [] };
-  const { placed, overflow } = fillPage(flattenPages(layout.pages), cols, rows);
+  if (layout.pages.length === 1 && pageFitsGrid(all, cols, rows, reserved)) return { layout, dropped: [] };
+  const { placed, overflow } = fillPage(flattenPages(layout.pages), cols, rows, reserved);
   const first = layout.pages[0];
   return {
-    layout: { ...layout, activePageId: first?.id, pages: [{ id: first?.id ?? '', widgets: placed }] },
+    layout: { ...layout, activePageId: first?.id, pages: [{ ...first, id: first?.id ?? '', widgets: placed }] },
     dropped: overflow,
   };
 }
@@ -438,10 +512,11 @@ export function foldIntoFirstPage(layout: PanelLayout, capacity: PaginateCapacit
   if (layout.pages.length <= 1) return { layout, changed: false };
   const cols = Math.max(1, Math.floor(capacity.gridCols));
   const rows = Math.max(1, Math.floor(capacity.pageRows));
+  const reserved = layout.docked && layout.docked.length > 0 ? layout.docked : undefined;
   const first = layout.pages[0];
   const origin = new Map<string, string>();
   for (const page of layout.pages) for (const w of page.widgets) origin.set(w.id, page.id);
-  const { placed, overflow } = fillPage(flattenPages(layout.pages), cols, rows);
+  const { placed, overflow } = fillPage(flattenPages(layout.pages), cols, rows, reserved);
   const heldIds = new Set(layout.pages.slice(1).flatMap(p => p.widgets.map(w => w.id)));
   const sameFirst = placed.length === first.widgets.length
     && placed.every(p => first.widgets.some(w => w.id === p.id && w.col === p.col && w.row === p.row));
@@ -487,7 +562,8 @@ export function fitLayoutToPages(
 ): { layout: PanelLayout; dropped: PanelWidget[] } {
   const cols = Math.max(1, Math.floor(capacity.gridCols));
   const rows = Math.max(1, Math.floor(capacity.pageRows));
-  if (layout.pages.every(p => pageFitsGrid(p.widgets, cols, rows))) return { layout, dropped: [] };
+  const reserved = layout.docked && layout.docked.length > 0 ? layout.docked : undefined;
+  if (layout.pages.every(p => pageFitsGrid(p.widgets, cols, rows, reserved))) return { layout, dropped: [] };
   const pages: PanelPage[] = [];
   const dropped: PanelWidget[] = [];
   layout.pages.forEach((page, index) => {
@@ -498,7 +574,7 @@ export function fitLayoutToPages(
     const rank = (w: PanelWidget) => (w.id === mark ? 0 : insideGrid(widgetRect(w, cols), cols, rows) ? 1 : 2);
     let pending: readonly PanelWidget[] = flattenPages([page]).sort((a, b) => rank(a) - rank(b));
     for (;;) {
-      const { placed, overflow } = fillPage(pending, cols, rows);
+      const { placed, overflow } = fillPage(pending, cols, rows, reserved);
       // A stored page stays even when emptied: activePageId may name it.
       if (id === page.id) pages.push({ ...page, widgets: placed });
       else if (placed.length > 0) pages.push({ id, widgets: placed });

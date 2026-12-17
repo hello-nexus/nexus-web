@@ -1,4 +1,5 @@
 import type { PanelLayout, PanelPage, PanelWidget, PanelWidgetSize } from '../types';
+import type { DeckIcon } from '../widgets/deck/types';
 import { firstFreeRect, rectsOverlap, type PaginateCapacity } from './paginate';
 import { sizeToSpan } from './grid';
 import { createUuid } from '../../lib/uuid';
@@ -46,8 +47,9 @@ export function appendWidget(
     scanOrder.splice(preferredIdx, 1);
     scanOrder.unshift(preferredIdx);
   }
+  const docked = layout.docked && layout.docked.length > 0 ? layout.docked : undefined;
   for (const i of scanOrder) {
-    const slot = firstFreeRect(layout.pages[i].widgets, cols, rows, colSpan, rowSpan);
+    const slot = firstFreeRect(layout.pages[i].widgets, cols, rows, colSpan, rowSpan, docked);
     if (slot) {
       const placed: PanelWidget = { ...next, col: slot.col, row: slot.row };
       const pages = layout.pages.map((page, idx) =>
@@ -59,9 +61,13 @@ export function appendWidget(
     // Dashboard mode: no implicit new-page creation.
     return layout;
   }
+  const freshSlot = firstFreeRect([], cols, rows, colSpan, rowSpan, docked);
+  if (!freshSlot) {
+    return layout;
+  }
   const newPage: PanelPage = {
     id: createUuid(),
-    widgets: [{ ...next, col: 0, row: 0 }],
+    widgets: [{ ...next, col: freshSlot.col, row: freshSlot.row }],
   };
   return { ...layout, pages: [...layout.pages, newPage] };
 }
@@ -156,6 +162,12 @@ export function removeWidgetById(
   _capacity: PaginateCapacity,
 ): PanelLayout {
   void _capacity;
+  if (layout.docked?.some(w => w.id === widgetId)) {
+    const nextDocked = layout.docked.filter(w => w.id !== widgetId);
+    const { docked: _omit, ...rest } = layout;
+    void _omit;
+    return nextDocked.length > 0 ? { ...rest, docked: nextDocked } : rest;
+  }
   let removed = false;
   const pagesAfter = layout.pages.map(page => {
     const next = page.widgets.filter(w => w.id !== widgetId);
@@ -165,6 +177,227 @@ export function removeWidgetById(
   });
   if (!removed) return layout;
   return pruneEmptyPages({ ...layout, pages: pagesAfter });
+}
+
+export interface DockConflict {
+  pageId: string;
+  pageIndex: number;
+  pageLabel?: string;
+  widgetId: string;
+  widgetType: string;
+}
+
+export type DockWidgetResult =
+  | { ok: true; layout: PanelLayout; movedCount: number }
+  | { ok: false; conflict: DockConflict };
+
+function relocateOverlappingOnPages(
+  pages: readonly PanelPage[],
+  dockedAfter: readonly PanelWidget[],
+  capacity: PaginateCapacity,
+  excludeWidgetId?: string,
+): { ok: true; pages: PanelPage[]; movedCount: number } | { ok: false; conflict: DockConflict } {
+  const cols = Math.max(1, capacity.gridCols);
+  const rows = Math.max(1, capacity.pageRows);
+  const dockedRects = dockedAfter.map(w => widgetRect(w, cols));
+  let movedCount = 0;
+  const nextPages: PanelPage[] = [];
+
+  for (let i = 0; i < pages.length; i++) {
+    const page = pages[i];
+    const remaining = excludeWidgetId
+      ? page.widgets.filter(w => w.id !== excludeWidgetId)
+      : page.widgets;
+    const overlapping: PanelWidget[] = [];
+    const stationary: PanelWidget[] = [];
+    for (const w of remaining) {
+      const r = widgetRect(w, cols);
+      if (dockedRects.some(d => rectsOverlap(r, d))) overlapping.push(w);
+      else stationary.push(w);
+    }
+    if (overlapping.length === 0) {
+      nextPages.push(remaining === page.widgets ? page : { ...page, widgets: remaining });
+      continue;
+    }
+
+    const occupied: boolean[][] = Array.from({ length: rows }, () => Array<boolean>(cols).fill(false));
+    const mark = (rect: WidgetRect) => {
+      for (let r = rect.row; r < rect.row + rect.rowSpan; r++) {
+        for (let c = rect.col; c < rect.col + rect.colSpan; c++) {
+          if (r >= 0 && r < rows && c >= 0 && c < cols) occupied[r][c] = true;
+        }
+      }
+    };
+    for (const d of dockedRects) mark(d);
+    for (const w of stationary) mark(widgetRect(w, cols));
+
+    const sorted = overlapping.slice().sort((a, b) => (a.row !== b.row ? a.row - b.row : a.col - b.col));
+    const moved: PanelWidget[] = [];
+    for (const w of sorted) {
+      const rect = widgetRect(w, cols);
+      let found: { col: number; row: number } | null = null;
+      let best = Infinity;
+      for (let r = 0; r + rect.rowSpan <= rows; r++) {
+        for (let c = 0; c + rect.colSpan <= cols; c++) {
+          let fits = true;
+          for (let rr = r; rr < r + rect.rowSpan && fits; rr++) {
+            for (let cc = c; cc < c + rect.colSpan && fits; cc++) {
+              if (occupied[rr][cc]) fits = false;
+            }
+          }
+          if (!fits) continue;
+          const dist = (c - w.col) ** 2 + (r - w.row) ** 2;
+          if (!found || dist < best) {
+            best = dist;
+            found = { col: c, row: r };
+          }
+        }
+      }
+      if (!found) {
+        return {
+          ok: false,
+          conflict: {
+            pageId: page.id,
+            pageIndex: i,
+            pageLabel: page.label,
+            widgetId: w.id,
+            widgetType: w.type,
+          },
+        };
+      }
+      mark({ col: found.col, row: found.row, colSpan: rect.colSpan, rowSpan: rect.rowSpan });
+      moved.push({ ...w, col: found.col, row: found.row });
+      movedCount++;
+    }
+    nextPages.push({ ...page, widgets: [...stationary, ...moved] });
+  }
+  return { ok: true, pages: nextPages, movedCount };
+}
+
+/**
+ * Docks a page widget so one mounted instance persists across every page at its
+ * current cells. Any widget on another page overlapping those cells is moved to
+ * free space on that same page; if any page cannot fit its displaced widgets,
+ * the dock is refused without mutating the layout.
+ */
+export function dockWidget(
+  layout: PanelLayout,
+  widgetId: string,
+  capacity: PaginateCapacity,
+): DockWidgetResult {
+  if (layout.docked?.some(w => w.id === widgetId)) {
+    return { ok: true, layout, movedCount: 0 };
+  }
+  let source: PanelWidget | undefined;
+  for (const page of layout.pages) {
+    const found = page.widgets.find(w => w.id === widgetId);
+    if (found) { source = found; break; }
+  }
+  if (!source) return { ok: true, layout, movedCount: 0 };
+
+  const cols = Math.max(1, capacity.gridCols);
+  const rows = Math.max(1, capacity.pageRows);
+  const rect = widgetRect(source, cols);
+  const placed: PanelWidget = {
+    ...source,
+    col: Math.max(0, Math.min(source.col, cols - rect.colSpan)),
+    row: Math.max(0, Math.min(source.row, Math.max(0, rows - rect.rowSpan))),
+  };
+  const nextDocked = [...(layout.docked ?? []), placed];
+  const relocated = relocateOverlappingOnPages(layout.pages, nextDocked, capacity, widgetId);
+  if (!relocated.ok) return relocated;
+  return {
+    ok: true,
+    layout: { ...layout, pages: relocated.pages, docked: nextDocked },
+    movedCount: relocated.movedCount,
+  };
+}
+
+/**
+ * Undocks a docked widget onto the currently viewed page (`targetPageId`). When
+ * viewing the trailing blank page, materializes a new page for it.
+ */
+export function undockWidget(
+  layout: PanelLayout,
+  widgetId: string,
+  targetPageId: string,
+  capacity: PaginateCapacity,
+): PanelLayout {
+  const docked = layout.docked ?? [];
+  const source = docked.find(w => w.id === widgetId);
+  if (!source) return layout;
+
+  const remainingDocked = docked.filter(w => w.id !== widgetId);
+  const { docked: _omit, ...base } = layout;
+  void _omit;
+  const dockField = remainingDocked.length > 0 ? { docked: remainingDocked } : {};
+
+  if (targetPageId === BLANK_PAGE_ID || layout.pages.length === 0) {
+    const newPage: PanelPage = { id: createUuid(), widgets: [source] };
+    return {
+      ...base,
+      ...dockField,
+      pages: [...layout.pages, newPage],
+      activePageId: newPage.id,
+    };
+  }
+
+  let targetIdx = layout.pages.findIndex(p => p.id === targetPageId);
+  if (targetIdx < 0 && layout.activePageId) {
+    targetIdx = layout.pages.findIndex(p => p.id === layout.activePageId);
+  }
+  if (targetIdx < 0) targetIdx = 0;
+
+  const cols = Math.max(1, capacity.gridCols);
+  const rows = Math.max(1, capacity.pageRows);
+  const rect = widgetRect(source, cols);
+  const targetPage = layout.pages[targetIdx];
+  const hasConflict = [...targetPage.widgets, ...remainingDocked]
+    .some(o => rectsOverlap(rect, widgetRect(o, cols)));
+  let placed = source;
+  if (hasConflict) {
+    const slot = firstFreeRect(targetPage.widgets, cols, rows, rect.colSpan, rect.rowSpan, remainingDocked);
+    if (slot) placed = { ...source, col: slot.col, row: slot.row };
+  }
+
+  const pages = layout.pages.map((p, idx) =>
+    idx === targetIdx ? { ...p, widgets: [...p.widgets, placed] } : p);
+  return { ...base, ...dockField, pages };
+}
+
+/** Moves a page from `fromIndex` to `toIndex`, keeping stable page ids and `activePageId` intact. */
+export function reorderPages(layout: PanelLayout, fromIndex: number, toIndex: number): PanelLayout {
+  if (
+    fromIndex === toIndex
+    || fromIndex < 0
+    || toIndex < 0
+    || fromIndex >= layout.pages.length
+    || toIndex >= layout.pages.length
+  ) {
+    return layout;
+  }
+  const pages = layout.pages.slice();
+  const [moved] = pages.splice(fromIndex, 1);
+  pages.splice(toIndex, 0, moved);
+  return { ...layout, pages };
+}
+
+/** Sets or clears a page's icon (shown in Page-switcher Decks). */
+export function setPageIcon(layout: PanelLayout, pageId: string, icon: DeckIcon | undefined): PanelLayout {
+  const idx = layout.pages.findIndex(p => p.id === pageId);
+  if (idx < 0) return layout;
+  const page = layout.pages[idx];
+  const same = page.icon?.kind === icon?.kind && page.icon?.value === icon?.value;
+  if (same) return layout;
+  const nextPage: PanelPage = icon ? { ...page, icon } : (() => {
+    const { icon: _omit, ...rest } = page;
+    void _omit;
+    return rest;
+  })();
+  return {
+    ...layout,
+    pages: layout.pages.map((p, i) => (i === idx ? nextPage : p)),
+  };
 }
 
 /**
@@ -182,6 +415,34 @@ export function patchWidgetById(
 ): PanelLayout {
   const cols = Math.max(1, capacity.gridCols);
   const rows = Math.max(1, capacity.pageRows);
+  const dockedIdx = layout.docked?.findIndex(w => w.id === widgetId) ?? -1;
+  if (dockedIdx >= 0 && layout.docked) {
+    const current = layout.docked[dockedIdx];
+    const patchResult = patch(current);
+    if (patchResult === current) return layout;
+    let nextRect = widgetRect(patchResult, cols);
+    let patched = patchResult;
+    if (nextRect.col + nextRect.colSpan > cols) {
+      patched = { ...patched, col: Math.max(0, cols - nextRect.colSpan) };
+      nextRect = widgetRect(patched, cols);
+    }
+    if (nextRect.row + nextRect.rowSpan > rows) {
+      patched = { ...patched, row: Math.max(0, rows - nextRect.rowSpan) };
+      nextRect = widgetRect(patched, cols);
+    }
+    const nextDocked = layout.docked.map((w, i) => (i === dockedIdx ? patched : w));
+    const sizeChanged = patched.size !== current.size;
+    const positionChanged = patched.col !== current.col || patched.row !== current.row;
+    if (!sizeChanged && !positionChanged) {
+      return { ...layout, docked: nextDocked };
+    }
+    const otherDocked = nextDocked.filter(w => w.id !== widgetId);
+    if (otherDocked.some(o => rectsOverlap(nextRect, widgetRect(o, cols)))) return layout;
+    const relocated = relocateOverlappingOnPages(layout.pages, nextDocked, capacity);
+    if (!relocated.ok) return layout;
+    return { ...layout, pages: relocated.pages, docked: nextDocked };
+  }
+
   let pageIdx = -1;
   let current: PanelWidget | undefined;
   for (let i = 0; i < layout.pages.length; i++) {
@@ -271,6 +532,29 @@ export function previewDrag(
 ): PanelLayout | null {
   const cols = Math.max(1, capacity.gridCols);
   const rows = Math.max(1, capacity.pageRows);
+  const docked = layout.docked ?? [];
+
+  // Dragging a docked widget repositions it globally and shifts conflicting widgets on every page.
+  const dockedSource = docked.find(w => w.id === sourceId);
+  if (dockedSource) {
+    const placed: PanelWidget = { ...dockedSource, col, row };
+    const placedRect = widgetRect(placed, cols);
+    if (placedRect.col < 0 || placedRect.row < 0) return null;
+    if (placedRect.col + placedRect.colSpan > cols) return null;
+    if (placedRect.row + placedRect.rowSpan > rows) return null;
+    if (docked.some(w => w.id !== sourceId && rectsOverlap(placedRect, widgetRect(w, cols)))) {
+      return null;
+    }
+    if (dockedSource.col === col && dockedSource.row === row) {
+      const anyPageConflict = layout.pages.some(p =>
+        p.widgets.some(w => rectsOverlap(placedRect, widgetRect(w, cols))));
+      if (!anyPageConflict) return layout;
+    }
+    const nextDocked = docked.map(w => (w.id === sourceId ? placed : w));
+    const relocated = relocateOverlappingOnPages(layout.pages, nextDocked, capacity);
+    if (!relocated.ok) return null;
+    return { ...layout, pages: relocated.pages, docked: nextDocked };
+  }
 
   let sourcePageIdx = -1;
   let source: PanelWidget | undefined;
@@ -286,6 +570,12 @@ export function previewDrag(
   const placed: PanelWidget = { ...source, col, row };
   const placedRect = widgetRect(placed, cols);
 
+  if (placedRect.col < 0 || placedRect.row < 0) return null;
+  if (placedRect.col + placedRect.colSpan > cols) return null;
+  if (placedRect.row + placedRect.rowSpan > rows) return null;
+  // Docked cells are reserved on every page; a page widget cannot land on them.
+  if (docked.some(w => rectsOverlap(placedRect, widgetRect(w, cols)))) return null;
+
   // Short-circuit a no-op drop: same cell on the same page AND no
   // overlap with siblings. The overlap check matters because resize
   // calls previewDrag with the unchanged (col, row) but a larger
@@ -296,9 +586,6 @@ export function previewDrag(
       w.id !== sourceId && rectsOverlap(placedRect, widgetRect(w, cols)));
     if (!conflict) return layout;
   }
-  if (placedRect.col < 0 || placedRect.row < 0) return null;
-  if (placedRect.col + placedRect.colSpan > cols) return null;
-  if (placedRect.row + placedRect.rowSpan > rows) return null;
 
   const targetSiblings = layout.pages[targetPageIdx].widgets.filter(w => w.id !== sourceId);
   const overlapping: PanelWidget[] = [];
@@ -322,6 +609,7 @@ export function previewDrag(
       }
     }
   };
+  for (const d of docked) mark(widgetRect(d, cols));
   for (const w of stationary) mark(widgetRect(w, cols));
   mark(placedRect);
 
@@ -472,6 +760,7 @@ function shiftPreview(
       }
     }
   };
+  for (const d of layout.docked ?? []) mark(widgetRect(d, cols));
   for (const w of stationary) mark(widgetRect(w, cols));
 
   const reflowed: PanelWidget[] = [];
@@ -529,6 +818,29 @@ export function tryResizeWidget(
 ): PanelLayout | null {
   const cols = Math.max(1, capacity.gridCols);
   const rows = Math.max(1, capacity.pageRows);
+  const docked = layout.docked ?? [];
+
+  const dockedSource = docked.find(w => w.id === widgetId);
+  if (dockedSource) {
+    if (dockedSource.size === newSize && (!at || (at.col === dockedSource.col && at.row === dockedSource.row))) return layout;
+    const newSpan = sizeToSpan(clampFreeformSize(newSize, { cols, rows }));
+    const newColSpan = Math.max(1, Math.min(newSpan.cols, cols));
+    const newRowSpan = Math.max(1, newSpan.rows);
+    if (newRowSpan > rows) return null;
+    const placedCol = Math.max(0, Math.min(at ? at.col : dockedSource.col, cols - newColSpan));
+    const placedRow = Math.max(0, Math.min(at ? at.row : dockedSource.row, rows - newRowSpan));
+    const placed: PanelWidget = { ...dockedSource, size: newSize, col: placedCol, row: placedRow };
+    if (dockedSource.type === 'monitoring' && dockedSource.size !== newSize) {
+      const config = slotConfigForResize(dockedSource.config, dockedSource.size, newSize);
+      if (config !== dockedSource.config) placed.config = config;
+    }
+    const placedRect: WidgetRect = { col: placedCol, row: placedRow, colSpan: newColSpan, rowSpan: newRowSpan };
+    if (docked.some(w => w.id !== widgetId && rectsOverlap(placedRect, widgetRect(w, cols)))) return null;
+    const nextDocked = docked.map(w => (w.id === widgetId ? placed : w));
+    const relocated = relocateOverlappingOnPages(layout.pages, nextDocked, capacity);
+    if (!relocated.ok) return null;
+    return { ...layout, pages: relocated.pages, docked: nextDocked };
+  }
 
   let sourcePageIdx = -1;
   let source: PanelWidget | undefined;
@@ -554,6 +866,7 @@ export function tryResizeWidget(
     if (config !== source.config) placed.config = config;
   }
   const placedRect: WidgetRect = { col: placedCol, row: placedRow, colSpan: newColSpan, rowSpan: newRowSpan };
+  if (docked.some(w => rectsOverlap(placedRect, widgetRect(w, cols)))) return null;
 
   const sourceSiblings = layout.pages[sourcePageIdx].widgets.filter(w => w.id !== widgetId);
   const overlapping: PanelWidget[] = [];
@@ -566,10 +879,10 @@ export function tryResizeWidget(
   // Build a working set of pages with occupancy bitmaps. The source
   // page starts with the resized widget + stationary siblings only;
   // every other page keeps its current widgets.
-  type WorkingPage = { id: string; widgets: PanelWidget[]; occupied: boolean[][] };
+  type WorkingPage = { page: PanelPage; widgets: PanelWidget[]; occupied: boolean[][] };
   const buildOccupancy = (widgets: readonly PanelWidget[]): boolean[][] => {
     const occ: boolean[][] = Array.from({ length: rows }, () => Array(cols).fill(false));
-    for (const w of widgets) {
+    for (const w of [...docked, ...widgets]) {
       const r = widgetRect(w, cols);
       for (let rr = r.row; rr < r.row + r.rowSpan; rr++) {
         for (let cc = r.col; cc < r.col + r.colSpan; cc++) {
@@ -582,9 +895,9 @@ export function tryResizeWidget(
   const working: WorkingPage[] = layout.pages.map((page, idx) => {
     if (idx === sourcePageIdx) {
       const widgets = [...stationary, placed];
-      return { id: page.id, widgets, occupied: buildOccupancy(widgets) };
+      return { page, widgets, occupied: buildOccupancy(widgets) };
     }
-    return { id: page.id, widgets: [...page.widgets], occupied: buildOccupancy(page.widgets) };
+    return { page, widgets: [...page.widgets], occupied: buildOccupancy(page.widgets) };
   });
 
   // Walk displaced widgets in row-major order - outcome is deterministic
@@ -636,12 +949,16 @@ export function tryResizeWidget(
 
     // No existing page fits - spawn a new trailing page if we have room.
     if (!landing && !options?.samePage && working.length < maxPages) {
-      working.push({
-        id: createUuid(),
-        widgets: [],
-        occupied: Array.from({ length: rows }, () => Array(cols).fill(false)),
-      });
-      landing = { pageIdx: working.length - 1, col: 0, row: 0 };
+      const freshOcc = buildOccupancy([]);
+      const freshSlot = findFitOnPage(freshOcc, colSpan, rowSpan);
+      if (freshSlot) {
+        working.push({
+          page: { id: createUuid(), widgets: [] },
+          widgets: [],
+          occupied: freshOcc,
+        });
+        landing = { pageIdx: working.length - 1, col: freshSlot.col, row: freshSlot.row };
+      }
     }
 
     if (!landing) return null;
@@ -657,7 +974,7 @@ export function tryResizeWidget(
 
   return {
     ...layout,
-    pages: working.map(wp => ({ id: wp.id, widgets: wp.widgets })),
+    pages: working.map(wp => ({ ...wp.page, widgets: wp.widgets })),
   };
 }
 

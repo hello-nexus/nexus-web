@@ -50,6 +50,10 @@ export function PanelEditorSheet({
   transposedTile = false,
   touchPanelChrome = false,
   editingWidget,
+  dockAvailable = false,
+  docked = false,
+  onToggleDock,
+  dockConflict = null,
   immersiveOnLoadAvailable = false,
   immersiveOnLoad = false,
   onImmersiveOnLoadChange,
@@ -132,6 +136,11 @@ export function PanelEditorSheet({
   // the panel content like the Y70 instead of desktop-size chrome.
   touchPanelChrome?: boolean;
   editingWidget: PanelWidget | null;
+  // Whether this widget can be docked across all pages.
+  dockAvailable?: boolean;
+  docked?: boolean;
+  onToggleDock?: () => void;
+  dockConflict?: string | null;
   // Whether this widget can be marked immersive-on-load: a first-page widget
   // with an immersive view in the panel's current orientation.
   immersiveOnLoadAvailable?: boolean;
@@ -371,6 +380,12 @@ export function PanelEditorSheet({
           </div>
         )}
 
+        {mode === 'settings' && dockConflict && (
+          <div className={styles.editorForbiddenNotice}>
+            <Notice tone="warning" role="status">{dockConflict}</Notice>
+          </div>
+        )}
+
         {mode === 'settings' && touchHintKey && (
           <div className={styles.editorForbiddenNotice}>
             <Notice tone="info" role="status">{t(touchHintKey)}</Notice>
@@ -454,11 +469,21 @@ export function PanelEditorSheet({
                 onEditViewChange={usesSlotSelection ? onEditViewChange : undefined}
                 onSectionNavigate={onSectionNavigate}
               />
-            ) : immersiveOnLoadAvailable ? null : (
+            ) : (immersiveOnLoadAvailable || dockAvailable) ? null : (
               <div className={styles.settingsEmpty}>
                 <Settings2 size={18} />
                 <span>{t('panel.editor.noSettings')}</span>
               </div>
+            )}
+            {dockAvailable && onToggleDock && (
+              <SettingsSection title={t('panel.editor.dock.title')}>
+                <SettingsToggle
+                  label={t('panel.editor.dock')}
+                  description={t('panel.editor.dock.hint')}
+                  checked={docked}
+                  onChange={() => onToggleDock()}
+                />
+              </SettingsSection>
             )}
             {immersiveOnLoadAvailable && onImmersiveOnLoadChange && (
               <SettingsSection title={t('panel.editor.immersiveOnLoad.title')}>

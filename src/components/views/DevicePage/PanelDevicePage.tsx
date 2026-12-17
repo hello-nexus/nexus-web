@@ -18,12 +18,17 @@ import {
   BLANK_PAGE_ID,
   appendWidget,
   canAppendWidget,
+  dockWidget,
   patchWidgetById,
   pruneEmptyPages,
   removeWidgetById,
+  reorderPages as reorderPagesOp,
+  setPageIcon as setPageIconOp,
   swapSingleWidget,
   tryResizeWidget,
+  undockWidget,
 } from '../../../panel/engine/panelLayoutOps';
+import { PanelPagesProvider, type PanelPagesContextValue } from '../../../panel/engine/PanelPagesContext';
 import {
   playingPlaylistTypes,
   setWidgetPlaylistEnabled,
@@ -62,7 +67,7 @@ import {
   isImmersiveOnLoadWidget,
   setImmersiveOnLoadWidgetId,
 } from '../../../panel/engine/immersiveOnLoad';
-import { largeChromeGrid, previewChromeGrid, forcedGridOf, isSingleWidgetSurface, PANEL_WIDGET_SIZE_MODES, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, singleWidgetSurfaceSize, surfaceAllowsPages, isGenericDisplayPanel, genericSinglePage, surfaceSupportsMountOrientation, surfaceDisplayShape, surfaceSupportsTouch, widgetSizeShortSideSlots, type ForcedGrid, type PanelWidgetSizeMode } from '../../../panel/types';
+import { allLayoutWidgets, isWidgetDocked, largeChromeGrid, previewChromeGrid, forcedGridOf, isSingleWidgetSurface, PANEL_WIDGET_SIZE_MODES, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, singleWidgetSurfaceSize, surfaceAllowsDock, surfaceAllowsPages, isGenericDisplayPanel, genericSinglePage, surfaceSupportsMountOrientation, surfaceDisplayShape, surfaceSupportsTouch, widgetSizeShortSideSlots, type ForcedGrid, type PanelWidgetSizeMode } from '../../../panel/types';
 import { supportsDesktopWallpaper } from '../../../panel/device/wiredPanel';
 import { fetchService, postService } from '../../../api/service';
 import {
@@ -384,9 +389,9 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
   useEffect(() => {
     if (linkedTarget && configuringWidgetId !== linkedTarget.widgetId) setLinkedTarget(null);
   }, [configuringWidgetId, linkedTarget]);
-  // Types already on this panel, across pages, for the single-instance gate.
+  // Types already on this panel, across pages and docked widgets, for the single-instance gate.
   const placedTypes = useMemo(
-    () => [...new Set(layout.pages.flatMap(p => p.widgets.map(w => w.type)))],
+    () => [...new Set(allLayoutWidgets(layout).map(w => w.type))],
     [layout],
   );
   // Our own PATCHes echo back as panel/device broadcasts, and the reverse
@@ -1348,6 +1353,31 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     updateLayout(setImmersiveOnLoadWidgetId(layout, on ? widgetId : null));
   }, [layout, updateLayout]);
 
+  const panelDockAvailable = surfaceAllowsDock(surface, deviceTouch, isMonitorPanel, genericDisplay)
+    && !singleWidget
+    && pagesAllowed;
+
+  const handleToggleWidgetDock = useCallback((widgetId: string) => {
+    if (isWidgetDocked(layout, widgetId)) {
+      const targetPageId = pageSlots[currentSlot] ?? layout.activePageId ?? layout.pages[0]?.id ?? '';
+      updateLayout(undockWidget(layout, widgetId, targetPageId, editorCapacity));
+      return;
+    }
+    const result = dockWidget(layout, widgetId, editorCapacity);
+    if (!result.ok) {
+      setFlashSignal(prev => ({ widgetId, nonce: (prev?.nonce ?? 0) + 1 }));
+      const pageName = result.conflict.pageLabel?.trim() || t('panel.page.numbered', { n: result.conflict.pageIndex + 1 });
+      const def = lookupApp(result.conflict.widgetType);
+      const widgetName = def ? (t(def.meta.i18nKey) || result.conflict.widgetType) : result.conflict.widgetType;
+      pushToast({
+        title: t('panel.dock.conflictTitle'),
+        body: t('panel.dock.conflict', { page: pageName, widget: widgetName }),
+      });
+      return;
+    }
+    updateLayout(result.layout);
+  }, [currentSlot, editorCapacity, layout, pageSlots, pushToast, t, updateLayout]);
+
   const handleResizeWidget = useCallback((widgetId: string, size: PanelWidgetSize) => {
     // Cascade siblings across pages (creating pages up to MAX_PANEL_PAGES), the
     // same engine op the on-device runtime uses. An in-place grow on a full
@@ -1383,8 +1413,8 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     const targetTouch = isMonitorPanel ? true : target === glassSurface ? glassTouch : surfaceSupportsTouch(glassSurface, glassTouch);
     const targetSlots = widgetSizeShortSideSlots(widgetSizeOptions, mode, densitySlots);
     const normalized = normalizePanelLayout(layout, target, targetTouch, forcedGridOf(targetSlots, isLandscapeCanvas(liveCanvas ?? device?.previewSize)), isMonitorPanel, tileTransposed(target, recordRotation, liveCanvas ?? device?.previewSize));
-    const kept = new Set(normalized.pages.flatMap(p => p.widgets.map(w => w.id)));
-    const removed = layout.pages.flatMap(p => p.widgets).filter(w => !kept.has(w.id));
+    const kept = new Set(allLayoutWidgets(normalized).map(w => w.id));
+    const removed = allLayoutWidgets(layout).filter(w => !kept.has(w.id));
     // A size can leave widgets without room, forced grid or not (Large returns to the fixed grid):
     // they move to new pages where the panel can swipe, else they go.
     const canvas = liveCanvas ?? device?.previewSize;
@@ -1430,6 +1460,47 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     if (next === currentSlot) return;
     updateLayout({ ...layout, activePageId: pageSlots[next] });
   }, [currentSlot, layout, pageSlots, updateLayout]);
+
+  const handleGoToPageId = useCallback((pageId: string) => {
+    if (!layout.pages.some(p => p.id === pageId)) return;
+    if (layout.activePageId === pageId) return;
+    updateLayout({ ...layout, activePageId: pageId });
+  }, [layout, updateLayout]);
+
+  const handleStepPage = useCallback((delta: 1 | -1) => {
+    const maxRealIdx = Math.max(0, layout.pages.length - 1);
+    const curIdx = layout.activePageId === BLANK_PAGE_ID
+      ? layout.pages.length
+      : layout.pages.findIndex(p => p.id === layout.activePageId);
+    const baseIdx = curIdx >= 0 ? curIdx : 0;
+    const nextIdx = baseIdx > maxRealIdx
+      ? maxRealIdx
+      : Math.max(0, Math.min(maxRealIdx, baseIdx + delta));
+    const nextId = layout.pages[nextIdx]?.id;
+    if (nextId && nextId !== layout.activePageId) {
+      updateLayout({ ...layout, activePageId: nextId });
+    }
+  }, [layout, updateLayout]);
+
+  const handleSetPageIcon = useCallback((pageId: string, icon: PanelLayout['pages'][number]['icon']) => {
+    const next = setPageIconOp(layout, pageId, icon);
+    if (next !== layout) updateLayout(next);
+  }, [layout, updateLayout]);
+
+  const handleReorderPages = useCallback((fromIndex: number, toIndex: number) => {
+    const next = reorderPagesOp(layout, fromIndex, toIndex);
+    if (next !== layout) updateLayout(next);
+  }, [layout, updateLayout]);
+
+  const panelPagesValue = useMemo<PanelPagesContextValue>(() => ({
+    deviceId: editingDeviceId,
+    pages: layout.pages,
+    activePageId: pageSlots[currentSlot] ?? layout.pages[0]?.id ?? '',
+    goToPageId: handleGoToPageId,
+    stepPage: handleStepPage,
+    setPageIcon: handleSetPageIcon,
+    reorderPages: handleReorderPages,
+  }), [editingDeviceId, layout.pages, pageSlots, currentSlot, handleGoToPageId, handleStepPage, handleSetPageIcon, handleReorderPages]);
 
   // Captures the preview iframe at the device's physical resolution, so the
   // saved image matches the glass pixel-for-pixel in the current orientation.
@@ -1760,6 +1831,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
               strip panels stack instead: options above, canvas docked below. */}
           <div className={styles.leftPane}>
             {configuringWidget ? (
+              <PanelPagesProvider value={panelPagesValue}>
               <PanelGaugeGradientProvider value={gaugeGradientValue}>
               <InlineWidgetSettings
                 key={configuringWidget.id}
@@ -1778,6 +1850,9 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                 onUpdate={handleUpdateWidgetConfig}
                 onResize={handleResizeWidget}
                 onRemove={handleRemoveWidget}
+                panelDockAvailable={panelDockAvailable}
+                panelDocked={isWidgetDocked(layout, configuringWidget.id)}
+                onTogglePanelDock={handleToggleWidgetDock}
                 immersiveOnLoadAvailable={
                   canMarkImmersiveOnLoad(layout, configuringWidget, surface, previewLandscape, deviceTouch)
                 }
@@ -1786,6 +1861,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                 onSectionNavigate={onSectionNavigate}
               />
               </PanelGaugeGradientProvider>
+              </PanelPagesProvider>
             ) : (
               <>
                 <TabScroller tabKey={activeTab} className={`${styles.tabContent}${activeTab === 'widgets' ? ` ${styles.tabContentCatalog}` : ''}`}>
@@ -2622,6 +2698,10 @@ interface InlineWidgetSettingsProps {
   onResize: (widgetId: string, size: PanelWidgetSize) => void;
   onRemove: (widgetId: string) => void;
   initialDeckKey?: PanelEditorTarget['deckKey'];
+  // Widget dock across pages (distinct from `docked` above which is the landscape preview layout).
+  panelDockAvailable?: boolean;
+  panelDocked?: boolean;
+  onTogglePanelDock?: (widgetId: string) => void;
   // Whether this widget can be marked immersive-on-load: a first-page widget
   // with an immersive view in the panel's current orientation.
   immersiveOnLoadAvailable?: boolean;
@@ -2630,7 +2710,7 @@ interface InlineWidgetSettingsProps {
   onSectionNavigate?: (section: string) => void;
 }
 
-function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, transposedTile = false, themeMode = 'dark', themeStyle, skinAttrs, fitToSpace = false, docked, onBack, onUpdate, onResize, onRemove, initialDeckKey, immersiveOnLoadAvailable = false, immersiveOnLoad = false, onImmersiveOnLoadChange, onSectionNavigate }: InlineWidgetSettingsProps) {
+function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, transposedTile = false, themeMode = 'dark', themeStyle, skinAttrs, fitToSpace = false, docked, onBack, onUpdate, onResize, onRemove, initialDeckKey, panelDockAvailable = false, panelDocked = false, onTogglePanelDock, immersiveOnLoadAvailable = false, immersiveOnLoad = false, onImmersiveOnLoadChange, onSectionNavigate }: InlineWidgetSettingsProps) {
   const { t } = useTranslation();
   const def = lookupApp(widget.type);
   const widgetLabel = def ? (t(def.meta.i18nKey) || widget.type) : widget.type;
@@ -2804,10 +2884,21 @@ function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, transp
             onEditViewChange={usesSlotSelection ? setDeckEditView : undefined}
             onSectionNavigate={onSectionNavigate}
           />
-        ) : immersiveOnLoadAvailable ? null : (
+        ) : (immersiveOnLoadAvailable || panelDockAvailable) ? null : (
           <div className={styles.inlineSettingsEmpty}>
             {t('peripheral.noCapabilities') || t('devices.panels.widgetSettings.noConfigurableSettings')}
           </div>
+        )}
+
+        {panelDockAvailable && onTogglePanelDock && (
+          <SettingsSection title={t('panel.editor.dock.title')}>
+            <SettingToggle
+              label={t('panel.editor.dock')}
+              description={t('panel.editor.dock.hint')}
+              checked={panelDocked}
+              onChange={() => onTogglePanelDock(widget.id)}
+            />
+          </SettingsSection>
         )}
 
         {immersiveOnLoadAvailable && onImmersiveOnLoadChange && (

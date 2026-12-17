@@ -51,10 +51,14 @@ export function usePageSync(params: {
   // writes the layout from it.
   const pageBootRef = useRef(false);
   const lastSeenPageIdRef = useRef<string | undefined>(undefined);
+  const lastPagesOrderRef = useRef<string>('');
   useEffect(() => {
     if (!loaded || pageDragging) return;
     const pages = paginatedLayout.pages;
     if (pages.length === 0) return;
+    const pagesOrder = pages.map(p => p.id).join(',');
+    const orderChanged = lastPagesOrderRef.current !== '' && lastPagesOrderRef.current !== pagesOrder;
+    lastPagesOrderRef.current = pagesOrder;
     // A stored blank page resolves to the last rendered page: the blank page
     // itself, or the last page where none renders.
     const indexOf = (id: string) => (id === BLANK_PAGE_ID
@@ -77,10 +81,10 @@ export function usePageSync(params: {
       }
       return;
     }
-    // Post-boot: honor a page change pushed from another client only. Skipped
-    // during a drag so edge-advance owns the page.
+    // Post-boot: honor a page change pushed from another client, or follow the
+    // active page id to its new index when pages were reordered underneath it.
     const target = layout.activePageId;
-    if (!target || target === lastSeenPageIdRef.current) return;
+    if (!target || (target === lastSeenPageIdRef.current && !orderChanged)) return;
     lastSeenPageIdRef.current = target;
     const idx = indexOf(target);
     if (idx >= 0 && idx !== activePageIndex) setActivePageIndex(idx);

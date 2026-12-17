@@ -45,12 +45,19 @@ import {
   allCellsForPage,
   appendWidget,
   canAppendWidget,
+  dockWidget,
   patchWidgetById,
   previewDrag,
   pruneEmptyPages,
   removeWidgetById,
+  reorderPages as reorderPagesOp,
+  setPageIcon as setPageIconOp,
   tryResizeWidget,
+  undockWidget,
+  type DockConflict,
 } from './engine/panelLayoutOps';
+import { PanelPagesProvider, type PanelPagesContextValue } from './engine/PanelPagesContext';
+import { Notice } from '../components/common/Notice/Notice';
 import { useWidgetResizeMotion } from './engine/useWidgetResizeMotion';
 import { AdaptivePointerSensor, DRAG_DISTANCE_PX, DRAG_HOLD_TOLERANCE_PX, dragActivationFor } from './engine/pointerDragSensor';
 import { resolveWidgetsLocked } from './engine/widgetLock';
@@ -134,7 +141,7 @@ import {
 import { recordWidgetSizeOf } from './engine/recordWidgetSize';
 import { kioskViewportSettled, recordCanvasOf } from './engine/recordCanvas';
 import { kioskViewportReporter } from './engine/kioskViewportReport';
-import { largeChromeGrid, isSingleWidgetSurface, surfaceDisplayShape, cellInputOf, widgetInputOf, panelCanvasEditable, panelLayoutDpi, forcedGridOf, panelLayoutSurface, panelShortSideSlots, surfaceAllowsPages, surfaceSupportsTouch, isGenericDisplayPanel, genericSinglePage } from './types';
+import { largeChromeGrid, isSingleWidgetSurface, surfaceDisplayShape, cellInputOf, widgetInputOf, panelCanvasEditable, panelLayoutDpi, forcedGridOf, panelLayoutSurface, panelShortSideSlots, surfaceAllowsDock, surfaceAllowsPages, surfaceSupportsTouch, isGenericDisplayPanel, genericSinglePage, allLayoutWidgets, isWidgetDocked } from './types';
 import { PanelGlassSurfaceProvider } from './widgets/common/PanelGlassSurfaceContext';
 import { q60OfflineClockPages } from './engine/q60OfflineClock';
 import { tileTransposed } from './engine/tileOrientation';
@@ -1109,7 +1116,7 @@ export function PanelContent({
   const resizeCols = Math.max(1, capacity.gridCols);
   const resizeRows = Math.max(1, capacity.pageRows);
   const resizeBounds = useMemo(() => ({ cols: resizeCols, rows: resizeRows }), [resizeCols, resizeRows]);
-  const widgetsLocked = genericDisplay && resolveWidgetsLocked(recordState.record?.widgetsLocked, fullLayout.pages.flatMap(p => p.widgets));
+  const widgetsLocked = genericDisplay && resolveWidgetsLocked(recordState.record?.widgetsLocked, allLayoutWidgets(fullLayout));
   const lockedOf = () => widgetsLocked;
   const canResizeType = (type: string, locked?: boolean) => dragEditable && !restricted && !locked && resizeSpansForType(type, surface, widgetTouch, forcedGrid, resizeBounds).length > 1;
   const freeformActive = Boolean(freeformWidget && canResizeType(freeformWidget.type, lockedOf()));
@@ -1381,9 +1388,49 @@ export function PanelContent({
     if (simulator) onSimulatorBackgroundCovered?.(backgroundCovered);
   }, [simulator, backgroundCovered, onSimulatorBackgroundCovered]);
 
-  // Flat list of all visible widget ids. Drives a SINGLE SortableContext over
-  // every page so dnd-kit's hover detection works across pages.
-  const allFlatIds = useMemo(() => allFiltered.flatMap(p => p.widgets.map(w => w.id)), [allFiltered]);
+  // Docked widgets: one mounted instance per docked widget rendered outside
+  // PanelPager so it never moves, remounts, or loses state across page changes.
+  const dockedFiltered = useMemo<PanelWidget[]>(() => {
+    if (isSingleWidgetSurface(surface) || (glassSurface === 'q60' && isOffline)) return [];
+    const docked = dragLayout.docked;
+    if (!docked || docked.length === 0) return [];
+    const fitBounds = { cols: Math.max(1, capacity.gridCols), rows: Math.max(1, capacity.pageRows) };
+    return docked
+      .map(w => {
+        const size = clampFreeformSize(w.size, fitBounds);
+        return size === w.size ? w : { ...w, size };
+      })
+      .filter(w => {
+        const def = lookupApp(w.type);
+        if (!def) return true;
+        return appAvailableForSurface(def.meta, surface, { deviceTouch: widgetTouch, forcedGrid, displayBound, transposedTile });
+      })
+      .slice()
+      .sort((a, b) => (a.row !== b.row ? a.row - b.row : a.col - b.col));
+  }, [dragLayout.docked, capacity.gridCols, capacity.pageRows, surface, glassSurface, widgetTouch, displayBound, forcedGrid, transposedTile, isOffline]);
+
+  // If a docked widget touches the bottom-center of the grid, lift the page dots
+  // above it so dots never overlap docked controls.
+  const dockIndicatorRows = useMemo(() => {
+    const center = gridColumns / 2;
+    let rows = 0;
+    for (const w of dockedFiltered) {
+      const span = sizeToSpan(w.size);
+      const touchesBottom = w.row + span.rows >= pageRows;
+      const touchesCenter = w.col < center && w.col + span.cols > center;
+      if (touchesBottom && touchesCenter) {
+        rows = Math.max(rows, pageRows - w.row);
+      }
+    }
+    return rows;
+  }, [dockedFiltered, gridColumns, pageRows]);
+
+  // Flat list of all visible widget ids (pages + docked). Drives a SINGLE
+  // SortableContext so dnd-kit hover/drag works seamlessly across both.
+  const allFlatIds = useMemo(
+    () => [...allFiltered.flatMap(p => p.widgets.map(w => w.id)), ...dockedFiltered.map(w => w.id)],
+    [allFiltered, dockedFiltered],
+  );
   // Newly-added widgets play the launch-style pop-in (covers kiosk + simulator
   // add paths; the simulator add round-trips through set-layout, where the new
   // id still surfaces as a single-widget delta).
@@ -1427,13 +1474,7 @@ export function PanelContent({
   const pendingDragRef = useRef<DragSnapshot | null>(null);
 
 
-  const widgetById = useCallback((id: string): PanelWidget | undefined => {
-    for (const page of paginatedLayout.pages) {
-      const found = page.widgets.find(w => w.id === id);
-      if (found) return found;
-    }
-    return undefined;
-  }, [paginatedLayout]);
+  const widgetById = useCallback((id: string): PanelWidget | undefined => findWidgetById(paginatedLayout, id), [paginatedLayout]);
 
   // Immersive-on-load, resolved in the commit the stored layout first lands so
   // the overlay is up before anything paints. A marked SDK app resolves only
@@ -1928,9 +1969,92 @@ export function PanelContent({
   // Every type currently on the panel, across pages: a single-instance widget
   // is one per panel, not one per page.
   const placedTypes = useMemo(
-    () => [...new Set(paginatedLayout.pages.flatMap(p => p.widgets.map(w => w.type)))],
+    () => [...new Set(allLayoutWidgets(paginatedLayout).map(w => w.type))],
     [paginatedLayout],
   );
+
+  const dockAvailable = surfaceAllowsDock(surface, deviceTouch, displayBound, genericDisplay)
+    && !restricted
+    && !embedded;
+  const [dockConflictMessage, setDockConflictMessage] = useState<string | null>(null);
+  useEffect(() => {
+    if (!dockConflictMessage) return undefined;
+    const timer = window.setTimeout(() => setDockConflictMessage(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [dockConflictMessage]);
+
+  const formatDockConflict = useCallback((conflict: DockConflict) => {
+    const pageName = conflict.pageLabel?.trim() || t('panel.page.numbered', { n: conflict.pageIndex + 1 });
+    const def = lookupApp(conflict.widgetType);
+    const widgetName = def ? (t(def.meta.i18nKey) || conflict.widgetType) : conflict.widgetType;
+    return t('panel.dock.conflict', { page: pageName, widget: widgetName });
+  }, [t]);
+
+  const toggleDockWidget = useCallback((widgetId: string) => {
+    const base = latestOr(latestLayoutRef, paginatedLayout);
+    if (isWidgetDocked(base, widgetId)) {
+      const currentShown = allFiltered[activePageIndex];
+      const targetPageId = currentShown?.id === blankPageId
+        ? BLANK_PAGE_ID
+        : (currentShown?.id ?? base.activePageId ?? base.pages[0]?.id ?? '');
+      setDockConflictMessage(null);
+      setLayout(undockWidget(base, widgetId, targetPageId, capacity));
+      return;
+    }
+    const result = dockWidget(base, widgetId, capacity);
+    if (!result.ok) {
+      triggerFlash(widgetId);
+      setDockConflictMessage(formatDockConflict(result.conflict));
+      return;
+    }
+    setDockConflictMessage(null);
+    setLayout(result.layout);
+  }, [activePageIndex, allFiltered, blankPageId, capacity, formatDockConflict, paginatedLayout, setLayout, triggerFlash]);
+
+  const activePageIdForContext = useMemo(() => {
+    const shown = allFiltered[Math.min(activePageIndex, pageCount - 1)];
+    if (!shown) return paginatedLayout.pages[0]?.id ?? '';
+    return shown.id === blankPageId ? BLANK_PAGE_ID : shown.id;
+  }, [allFiltered, activePageIndex, pageCount, paginatedLayout.pages, blankPageId]);
+
+  const goToPageById = useCallback((pageId: string) => {
+    const idx = allFiltered.findIndex(p => p.id === pageId);
+    if (idx >= 0) handlePageChange(idx);
+  }, [allFiltered, handlePageChange]);
+
+  const stepPanelPage = useCallback((delta: 1 | -1) => {
+    const maxRealIdx = Math.max(0, paginatedLayout.pages.length - 1);
+    const nextIdx = activePageIndex > maxRealIdx
+      ? (delta < 0 ? maxRealIdx : maxRealIdx)
+      : Math.max(0, Math.min(maxRealIdx, activePageIndex + delta));
+    handlePageChange(nextIdx);
+  }, [activePageIndex, handlePageChange, paginatedLayout.pages.length]);
+
+  const setPanelPageIcon = useCallback((pageId: string, icon: PanelLayout['pages'][number]['icon']) => {
+    const base = latestOr(latestLayoutRef, paginatedLayout);
+    const next = setPageIconOp(base, pageId, icon);
+    if (next !== base) setLayout(next);
+  }, [paginatedLayout, setLayout]);
+
+  const reorderPanelPages = useCallback((fromIndex: number, toIndex: number) => {
+    const base = latestOr(latestLayoutRef, paginatedLayout);
+    const next = reorderPagesOp(base, fromIndex, toIndex);
+    if (next === base) return;
+    setLayout(next);
+    const activeId = activePageIdForContext;
+    const newIdx = next.pages.findIndex(p => p.id === activeId);
+    if (newIdx >= 0 && newIdx !== activePageIndex) setActivePageIndex(newIdx);
+  }, [activePageIdForContext, activePageIndex, paginatedLayout, setActivePageIndex, setLayout]);
+
+  const panelPagesValue = useMemo<PanelPagesContextValue>(() => ({
+    deviceId: deviceId ?? null,
+    pages: paginatedLayout.pages,
+    activePageId: activePageIdForContext,
+    goToPageId: goToPageById,
+    stepPage: stepPanelPage,
+    setPageIcon: setPanelPageIcon,
+    reorderPages: reorderPanelPages,
+  }), [deviceId, paginatedLayout.pages, activePageIdForContext, goToPageById, stepPanelPage, setPanelPageIcon, reorderPanelPages]);
 
   const canAddSize = useMemo(() => {
     if (!singlePage) return undefined;
@@ -2109,7 +2233,13 @@ export function PanelContent({
   const hitFull = Boolean(lockDragging || sheetMode || trayOpen || controlCenterOpen || immersiveWidgetId || activeDragId || dragArmedId
     || freeformActive || touch.rearranging || connectionIntroHost || touch.ctxMenu);
   // Position and size, so a remote edit that keeps the ids still remeasures.
-  const frostGeometry = useMemo(() => allFiltered.flatMap(p => p.widgets.map(w => `${w.id}@${w.col},${w.row},${w.size}`)).join(','), [allFiltered]);
+  const frostGeometry = useMemo(
+    () => [
+      ...allFiltered.flatMap(p => p.widgets.map(w => `${w.id}@${w.col},${w.row},${w.size}`)),
+      ...dockedFiltered.map(w => `d:${w.id}@${w.col},${w.row},${w.size}`),
+    ].join(','),
+    [allFiltered, dockedFiltered],
+  );
   // Widget padding at 0%: cards sit flush and square. Single-widget surfaces force padding 0 internally and keep their radius.
   const flushCards = !isSingleWidgetSurface(surface) && effectiveTheme.widgetPadding <= 0;
   const hostKeys = panelHostKeys({
@@ -2266,7 +2396,10 @@ export function PanelContent({
     // t=0. onDragOver fires only on over CHANGE, so without priming there's no
     // highlight until the cursor crosses a cell boundary.
     const widget = widgetById(id);
-    const pageId = paginatedLayout.pages.find(p => p.widgets.some(w => w.id === id))?.id;
+    const dockedDrag = isWidgetDocked(paginatedLayout, id);
+    const pageId = dockedDrag
+      ? (allFiltered[activePageIndex]?.id ?? paginatedLayout.pages[0]?.id)
+      : paginatedLayout.pages.find(p => p.widgets.some(w => w.id === id))?.id;
     if (widget && pageId) {
       const seed = `empty:${pageId}:${widget.col}:${widget.row}`;
       currentOverIdRef.current = seed;
@@ -2274,12 +2407,13 @@ export function PanelContent({
     }
     // Mint a phantom trailing page so the user can drag onto a new empty page.
     // Skipped when:
+    //  - Dragging a docked widget (already lives on every page).
     //  - The panel is single-page (dashboard, or no touch).
     //  - Already at MAX_PANEL_PAGES.
     //  - The last page is empty (free trailing page exists).
     //  - The source page holds only the active widget: moving it across leaves
     //    the source empty and the new page with one - a net no-op page count.
-    if (!singlePage && paginatedLayout.pages.length < MAX_PANEL_PAGES) {
+    if (!dockedDrag && !singlePage && paginatedLayout.pages.length < MAX_PANEL_PAGES) {
       const lastPage = paginatedLayout.pages[paginatedLayout.pages.length - 1];
       const sourcePage = paginatedLayout.pages.find(p => p.widgets.some(w => w.id === id));
       const sourceHasOthers = sourcePage ? sourcePage.widgets.length > 1 : false;
@@ -2339,7 +2473,71 @@ export function PanelContent({
         && !pinnedTail.includes(widget.type)) {
       setDraggingPinnableType(widget.type);
     }
-  }, [paginatedLayout, touch, widgetById, embedded, surface, singlePage, setDraggingPinnableType, pinnedTail]);
+  }, [paginatedLayout, allFiltered, activePageIndex, touch, widgetById, embedded, surface, singlePage, setDraggingPinnableType, pinnedTail]);
+
+  const renderTouchCell = (w: PanelWidget, panelDocked = false) => (
+    <ErrorBoundary key={w.id} label={w.type}>
+      <PanelTouchCell
+        widget={w}
+        deviceId={deviceId}
+        surface={surface}
+        deviceTouch={cellTouch}
+        panelDocked={panelDocked}
+        rearranging={touch.rearranging}
+        pressHint={!sheetMode && touch.pressedWidgetId === w.id}
+        dimmed={Boolean(contextMenuWidgetId) && contextMenuWidgetId !== w.id}
+        editorDockMotion={editorDockSupported && sheetMode === 'settings' && editorDockMotion?.widgetId === w.id ? editorDockMotion : null}
+        editorDockPortal={editorDockPortalEl}
+        dragOverlaySlot={dragOverlaySlot}
+        flash={flashedWidgets.has(w.id)}
+        entrance={entranceWidgets.has(w.id)}
+        isDragSource={activeDragId === w.id}
+        resizeMotion={!sheetMode && resizeMotionWidgetId === w.id}
+        selectedSlot={sheetMode === 'settings' && editingWidgetId === w.id && lookupApp(w.type)?.meta.usesSlotSelection ? selectedMonitoringSlot : undefined}
+        onSelectSlot={sheetMode === 'settings' && editingWidgetId === w.id && lookupApp(w.type)?.meta.usesSlotSelection ? setSelectedMonitoringSlot : undefined}
+        editView={sheetMode === 'settings' && editingWidgetId === w.id && lookupApp(w.type)?.meta.usesSlotSelection ? deckEditView : undefined}
+        onEditViewChange={sheetMode === 'settings' && editingWidgetId === w.id && lookupApp(w.type)?.meta.usesSlotSelection ? setDeckEditView : undefined}
+        onUpdate={(lookupApp(w.type)?.meta.persistsFromTile
+          || (sheetMode === 'settings' && editingWidgetId === w.id && lookupApp(w.type)?.meta.usesSlotSelection))
+          ? (cfg => updateWidgetConfig(w.id, cfg)) : undefined}
+        editorPreview={simulator}
+        clickthrough={embedded && surface === 'desktop' && Boolean(onSectionNavigate) && isDashboardClickthroughType(w.type)}
+        movable={dragEditable}
+        locked={lockedOf()}
+        lockActivationFor={lockActivationFor}
+        onLockDragChange={setLockDragging}
+        inert={restricted && !restrictedAllowsWidget(w.type)}
+        restricted={restricted}
+        onContextMenu={dragEditable && !(freeformActive && w.id === freeformId) ? e => touch.handleContextMenu(e, w) : (e => e.preventDefault())}
+        resizeSelected={freeformActive && w.id === freeformId}
+        cellPointers={!dragEditable ? noopCellPointers : freeformActive ? (w.id === freeformId ? freeformTapPointers : noopCellPointers) : touch.bindCellPointers(w)}
+        // Single-widget sim surfaces (Q-series) can't reach
+        // onCellTap via the pointer pipeline; a plain
+        // click opens the edit sheet from an iframe tap.
+        onSimulatorClick={simulator && !dragEditable ? () => onSimulatorWidgetClicked?.(w.id) : undefined}
+        // Device-page preview only: nothing else says a
+        // widget in the canvas is click-to-edit (NEX-6),
+        // so hovering one fades in a full-cell notice.
+        editHint={simulator && !touch.rearranging && !activeDragId && simulatorSelectedWidgetId !== w.id}
+        backgroundSplit={backgroundMenuEnabled && singleSurface ? splitOrientationOf(w) : undefined}
+        onEditBackground={backgroundMenuEnabled && singleSurface ? onSimulatorBackgroundMenu : undefined}
+        // Device-page preview only: hovering the widget
+        // marked immersive-on-load frames it and names
+        // the mark, so the canvas says which one opens.
+        immersiveOnLoad={simulator && isImmersiveOnLoadWidget(paginatedLayout, w.id)}
+        previewLayout={previewLayout}
+        onSectionNavigate={embedded && surface === 'desktop' ? onSectionNavigate : undefined}
+        onConfigureWidget={openWidgetSettings}
+        moreActions={showWidgetMoreActions({ embedded, surface, simulator, editable: dragEditable, busy: Boolean(sheetMode) || freeformActive || Boolean(activeDragId) || Boolean(dragArmedId) }) ? {
+          open: touch.ctxMenu?.widget.id === w.id,
+          onOpen: (x, y) => touch.openCtxMenu(w, x, y),
+          onClose: touch.closeCtxMenu,
+        } : undefined}
+        onEnterImmersiveWidget={canEnterImmersive && (!restricted || restrictedAllowsWidget(w.type)) && widgetSupportsImmersiveOnLoad(w.type, isLandscape)
+          ? (widget) => enterImmersive(widget.id) : undefined}
+      />
+    </ErrorBoundary>
+  );
 
   return (
     <PanelSkinScope scope={portalScope}>
@@ -2350,6 +2548,7 @@ export function PanelContent({
     <PanelImmersiveOpenProvider value={immersiveWidgetId !== null}>
     <PanelOpenWidgetProvider value={cellTapAction}>
     <PanelGaugeGradientProvider value={gaugeGradientValue}>
+    <PanelPagesProvider value={panelPagesValue}>
     <DeckInstanceProvider value={editingDeckInstanceId ? { instanceId: editingDeckInstanceId, value: sharedDeckInstance } : null}>
     <DndContext
       sensors={sensors}
@@ -2433,10 +2632,10 @@ export function PanelContent({
         }
         // No-op short-circuit: drop at source cell on the same page.
         if (preview === layoutForDrop) return;
-        // Prune empty pages (drag-rendered phantom page unless a widget
-        // landed on it, AND a source page this drag emptied - a blank
-        // middle page would otherwise persist in the pager).
-        setLayout(pruneEmptyPages(preview));
+        // Prune empty pages for page widgets (drag-rendered phantom page unless
+        // a widget landed on it, AND a source page this drag emptied). Moving a
+        // docked widget keeps all existing pages untouched.
+        setLayout(isWidgetDocked(layoutForDrop, activeId) ? preview : pruneEmptyPages(preview));
         // Drop-confirm ring at the widget's final cell (next frame, after the
         // new layout paints).
         requestAnimationFrame(() => {
@@ -2570,68 +2769,7 @@ export function PanelContent({
                         className={`${styles.grid} ${touch.rearranging ? styles.gridRearranging : ''}`}
                         style={customTextStyle}
                       >
-                        {page.widgets.map(w => (
-                          <ErrorBoundary key={w.id} label={w.type}>
-                            <PanelTouchCell
-                              widget={w}
-                              deviceId={deviceId}
-                              surface={surface}
-                              deviceTouch={cellTouch}
-                              rearranging={touch.rearranging}
-                              pressHint={!sheetMode && touch.pressedWidgetId === w.id}
-                              dimmed={Boolean(contextMenuWidgetId) && contextMenuWidgetId !== w.id}
-                              editorDockMotion={editorDockSupported && sheetMode === 'settings' && editorDockMotion?.widgetId === w.id ? editorDockMotion : null}
-                              editorDockPortal={editorDockPortalEl}
-                              dragOverlaySlot={dragOverlaySlot}
-                              flash={flashedWidgets.has(w.id)}
-                              entrance={entranceWidgets.has(w.id)}
-                              isDragSource={activeDragId === w.id}
-                              resizeMotion={!sheetMode && resizeMotionWidgetId === w.id}
-                              selectedSlot={sheetMode === 'settings' && editingWidgetId === w.id && lookupApp(w.type)?.meta.usesSlotSelection ? selectedMonitoringSlot : undefined}
-                              onSelectSlot={sheetMode === 'settings' && editingWidgetId === w.id && lookupApp(w.type)?.meta.usesSlotSelection ? setSelectedMonitoringSlot : undefined}
-                              editView={sheetMode === 'settings' && editingWidgetId === w.id && lookupApp(w.type)?.meta.usesSlotSelection ? deckEditView : undefined}
-                              onEditViewChange={sheetMode === 'settings' && editingWidgetId === w.id && lookupApp(w.type)?.meta.usesSlotSelection ? setDeckEditView : undefined}
-                              onUpdate={(lookupApp(w.type)?.meta.persistsFromTile
-                                || (sheetMode === 'settings' && editingWidgetId === w.id && lookupApp(w.type)?.meta.usesSlotSelection))
-                                ? (cfg => updateWidgetConfig(w.id, cfg)) : undefined}
-                              editorPreview={simulator}
-                              clickthrough={embedded && surface === 'desktop' && Boolean(onSectionNavigate) && isDashboardClickthroughType(w.type)}
-                              movable={dragEditable}
-                              locked={lockedOf()}
-                              lockActivationFor={lockActivationFor}
-                              onLockDragChange={setLockDragging}
-                              inert={restricted && !restrictedAllowsWidget(w.type)}
-                              restricted={restricted}
-                              onContextMenu={dragEditable && !(freeformActive && w.id === freeformId) ? e => touch.handleContextMenu(e, w) : (e => e.preventDefault())}
-                              resizeSelected={freeformActive && w.id === freeformId}
-                              cellPointers={!dragEditable ? noopCellPointers : freeformActive ? (w.id === freeformId ? freeformTapPointers : noopCellPointers) : touch.bindCellPointers(w)}
-                              // Single-widget sim surfaces (Q-series) can't reach
-                              // onCellTap via the pointer pipeline; a plain
-                              // click opens the edit sheet from an iframe tap.
-                              onSimulatorClick={simulator && !dragEditable ? () => onSimulatorWidgetClicked?.(w.id) : undefined}
-                              // Device-page preview only: nothing else says a
-                              // widget in the canvas is click-to-edit (NEX-6),
-                              // so hovering one fades in a full-cell notice.
-                              editHint={simulator && !touch.rearranging && !activeDragId && simulatorSelectedWidgetId !== w.id}
-                              backgroundSplit={backgroundMenuEnabled && singleSurface ? splitOrientationOf(w) : undefined}
-                              onEditBackground={backgroundMenuEnabled && singleSurface ? onSimulatorBackgroundMenu : undefined}
-                              // Device-page preview only: hovering the widget
-                              // marked immersive-on-load frames it and names
-                              // the mark, so the canvas says which one opens.
-                              immersiveOnLoad={simulator && isImmersiveOnLoadWidget(paginatedLayout, w.id)}
-                              previewLayout={previewLayout}
-                              onSectionNavigate={embedded && surface === 'desktop' ? onSectionNavigate : undefined}
-                              onConfigureWidget={openWidgetSettings}
-                              moreActions={showWidgetMoreActions({ embedded, surface, simulator, editable: dragEditable, busy: Boolean(sheetMode) || freeformActive || Boolean(activeDragId) || Boolean(dragArmedId) }) ? {
-                                open: touch.ctxMenu?.widget.id === w.id,
-                                onOpen: (x, y) => touch.openCtxMenu(w, x, y),
-                                onClose: touch.closeCtxMenu,
-                              } : undefined}
-                              onEnterImmersiveWidget={canEnterImmersive && (!restricted || restrictedAllowsWidget(w.type)) && widgetSupportsImmersiveOnLoad(w.type, isLandscape)
-                                ? (widget) => enterImmersive(widget.id) : undefined}
-                            />
-                          </ErrorBoundary>
-                        ))}
+                        {page.widgets.map(w => renderTouchCell(w, false))}
                         {cornerTarget && !activeDragId && !dragArmedId && page.widgets.some(w => w.id === cornerTarget.id) ? (
                           <FreeformResizeFrame
                             widget={page.widgets.find(w => w.id === cornerTarget.id) ?? cornerTarget}
@@ -2678,10 +2816,45 @@ export function PanelContent({
                     </>
                   )}
                 />
+                {dockedFiltered.length > 0 && (
+                  <div className={styles.dockLayer} data-panel-dock-layer="true">
+                    <div
+                      data-panel-grid
+                      className={`${styles.grid} ${touch.rearranging ? styles.gridRearranging : ''}`}
+                      style={customTextStyle}
+                    >
+                      {dockedFiltered.map(w => renderTouchCell(w, true))}
+                      {cornerTarget && !activeDragId && !dragArmedId && dockedFiltered.some(w => w.id === cornerTarget.id) ? (
+                        <FreeformResizeFrame
+                          widget={dockedFiltered.find(w => w.id === cornerTarget.id) ?? cornerTarget}
+                          label={t(freeformDef?.meta.i18nKey ?? '') || cornerTarget.type}
+                          hover={!freeformActive}
+                          touch={kioskBehavior && surfaceSupportsTouch(surface, deviceTouch)}
+                          room={cornerRooms ?? NO_ROOM}
+                          onBegin={beginResize}
+                          onUpdate={freeform.update}
+                          onStep={freeform.step}
+                          onEnd={endResize}
+                          onCancel={cancelResize}
+                          onExit={exitFreeform}
+                        />
+                      ) : null}
+                    </div>
+                  </div>
+                )}
                 </SortableContext>
                 </PanelOpaqueProvider>
+                {dockConflictMessage && !sheetMode && (
+                  <div className={styles.dockConflictBanner}>
+                    <Notice tone="warning" role="status">{dockConflictMessage}</Notice>
+                  </div>
+                )}
                 {pageCount > 1 && (
-                  <div className={styles.panelPageIndicatorPosition}>
+                  <div
+                    className={styles.panelPageIndicatorPosition}
+                    data-dock-offset={dockIndicatorRows > 0 ? 'true' : undefined}
+                    style={dockIndicatorRows > 0 ? { '--panel-dock-indicator-rows': dockIndicatorRows } as CSSProperties : undefined}
+                  >
                     <PanelPageIndicator
                       total={pageCount}
                       active={Math.min(activePageIndex, pageCount - 1)}
@@ -2824,6 +2997,8 @@ export function PanelContent({
             themeStyle={webkitSafePanelScale != null ? { ...panelThemeVars, '--panel-scale': webkitSafePanelScale, '--panel-chrome-scale': webkitSafeChromeScale ?? webkitSafePanelScale } as CSSProperties : panelThemeVars}
             onResize={size => resizeWidget(ctxWidget.id, size, { animateFromContextMenu: true })}
             onResizeMode={canResizeType(ctxWidget.type, lockedOf()) ? () => setFreeformId(ctxWidget.id) : undefined}
+            docked={dockAvailable ? isWidgetDocked(paginatedLayout, ctxWidget.id) : undefined}
+            onToggleDock={dockAvailable ? () => toggleDockWidget(ctxWidget.id) : undefined}
             // The preview edits in the device page's settings pane, as a plain click does.
             onEdit={() => (simulator ? onSimulatorWidgetClicked?.(ctxWidget.id) : openWidgetSettings(ctxWidget, ctxPoint))}
             onRemove={() => removeWidget(ctxWidget.id)}
@@ -2911,6 +3086,10 @@ export function PanelContent({
           transposedTile={transposedTile}
           touchPanelChrome={touchPanelChrome}
           editingWidget={sheetMode === 'settings' ? editingWidget : null}
+          dockAvailable={dockAvailable && editingWidget !== null}
+          docked={editingWidget !== null && isWidgetDocked(paginatedLayout, editingWidget.id)}
+          onToggleDock={editingWidget !== null ? () => toggleDockWidget(editingWidget.id) : undefined}
+          dockConflict={dockConflictMessage}
           immersiveOnLoadAvailable={editingImmersiveOnLoadAvailable}
           immersiveOnLoad={editingImmersiveOnLoad}
           onImmersiveOnLoadChange={on => { if (editingWidget) setImmersiveOnLoad(editingWidget.id, on); }}
@@ -3071,6 +3250,7 @@ export function PanelContent({
       </DragOverlay>
     </DndContext>
     </DeckInstanceProvider>
+    </PanelPagesProvider>
     </PanelGaugeGradientProvider>
     </PanelOpenWidgetProvider>
     </PanelImmersiveOpenProvider>

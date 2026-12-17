@@ -7,7 +7,7 @@ import {
 import { useMultiplex, useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { useUndoRedo } from '../../../hooks/useUndoRedo';
 import { makePresetDeckTarget, type DeckTarget } from './deckTarget';
-import { AUTO_SAVE_DEBOUNCE_MS, emptyDeck, normalizeDeckConfig } from './deckLayout';
+import { AUTO_SAVE_DEBOUNCE_MS, emptyDeck, normalizeDeckConfig, swapSlots, updateSlotAt } from './deckLayout';
 import type { DeckConfig } from './types';
 
 const MAX_UNDO_DEPTH = 50;
@@ -42,6 +42,8 @@ export interface UseDeckInstanceResult {
   presets: DeckPresetSummary[];
   /** Editing target bound to the active preset's authored grid, or null before it loads. */
   target: DeckTarget | null;
+  /** Editing target bound to this widget instance's page-switcher extra keys (page 0, no overflow chunking). */
+  pageSwitcherTarget: DeckTarget | null;
   loaded: boolean;
   error: boolean;
   retry: () => void;
@@ -157,6 +159,12 @@ function useOwnDeckInstance(
     if (!inst) { setLoadError(true); return; }
     setInstance(normalizeInstance(inst));
     setPresets(list);
+    if (!inst.activePresetId) {
+      presetIdRef.current = null;
+      setPreset(null);
+      setLoadError(false);
+      return;
+    }
     const full = await getDeckPreset(inst.activePresetId);
     if (instanceIdRef.current !== instanceId) return;
     if (!full) { setLoadError(true); return; }
@@ -192,16 +200,41 @@ function useOwnDeckInstance(
   // response landing after a newer edit has already been scheduled (and
   // possibly already resolved).
   const pendingPutRef = useRef<{ timer: ReturnType<typeof setTimeout>; run: () => void; grow?: { cols: number; rows: number } } | null>(null);
+  const pendingPageSwitcherPutRef = useRef<{ timer: ReturnType<typeof setTimeout>; run: () => void } | null>(null);
   const generationRef = useRef(0);
+  const pageSwitcherGenRef = useRef(0);
 
   const flushPending = useCallback(() => {
     const pending = pendingPutRef.current;
-    if (!pending) return;
-    clearTimeout(pending.timer);
-    pendingPutRef.current = null;
-    pending.run();
+    if (pending) {
+      clearTimeout(pending.timer);
+      pendingPutRef.current = null;
+      pending.run();
+    }
+    const pendingPs = pendingPageSwitcherPutRef.current;
+    if (pendingPs) {
+      clearTimeout(pendingPs.timer);
+      pendingPageSwitcherPutRef.current = null;
+      pendingPs.run();
+    }
   }, []);
   useEffect(() => flushPending, [flushPending]);
+
+  const commitPageSwitcherDeck = useCallback((next: DeckConfig) => {
+    if (!instanceId) return;
+    setInstance(prev => (prev ? { ...prev, pageSwitcherDeck: next } : prev));
+    if (pendingPageSwitcherPutRef.current) clearTimeout(pendingPageSwitcherPutRef.current.timer);
+    const gen = ++pageSwitcherGenRef.current;
+    const targetId = instanceId;
+    const run = () => {
+      pendingPageSwitcherPutRef.current = null;
+      void updateDeckInstance(targetId, { pageSwitcherDeck: next }).then(updated => {
+        if (pageSwitcherGenRef.current !== gen || instanceIdRef.current !== targetId || !updated) return;
+        setInstance(normalizeInstance(updated));
+      });
+    };
+    pendingPageSwitcherPutRef.current = { timer: setTimeout(run, AUTO_SAVE_DEBOUNCE_MS), run };
+  }, [instanceId]);
 
   const schedulePut = useCallback((presetId: string, deck: DeckConfig, grow?: { cols: number; rows: number }) => {
     // A later edit in the same debounce burst re-derives `grow` against the
@@ -299,6 +332,45 @@ function useOwnDeckInstance(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset, kind, commitDeck, instanceGrid.cols, instanceGrid.rows, instanceGrid.dials, instanceGrid.pageNav]);
 
+  // Direct DeckTarget for page-switcher extra keys (never fitToGrid-chunked, so
+  // slot indices stay 1:1 with PanelDeckRoutes.ResolveAction even across widget resizes).
+  const pageSwitcherTarget = useMemo<DeckTarget | null>(() => {
+    if (!instance) return null;
+    const config = normalizeDeckConfig(instance.pageSwitcherDeck ?? emptyDeck());
+    const keyCount = instanceGrid.cols * instanceGrid.rows;
+    const rootCountFor = (...indices: number[]) =>
+      Math.max(keyCount, config.pages[0]?.slots.length ?? 0, ...indices.map(i => i + 1));
+    return {
+      kind: 'widget',
+      cols: instanceGrid.cols,
+      rows: instanceGrid.rows,
+      keyCount,
+      config,
+      updateSlot(page, folderPath, slotIndex, next) {
+        const rootLen = rootCountFor(folderPath.length === 0 ? slotIndex : folderPath[0]);
+        commitPageSwitcherDeck(updateSlotAt(config, page, folderPath, slotIndex, next, d => (d === 0 ? rootLen : keyCount)));
+      },
+      swapSlots(page, folderPath, from, to) {
+        const rootLen = folderPath.length === 0
+          ? rootCountFor(from, to)
+          : rootCountFor(folderPath[0]);
+        const next = swapSlots(config, page, folderPath, from, to, d => (d === 0 ? rootLen : keyCount));
+        if (next !== config) commitPageSwitcherDeck(next);
+      },
+      dialCount: 0,
+      updateDial() {},
+      swapDials() {},
+      addPage: () => -1,
+      authoredPageStarts: [0],
+      removePage: p => p,
+      removePageKeyCount: () => 0,
+      authoredPageCount: 1,
+      setTitleDefault(next) {
+        commitPageSwitcherDeck({ ...config, defaultTitleStyle: next });
+      },
+    };
+  }, [instance, instanceGrid.cols, instanceGrid.rows, commitPageSwitcherDeck]);
+
   const setMode = useCallback((mode: DeckInstanceMode) => {
     if (!instanceId) return;
     let previousMode: DeckInstanceMode | undefined;
@@ -380,8 +452,11 @@ function useOwnDeckInstance(
     }
     if (frame.kind === 'active' && frame.instanceId === instanceId && frame.instance) {
       const nextInstance = normalizeInstance(frame.instance);
-      setInstance(nextInstance);
-      if (nextInstance.activePresetId !== presetIdRef.current) {
+      // Skip stomping a newer local pageSwitcherDeck edit still in its debounce window.
+      setInstance(prev => (pendingPageSwitcherPutRef.current && prev
+        ? { ...nextInstance, pageSwitcherDeck: prev.pageSwitcherDeck }
+        : nextInstance));
+      if (nextInstance.activePresetId && nextInstance.activePresetId !== presetIdRef.current) {
         closeBurst();
         undoRedo.reset();
         void getDeckPreset(nextInstance.activePresetId).then(full => {
@@ -398,7 +473,8 @@ function useOwnDeckInstance(
     preset,
     presets,
     target,
-    loaded: preset !== null || loadError,
+    pageSwitcherTarget,
+    loaded: preset !== null || instance?.mode === 'pageSwitcher' || loadError,
     error: loadError,
     retry,
     setMode,

@@ -1,4 +1,5 @@
 import { panelHostAvailable } from './device/panelHostBridge';
+import type { DeckIcon } from './widgets/deck/types';
 
 // Canonical shape for the panel widget engine. Mirrors
 // nexus-service/Models/Panel/PanelLayoutDto.cs. Keep in sync.
@@ -176,6 +177,10 @@ export function isSingleWidgetSurface(surface: PanelSurface): boolean {
 export function surfaceAllowsPages(surface: PanelSurface, deviceTouch?: boolean, displayBound = false, genericDisplay = false): boolean {
   if (genericSinglePage(genericDisplay, surface, deviceTouch)) return false;
   return surfaceSupportsTouch(surface, deviceTouch) || (displayBound && !isSingleWidgetSurface(surface));
+}
+
+export function surfaceAllowsDock(surface: PanelSurface, deviceTouch?: boolean, displayBound = false, genericDisplay = false): boolean {
+  return surface !== 'desktop' && !isSingleWidgetSurface(surface) && surfaceAllowsPages(surface, deviceTouch, displayBound, genericDisplay);
 }
 
 // A mouse-only generic display keeps one page and no tap-to-immersive; a touch one swipes and taps like any touch panel.
@@ -564,6 +569,7 @@ export interface PanelWidget {
 export interface PanelPage {
   id: string;
   label?: string;
+  icon?: DeckIcon;
   widgets: PanelWidget[];
 }
 
@@ -584,6 +590,8 @@ export interface PanelLayout {
   layoutSchemaVersion: number;
   surface: PanelSurface;
   pages: PanelPage[];
+  // Widgets pinned across every page; their cells are reserved on every page.
+  docked?: PanelWidget[];
   activePageId?: string;
   // Single-widget surfaces (Q-series) show one widget at a time; swapping which
   // widget is shown would otherwise discard the outgoing one's config. This
@@ -599,4 +607,13 @@ export interface PanelLayout {
   // sets it is only reachable there, so normalizePanelLayout drops an id that
   // names no first-page widget rather than stranding it.
   immersiveOnLoadWidgetId?: string;
+}
+
+export function isWidgetDocked(layout: PanelLayout, widgetId: string): boolean {
+  return Boolean(layout.docked?.some(w => w.id === widgetId));
+}
+
+export function allLayoutWidgets(layout: PanelLayout): PanelWidget[] {
+  const pageWidgets = layout.pages.flatMap(p => p.widgets);
+  return layout.docked && layout.docked.length > 0 ? [...pageWidgets, ...layout.docked] : pageWidgets;
 }

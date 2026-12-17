@@ -165,19 +165,32 @@ export function normalizePanelLayout(layout: PanelLayout, surface: PanelSurface,
     ),
   }));
 
+  const reconciledDocked = layout.docked
+    ? reconcileAppsAgainstRegistry(
+      layout.docked.filter(widget => !REMOVED_WIDGET_TYPES.has(widget.type)),
+      surface,
+      deviceTouch,
+      forcedGrid,
+      displayBound,
+      transposedTile,
+    )
+    : undefined;
+
   // Single-widget surface invariant: collapse to one page, one widget,
   // snapped to the surface's allowed size. The earlier reconciliation
   // pass has already normalized each widget's size via
   // normalizePanelWidgetSizeForSurface, so we just keep the first
   // surviving widget across all pages.
   let finalPages = reconciledPages;
+  let finalDocked = reconciledDocked && reconciledDocked.length > 0 ? reconciledDocked : undefined;
   if (isSingleWidgetSurface(surface)) {
-    const firstWidget = reconciledPages.flatMap(p => p.widgets)[0];
+    const firstWidget = reconciledPages.flatMap(p => p.widgets)[0] ?? reconciledDocked?.[0];
     const firstPageId = reconciledPages[0]?.id;
     finalPages = [{
       id: firstPageId ?? '',
       widgets: firstWidget ? [{ ...firstWidget, col: 0, row: 0 }] : [],
     }];
+    finalDocked = undefined;
   }
 
   // Drop a mark whose widget is gone from the layout entirely; anything else is
@@ -188,7 +201,10 @@ export function normalizePanelLayout(layout: PanelLayout, surface: PanelSurface,
   // destroy it in the window before a monitor's `deviceTouch` has loaded.
   const immersiveOnLoadWidgetId =
     layout.immersiveOnLoadWidgetId !== undefined
-    && finalPages.some(page => page.widgets.some(w => w.id === layout.immersiveOnLoadWidgetId))
+    && (
+      finalPages.some(page => page.widgets.some(w => w.id === layout.immersiveOnLoadWidgetId))
+      || (finalDocked?.some(w => w.id === layout.immersiveOnLoadWidgetId) ?? false)
+    )
       ? layout.immersiveOnLoadWidgetId
       : undefined;
 
@@ -203,10 +219,13 @@ export function normalizePanelLayout(layout: PanelLayout, surface: PanelSurface,
     cursor: layout.widgetPlaylist.cursor && REMOVED_WIDGET_TYPES.has(layout.widgetPlaylist.cursor.type) ? undefined : layout.widgetPlaylist.cursor,
   };
 
+  const { docked: _omitDocked, ...layoutRest } = layout;
+  void _omitDocked;
   return {
-    ...layout,
+    ...layoutRest,
     surface,
     pages: finalPages,
+    ...(finalDocked ? { docked: finalDocked } : {}),
     immersiveOnLoadWidgetId,
     ...(rememberedConfigs ? { singleWidgetConfigs: rememberedConfigs } : {}),
     ...(widgetPlaylist ? { widgetPlaylist } : {}),

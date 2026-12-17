@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { History } from 'lucide-react';
+import { History, Layers } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { useToastSafe } from '../../../components/common/Toast/Toast';
 import { PresetToolbar } from '../../../components/common/PresetToolbar/PresetToolbar';
@@ -24,18 +24,22 @@ export function deckPresetDisplayName(preset: { name: string; templateId?: strin
   return seeded && preset.name === seeded.name ? t(seeded.key) : preset.name;
 }
 
-/** Mode to send with a preset activation: picking a preset leaves Recent Apps. */
+/** Mode to send with a preset activation: picking a preset leaves built-in modes. */
 export function modeOnPick(deck: Pick<UseDeckInstanceResult, 'instance'>): DeckInstanceMode | undefined {
-  return deck.instance?.mode === 'recentApps' ? 'custom' : undefined;
+  const mode = deck.instance?.mode;
+  return mode === 'recentApps' || mode === 'pageSwitcher' ? 'custom' : undefined;
 }
 
 const RECENT_APPS_ID = 'recentApps';
+const PAGE_SWITCHER_ID = 'pageSwitcher';
 const IMPORT_RETRY_TOAST_MS = 15000;
 
 export interface DeckPresetToolbarProps {
   deck: UseDeckInstanceResult;
   /** PUT /deck/presets/{id}/apps, DELETE and the file routes are LocalhostOnly; false hides the controls that drive them. */
   desktopActions: boolean;
+  /** Offers the built-in Page switcher mode (Deck widgets on a multi-page panel). */
+  allowPageSwitcher?: boolean;
   /** Renders as the page-header rail (ViewHeader's tabActions slot). */
   rail?: boolean;
   /** Activates a preset through the host's own reset (StreamDeckDevicePage also clears its page/folder/selection/live tiles). `mode` is set in the same write. */
@@ -56,11 +60,12 @@ export interface DeckPresetToolbarProps {
  * bound preset whenever its app is in focus, in every mode but Recent Apps.
  */
 export function DeckPresetToolbar({
-  deck, desktopActions, rail, activatePreset, onDelete, onUndo, onRedo, onReset, onImport, onImportStarters,
+  deck, desktopActions, allowPageSwitcher = false, rail, activatePreset, onDelete, onUndo, onRedo, onReset, onImport, onImportStarters,
 }: DeckPresetToolbarProps) {
   const { t } = useTranslation();
   const toast = useToastSafe();
   const recentApps = deck.instance?.mode === 'recentApps';
+  const pageSwitcher = deck.instance?.mode === 'pageSwitcher';
   // Snapshot taken on open: an app focus can switch the active preset while the modal is up.
   const [appsTarget, setAppsTarget] = useState<{ id: string; name: string; apps: PresetApp[] } | null>(null);
   const importFileInputRef = useRef<HTMLInputElement>(null);
@@ -133,9 +138,14 @@ export function DeckPresetToolbar({
         presets={deck.presets.map(p => ({ id: p.id, name: deckPresetDisplayName(p, t), hasApps: !!p.apps?.length }))}
         activeId={activeId}
         presetCount={deck.presets.length}
-        builtins={[{ id: RECENT_APPS_ID, label: t('panel.settings.deck.mode.recentApps'), icon: <History size={14} aria-hidden /> }]}
-        activeBuiltinId={recentApps ? RECENT_APPS_ID : null}
-        onSelectBuiltin={() => deck.setMode('recentApps')}
+        builtins={[
+          { id: RECENT_APPS_ID, label: t('panel.settings.deck.mode.recentApps'), icon: <History size={14} aria-hidden /> },
+          ...(allowPageSwitcher
+            ? [{ id: PAGE_SWITCHER_ID, label: t('panel.settings.deck.mode.pageSwitcher'), icon: <Layers size={14} aria-hidden /> }]
+            : []),
+        ]}
+        activeBuiltinId={recentApps ? RECENT_APPS_ID : pageSwitcher ? PAGE_SWITCHER_ID : null}
+        onSelectBuiltin={id => deck.setMode(id as DeckInstanceMode)}
         onLoad={pick}
         createFailedKey="panel.settings.deck.presets.createFailed"
         onCreate={(name, { fresh }) => deck.createPreset(name, pick, fresh || !activeId ? { fresh: true } : { copyOfPresetId: activeId })}
@@ -147,8 +157,8 @@ export function DeckPresetToolbar({
         onImportStarters={onImportStarters}
         onExport={desktopActions ? id => void exportDeckPreset(id) : undefined}
         onImportFile={desktopActions ? () => importFileInputRef.current?.click() : undefined}
-        // Recent Apps has no editable layout, so its history stays out of the way.
-        showHistory={!recentApps}
+        // Built-in dynamic modes don't edit a preset's undo history.
+        showHistory={!recentApps && !pageSwitcher}
         canUndo={deck.canUndo}
         canRedo={deck.canRedo}
         onUndo={onUndo}
