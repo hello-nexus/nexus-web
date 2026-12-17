@@ -1,17 +1,17 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { usePageSync } from './usePageSync';
-import { activatePageOf, pruneEmptyPages } from './panelLayoutOps';
+import { activatePageOf, BLANK_PAGE_ID, pruneEmptyPages } from './panelLayoutOps';
 import type { PanelLayout, PanelWidget } from '../types';
 
 const layoutOf = (ids: string[], activePageId?: string): PanelLayout => ({
   layoutSchemaVersion: 2, surface: 'y70', pages: ids.map(id => ({ id, widgets: [] })), activePageId,
 });
 
-function mount(layout: PanelLayout) {
+function mount(layout: PanelLayout, setLayout = vi.fn()) {
   return renderHook(
     (p: { layout: PanelLayout; pageDragging?: boolean }) => usePageSync({
-      loaded: true, kioskBehavior: true, paginatedLayout: p.layout, layout: p.layout, setLayout: vi.fn(),
+      loaded: true, kioskBehavior: true, paginatedLayout: p.layout, layout: p.layout, setLayout,
       pageCount: p.layout.pages.length + 1, pageDragging: p.pageDragging ?? false, blankPageIndex: p.layout.pages.length,
     }),
     { initialProps: { layout } },
@@ -59,6 +59,44 @@ describe('usePageSync when the page list changes', () => {
     rerender({ layout: dropped });
     expect(dropped.activePageId).toBe('C');
     expect(result.current.activePageIndex).toBe(1);
+  });
+});
+
+describe('usePageSync when a drag ends without a drop', () => {
+  const dragTo = (index: number, layout = layoutOf(['A', 'B', 'C'], 'A')) => {
+    const setLayout = vi.fn();
+    const { result, rerender } = mount(layout, setLayout);
+    rerender({ layout, pageDragging: true });
+    act(() => result.current.setActivePageIndex(index));
+    rerender({ layout, pageDragging: false });
+    return { result, setLayout };
+  };
+
+  it('stores the page edge-advance left on screen, so page keys step from it', () => {
+    const { result, setLayout } = dragTo(1);
+    expect(result.current.activePageIndex).toBe(1);
+    expect(setLayout).toHaveBeenLastCalledWith(expect.objectContaining({ activePageId: 'B' }));
+  });
+
+  it('stores the blank page when the drag ended on it', () => {
+    const { setLayout } = dragTo(3);
+    expect(setLayout).toHaveBeenLastCalledWith(expect.objectContaining({ activePageId: BLANK_PAGE_ID }));
+  });
+
+  it('writes nothing when the drag ends on the page it started from', () => {
+    const { setLayout } = dragTo(0);
+    expect(setLayout).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing when the drop already stored the landing page', () => {
+    const setLayout = vi.fn();
+    const before = layoutOf(['A', 'B'], 'A');
+    const { result, rerender } = mount(before, setLayout);
+    rerender({ layout: before, pageDragging: true });
+    act(() => result.current.setActivePageIndex(1));
+    rerender({ layout: layoutOf(['A', 'B'], 'B'), pageDragging: false });
+    expect(result.current.activePageIndex).toBe(1);
+    expect(setLayout).not.toHaveBeenCalled();
   });
 });
 

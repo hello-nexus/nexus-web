@@ -98,11 +98,9 @@ export function usePageSync(params: {
     if (idx >= 0 && idx !== activePageIndex) setActivePageIndex(idx);
   }, [loaded, kioskBehavior, paginatedLayout, layout, pageDragging, activePageIndex, setLayout, blankPageIndex, shownPageIds]);
 
-  // Persist a user-driven page change (swipe) into the layout so other clients
-  // follow. Carries the new index from the pager so it never reads a stale
-  // render value, and marks it seen so the honor effect won't echo it back.
-  const handlePageChange = useCallback((idx: number) => {
-    setActivePageIndex(idx);
+  // Persist a user-driven page change into the layout so other clients follow,
+  // and mark it seen so the honor effect won't echo it back.
+  const storePage = useCallback((idx: number) => {
     const pages = shownPageIds ? shownPageIds.map(id => ({ id })) : paginatedLayout.pages;
     if (pages.length <= 1 && blankPageIndex < 0) return;
     const id = idx === blankPageIndex ? BLANK_PAGE_ID : pages[Math.min(Math.max(idx, 0), pages.length - 1)]?.id;
@@ -110,6 +108,24 @@ export function usePageSync(params: {
     lastSeenPageIdRef.current = id;
     if (layout.activePageId !== id) setLayout({ ...layout, activePageId: id });
   }, [paginatedLayout, layout, setLayout, blankPageIndex, shownPageIds]);
+
+  // A swipe carries the new index from the pager so it never reads a stale render value.
+  const handlePageChange = useCallback((idx: number) => {
+    setActivePageIndex(idx);
+    storePage(idx);
+  }, [storePage]);
+
+  // Edge-advance moves only the local index; a drag that ends without a drop stores the page it left on screen.
+  const dragStartIndexRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (pageDragging) {
+      dragStartIndexRef.current ??= activePageIndex;
+      return;
+    }
+    const start = dragStartIndexRef.current;
+    dragStartIndexRef.current = null;
+    if (loaded && start !== null && start !== activePageIndex) storePage(activePageIndex);
+  }, [pageDragging, activePageIndex, loaded, storePage]);
 
   return { activePageIndex, setActivePageIndex, activePageIndexRef, pageCountRef, handlePageChange };
 }
