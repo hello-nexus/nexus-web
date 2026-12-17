@@ -6,6 +6,7 @@ import { resolveAuthWs, resolveHttp } from '../../api/service';
 import type { CbMessage } from '../../assist/shared/cobrowseCodec';
 import { createAssetPipeline } from './assets';
 import { startAttribution } from './attribution';
+import { setCanvasDrawnListener } from '../../lib/canvasDrawnHook';
 import { createCanvasSampler, grabCanvas, hookAnimationFrames } from './canvasSampler';
 import { watchDownloads } from './downloads';
 import { createRepOverlay } from './overlay';
@@ -75,6 +76,7 @@ export function startCustomerCobrowse(deps: CobrowseSessionDeps = {}): () => voi
       pointer: () => pointer,
     });
     const undoFrames = hookAnimationFrames(() => sampler.tick());
+    const undoDrawn = setCanvasDrawnListener((canvas) => sampler.drawn(canvas));
     const samplerTimer = window.setInterval(() => sampler.tick(), SAMPLER_TICK_MS);
 
     void startRecorder({ send, pipeline }).then((started) => {
@@ -96,6 +98,7 @@ export function startCustomerCobrowse(deps: CobrowseSessionDeps = {}): () => voi
     teardown = () => {
       window.clearInterval(samplerTimer);
       undoFrames();
+      undoDrawn();
       sampler.destroy();
       recorder?.stop();
       recorder = null;

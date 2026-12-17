@@ -57,6 +57,20 @@ describe('canvas sampler', () => {
     expect(count(2)).toBeGreaterThan(0);
   });
 
+  it('samples an announced canvas at its draw and leaves it out of the generic ticks', async () => {
+    const canvas = makeCanvas(800, 600, ids, 1);
+    const grabs: string[] = [];
+    const sampler = build(() => { grabs.push('grab'); return frame(); });
+    clock = 1000;
+    sampler.drawn(canvas);
+    expect(grabs).toHaveLength(1);
+    await run(500, sampler);
+    expect(grabs).toHaveLength(1);
+    clock += 200;
+    sampler.drawn(canvas);
+    expect(grabs).toHaveLength(2);
+  });
+
   it('skips canvases that are offscreen, hidden, masked or unknown to the recorder', async () => {
     const off = makeCanvas(100, 100, ids, 1);
     off.getBoundingClientRect = () => ({ left: 0, top: -500, right: 100, bottom: -400, width: 100, height: 100, x: 0, y: -500, toJSON() {} });

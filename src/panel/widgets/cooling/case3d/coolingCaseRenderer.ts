@@ -16,6 +16,7 @@ import { DEV_TOOLS } from '../../../../lib/devTools';
 import { FlowLayer, type FlowColors, type FlowOptions } from '../../../../lib/cooling/flow/flowLayer';
 import type { FlowInput } from '../../../../lib/cooling/flow/gridScene';
 import { NO_TEMPS, type ComponentTemps, type HeatAnchor } from '../../../../lib/cooling/flow/heatModel';
+import { notifyCanvasDrawn } from '../../../../lib/canvasDrawnHook';
 
 
 export interface CaseSceneState {
@@ -227,6 +228,7 @@ export function createCaseRenderer(canvas: HTMLCanvasElement, onPick: PickHandle
     }
     flowLayer?.frame(now, camera, canvas.clientHeight);
     renderer.render(scene, camera);
+    notifyCanvasDrawn(canvas);
     projectAnchors();
     // Particles keep moving after the solver settles; the loop runs only while the tab is visible.
     if ((flowLayer?.active || rotors.some(r => r.rpm > 0)) && !document.hidden && onScreen) requestRender();

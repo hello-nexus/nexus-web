@@ -1,10 +1,11 @@
 // Canvas and WebGL boxes are not DOM, so the recorder cannot mirror them. Visible canvases
 // are sampled here instead and sent as capped image frames, latest wins.
 //
-// A WebGL buffer without preserveDrawingBuffer is only readable in the task that drew it, so
-// the sampler runs right after every requestAnimationFrame callback while a session is
-// watched. A read that comes back empty means the canvas has not drawn yet this frame; it
-// is skipped and tried again on the next callback.
+// A WebGL buffer without preserveDrawingBuffer is only readable in the task that drew it.
+// Renderers announce each draw through drawn(), which copies that canvas on the spot; such a
+// canvas is never sampled from the generic ticks, which run outside its draw and read black.
+// Other canvases are sampled after every requestAnimationFrame callback. A read that comes
+// back empty means the canvas has not drawn yet this frame; it is skipped and tried again.
 
 import type { CbMessage } from '../../assist/shared/cobrowseCodec';
 
@@ -45,6 +46,8 @@ export interface CanvasSamplerDeps {
 export interface CanvasSampler {
   /** Call right after a frame's drawing ran, and on a timer for canvases that draw outside frames. */
   tick(): void;
+  /** A renderer finished drawing this canvas just now. */
+  drawn(canvas: HTMLCanvasElement): void;
   destroy(): void;
 }
 
@@ -67,6 +70,7 @@ export function createCanvasSampler(deps: CanvasSamplerDeps): CanvasSampler {
   const retryAt = new WeakMap<HTMLCanvasElement, number>();
   const emptyStreak = new WeakMap<HTMLCanvasElement, number>();
   const inFlight = new WeakSet<HTMLCanvasElement>();
+  const announced = new WeakSet<HTMLCanvasElement>();
   let shown: HTMLCanvasElement[] = [];
   let primary: HTMLCanvasElement | null = null;
   let refreshedAt = Number.NEGATIVE_INFINITY;
@@ -111,7 +115,14 @@ export function createCanvasSampler(deps: CanvasSamplerDeps): CanvasSampler {
       if (destroyed || document.hidden || !deps.canSend()) return;
       const t = now();
       if (t - refreshedAt >= REFRESH_MS) refresh(t);
-      for (const canvas of shown) sample(canvas, t);
+      for (const canvas of shown) if (!announced.has(canvas)) sample(canvas, t);
+    },
+    drawn(canvas) {
+      if (destroyed || document.hidden || !deps.canSend()) return;
+      announced.add(canvas);
+      const t = now();
+      if (t - refreshedAt >= REFRESH_MS) refresh(t);
+      if (shown.includes(canvas)) sample(canvas, t);
     },
     destroy() {
       destroyed = true;
