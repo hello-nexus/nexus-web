@@ -8,7 +8,6 @@ import { authFetchWithStatus } from '../api/service';
 export const COBROWSE_TOPIC = 'assist/cobrowse';
 const FLUSH_MS = 80;
 const CHUNK_CHARS = 60_000;
-const REP_MARK_MS = 1500;
 
 interface TopicSource {
   subscribe(topic: string, listener: (data: unknown) => void): void;
@@ -21,7 +20,8 @@ type RepInput =
   | { k: 'w'; x: number; y: number; dx: number; dy: number }
   | { k: 'key'; key: string; code?: string; ctrl?: boolean; shift?: boolean; alt?: boolean; meta?: boolean };
 
-let repMarkUntil = 0;
+// True while rep input is being dispatched, until the next microtask: background polls stay unmarked.
+let repMarking = false;
 // Set once the rep's replay asked for the page; a restarted recorder then starts at once.
 let repWatching = false;
 
@@ -35,7 +35,7 @@ function patchFetchOnce(): void {
   fetchPatched = true;
   const original = window.fetch.bind(window);
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
-    if (performance.now() < repMarkUntil) {
+    if (repMarking) {
       try {
         const url = new URL(input instanceof Request ? input.url : String(input), location.href);
         if (url.origin === location.origin) {
@@ -167,7 +167,8 @@ export function startCustomerCobrowse(topics: TopicSource): () => void {
       else startRecording();
       return;
     }
-    repMarkUntil = performance.now() + REP_MARK_MS;
+    repMarking = true;
+    queueMicrotask(() => { repMarking = false; });
     if (msg.k === 'key') {
       const target = document.activeElement ?? document.body;
       const init = { key: msg.key, code: msg.code ?? '', ctrlKey: !!msg.ctrl, shiftKey: !!msg.shift, altKey: !!msg.alt, metaKey: !!msg.meta, bubbles: true, cancelable: true, composed: true };
@@ -227,6 +228,6 @@ export function startCustomerCobrowse(topics: TopicSource): () => void {
     window.clearInterval(flushTimer);
     window.clearInterval(statsTimer);
     cursor.remove();
-    repMarkUntil = 0;
+    repMarking = false;
   };
 }
