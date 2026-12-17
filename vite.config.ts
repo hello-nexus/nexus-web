@@ -332,10 +332,53 @@ function serviceLocaleFilterPlugin(): Plugin {
   }
 }
 
+// rrweb 2.4.0 pre-bundles rrweb-snapshot and rrdom, each embedding a full CJS
+// copy of PostCSS followed by bare top-level property reads that look
+// side-effectful to Rolldown. Copy 2 (rrdom) is never referenced anywhere;
+// copy 1 (rrweb-snapshot) is only used by replay-only adaptCssForReplay().
+// Removing those bare no-op reads and marking the lazy CJS factories pure lets
+// Rolldown drop both copies from the record-only service bundle (and dead copy
+// 2 from standalone builds) without touching node_modules or breaking Replayer.
+function rrwebTreeshakePostcssPlugin(): Plugin {
+  const barePostcssRead = /^[ \t]*import_postcss(?:\$\d+)?\.default(?:\.\w+)?;[ \t]*$/gm
+  const postcssInit = /^(var import_postcss(?:\$\d+)? = \/\* @__PURE__ \*\/ __toESM(?:\$\d+)?\()(\(\/\* @__PURE__ \*\/ __commonJSMin(?:\$\d+)?\()/gm
+  const postcssDefaultRead = /^var postcss_default = import_postcss\$1\.default;$/gm
+  return {
+    name: 'nexus-rrweb-treeshake-postcss',
+    apply: 'build',
+    transform(code, id) {
+      const normalized = id.split('?')[0].replace(/\\/g, '/')
+      if (!normalized.endsWith('/node_modules/rrweb/dist/rrweb.js')) return null
+      let next = code.replace(barePostcssRead, '')
+      // Annotate the CJS wrapper call `((__commonJSMin(...))())` as pure so
+      // Rolldown can eliminate the unreferenced PostCSS factory cleanly.
+      next = next.replace(postcssInit, '$1/* @__PURE__ */ $2')
+      // Inline the default getter at its single call site inside adaptCssForReplay
+      // so the top-level property read does not retain import_postcss$1 when
+      // adaptCssForReplay itself is tree-shaken.
+      if (postcssDefaultRead.test(next)) {
+        next = next.replace(postcssDefaultRead, '')
+        next = next.replace(/\bpostcss_default\b/g, 'import_postcss$1.default')
+      }
+      return { code: next, map: null }
+    },
+    generateBundle(_options, bundle) {
+      if (!isServiceBuild) return
+      for (const item of Object.values(bundle)) {
+        if (item.type !== 'chunk' || !item.fileName.includes('rrweb')) continue
+        if (item.code.includes('CssSyntaxError') || item.code.includes('LazyResult')) {
+          this.error(`Dead PostCSS code survived in service chunk ${item.fileName}`)
+        }
+      }
+    },
+  }
+}
+
 export default defineConfig({
   plugins: [
     react(),
     webBuildInfoPlugin(),
+    rrwebTreeshakePostcssPlugin(),
     ...(isServiceBuild ? [serviceLocaleFilterPlugin()] : []),
     ...(!isServiceBuild ? [assistSriAndManifestPlugin()] : []),
     ...(releaseSourcemaps ? [moveSourcemapsOutOfDist()] : []),
