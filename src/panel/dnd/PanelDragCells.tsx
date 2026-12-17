@@ -52,6 +52,7 @@ export function DragTargetHighlight({
   overIdSignal,
   overIdRef,
   invalid = false,
+  previewLayout = null,
 }: {
   pageId: string;
   activeWidgetId: string;
@@ -59,6 +60,8 @@ export function DragTargetHighlight({
   overIdSignal: number;
   overIdRef: { current: string | null };
   invalid?: boolean;
+  // Where the drop would leave the layout; a docked widget lands on an edge, not on the cell under the pointer.
+  previewLayout?: PanelLayout | null;
 }) {
   void overIdSignal;
    
@@ -88,10 +91,12 @@ export function DragTargetHighlight({
       if (w) { targetPageId = p.id; targetCol = w.col; targetRow = w.row; break; }
     }
     if (targetPageId === null) {
-      const d = paginatedLayout.docked?.find(w => w.id === overId);
-      if (d) { targetPageId = pageId; targetCol = d.col; targetRow = d.row; }
+      const d = paginatedLayout.docked;
+      if (d?.id === overId) { targetPageId = pageId; targetCol = d.col; targetRow = d.row; }
     }
   }
+  const dockTarget = previewLayout?.docked;
+  if (dockTarget?.id === activeWidgetId) { targetCol = dockTarget.col; targetRow = dockTarget.row; }
    
   if (targetPageId !== pageId) return null;
   if (!Number.isFinite(targetCol) || !Number.isFinite(targetRow)) return null;

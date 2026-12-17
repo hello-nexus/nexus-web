@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   BLANK_PAGE_ID,
   appendWidget,
+  canAppendWidget,
   dockWidget,
+  moveDockToEdge,
   patchWidgetById,
   previewDrag,
   removeWidgetById,
@@ -25,9 +27,20 @@ import type { PanelLayout, PanelWidget, PanelWidgetSize } from '../types';
 // LMK100-like 8x3 landscape grid.
 const CAP_8X3 = { gridCols: 8, pageRows: 3 };
 const CAP_4X4 = { gridCols: 4, pageRows: 4 };
+const CAP_4X8 = { gridCols: 4, pageRows: 8 };
 
 function w(id: string, type: string, size: PanelWidgetSize, col: number, row: number): PanelWidget {
   return { id, type, size, col, row, config: {} };
+}
+
+function layoutOf(pages: PanelWidget[][], docked?: PanelWidget): PanelLayout {
+  return {
+    layoutSchemaVersion: 2,
+    surface: 'monitor',
+    activePageId: 'p1',
+    pages: pages.map((widgets, i) => ({ id: `p${i + 1}`, widgets })),
+    ...(docked ? { docked } : {}),
+  };
 }
 
 function overlaps(a: PanelWidget, b: PanelWidget): boolean {
@@ -37,240 +50,168 @@ function overlaps(a: PanelWidget, b: PanelWidget): boolean {
     && a.row < b.row + sb.rows && b.row < a.row + sa.rows;
 }
 
-function expectNoDockOverlap(layout: PanelLayout) {
-  const docked = layout.docked ?? [];
-  for (let i = 0; i < docked.length; i++) {
-    for (let j = i + 1; j < docked.length; j++) {
-      expect(overlaps(docked[i], docked[j]), `docked ${docked[i].id} overlaps ${docked[j].id}`).toBe(false);
-    }
-  }
+// The dock sits flush on an edge, and no page widget shares a row with it or overlaps another.
+function expectDockClear(layout: PanelLayout, rows: number) {
+  const dock = layout.docked!;
+  const dockRows = sizeToSpan(dock.size).rows;
+  expect([0, rows - dockRows]).toContain(dock.row);
   for (const page of layout.pages) {
-    for (const pw of page.widgets) {
-      for (const dw of docked) {
-        expect(overlaps(pw, dw), `page ${page.id} widget ${pw.id} overlaps docked ${dw.id}`).toBe(false);
-      }
-    }
+    page.widgets.forEach((pw, i) => {
+      const bottom = pw.row + sizeToSpan(pw.size).rows;
+      expect(pw.row, pw.id).toBeGreaterThanOrEqual(0);
+      expect(bottom, pw.id).toBeLessThanOrEqual(rows);
+      expect(bottom <= dock.row || pw.row >= dock.row + dockRows, `${page.id}/${pw.id} is in the dock's rows`).toBe(true);
+      for (const other of page.widgets.slice(i + 1)) expect(overlaps(pw, other), `${pw.id} overlaps ${other.id}`).toBe(false);
+    });
   }
 }
 
+function docked(res: ReturnType<typeof dockWidget>): PanelLayout {
+  if (!res.ok) throw new Error(`refused: ${res.refusal.reason}`);
+  return res.layout;
+}
+
 describe('panel docking & page operations', () => {
-  it('docks a widget of any type and reserves its cells on all pages including newly added pages', () => {
-    const base: PanelLayout = {
-      layoutSchemaVersion: 2,
-      surface: 'monitor',
-      activePageId: 'p1',
-      pages: [
-        { id: 'p1', widgets: [w('mon', 'monitoring', '4x2', 0, 0), w('deck', 'deck', '4x1', 2, 2)] },
-        { id: 'p2', widgets: [w('media', 'media', '2x2', 0, 0)] },
-      ],
-    };
+  it('docks on the nearer edge, keeps the column, and reserves the full rows on every page', () => {
+    const base = layoutOf([
+      [w('deck', 'deck', '4x1', 2, 2), w('mon', 'monitoring', '4x2', 0, 0)],
+      [w('media', 'media', '2x2', 0, 0), w('side', 'clock', '2x1', 6, 2)],
+    ]);
+    const next = docked(dockWidget(base, 'deck', CAP_8X3));
+    expect(next.docked).toMatchObject({ id: 'deck', col: 2, row: 2 });
+    expect(next.pages[0].widgets.map(x => x.id)).toEqual(['mon']);
+    // Beside the dock, in its row: moved up although no cell overlapped.
+    expect(next.pages[1].widgets.find(x => x.id === 'side')!.row).toBeLessThan(2);
+    expectDockClear(next, 3);
 
-    const res = dockWidget(base, 'deck', CAP_8X3);
-    expect(res.ok).toBe(true);
-    if (!res.ok) return;
-
-    expect(res.layout.docked).toHaveLength(1);
-    expect(res.layout.docked![0]).toMatchObject({ id: 'deck', col: 2, row: 2, size: '4x1' });
-    expect(res.layout.pages[0].widgets.map(x => x.id)).toEqual(['mon']);
-    expectNoDockOverlap(res.layout);
-
-    // Fill page 2 and spill onto a brand-new page 3: neither may touch (2..5, row 2).
-    let cur = res.layout;
-    for (let i = 0; i < 6; i++) {
-      cur = appendWidget(cur, w(`extra-${i}`, 'weather', '2x2', 0, 0), CAP_8X3, { preferredPageId: 'p2' });
-    }
+    let cur = next;
+    for (let i = 0; i < 6; i++) cur = appendWidget(cur, w(`extra-${i}`, 'weather', '2x2', 0, 0), CAP_8X3, { preferredPageId: 'p2' });
     expect(cur.pages.length).toBeGreaterThanOrEqual(3);
-    expectNoDockOverlap(cur);
+    expectDockClear(cur, 3);
+  });
+
+  it('docks at the top from the upper half and at the bottom from the middle', () => {
+    const cap = { gridCols: 4, pageRows: 16 };
+    expect(docked(dockWidget(layoutOf([[w('a', 'clock', '2x2', 1, 5)]]), 'a', cap)).docked).toMatchObject({ col: 1, row: 0 });
+    expect(docked(dockWidget(layoutOf([[w('a', 'clock', '2x2', 1, 7)]]), 'a', cap)).docked).toMatchObject({ col: 1, row: 14 });
+  });
+
+  it('refuses a second docked widget', () => {
+    const base = layoutOf([[w('a', 'clock', '2x2', 0, 2)]], w('deck', 'deck', '4x1', 0, 0));
+    expect(dockWidget(base, 'a', CAP_4X8)).toEqual({ ok: false, refusal: { reason: 'taken' } });
+    expect(docked(dockWidget(base, 'deck', CAP_4X8))).toBe(base);
+  });
+
+  it('refuses a size that leaves no room for page widgets', () => {
+    expect(dockWidget(layoutOf([[w('a', 'clock', '2x2', 0, 0)]]), 'a', CAP_8X3)).toEqual({ ok: false, refusal: { reason: 'noRoom' } });
+    expect(tryResizeWidget(layoutOf([[]], w('deck', 'deck', '4x1', 0, 2)), 'deck', '4x2', CAP_8X3)).toBeNull();
+  });
+
+  it('refuses when a page cannot hold its displaced widgets, naming the page and widget', () => {
+    const base = layoutOf([
+      [w('toDock', 'weather', '2x2', 0, 0)],
+      [w('b1', 'media', '2x2', 0, 0), w('b2', 'volume', '2x2', 2, 0), w('b3', 'lighting', '2x2', 0, 2), w('b4', 'cooling', '2x2', 2, 2)],
+    ]);
+    base.pages[1].label = 'Media';
+    const before = structuredClone(base);
+    expect(dockWidget(base, 'toDock', CAP_4X4)).toEqual({
+      ok: false,
+      refusal: { reason: 'conflict', pageId: 'p2', pageIndex: 1, pageLabel: 'Media', widgetType: 'media' },
+    });
+    expect(base).toEqual(before);
   });
 
   it('keeps a page alive when its only widget is docked', () => {
-    const base: PanelLayout = {
-      layoutSchemaVersion: 2,
-      surface: 'monitor',
-      activePageId: 'p2',
-      pages: [
-        { id: 'p1', widgets: [w('a', 'clock', '2x2', 0, 0)] },
-        { id: 'p2', widgets: [w('solo', 'weather', '2x2', 2, 0)] },
-      ],
-    };
-    const res = dockWidget(base, 'solo', CAP_8X3);
-    expect(res.ok).toBe(true);
-    if (!res.ok) return;
-    expect(res.layout.pages).toHaveLength(2);
-    expect(res.layout.pages[1].id).toBe('p2');
-    expect(res.layout.docked?.map(x => x.id)).toEqual(['solo']);
+    const next = docked(dockWidget(layoutOf([[w('a', 'clock', '2x2', 0, 0)], [w('solo', 'deck', '4x1', 0, 2)]]), 'solo', CAP_8X3));
+    expect(next.pages.map(p => p.id)).toEqual(['p1', 'p2']);
   });
 
-  it('moves a conflicting widget on another page to free space on that same page when docking', () => {
-    const base: PanelLayout = {
-      layoutSchemaVersion: 2,
-      surface: 'monitor',
-      activePageId: 'p1',
-      pages: [
-        { id: 'p1', widgets: [w('deck', 'deck', '4x1', 2, 2)] },
-        { id: 'p2', widgets: [w('blocker', 'clock', '2x1', 3, 2)] },
-      ],
-    };
-
-    const res = dockWidget(base, 'deck', CAP_8X3);
-    expect(res.ok).toBe(true);
-    if (!res.ok) return;
-
-    expect(res.layout.docked?.map(x => x.id)).toEqual(['deck']);
-    // Conflicting widget stays on p2 (never deleted, never overlaps the dock).
-    expect(res.layout.pages[1].widgets.map(x => x.id)).toEqual(['blocker']);
-    expectNoDockOverlap(res.layout);
+  it('switches edge without rearranging even a full page, and back again', () => {
+    const base = layoutOf([
+      [w('a', 'monitoring', '4x2', 0, 0), w('b', 'cooling', '2x2', 4, 0), w('c', 'displays', '2x2', 6, 0)],
+    ], w('deck', 'deck', '4x1', 3, 2));
+    const top = docked(moveDockToEdge(base, 'top', CAP_8X3));
+    expect(top.docked).toMatchObject({ col: 3, row: 0 });
+    expect(top.pages[0].widgets.map(x => [x.id, x.col, x.row])).toEqual([['a', 0, 1], ['b', 4, 1], ['c', 6, 1]]);
+    expect(docked(moveDockToEdge(top, 'bottom', CAP_8X3))).toEqual(base);
   });
 
-  it('refuses to dock without mutating or deleting anything when another page has no room to move a conflicting widget', () => {
-    // 4x4 grid: p2 is completely packed with four 2x2 widgets; docking a 2x2 at (0,0) on p1 cannot relocate p2's blocker.
-    const base: PanelLayout = {
-      layoutSchemaVersion: 2,
-      surface: 'y70',
-      activePageId: 'p1',
-      pages: [
-        { id: 'p1', widgets: [w('toDock', 'weather', '2x2', 0, 0)] },
-        {
-          id: 'p2',
-          label: 'Media',
-          widgets: [
-            w('b1', 'media', '2x2', 0, 0),
-            w('b2', 'volume', '2x2', 2, 0),
-            w('b3', 'lighting', '2x2', 0, 2),
-            w('b4', 'cooling', '2x2', 2, 2),
-          ],
-        },
-      ],
-    };
-
-    const res = dockWidget(base, 'toDock', CAP_4X4);
-    expect(res.ok).toBe(false);
-    if (res.ok) return;
-    expect(res.conflict).toMatchObject({
-      pageId: 'p2',
-      pageIndex: 1,
-      pageLabel: 'Media',
-      widgetId: 'b1',
-      widgetType: 'media',
-    });
-    // Original layout is completely untouched.
-    expect(base.docked).toBeUndefined();
-    expect(base.pages[0].widgets.map(x => x.id)).toEqual(['toDock']);
-    expect(base.pages[1].widgets).toHaveLength(4);
+  it('drags the dock along its edge or to the other one, never to the middle', () => {
+    const base = layoutOf([[w('clk', 'clock', '2x2', 0, 0)]], w('deck', 'deck', '4x1', 2, 2));
+    for (const [col, row, at] of [[4, 2, 2], [4, 1, 2], [0, 0, 0]]) {
+      const next = previewDrag(base, 'deck', 'p1', col, row, CAP_8X3)!;
+      expect(next.docked).toMatchObject({ col, row: at });
+      expectDockClear(next, 3);
+    }
+    expect(previewDrag(base, 'deck', 'p1', 2, 1, CAP_8X3)).toBe(base);
   });
 
-  it('undocks onto the currently viewed page and omits docked when empty', () => {
-    const base: PanelLayout = {
-      layoutSchemaVersion: 2,
-      surface: 'monitor',
-      activePageId: 'p2',
-      pages: [
-        { id: 'p1', widgets: [w('a', 'monitoring', '4x2', 0, 0)] },
-        { id: 'p2', widgets: [w('b', 'media', '2x2', 0, 0)] },
-      ],
-      docked: [w('deck', 'deck', '4x1', 2, 2)],
-    };
+  it('keeps page widgets out of the dock rows on drag, resize and add', () => {
+    const base = layoutOf([[w('clk', 'clock', '2x2', 0, 4)]], w('deck', 'deck', '4x1', 0, 7));
+    expect(previewDrag(base, 'clk', 'p1', 2, 6, CAP_4X8)).toBeNull();
+    expect(previewDrag(base, 'clk', 'p1', 2, 5, CAP_4X8)!.pages[0].widgets[0]).toMatchObject({ col: 2, row: 5 });
+    // Growing in place slides up instead of into the dock.
+    const grown = tryResizeWidget(base, 'clk', '4x4', CAP_4X8, 10)!;
+    expect(grown.pages[0].widgets[0]).toMatchObject({ size: '4x4', row: 3 });
+    const strip = layoutOf([[]], w('deck', 'deck', '4x1', 0, 3));
+    expect(canAppendWidget(strip, '4x4', CAP_4X4)).toBe(false);
+    expect(canAppendWidget(strip, '4x2', CAP_4X4)).toBe(true);
+  });
 
-    const next = undockWidget(base, 'deck', 'p2', CAP_8X3);
+  it('resizes the dock on its edge and refuses a corner that leaves it', () => {
+    const base = layoutOf([[w('a', 'clock', '2x2', 0, 0), w('b', 'weather', '2x2', 2, 5)]], w('deck', 'deck', '4x1', 0, 7));
+    const grown = tryResizeWidget(base, 'deck', '4x2', CAP_4X8, 10)!;
+    expect(grown.docked).toMatchObject({ size: '4x2', row: 6 });
+    expectDockClear(grown, 8);
+    expect(tryResizeWidget(base, 'deck', '4x2', CAP_4X8, 1, { col: 0, row: 6 })?.docked?.row).toBe(6);
+    expect(tryResizeWidget(grown, 'deck', '4x1', CAP_4X8, 1, { col: 0, row: 6 })).toBeNull();
+  });
+
+  it('patches and removes the docked widget', () => {
+    const base = layoutOf([[w('a', 'clock', '2x2', 0, 0)]], w('deck', 'deck', '4x1', 2, 2));
+    expect(patchWidgetById(base, 'deck', x => ({ ...x, config: { foo: 'bar' } }), CAP_8X3).docked?.config).toEqual({ foo: 'bar' });
+    expect(removeWidgetById(base, 'deck', CAP_8X3).docked).toBeUndefined();
+  });
+
+  it('undocks into its own cells on the viewed page, or on a new page from the blank one', () => {
+    const base = layoutOf([[w('a', 'monitoring', '4x2', 0, 0)], [w('b', 'media', '2x2', 0, 0)]], w('deck', 'deck', '4x1', 2, 2));
+    const next = undockWidget(base, 'p2');
     expect(next.docked).toBeUndefined();
-    expect(next.pages[0].widgets.map(x => x.id)).toEqual(['a']);
-    const placed = next.pages[1].widgets.find(x => x.id === 'deck');
-    expect(placed).toMatchObject({ id: 'deck', col: 2, row: 2 });
+    expect(next.pages[0]).toBe(base.pages[0]);
+    expect(next.pages[1].widgets.find(x => x.id === 'deck')).toMatchObject({ col: 2, row: 2 });
+
+    const fresh = undockWidget(base, BLANK_PAGE_ID);
+    expect(fresh.pages[2].widgets.map(x => x.id)).toEqual(['deck']);
+    expect(fresh.activePageId).toBe(fresh.pages[2].id);
   });
 
-  it('undocks onto a newly materialized page when viewing the trailing blank page', () => {
-    const base: PanelLayout = {
-      layoutSchemaVersion: 2,
-      surface: 'monitor',
-      activePageId: BLANK_PAGE_ID,
-      pages: [{ id: 'p1', widgets: [w('a', 'clock', '2x2', 0, 0)] }],
-      docked: [w('deck', 'deck', '4x1', 2, 2)],
-    };
+  it('keeps the dock on its edge when the grid changes', () => {
+    const base = layoutOf([[w('a', 'clock', '2x2', 0, 0), w('b', 'weather', '2x2', 2, 0)]], w('deck', 'deck', '4x1', 4, 2));
+    for (const layout of [
+      repaginatePanelLayout(base, CAP_4X8),
+      reflowLayoutToPages(base, CAP_4X8, 10).layout,
+      fitLayoutToPages(base, CAP_4X8, 10).layout,
+      fitLayoutToSinglePage(base, CAP_4X8).layout,
+    ]) {
+      expect(layout.docked).toMatchObject({ col: 0, row: 7 });
+      expectDockClear(layout, 8);
+      expect(repaginatePanelLayout(layout, CAP_4X8)).toBe(layout);
+    }
+    expect(repaginatePanelLayout(base, CAP_8X3)).toBe(base);
+  });
 
-    const next = undockWidget(base, 'deck', BLANK_PAGE_ID, CAP_8X3);
+  it('repaginates page widgets out of the dock rows', () => {
+    const base = layoutOf([[w('a', 'clock', '2x2', 0, 0), w('b', 'weather', '2x2', 0, 2)], [w('lone', 'media', '2x2', 2, 2)]], w('deck', 'deck', '4x1', 0, 3));
+    const next = repaginatePanelLayout(base, CAP_4X4);
+    expectDockClear(next, 4);
+    expect(next.pages.flatMap(p => p.widgets.map(x => x.id)).sort()).toEqual(['a', 'b', 'lone']);
+  });
+
+  it('puts the dock back on a page when the grid leaves no room beside it', () => {
+    const base = layoutOf([[w('a', 'steam', '4x4', 0, 0)]], w('deck', 'deck', '4x1', 0, 7));
+    const next = repaginatePanelLayout(base, CAP_4X4);
     expect(next.docked).toBeUndefined();
-    expect(next.pages).toHaveLength(2);
-    expect(next.pages[1].widgets.map(x => x.id)).toEqual(['deck']);
-    expect(next.activePageId).toBe(next.pages[1].id);
-  });
-
-  it('blocks dragging or resizing a page widget into docked cells and allows dragging/resizing a docked widget', () => {
-    const base: PanelLayout = {
-      layoutSchemaVersion: 2,
-      surface: 'monitor',
-      activePageId: 'p1',
-      pages: [
-        { id: 'p1', widgets: [w('clk', 'clock', '2x1', 0, 0)] },
-        { id: 'p2', widgets: [w('med', 'media', '2x2', 0, 0)] },
-      ],
-      docked: [w('deck', 'deck', '4x1', 2, 2)],
-    };
-
-    // Dropping page widget onto docked cells (2,2) must be rejected.
-    expect(previewDrag(base, 'clk', 'p1', 2, 2, CAP_8X3)).toBeNull();
-    // Dropping page widget onto free cells (4,0) succeeds.
-    const movedPageWidget = previewDrag(base, 'clk', 'p1', 4, 0, CAP_8X3);
-    expect(movedPageWidget?.pages[0].widgets[0]).toMatchObject({ id: 'clk', col: 4, row: 0 });
-
-    // Dragging docked widget onto occupied cell (0,0) relocates movable widgets on each page.
-    const movedOverOccupied = previewDrag(base, 'deck', 'p1', 0, 0, CAP_8X3);
-    expect(movedOverOccupied?.docked?.[0]).toMatchObject({ id: 'deck', col: 0, row: 0 });
-    expectNoDockOverlap(movedOverOccupied!);
-    // Dragging docked widget onto free cells (4,2) keeps other widgets in place.
-    const movedDock = previewDrag(base, 'deck', 'p1', 4, 2, CAP_8X3);
-    expect(movedDock?.docked?.[0]).toMatchObject({ id: 'deck', col: 4, row: 2 });
-    // Dragging docked widget where a displaced page widget has nowhere to fit is rejected.
-    const blocked: PanelLayout = {
-      layoutSchemaVersion: 2,
-      surface: 'y70',
-      activePageId: 'p1',
-      pages: [
-        { id: 'p1', widgets: [w('wide', 'monitoring', '4x2', 0, 0)] },
-      ],
-      docked: [w('d', 'deck', '2x2', 0, 2)],
-    };
-    // Dropping d at (1,1) blocks both top and bottom 4x2 bands so wide cannot fit.
-    expect(previewDrag(blocked, 'd', 'p1', 1, 1, CAP_4X4)).toBeNull();
-
-    // Resizing a docked widget succeeds when every page can accommodate it.
-    const resizedDock = tryResizeWidget(base, 'deck', '2x2', CAP_8X3);
-    expect(resizedDock).not.toBeNull();
-    expectNoDockOverlap(resizedDock!);
-
-    // Resizing a page widget avoids docked cells.
-    const resizedPage = tryResizeWidget(base, 'clk', '4x2', CAP_8X3);
-    expect(resizedPage).not.toBeNull();
-    expectNoDockOverlap(resizedPage!);
-
-    // Patch and remove work on docked widgets too.
-    const patched = patchWidgetById(base, 'deck', x => ({ ...x, config: { foo: 'bar' } }), CAP_8X3);
-    expect(patched.docked?.[0].config).toEqual({ foo: 'bar' });
-    const removed = removeWidgetById(base, 'deck', CAP_8X3);
-    expect(removed.docked).toBeUndefined();
-  });
-
-  it('repaginates and reflows around docked cells without overlapping them', () => {
-    const base: PanelLayout = {
-      layoutSchemaVersion: 2,
-      surface: 'y70',
-      pages: [
-        { id: 'p1', widgets: [w('a', 'clock', '2x2', 0, 0), w('b', 'weather', '2x2', 0, 2)] },
-      ],
-      // Docked occupies row 2..3 col 0..1, overlapping b -> repagination/reflow must move b away.
-      docked: [w('d', 'deck', '2x2', 0, 2)],
-    };
-
-    const repaginated = repaginatePanelLayout(base, CAP_4X4);
-    expectNoDockOverlap(repaginated);
-
-    const reflowed = reflowLayoutToPages(base, CAP_4X4, 10);
-    expectNoDockOverlap(reflowed.layout);
-
-    const fitted = fitLayoutToPages(base, CAP_4X4);
-    expectNoDockOverlap(fitted.layout);
-
-    const singleFitted = fitLayoutToSinglePage(base, CAP_4X4);
-    expectNoDockOverlap(singleFitted.layout);
+    expect(next.pages.flatMap(p => p.widgets.map(x => x.id)).sort()).toEqual(['a', 'deck']);
   });
 
   it('reorders pages preserving stable page IDs, icons, and activePageId', () => {
@@ -327,7 +268,7 @@ describe('panel docking & page operations', () => {
       layoutSchemaVersion: 2,
       surface: 'lcd-round',
       pages: [{ id: 'p1', widgets: [w('a', 'clock', '2x2round', 0, 0)] }],
-      docked: [w('d', 'deck', '2x2', 0, 0)],
+      docked: w('d', 'deck', '2x2', 0, 0),
     };
     const normalized = normalizePanelLayout(withDock, 'lcd-round', false);
     expect(normalized.docked).toBeUndefined();

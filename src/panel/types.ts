@@ -590,8 +590,8 @@ export interface PanelLayout {
   layoutSchemaVersion: number;
   surface: PanelSurface;
   pages: PanelPage[];
-  // Widgets pinned across every page; their cells are reserved on every page.
-  docked?: PanelWidget[];
+  // One widget shown on every page, flush with the top (row 0) or bottom edge; its full rows are reserved on every page.
+  docked?: PanelWidget;
   activePageId?: string;
   // Single-widget surfaces (Q-series) show one widget at a time; swapping which
   // widget is shown would otherwise discard the outgoing one's config. This
@@ -610,10 +610,10 @@ export interface PanelLayout {
 }
 
 export function isWidgetDocked(layout: PanelLayout, widgetId: string): boolean {
-  return Boolean(layout.docked?.some(w => w.id === widgetId));
+  return layout.docked?.id === widgetId;
 }
 
 export function allLayoutWidgets(layout: PanelLayout): PanelWidget[] {
   const pageWidgets = layout.pages.flatMap(p => p.widgets);
-  return layout.docked && layout.docked.length > 0 ? [...pageWidgets, ...layout.docked] : pageWidgets;
+  return layout.docked ? [...pageWidgets, layout.docked] : pageWidgets;
 }

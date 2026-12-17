@@ -165,15 +165,8 @@ export function normalizePanelLayout(layout: PanelLayout, surface: PanelSurface,
     ),
   }));
 
-  const reconciledDocked = layout.docked
-    ? reconcileAppsAgainstRegistry(
-      layout.docked.filter(widget => !REMOVED_WIDGET_TYPES.has(widget.type)),
-      surface,
-      deviceTouch,
-      forcedGrid,
-      displayBound,
-      transposedTile,
-    )
+  const reconciledDocked: PanelWidget | undefined = layout.docked && !REMOVED_WIDGET_TYPES.has(layout.docked.type)
+    ? reconcileAppsAgainstRegistry([layout.docked], surface, deviceTouch, forcedGrid, displayBound, transposedTile)[0]
     : undefined;
 
   // Single-widget surface invariant: collapse to one page, one widget,
@@ -182,9 +175,9 @@ export function normalizePanelLayout(layout: PanelLayout, surface: PanelSurface,
   // normalizePanelWidgetSizeForSurface, so we just keep the first
   // surviving widget across all pages.
   let finalPages = reconciledPages;
-  let finalDocked = reconciledDocked && reconciledDocked.length > 0 ? reconciledDocked : undefined;
+  let finalDocked = reconciledDocked;
   if (isSingleWidgetSurface(surface)) {
-    const firstWidget = reconciledPages.flatMap(p => p.widgets)[0] ?? reconciledDocked?.[0];
+    const firstWidget = reconciledPages.flatMap(p => p.widgets)[0] ?? reconciledDocked;
     const firstPageId = reconciledPages[0]?.id;
     finalPages = [{
       id: firstPageId ?? '',
@@ -203,7 +196,7 @@ export function normalizePanelLayout(layout: PanelLayout, surface: PanelSurface,
     layout.immersiveOnLoadWidgetId !== undefined
     && (
       finalPages.some(page => page.widgets.some(w => w.id === layout.immersiveOnLoadWidgetId))
-      || (finalDocked?.some(w => w.id === layout.immersiveOnLoadWidgetId) ?? false)
+      || finalDocked?.id === layout.immersiveOnLoadWidgetId
     )
       ? layout.immersiveOnLoadWidgetId
       : undefined;

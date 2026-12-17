@@ -19,6 +19,7 @@ import {
   appendWidget,
   canAppendWidget,
   dockWidget,
+  moveDockToEdge,
   patchWidgetById,
   pruneEmptyPages,
   removeWidgetById,
@@ -27,7 +28,10 @@ import {
   swapSingleWidget,
   tryResizeWidget,
   undockWidget,
+  type DockResult,
 } from '../../../panel/engine/panelLayoutOps';
+import { dockRefusalText } from '../../../panel/engine/dockRefusal';
+import { DockSettings } from '../../../panel/editor/DockSettings';
 import { PanelPagesProvider, type PanelPagesContextValue } from '../../../panel/engine/PanelPagesContext';
 import {
   playingPlaylistTypes,
@@ -58,7 +62,7 @@ import { configEditKey, keyedHistoryStore, layoutEditsDiffer, useEditHistory } f
 import { themeEditsDiffer, themePatchFromState } from '../../../panel/theme/themePatch';
 import { useAppsChangedSync } from '../../../panel/engine/useAppsChangedSync';
 import { useMarketplaceRegistryRefresh } from '../../../panel/engine/useMarketplaceRegistryRefresh';
-import { firstPageView, heldPages, repaginatePanelLayout, withHeldPages } from '../../../panel/engine/paginate';
+import { dockEdge, firstPageView, heldPages, repaginatePanelLayout, withHeldPages, type DockEdge } from '../../../panel/engine/paginate';
 import { fitLayoutForWidgetSize, widgetSizeCapacity } from '../../../panel/engine/widgetSizeFit';
 import { simulatedPanelEditorCapacity } from '../../../panel/embed/simulatedPanelViewport';
 import { ensureSimulatedPanelRecord, getPanelGridSizingSettings, getSimulatedPanelRecordId } from '../../../lib/panelSimulation';
@@ -1357,26 +1361,27 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     && !singleWidget
     && pagesAllowed;
 
+  const applyDock = useCallback((widgetId: string, result: DockResult) => {
+    if (!result.ok) {
+      setFlashSignal(prev => ({ widgetId, nonce: (prev?.nonce ?? 0) + 1 }));
+      pushToast({ title: t('panel.dock.conflictTitle'), body: dockRefusalText(result.refusal, t) });
+      return;
+    }
+    if (result.layout !== layout) updateLayout(result.layout);
+  }, [layout, pushToast, t, updateLayout]);
+
   const handleToggleWidgetDock = useCallback((widgetId: string) => {
     if (isWidgetDocked(layout, widgetId)) {
       const targetPageId = pageSlots[currentSlot] ?? layout.activePageId ?? layout.pages[0]?.id ?? '';
-      updateLayout(undockWidget(layout, widgetId, targetPageId, editorCapacity));
+      updateLayout(undockWidget(layout, targetPageId));
       return;
     }
-    const result = dockWidget(layout, widgetId, editorCapacity);
-    if (!result.ok) {
-      setFlashSignal(prev => ({ widgetId, nonce: (prev?.nonce ?? 0) + 1 }));
-      const pageName = result.conflict.pageLabel?.trim() || t('panel.page.numbered', { n: result.conflict.pageIndex + 1 });
-      const def = lookupApp(result.conflict.widgetType);
-      const widgetName = def ? (t(def.meta.i18nKey) || result.conflict.widgetType) : result.conflict.widgetType;
-      pushToast({
-        title: t('panel.dock.conflictTitle'),
-        body: t('panel.dock.conflict', { page: pageName, widget: widgetName }),
-      });
-      return;
-    }
-    updateLayout(result.layout);
-  }, [currentSlot, editorCapacity, layout, pageSlots, pushToast, t, updateLayout]);
+    applyDock(widgetId, dockWidget(layout, widgetId, editorCapacity));
+  }, [applyDock, currentSlot, editorCapacity, layout, pageSlots, updateLayout]);
+
+  const handleDockEdgeChange = useCallback((widgetId: string, edge: DockEdge) => {
+    applyDock(widgetId, moveDockToEdge(layout, edge, editorCapacity));
+  }, [applyDock, editorCapacity, layout]);
 
   const handleResizeWidget = useCallback((widgetId: string, size: PanelWidgetSize) => {
     // Cascade siblings across pages (creating pages up to MAX_PANEL_PAGES), the
@@ -1397,10 +1402,10 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
 
   // A single-page panel has no page to spill onto: the catalog dims what will not fit.
   const canAddSize = useMemo(() => {
-    if (pagesAllowed || singleWidget) return undefined;
+    if (singleWidget || (pagesAllowed && !layout.docked)) return undefined;
     const view = genericOnePage ? firstPageView(layout) : layout;
     return (size: PanelWidgetSize) => canAppendWidget(view, size, editorCapacity, {
-      singlePage: true,
+      singlePage: !pagesAllowed,
       preferredPageId: pageSlots[currentSlot],
     });
   }, [currentSlot, editorCapacity, genericOnePage, layout, pageSlots, pagesAllowed, singleWidget]);
@@ -1851,8 +1856,9 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                 onResize={handleResizeWidget}
                 onRemove={handleRemoveWidget}
                 panelDockAvailable={panelDockAvailable}
-                panelDocked={isWidgetDocked(layout, configuringWidget.id)}
+                panelDocked={layout.docked}
                 onTogglePanelDock={handleToggleWidgetDock}
+                onPanelDockEdgeChange={handleDockEdgeChange}
                 immersiveOnLoadAvailable={
                   canMarkImmersiveOnLoad(layout, configuringWidget, surface, previewLandscape, deviceTouch)
                 }
@@ -2700,8 +2706,9 @@ interface InlineWidgetSettingsProps {
   initialDeckKey?: PanelEditorTarget['deckKey'];
   // Widget dock across pages (distinct from `docked` above which is the landscape preview layout).
   panelDockAvailable?: boolean;
-  panelDocked?: boolean;
-  onTogglePanelDock?: (widgetId: string) => void;
+  panelDocked?: PanelWidget;
+  onTogglePanelDock: (widgetId: string) => void;
+  onPanelDockEdgeChange: (widgetId: string, edge: DockEdge) => void;
   // Whether this widget can be marked immersive-on-load: a first-page widget
   // with an immersive view in the panel's current orientation.
   immersiveOnLoadAvailable?: boolean;
@@ -2710,7 +2717,7 @@ interface InlineWidgetSettingsProps {
   onSectionNavigate?: (section: string) => void;
 }
 
-function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, transposedTile = false, themeMode = 'dark', themeStyle, skinAttrs, fitToSpace = false, docked, onBack, onUpdate, onResize, onRemove, initialDeckKey, panelDockAvailable = false, panelDocked = false, onTogglePanelDock, immersiveOnLoadAvailable = false, immersiveOnLoad = false, onImmersiveOnLoadChange, onSectionNavigate }: InlineWidgetSettingsProps) {
+function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, transposedTile = false, themeMode = 'dark', themeStyle, skinAttrs, fitToSpace = false, docked, onBack, onUpdate, onResize, onRemove, initialDeckKey, panelDockAvailable = false, panelDocked, onTogglePanelDock, onPanelDockEdgeChange, immersiveOnLoadAvailable = false, immersiveOnLoad = false, onImmersiveOnLoadChange, onSectionNavigate }: InlineWidgetSettingsProps) {
   const { t } = useTranslation();
   const def = lookupApp(widget.type);
   const widgetLabel = def ? (t(def.meta.i18nKey) || widget.type) : widget.type;
@@ -2890,15 +2897,13 @@ function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, transp
           </div>
         )}
 
-        {panelDockAvailable && onTogglePanelDock && (
-          <SettingsSection title={t('panel.editor.dock.title')}>
-            <SettingToggle
-              label={t('panel.editor.dock')}
-              description={t('panel.editor.dock.hint')}
-              checked={panelDocked}
-              onChange={() => onTogglePanelDock(widget.id)}
-            />
-          </SettingsSection>
+        {panelDockAvailable && (
+          <DockSettings
+            edge={panelDocked?.id === widget.id ? dockEdge(panelDocked) : null}
+            taken={Boolean(panelDocked) && panelDocked?.id !== widget.id}
+            onToggle={() => onTogglePanelDock(widget.id)}
+            onEdgeChange={edge => onPanelDockEdgeChange(widget.id, edge)}
+          />
         )}
 
         {immersiveOnLoadAvailable && onImmersiveOnLoadChange && (

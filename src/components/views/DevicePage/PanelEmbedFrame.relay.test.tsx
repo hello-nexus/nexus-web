@@ -78,7 +78,7 @@ describe('PanelEmbedFrame key relay', () => {
       layoutSchemaVersion: 2,
       surface: 'monitor',
       pages: [{ id: 'p1', widgets: [] }],
-      docked: [dockedWidget],
+      docked: dockedWidget,
     };
     const clicked: unknown[] = [];
     const view = render(

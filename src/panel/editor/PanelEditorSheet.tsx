@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Settings2, Trash2, X } from 'lucide-react';
 import { usePanelSheetSwipe } from '../engine/usePanelSheetSwipe';
 import { sizeToSpan } from '../engine/grid';
+import { dockEdge, type DockEdge } from '../engine/paginate';
+import { DockSettings } from './DockSettings';
 import { lookupApp, sizesForSurface } from '../widgets/registry';
 import type { DeckEditView } from '../widgets/types';
 import type { DashboardSectionNavigate } from '../engine/panelLayoutHelpers';
@@ -51,8 +53,9 @@ export function PanelEditorSheet({
   touchPanelChrome = false,
   editingWidget,
   dockAvailable = false,
-  docked = false,
+  docked,
   onToggleDock,
+  onDockEdgeChange,
   dockConflict = null,
   immersiveOnLoadAvailable = false,
   immersiveOnLoad = false,
@@ -138,8 +141,10 @@ export function PanelEditorSheet({
   editingWidget: PanelWidget | null;
   // Whether this widget can be docked across all pages.
   dockAvailable?: boolean;
-  docked?: boolean;
-  onToggleDock?: () => void;
+  // The panel's docked widget, this one or another.
+  docked?: PanelWidget;
+  onToggleDock: (widgetId: string) => void;
+  onDockEdgeChange: (widgetId: string, edge: DockEdge) => void;
   dockConflict?: string | null;
   // Whether this widget can be marked immersive-on-load: a first-page widget
   // with an immersive view in the panel's current orientation.
@@ -475,15 +480,13 @@ export function PanelEditorSheet({
                 <span>{t('panel.editor.noSettings')}</span>
               </div>
             )}
-            {dockAvailable && onToggleDock && (
-              <SettingsSection title={t('panel.editor.dock.title')}>
-                <SettingsToggle
-                  label={t('panel.editor.dock')}
-                  description={t('panel.editor.dock.hint')}
-                  checked={docked}
-                  onChange={() => onToggleDock()}
-                />
-              </SettingsSection>
+            {dockAvailable && (
+              <DockSettings
+                edge={docked?.id === editingWidget.id ? dockEdge(docked) : null}
+                taken={Boolean(docked) && docked?.id !== editingWidget.id}
+                onToggle={() => onToggleDock(editingWidget.id)}
+                onEdgeChange={edge => onDockEdgeChange(editingWidget.id, edge)}
+              />
             )}
             {immersiveOnLoadAvailable && onImmersiveOnLoadChange && (
               <SettingsSection title={t('panel.editor.immersiveOnLoad.title')}>

@@ -23,8 +23,10 @@ interface WidgetContextMenuProps {
   onResize?: (size: PanelWidgetSize) => void;
   // Starts corner-drag resize mode; the caller offers it only where the widget has more than one size to snap to.
   onResizeMode?: () => void;
-  // Panel dock: keeps the widget fixed across all pages, reserving its cells.
+  // Panel dock: keeps the widget on the top or bottom edge of every page.
   docked?: boolean;
+  // Another widget already holds the panel's dock.
+  dockTaken?: boolean;
   onToggleDock?: () => void;
   onEdit?: () => void;
   // Omitted on menus that are not about a widget (the preview's background menu): no Remove row.
@@ -77,7 +79,7 @@ export function WidgetContextMenu({
   surface,
   themeMode = 'dark',
   themeStyle,
-  onResize, onResizeMode, docked, onToggleDock, onEdit, onRemove, items, onImmersive, onWebBack, onWebForward, onWebHome,
+  onResize, onResizeMode, docked, dockTaken, onToggleDock, onEdit, onRemove, items, onImmersive, onWebBack, onWebForward, onWebHome,
   displayTargets, onAddToDisplay, onAddWidget,
   onPinToSidebar, onUnpinFromSidebar,
   onOpenPanelActions,
@@ -185,9 +187,17 @@ export function WidgetContextMenu({
       )}
 
       {onToggleDock && !locked && (
-        <button type="button" className={styles.item} onClick={() => runAndClose(onToggleDock)}>
+        <button
+          type="button"
+          className={dockTaken ? `${styles.item} ${styles.itemTwoLine}` : styles.item}
+          disabled={dockTaken}
+          onClick={() => runAndClose(onToggleDock)}
+        >
           {docked ? <PinOff size={14} /> : <Pin size={14} />}
-          <span>{t(docked ? 'panel.widget.menu.undock' : 'panel.widget.menu.dock')}</span>
+          <span className={styles.itemText}>
+            <span>{t(docked ? 'panel.widget.menu.undock' : 'panel.widget.menu.dock')}</span>
+            {dockTaken && <span className={styles.itemSub}>{t('panel.dock.taken')}</span>}
+          </span>
         </button>
       )}
     </>

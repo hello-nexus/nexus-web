@@ -116,8 +116,8 @@ export function parseDragTarget(
     const w = page.widgets.find(w => w.id === overId);
     if (w) return { pageId: page.id, col: w.col, row: w.row };
   }
-  const docked = layout.docked?.find(w => w.id === overId);
-  if (docked) {
+  const { docked } = layout;
+  if (docked?.id === overId) {
     const pageId = layout.activePageId && layout.pages.some(p => p.id === layout.activePageId)
       ? layout.activePageId
       : layout.pages[0]?.id;
@@ -131,7 +131,7 @@ export function findWidgetById(layout: PanelLayout, id: string): PanelWidget | u
     const w = page.widgets.find(w => w.id === id);
     if (w) return w;
   }
-  return layout.docked?.find(w => w.id === id);
+  return layout.docked?.id === id ? layout.docked : undefined;
 }
 
 // Reads cell + row + gap sizes in px. Measures a real widget cell's

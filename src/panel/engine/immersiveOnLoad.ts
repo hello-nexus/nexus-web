@@ -33,8 +33,7 @@ export function resolveImmersiveOnLoadWidget(layout: PanelLayout): PanelWidget |
   const id = layout.immersiveOnLoadWidgetId;
   if (!id) return null;
   return layout.pages[0]?.widgets.find(w => w.id === id)
-    ?? layout.docked?.find(w => w.id === id)
-    ?? null;
+    ?? (layout.docked?.id === id ? layout.docked : null);
 }
 
 /** True when this widget is the one the layout opens immersive on load. */
@@ -57,7 +56,7 @@ export function canMarkImmersiveOnLoad(
 ): boolean {
   if (!widget || !surfaceSupportsImmersiveOnLoad(surface, deviceTouch)) return false;
   const onFirstOrDocked = layout.pages[0]?.widgets.some(w => w.id === widget.id)
-    || (layout.docked?.some(w => w.id === widget.id) ?? false);
+    || layout.docked?.id === widget.id;
   if (!onFirstOrDocked) return false;
   return widgetSupportsImmersiveOnLoad(widget.type, landscape);
 }
@@ -101,7 +100,7 @@ export function setImmersiveOnLoadWidgetId(layout: PanelLayout, widgetId: string
   const inFirstOrDocked = Boolean(
     widgetId && (
       layout.pages[0]?.widgets.some(w => w.id === widgetId)
-      || layout.docked?.some(w => w.id === widgetId)
+      || layout.docked?.id === widgetId
     ),
   );
   const next = widgetId && inFirstOrDocked ? widgetId : undefined;
