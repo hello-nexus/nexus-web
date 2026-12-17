@@ -130,7 +130,9 @@ export function rewriteAttribute(tag: string, name: string, value: string, resol
   if (lower === 'style' || lower === '_csstext') return rewriteCss(value, resolve);
   if (lower === 'srcset' || lower === 'imagesrcset') return rewriteSrcset(value, resolve);
   if (URL_ATTRS.has(lower)) {
-    if (lower === 'href' && (t === 'link' || t === 'base' || unknown)) return BLANK_URL;
+    // A blank link href still triggers a preload the console CSP refuses, so the attribute goes.
+    if (lower === 'href' && (t === 'link' || t === 'base')) return null;
+    if (lower === 'href' && unknown) return BLANK_URL;
     if (lower === 'action' || lower === 'formaction' || lower === 'data') return BLANK_URL;
     return safeUrl(value, resolve);
   }

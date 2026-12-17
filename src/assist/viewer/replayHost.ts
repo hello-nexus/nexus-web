@@ -8,7 +8,7 @@ import 'rrweb/dist/style.css';
 import type { Size } from './geometry';
 import { AssetStore } from './assetStore';
 import { BLANK_URL, rewriteEvent } from './replayRewrite';
-import { isRepBlockedElement, NO_REP_SELECTOR } from '../../lib/repAccess';
+import { isRepBlockedElement, NO_REP_SELECTOR, REP_DISMISS_SELECTOR } from '../../lib/repAccess';
 
 const LIVE_BUFFER_MS = 100;
 const SWEEP_MS = 250;
@@ -19,8 +19,13 @@ const HOVER_MIN_INTERVAL_MS = 40;
 
 export { NO_REP_SELECTOR };
 
+const GREYED = 'opacity: 0.45 !important; filter: grayscale(1) !important; cursor: not-allowed !important;';
+const CONTROLS = ':is(button, a, input, select, textarea, [role="button"], [role="switch"], [role="checkbox"], [role="option"], [role="menuitem"])';
+
+// Opacity on a blocked dialog would also fade its dismiss control, so such a region greys its other controls instead.
 const REPLAY_STYLE_RULES = [
-  `${NO_REP_SELECTOR} { opacity: 0.45 !important; filter: grayscale(1) !important; cursor: not-allowed !important; }`,
+  `${NO_REP_SELECTOR}:not(:has(${REP_DISMISS_SELECTOR})) { ${GREYED} }`,
+  `${NO_REP_SELECTOR}:has(${REP_DISMISS_SELECTOR}) ${CONTROLS}:not(${REP_DISMISS_SELECTOR}) { ${GREYED} }`,
 ];
 
 type RrwebEvent = eventWithTime;

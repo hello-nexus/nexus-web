@@ -54,7 +54,9 @@ describe('rewriteAttribute', () => {
   it('neutralizes javascript: URLs and form targets', () => {
     expect(rewriteAttribute('a', 'href', 'javascript:alert(1)', resolve)).toBe(BLANK_URL);
     expect(rewriteAttribute('form', 'action', 'http://x.test/post', resolve)).toBe(BLANK_URL);
-    expect(rewriteAttribute('link', 'href', 'http://x.test/a.css', resolve)).toBe(BLANK_URL);
+    expect(rewriteAttribute('link', 'href', 'http://x.test/a.css', resolve)).toBeNull();
+    expect(rewriteAttribute('base', 'href', 'http://x.test/', resolve)).toBeNull();
+    expect(rewriteAttribute('', 'href', 'http://x.test/a.css', resolve)).toBe(BLANK_URL);
   });
 
   it('maps img src and srcset', () => {
@@ -160,7 +162,7 @@ describe('rewrite gaps', () => {
     };
     rewriteEvent(event, { resolve, tagOf: (id) => tags.get(id) });
     const [link, meta, anchor, unknown] = event.data.attributes as Array<{ attributes: Record<string, string> }>;
-    expect(link.attributes.href).toBe(BLANK_URL);
+    expect('href' in link.attributes).toBe(false);
     expect('http-equiv' in meta.attributes).toBe(false);
     expect(anchor.attributes.href).toContain('data:,pending-');
     expect(unknown.attributes.href).toBe(BLANK_URL);
