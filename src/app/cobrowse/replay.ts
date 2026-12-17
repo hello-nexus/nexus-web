@@ -238,6 +238,15 @@ export function createReplayer(): Replayer {
     return () => window.removeEventListener('click', guard, true);
   };
 
+  const clickGuarded = (target: HTMLElement) => {
+    const release = blockExternalNavigation(target);
+    try {
+      target.click();
+    } finally {
+      release();
+    }
+  };
+
   const onMove = (input: CbInput) => {
     const { x = 0, y = 0 } = input;
     const target = targetAt(x, y);
@@ -336,7 +345,7 @@ export function createReplayer(): Replayer {
     if (isTextField(target) && plain) { editKey(target, key); return; }
     if (key === 'Enter' && (target instanceof HTMLButtonElement || target instanceof HTMLAnchorElement || target.getAttribute('role') === 'button'
       || (target instanceof HTMLInputElement && ['button', 'submit', 'checkbox', 'radio'].includes(target.type)))) {
-      (target as HTMLElement).click();
+      clickGuarded(target as HTMLElement);
       return;
     }
     if (key === 'Escape') {
@@ -355,7 +364,7 @@ export function createReplayer(): Replayer {
     const notPrevented = target.dispatchEvent(new KeyboardEvent('keyup', keyInit(input)));
     if (notPrevented && input.key === ' ' && (target instanceof HTMLButtonElement || target.getAttribute('role') === 'button'
       || (target instanceof HTMLInputElement && ['button', 'submit', 'checkbox', 'radio'].includes(target.type)))) {
-      (target as HTMLElement).click();
+      clickGuarded(target as HTMLElement);
     }
   };
 

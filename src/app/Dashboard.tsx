@@ -547,7 +547,7 @@ export function Dashboard() {
   // from a local flag, but the service's Nexus 2 detection ladder is a
   // heavier read - without this the dashboard would flash before
   // Nexus2WelcomeScreen pops in on top of it.
-  const { importOpen, conflictStepPending, lightingOnboardingOpen, showDashboard: onboardingShowDashboard, gateOpened } = deriveOnboardingGates({
+  const { importOpen, conflictStepPending, lightingOnboardingOpen, showDashboard, gateOpened } = deriveOnboardingGates({
     stickyReady: pillarsReady,
     liveReady: pillars !== null || serviceDown,
     importUndecided,
@@ -565,7 +565,6 @@ export function Dashboard() {
     lightingPending: lightingStatus === 'pending',
     lightingDismissed: lightingOnboardingDismissed,
   });
-  const showDashboard = onboardingShowDashboard;
   // A late server read must never open a gate over a dashboard that is already showing.
   if (gateOpened) gateEverOpened.current = true;
   // An import offer skipped because its pillar is off is consumed when the whole
@@ -770,7 +769,7 @@ export function Dashboard() {
   // nav.section label; inside /system the active view resolves through the
   // sidebar app meta (Dashboard, Lighting, Cooling, ...), with the device and
   // settings views special-cased since they aren't pinnable apps.
-  const titleFor = (section: string, activeView: string, subtab: string | null | undefined): string => {
+  const pageTitle = (() => {
     if (section !== 'system') return t(`nav.section.${section}`);
     if (activeView === 'settings') return t('settings.title');
     if (activeView === 'profiles') return t('settings.tab.profiles');
@@ -783,7 +782,7 @@ export function Dashboard() {
     // A specific device page shows the device's own name; the all-devices
     // landing keeps the generic "Devices" label.
     if (activeView === 'device') {
-      const shown = devicePageTitle?.key === subtab ? devicePageTitle?.title : undefined;
+      const shown = devicePageTitle?.key === subtab ? devicePageTitle.title : undefined;
       return shown ?? deviceTitle(unifiedDevices.unified, subtab) ?? t('sidebar.section.devices');
     }
     if (activeView === 'devices') return t('sidebar.section.devices');
@@ -795,18 +794,19 @@ export function Dashboard() {
     }
     const meta = getSidebarAppMeta(activeView);
     return meta ? t(meta.i18nKey) : t('sidebar.section.apps');
-  };
-  const pageTitle = titleFor(section, activeView, subtab);
+  })();
   const assistHost = useAssistHostStatus();
   const hostActive = assistHost?.state === 'active_connected';
   // Customer: while a rep is connected, mirror this page to them and replay their input.
+  const refusalMessageRef = useRef('');
+  refusalMessageRef.current = t('assist.cobrowse.repRefused');
   useEffect(() => {
     if (!hostActive) return;
     let stop: (() => void) | undefined;
     let cancelled = false;
     void import('./cobrowse/session').then(({ startCustomerCobrowse }) => {
       if (cancelled) return;
-      stop = startCustomerCobrowse();
+      stop = startCustomerCobrowse({ refusalMessage: () => refusalMessageRef.current });
     });
     return () => { cancelled = true; stop?.(); };
   }, [hostActive]);
@@ -1181,6 +1181,10 @@ export function Dashboard() {
             (never on 'unknown') and only when neither onboarding gate is open -
             hidden entirely, not just covered, so nothing behind the gates
             can ever show through their backgrounds in any theme/glass mode. */}
+        {/* The TopBar carries the chip; while an onboarding gate hides it, the chip floats so the customer can always end the session. */}
+        {!showDashboard && hostActive && (
+          <div className={styles.assistChipFloating}><AssistSessionChip /></div>
+        )}
         {showDashboard && (
           <>
             <TopBar

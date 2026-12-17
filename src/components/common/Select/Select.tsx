@@ -21,6 +21,7 @@ import { Spinner } from '../Spinner/Spinner';
 import buttonStyles from '../Button/Button.module.scss';
 import styles from './Select.module.scss';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
+import { getInputSource } from '../../../app/cobrowse/attribution';
 
 /**
  * Themed select. Renders a button trigger and, when open, a listbox portaled to
@@ -147,7 +148,6 @@ export interface SelectProps {
   /** Which trigger edge the open menu lines up with when it is wider than the trigger. `end` keeps a menu under
    *  a right-aligned control inside its container instead of running past it. Defaults to `start`. */
   menuAlign?: 'start' | 'end';
-  /** Opts a strictly read-only selector (e.g. history time range) out of global read-only disabling. */
 }
 
 // Trigger-to-menu gap and viewport-edge inset, px.
@@ -294,11 +294,10 @@ function GridCells({ opt, count, headings }: { opt: SelectOption; count: number;
 interface MenuCoords { top: number; left: number; width: number; maxHeight: number; scale: number; }
 
 export function Select({
-  value, onChange, options, children, disabled: disabledProp,
+  value, onChange, options, children, disabled,
   ariaLabel, className, accentValue, placeholder, height, menuAlign,
   triggerIconOnly, leadingAction, trailingAction, renderValue, grid,
 }: SelectProps) {
-  const disabled = disabledProp;
   const { t } = useTranslation();
   const resolved = options ? options : optionsFromChildren(children);
   const selectedIndex = resolved.findIndex(o => !o.header && !o.divider && !o.onAction && o.value === value);
@@ -449,6 +448,7 @@ export function Select({
 
   // Choice rows commit and close; action rows only run their action.
   const activate = (opt: SelectOption) => {
+    if (opt.noRep && getInputSource() === 'rep') return;
     if (opt.onAction) {
       if (!opt.busy) opt.onAction();
       return;
@@ -497,22 +497,14 @@ export function Select({
       if (!onAction && (wrapperRef.current?.contains(t) || menuRef.current?.contains(t))) return;
       close();
     };
-    const onAssistDismiss = (e: Event) => {
-      const raw = (e as CustomEvent<{ target?: unknown }>).detail?.target;
-      const t = raw instanceof Node ? raw : null;
-      if (t && (wrapperRef.current?.contains(t) || menuRef.current?.contains(t))) return;
-      close();
-    };
     // Capture scroll also fires for the list's own overflow scrolling, which
     // doesn't move the trigger; only reposition on scrolls outside the menu.
     const onScroll = (e: Event) => { if (!menuRef.current?.contains(e.target as Node)) reposition(); };
     document.addEventListener('pointerdown', onPointerDown, true);
-    document.addEventListener('nexus:assist-outside-dismiss', onAssistDismiss);
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', reposition);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true);
-      document.removeEventListener('nexus:assist-outside-dismiss', onAssistDismiss);
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', reposition);
     };

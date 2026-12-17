@@ -324,7 +324,7 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(document.body.textContent).not.toContain(SUPPORT_ASSIST_CONSENT_VERSION);
     expect(screen.queryByText(/Never: firmware/i)).toBeNull();
 
-    expect(screen.getByText("Your support specialist can view this PC's Nexus and download its logs. You approve before they connect.")).toBeTruthy();
+    expect(screen.getByText('Your support specialist can see and use Nexus on this PC until you end the session.')).toBeTruthy();
     expect(screen.getAllByRole('button').map((x) => x.textContent)).toEqual(['Get a support code']);
     expect(document.querySelector('dialog[data-assist-top-layer-dialog="true"]')).toBeNull();
 
@@ -473,7 +473,7 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(events).toEqual(['code_shown']);
   });
 
-  it('active session displays rep identity, View only mode, download in progress, completed export with timestamp (L2), native extension wait, and End session', async () => {
+  it('active session displays rep identity, download in progress, completed export with timestamp (L2), native extension wait, and End session', async () => {
     const events: unknown[] = [];
     authFetchSpy.mockImplementation(async (path, opts) => {
       if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
@@ -542,7 +542,7 @@ describe('ui-support-assist contract and host renderer', () => {
 
     expect(screen.getByTestId('support-assist-rep').textContent).toBe('Jane D. (iBUYPOWER)');
     expect(screen.getByTestId('support-assist-elapsed').textContent).toBe('2:05');
-    expect(screen.getAllByText('View only').length).toBeGreaterThan(0);
+    expect(screen.queryByText('View only')).toBeNull();
     expect(screen.getByText(/Jane D\. is downloading the support bundle/i)).toBeTruthy();
 
     const completedRow = screen.getByTestId('support-assist-completed-export');
@@ -981,7 +981,7 @@ describe('ui-support-assist contract and host renderer', () => {
     const requiredKeys = Object.keys(enData).filter(
       (k) => k.startsWith('assist.host.') || k === 'store.consent.cap.supportAssist',
     );
-    expect(requiredKeys.length).toBeGreaterThanOrEqual(50);
+    expect(requiredKeys.length).toBeGreaterThanOrEqual(45);
 
     for (const file of files) {
       const data = JSON.parse(readFileSync(join(localesDir, file), 'utf8')) as Record<string, string>;

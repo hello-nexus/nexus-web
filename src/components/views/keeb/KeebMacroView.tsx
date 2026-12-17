@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Circle, ListVideo, Trash2, X, Square as StopIcon } from 'lucide-react';
 import type { KeebMacro, MacroKey, SetMacroResponse } from '../../../api/keeb';
 import { Button } from '../../common/Button/Button';
+import { getInputSource } from '../../../app/cobrowse/attribution';
 import { Notice } from '../../common/Notice/Notice';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { IconLabelButton } from '../../common/IconLabelButton/IconLabelButton';
@@ -126,6 +127,7 @@ export function KeebMacroView({ loadMacro, saveMacro }: KeebMacroViewProps) {
   }, []);
 
   const record = useCallback((event: KeyboardEvent) => {
+    if (getInputSource() === 'rep') return;
     // Captured keys must not also act on the page (Tab moving focus, browser
     // shortcuts, Space scrolling).
     event.preventDefault();
@@ -294,6 +296,7 @@ export function KeebMacroView({ loadMacro, saveMacro }: KeebMacroViewProps) {
               size="sm"
               tone={isRecording ? 'danger' : 'accent'}
               icon={isRecording ? <StopIcon size={14} aria-hidden="true" /> : <Circle size={14} aria-hidden="true" />}
+              data-assist-no-rep=""
               onClick={() => void onToggleRecord()}
             >
               {isRecording ? t('keeb.macro.stop') : t('keeb.macro.start')}

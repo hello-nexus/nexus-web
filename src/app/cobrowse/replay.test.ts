@@ -220,4 +220,15 @@ describe('rep input replay', () => {
     replayer.handle({ kind: 'click', x: 1, y: 1 });
     expect(prevented).toBe(true);
   });
+
+  it('does not let a replayed Enter on a focused external link leave Nexus either', () => {
+    const link = document.createElement('a');
+    link.href = 'https://example.com/';
+    document.body.append(link);
+    link.focus();
+    let prevented = false;
+    document.body.addEventListener('click', (e) => { prevented = e.defaultPrevented; });
+    replayer.handle({ kind: 'keydown', key: 'Enter', code: 'Enter' });
+    expect(prevented).toBe(true);
+  });
 });

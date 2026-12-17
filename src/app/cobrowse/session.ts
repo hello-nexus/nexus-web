@@ -15,8 +15,23 @@ import { openCobrowseTransport, type CobrowseTransport, type SocketLike } from '
 
 const SAMPLER_TICK_MS = 100;
 const COBROWSE_SOCKET_PATH = '/assist/cobrowse';
+const PING_MIN_GAP_MS = 300;
+const RESYNC_MIN_GAP_MS = 2000;
+
+/** Lets one call through per gap; later calls inside the gap are dropped. */
+export function createRateGate(gapMs: number, now: () => number = Date.now): () => boolean {
+  let last = -Infinity;
+  return () => {
+    const t = now();
+    if (t - last < gapMs) return false;
+    last = t;
+    return true;
+  };
+}
 
 export interface CobrowseSessionDeps {
+  /** Localized text for the 403 a rep gets when the page refuses its request. */
+  refusalMessage?: () => string;
   openSocket?: () => Promise<SocketLike>;
 }
 
@@ -44,12 +59,14 @@ export function startCustomerCobrowse(deps: CobrowseSessionDeps = {}): () => voi
 
   const beginCapture = () => {
     if (teardown || stopped) return;
-    const undoAttribution = startAttribution({ serviceOrigins: serviceOrigin() });
+    const undoAttribution = startAttribution({ serviceOrigins: serviceOrigin(), refusalMessage: deps.refusalMessage });
     const replayer = createReplayer();
     const overlay = createRepOverlay();
     const undoDownloads = watchDownloads({ send, canSendBulk: () => transport?.canSendBulk() ?? false });
     const pipeline = createAssetPipeline(send);
     let pointer: { x: number; y: number } | null = null;
+    const allowPing = createRateGate(PING_MIN_GAP_MS);
+    const allowResync = createRateGate(RESYNC_MIN_GAP_MS);
     const sampler = createCanvasSampler({
       send,
       canSend: () => transport?.canSendBulk() ?? false,
@@ -69,9 +86,9 @@ export function startCustomerCobrowse(deps: CobrowseSessionDeps = {}): () => voi
       switch (msg.type) {
         case 'input': replayer.handle(msg.input); break;
         case 'cursor': pointer = { x: msg.x, y: msg.y }; overlay.moveCursor(msg.x, msg.y); break;
-        case 'ping': overlay.ping(msg.x, msg.y); break;
+        case 'ping': if (allowPing()) overlay.ping(msg.x, msg.y); break;
         // Until the recorder is up, its first snapshot is the answer.
-        case 'resync': recorder?.resync(); break;
+        case 'resync': if (allowResync()) recorder?.resync(); break;
         default: break;
       }
     };

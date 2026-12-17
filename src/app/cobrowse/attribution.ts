@@ -38,6 +38,8 @@ export function shouldRefuseRepRequest(url: URL, method: string, ownOrigins: Rea
 export interface AttributionOptions {
   /** Origins that reach this machine's service, in addition to the page's own. */
   serviceOrigins?: readonly string[];
+  /** Localized text for the 403 body a refused rep request gets. */
+  refusalMessage?: () => string;
   /** Test seam: jsdom cannot mint trusted events. */
   isTrusted?: (e: Event) => boolean;
 }
@@ -50,8 +52,8 @@ function parseUrl(raw: string): URL | null {
   }
 }
 
-function refusedResponse(): Response {
-  return new Response(JSON.stringify({ error: true, msg: 'This action is not available to a Remote Assist rep.' }), {
+function refusedResponse(msg: string): Response {
+  return new Response(JSON.stringify({ error: true, msg }), {
     status: 403,
     headers: { 'Content-Type': 'application/json' },
   });
@@ -60,6 +62,7 @@ function refusedResponse(): Response {
 /** Installs the trusted-input listeners and the fetch, XHR and window.open patches; returns the undo. */
 export function startAttribution(options: AttributionOptions = {}): () => void {
   const isTrusted = options.isTrusted ?? ((e: Event) => e.isTrusted);
+  const refusalMessage = () => options.refusalMessage?.() ?? '';
   const ownOrigins = new Set<string>([location.origin, ...(options.serviceOrigins ?? [])]);
   source = 'customer';
 
@@ -77,7 +80,7 @@ export function startAttribution(options: AttributionOptions = {}): () => void {
     const url = parseUrl(request ? request.url : String(input));
     const method = init?.method ?? request?.method ?? 'GET';
     if (!url) return originalFetch.call(window, input, init);
-    if (shouldRefuseRepRequest(url, method, ownOrigins)) return Promise.resolve(refusedResponse());
+    if (shouldRefuseRepRequest(url, method, ownOrigins)) return Promise.resolve(refusedResponse(refusalMessage()));
     if (!ownOrigins.has(url.origin)) return originalFetch.call(window, input, init);
     const headers = new Headers(init?.headers ?? request?.headers);
     headers.set(ACTOR_HEADER, 'rep');
@@ -96,7 +99,11 @@ export function startAttribution(options: AttributionOptions = {}): () => void {
     const info = pending.get(this);
     if (source === 'rep' && info?.url) {
       if (shouldRefuseRepRequest(info.url, info.method, ownOrigins)) {
-        queueMicrotask(() => { this.abort(); });
+        // Fail like a network error so the caller's error and loadend handlers run instead of hanging.
+        queueMicrotask(() => {
+          this.dispatchEvent(new ProgressEvent('error'));
+          this.dispatchEvent(new ProgressEvent('loadend'));
+        });
         return;
       }
       if (ownOrigins.has(info.url.origin)) this.setRequestHeader(ACTOR_HEADER, 'rep');

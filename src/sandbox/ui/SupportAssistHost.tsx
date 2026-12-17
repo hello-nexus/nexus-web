@@ -542,7 +542,6 @@ export function SupportAssistHost(p: HostProps) {
                     : t('assist.host.status.connected')}
                   color={currentState === 'frozen_for_resumption' ? 'var(--warn)' : 'var(--good)'}
                 />
-                <Badge label={t('assist.host.mode.viewOnly')} color="var(--accent)" />
               </div>
             )}
           </div>
@@ -660,10 +659,6 @@ export function SupportAssistHost(p: HostProps) {
                     </dd>
                   </div>
                 )}
-                <div className={styles.statusCell}>
-                  <dt className={styles.statusLabel}>{t('assist.host.status.mode')}</dt>
-                  <dd className={styles.statusValue}>{t('assist.host.mode.viewOnly')}</dd>
-                </div>
                 <div className={styles.statusCell}>
                   <dt className={styles.statusLabel}>{t('assist.host.status.elapsed')}</dt>
                   <dd className={styles.statusNumeric} data-testid="support-assist-elapsed">

@@ -31,6 +31,13 @@ export interface AssistAppEligibility {
   brandName?: string | null;
 }
 
+/** Fired after any call that can change the host status, so the shared status poll re-reads it now. */
+export const ASSIST_STATUS_CHANGED_EVENT = 'nexus:assist-status-changed';
+
+function notifyStatusChanged(): void {
+  window.dispatchEvent(new Event(ASSIST_STATUS_CHANGED_EVENT));
+}
+
 export interface AssistActionResult {
   ok: boolean;
   error?: string;
@@ -193,7 +200,7 @@ export async function startSupportAssistOffer(
     body: { appId, consentVersion },
   });
   const data = await readJson<AssistStartOfferResult>(response);
-  if (response?.ok && data?.ok) return data;
+  if (response?.ok && data?.ok) { notifyStatusChanged(); return data; }
   return { ok: false, error: data?.error };
 }
 
@@ -202,7 +209,7 @@ export async function cancelSupportAssistOffer(): Promise<AssistActionResult> {
     method: 'POST',
   });
   const data = await readJson<AssistActionResult>(response);
-  if (response?.ok && data?.ok) return { ok: true };
+  if (response?.ok && data?.ok) { notifyStatusChanged(); return { ok: true }; }
   return { ok: false, error: data?.error };
 }
 
@@ -218,7 +225,7 @@ export async function decideSupportAssistApproval(approvalId: string, allowed: b
     body: { approvalId, allowed },
   });
   const data = await readJson<AssistActionResult>(response);
-  if (response?.ok && data?.ok) return { ok: true };
+  if (response?.ok && data?.ok) { notifyStatusChanged(); return { ok: true }; }
   return { ok: false, error: data?.error };
 }
 
@@ -227,7 +234,7 @@ export async function endSupportAssistSession(): Promise<AssistActionResult> {
     method: 'POST',
   });
   const data = await readJson<AssistActionResult>(response);
-  if (response?.ok && data?.ok) return { ok: true };
+  if (response?.ok && data?.ok) { notifyStatusChanged(); return { ok: true }; }
   return { ok: false, error: data?.error };
 }
 

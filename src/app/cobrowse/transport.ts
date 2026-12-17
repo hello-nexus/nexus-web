@@ -2,7 +2,7 @@
 // encoded `cb` frame, in both directions. Sends are prioritized so the rep's pointer
 // and the DOM stream are never stuck behind canvas frames or files.
 
-import { CbReceiver, CbSender, type CbMessage } from '../../assist/shared/cobrowseCodec';
+import { CB_TYPE_BYTE, CbSender, decodeCb, type CbMessage } from '../../assist/shared/cobrowseCodec';
 
 /** Lower runs first. */
 const PRIORITY = { snap: 1, mut: 1, input: 0, cursor: 0, ping: 0, resync: 0, canvas: 2, asset: 3, file: 3 } as const;
@@ -16,11 +16,16 @@ const MAX_QUEUED_STREAM_BYTES = 24 * 1024 * 1024;
 const PUMP_RETRY_MS = 40;
 const RECONNECT_BASE_MS = 500;
 const RECONNECT_MAX_MS = 8000;
-const MAX_RECONNECTS = 6;
+/** The rep sends only small control messages, so anything larger is refused. */
+const MAX_INBOUND_BYTES = 16 * 1024;
+const INBOUND_TYPES: ReadonlySet<number> = new Set([CB_TYPE_BYTE.input, CB_TYPE_BYTE.cursor, CB_TYPE_BYTE.ping, CB_TYPE_BYTE.resync]);
 
-/** Application-range close codes mean the service ended this host on purpose; no retry. */
+/** The service dropped this socket because the rep's messages overflowed its queue; the session lives on. */
+const CLOSE_REP_OVERFLOW = 4005;
+
+/** Application-range close codes mean the service ended this host on purpose; no retry, except the rep overflow. */
 function isDeliberateClose(code: number): boolean {
-  return code >= 4000 && code <= 4999;
+  return code >= 4000 && code <= 4999 && code !== CLOSE_REP_OVERFLOW;
 }
 
 export interface SocketLike {
@@ -37,7 +42,7 @@ export interface SocketLike {
 export interface TransportOptions {
   openSocket: () => Promise<SocketLike>;
   onMessage: (msg: CbMessage) => void;
-  /** The service closed this host for good, or reconnecting gave up. */
+  /** The service closed this host for good. */
   onEnded: () => void;
   /** The stream queue overflowed and its DOM updates were discarded; send a fresh snapshot. */
   onOverflow: () => void;
@@ -85,18 +90,25 @@ export function openCobrowseTransport(opts: TransportOptions): CobrowseTransport
     }
   };
 
+  const scheduleReconnect = () => {
+    const delay = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** Math.min(attempts, 10));
+    attempts += 1;
+    reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, delay);
+  };
+
   const connect = () => {
     void opts.openSocket().then((ws) => {
       if (closed) { ws.close(); return; }
       socket = ws;
       ws.binaryType = 'arraybuffer';
-      const receiver = new CbReceiver();
       ws.onopen = () => { attempts = 0; open = true; pump(); };
       ws.onmessage = (ev) => {
         if (!(ev.data instanceof ArrayBuffer)) return;
+        if (ev.data.byteLength > MAX_INBOUND_BYTES) return;
+        const frame = new Uint8Array(ev.data);
+        if (!INBOUND_TYPES.has(frame[0])) return;
         try {
-          const msg = receiver.push(new Uint8Array(ev.data));
-          if (msg) opts.onMessage(msg);
+          opts.onMessage(decodeCb(frame));
         } catch {
           // A malformed frame is dropped; the rep's next resync repairs any gap.
         }
@@ -105,17 +117,12 @@ export function openCobrowseTransport(opts: TransportOptions): CobrowseTransport
       ws.onclose = (ev) => {
         if (socket === ws) { socket = null; open = false; }
         if (closed) return;
-        if (isDeliberateClose(ev.code) || attempts >= MAX_RECONNECTS) { closed = true; opts.onEnded(); return; }
-        const delay = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** attempts);
-        attempts += 1;
-        reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, delay);
+        if (isDeliberateClose(ev.code)) { closed = true; opts.onEnded(); return; }
+        scheduleReconnect();
       };
     }, () => {
       if (closed) return;
-      if (attempts >= MAX_RECONNECTS) { closed = true; opts.onEnded(); return; }
-      const delay = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** attempts);
-      attempts += 1;
-      reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, delay);
+      scheduleReconnect();
     });
   };
   connect();

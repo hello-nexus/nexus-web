@@ -122,11 +122,18 @@ describe('cobrowse transport', () => {
     expect(s.sent.at(-1)).toMatchObject({ type: 'canvas', seq: 1 });
   });
 
-  it('reassembles a fragmented message from the rep', async () => {
+  it('refuses fragmented, oversized and rep-forbidden inbound messages', async () => {
     await open();
-    const msg: CbMessage = { type: 'snap', seq: 2, viewport: { w: 1, h: 1, dpr: 1 }, events: [{ pad: 'y'.repeat(500_000) }] };
-    for (const frame of new CbSender().encode(msg)) sockets[0].onmessage?.({ data: frame.slice().buffer });
-    expect(received).toEqual([msg]);
+    const s = sockets[0];
+    const big: CbMessage = { type: 'snap', seq: 2, viewport: { w: 1, h: 1, dpr: 1 }, events: [{ pad: 'y'.repeat(500_000) }] };
+    for (const frame of new CbSender().encode(big)) s.onmessage?.({ data: frame.slice().buffer });
+    s.onmessage?.({ data: encodeCb({ type: 'mut', seq: 1, events: [] }).buffer });
+    s.onmessage?.({ data: encodeCb({ type: 'file', id: 'f', name: 'n', mime: 'a/b', size: 1, offset: 0, bytes: new Uint8Array([1]) }).buffer });
+    expect(received).toEqual([]);
+    const ok: CbMessage = { type: 'input', input: { kind: 'text', text: 'hi' } };
+    s.onmessage?.({ data: encodeCb(ok).buffer });
+    s.onmessage?.({ data: encodeCb({ type: 'resync', lastSeq: 1 }).buffer });
+    expect(received).toEqual([ok, { type: 'resync', lastSeq: 1 }]);
   });
 
   it('decodes frames from the rep and ignores malformed ones', async () => {
@@ -151,6 +158,27 @@ describe('cobrowse transport', () => {
     await flushPromises();
     expect(sockets).toHaveLength(2);
     expect(ended).toHaveBeenCalledTimes(1);
+  });
+
+  it('reconnects after a rep-overflow close (4005) instead of ending', async () => {
+    await open();
+    sockets[0].onclose?.({ code: 4005 });
+    vi.advanceTimersByTime(600);
+    await flushPromises();
+    expect(sockets).toHaveLength(2);
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it('keeps reconnecting with capped backoff while the service stays unreachable', async () => {
+    await open();
+    sockets[0].onclose?.({ code: 1006 });
+    for (let i = 0; i < 12; i++) {
+      vi.advanceTimersByTime(8100);
+      await flushPromises();
+      sockets.at(-1)!.onclose?.({ code: 1006 });
+    }
+    expect(sockets.length).toBeGreaterThan(10);
+    expect(ended).not.toHaveBeenCalled();
   });
 
   it('closes the socket and stops sending after close', async () => {

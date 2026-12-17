@@ -142,7 +142,6 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
     setFastStartupBusy(false);
   };
 
-
   const shutDown = async () => {
     setStopping(true);
     await postService('/service/stop', {});
@@ -308,11 +307,11 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
             value={settings.general.updateMode ?? 'always'}
             options={[
               // eslint-disable-next-line i18next/no-literal-string -- update mode enum value
-              { value: 'always', label: t('settings.updates.mode.always') },
+              { value: 'always', label: t('settings.updates.mode.always'), noRep: true },
               // eslint-disable-next-line i18next/no-literal-string -- update mode enum value
-              { value: 'download', label: t('settings.updates.mode.download') },
+              { value: 'download', label: t('settings.updates.mode.download'), noRep: true },
               // eslint-disable-next-line i18next/no-literal-string -- update mode enum value
-              { value: 'notify', label: t('settings.updates.mode.notify') },
+              { value: 'notify', label: t('settings.updates.mode.notify'), noRep: true },
             ]}
             onChange={v => updateGeneral({ updateMode: v as UpdateMode })}
           />
@@ -325,9 +324,9 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
             value={settings.general.updateChannel ?? 'production'}
             options={[
               // eslint-disable-next-line i18next/no-literal-string -- update channel enum value
-              { value: 'production', label: t('settings.updates.channel.production') },
+              { value: 'production', label: t('settings.updates.channel.production'), noRep: true },
               // eslint-disable-next-line i18next/no-literal-string -- update channel enum value
-              { value: 'beta', label: t('settings.updates.channel.beta') },
+              { value: 'beta', label: t('settings.updates.channel.beta'), noRep: true },
             ]}
             // The channel changes only once the switch modal's install completes.
             onChange={v => { if (v !== (settings.general.updateChannel ?? 'production')) requestChannelSwitch(v as UpdateChannel); }}

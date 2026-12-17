@@ -198,6 +198,7 @@ export function IncidentsSection({
             <div className={styles.incidentsActions}>
               <Button
                 tone="ghost" size="sm" icon={<ExternalLink size={13} />} loading={openingViewer}
+                data-assist-no-rep=""
                 onClick={() => void handleOpenEventViewer()}
               >
                 {t('diagnostics.incidents.openEventViewer')}

@@ -88,6 +88,16 @@ describe('sendFile', () => {
     expect(sent.every((m) => m.size === bytes.length)).toBe(true);
   });
 
+  it('stops a transfer that is waiting on a backed-up socket once the session ends', async () => {
+    const sent: FileMsg[] = [];
+    let ended = false;
+    const done = sendFile(new NodeBlob(['x']) as unknown as Blob, 'a.txt', { send: (m) => sent.push(m as FileMsg), canSendBulk: () => false, aborted: () => ended });
+    await new Promise((r) => setTimeout(r, 60));
+    ended = true;
+    await expect(done).resolves.toBeUndefined();
+    expect(sent).toHaveLength(0);
+  });
+
   it('waits while the socket is backed up', async () => {
     const sent: FileMsg[] = [];
     let ready = false;

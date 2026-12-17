@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACTOR_HEADER } from './attribution';
 import { decodeCb, encodeCb, type CbMessage } from '../../assist/shared/cobrowseCodec';
-import { startCustomerCobrowse } from './session';
+import { createRateGate, startCustomerCobrowse } from './session';
 import type { SocketLike } from './transport';
 
 vi.mock('../../api/service', () => ({
@@ -79,10 +79,30 @@ describe('customer co-browse session', () => {
     expect(hosts.every((h) => h.shadowRoot === null && h.childElementCount === 0)).toBe(true);
   });
 
+  it('answers a second resync inside the gap with nothing, and one after it with a snapshot', async () => {
+    socket.fromRep({ type: 'resync', lastSeq: 0 });
+    await vi.waitFor(() => expect(socket.sent.filter((m) => m.type === 'snap')).toHaveLength(1));
+    socket.fromRep({ type: 'resync', lastSeq: 0 });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(socket.sent.filter((m) => m.type === 'snap')).toHaveLength(1);
+  });
+
   it('restores the page when stopped', async () => {
     socket.fromRep({ type: 'resync', lastSeq: 0 });
     await vi.waitFor(() => expect(window.fetch).not.toBe(pageFetch));
     stop();
     expect(window.fetch).toBe(pageFetch);
+  });
+});
+
+describe('createRateGate', () => {
+  it('lets one call through per gap', () => {
+    let t = 1000;
+    const allow = createRateGate(300, () => t);
+    expect([allow(), allow()]).toEqual([true, false]);
+    t += 299;
+    expect(allow()).toBe(false);
+    t += 1;
+    expect(allow()).toBe(true);
   });
 });

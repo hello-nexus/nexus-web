@@ -108,7 +108,6 @@ function TopBarMenu({ onNavigateSettings, onNavigateTools, onOpenAbout, onOpenUp
       <HoverTooltip body={t('topbar.menu')} side="bottom">
         <button
           type="button"
-         
           className={classNames(styles.iconButton, { [styles.iconButtonActive]: open })}
           onClick={() => setOpen(o => !o)}
           aria-label={t('topbar.menu')}
@@ -237,7 +236,6 @@ export function TopBar({
           <HoverTooltip body={compact ? t('sidebar.expand') : t('sidebar.collapse')} side="bottom">
             <button
               type="button"
-             
               className={styles.iconButton}
               onClick={toggleCompact}
               aria-label={compact ? t('sidebar.expand') : t('sidebar.collapse')}
@@ -253,7 +251,6 @@ export function TopBar({
           <HoverTooltip body={fullscreen ? t('topbar.fullscreen.exit') : t('topbar.fullscreen')} side="bottom">
             <button
               type="button"
-             
               className={styles.iconButton}
               onClick={onToggleFullscreen}
               aria-label={fullscreen ? t('topbar.fullscreen.exit') : t('topbar.fullscreen')}

@@ -12,6 +12,8 @@ export interface DownloadWatchDeps {
   send: (msg: CbMessage) => void;
   canSendBulk: () => boolean;
   fetcher?: typeof sessionFetch;
+  /** True once the session ended; an in-flight transfer stops and lets go of its blob. */
+  aborted?: () => boolean;
 }
 
 function fileNameOf(anchor: HTMLAnchorElement): string {
@@ -37,7 +39,11 @@ export async function sendFile(blob: Blob, name: string, deps: DownloadWatchDeps
     return;
   }
   for (let offset = 0; offset < blob.size; offset += CHUNK_BYTES) {
-    while (!deps.canSendBulk()) await new Promise((resolve) => setTimeout(resolve, BACKOFF_MS));
+    while (!deps.canSendBulk()) {
+      if (deps.aborted?.()) return;
+      await new Promise((resolve) => setTimeout(resolve, BACKOFF_MS));
+    }
+    if (deps.aborted?.()) return;
     const bytes = new Uint8Array(await blob.slice(offset, offset + CHUNK_BYTES).arrayBuffer());
     deps.send({ type: 'file', id, name, mime, size: blob.size, offset, bytes });
   }
@@ -46,6 +52,8 @@ export async function sendFile(blob: Blob, name: string, deps: DownloadWatchDeps
 /** Watches anchor downloads and the save picker while installed; returns the undo. */
 export function watchDownloads(deps: DownloadWatchDeps): () => void {
   const fetcher = deps.fetcher ?? sessionFetch;
+  let ended = false;
+  const transferDeps: DownloadWatchDeps = { ...deps, aborted: () => ended };
 
   const copyToRep = (anchor: HTMLAnchorElement) => {
     if (getInputSource() !== 'rep' || !anchor.hasAttribute('download') || !anchor.href) return;
@@ -53,7 +61,7 @@ export function watchDownloads(deps: DownloadWatchDeps): () => void {
     void Promise.resolve()
       .then(() => fetcher(anchor.href, { credentials: 'same-origin' }))
       .then((res) => (res.ok ? res.blob() : null))
-      .then((blob) => (blob ? sendFile(blob, name, deps) : undefined))
+      .then((blob) => (blob && !ended ? sendFile(blob, name, transferDeps) : undefined))
       .catch(() => undefined);
   };
 
@@ -87,6 +95,7 @@ export function watchDownloads(deps: DownloadWatchDeps): () => void {
   }
 
   return () => {
+    ended = true;
     proto.click = originalClick;
     window.removeEventListener('click', onClick, true);
     if (originalPicker !== undefined) w.showSaveFilePicker = originalPicker;

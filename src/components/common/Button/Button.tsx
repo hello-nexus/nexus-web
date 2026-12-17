@@ -30,7 +30,6 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   target?: string;
   rel?: string;
   children?: ReactNode;
-  /** Opts a non-mutating button (e.g. refresh, export, end session, tab/nav) out of global read-only disabling. */
   /** Focus handle for callers that manage focus (modal autofocus). Reaches the
    *  <button> only: the `href` branch renders an <a>, and `title` wraps the
    *  element in HoverTooltip, which clones it with its own ref. */
@@ -61,6 +60,8 @@ export function Button({
   rel,
   ...rest
 }: ButtonProps) {
+  // The link branch keeps data-* and aria-* attributes (e.g. a no-rep mark); button-only props stay off the anchor.
+  const anchorRest = Object.fromEntries(Object.entries(rest).filter(([k]) => k.startsWith('data-') || k.startsWith('aria-')));
   const isIconOnly = !children && Boolean(icon);
   const isDisabled = disabled || loading;
   const hideLabel = loading && loadingHidesLabel;
@@ -92,7 +93,7 @@ export function Button({
 
   const el = href ? (
     <a href={isDisabled ? undefined : href} target={target} rel={rel} className={classes}
-       aria-disabled={isDisabled || undefined}>
+       aria-disabled={isDisabled || undefined} {...anchorRest}>
       {content}
     </a>
   ) : (

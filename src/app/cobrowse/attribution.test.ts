@@ -32,7 +32,7 @@ describe('request attribution', () => {
       calls.push({ url: String(input), actor: new Headers(init?.headers).get(ACTOR_HEADER) });
       return Promise.resolve(new Response('{}'));
     }) as unknown as typeof window.fetch;
-    stop = startAttribution({ isTrusted: (e) => trusted.has(e) });
+    stop = startAttribution({ isTrusted: (e) => trusted.has(e), refusalMessage: () => 'localized refusal' });
   });
 
   afterEach(() => {
@@ -84,6 +84,7 @@ describe('request attribution', () => {
     markRepInput();
     const res = await fetch('https://cloud.example/billing/update', { method: 'POST' });
     expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: true, msg: 'localized refusal' });
     expect(calls).toHaveLength(0);
   });
 
@@ -107,11 +108,12 @@ describe('teardown', () => {
 });
 
 describe('xhr attribution', () => {
-  it('adds the header to a same-origin rep request and aborts a cross-origin write', async () => {
+  it('adds the header to a same-origin rep request and fails a cross-origin write like a network error', async () => {
     const sent: Array<{ headers: Array<[string, string]>; aborted: boolean }> = [];
     const proto = XMLHttpRequest.prototype;
     const saved = { open: proto.open, send: proto.send, set: proto.setRequestHeader, abort: proto.abort };
     let current: { headers: Array<[string, string]>; aborted: boolean } | null = null;
+    const events: string[] = [];
     proto.open = function open() { current = { headers: [], aborted: false }; sent.push(current); };
     proto.send = function send() {};
     proto.setRequestHeader = function set(name: string, value: string) { current?.headers.push([name, value]); };
@@ -125,10 +127,12 @@ describe('xhr attribution', () => {
       expect(sent[0].headers).toEqual([[ACTOR_HEADER, 'rep']]);
       const remote = new XMLHttpRequest();
       remote.open('POST', 'https://cloud.example/x');
+      remote.addEventListener('error', () => events.push('error'));
+      remote.addEventListener('loadend', () => events.push('loadend'));
       remote.send();
       await Promise.resolve();
       expect(sent[1].headers).toEqual([]);
-      expect(sent[1].aborted).toBe(true);
+      expect(events).toEqual(['error', 'loadend']);
     } finally {
       stop();
       proto.open = saved.open;
