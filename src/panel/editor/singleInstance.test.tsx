@@ -1,7 +1,7 @@
 // A widget may declare that only one instance belongs on a panel. Default stays
 // "as many as you like", which is what every built-in has always done.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { lookupApp } from '../widgets/registry';
+import { APP_REGISTRY, lookupApp } from '../widgets/registry';
 import {
   _seedMarketplaceRegistryForTests,
   _resetMarketplaceRegistryForTests,
@@ -48,5 +48,11 @@ describe('single-instance widgets', () => {
     _seedMarketplaceRegistryForTests([listing('com.example.solo', true)]);
     const acrossPages = ['clock', 'app:com.example.solo'];
     expect(addable('app:com.example.solo', acrossPages)).toBe(false);
+  });
+
+  it('keeps the clipboard widget to one instance per panel', () => {
+    expect(APP_REGISTRY.clipboard.meta.singleInstance).toBe(true);
+    expect(addable('clipboard', [])).toBe(true);
+    expect(addable('clipboard', ['clock', 'clipboard'])).toBe(false);
   });
 });

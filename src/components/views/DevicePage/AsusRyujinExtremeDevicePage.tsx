@@ -56,6 +56,7 @@ const SENSOR_LABEL_KEYS: Record<string, string> = {
 };
 
 export function ryujinModelTitle(model: RyujinDisplayState['model']): string {
+  if (model === 'strix-lc3') return 'ROG STRIX LC III LCD';
   if (model === 'ryujin2') return 'ROG Ryujin II';
   if (model === 'white') return 'ROG Ryujin III White Edition';
   return 'ROG Ryujin III Extreme';
@@ -178,8 +179,10 @@ export function AsusRyujinExtremeDevicePage({ initialModel, onSectionNavigate }:
   }, [push, t]);
 
   const ready = state !== null && state.isConnected;
-  // The White Edition has no hardware-monitor screen and no rotation setting: brightness and a stored GIF only.
+  // White Edition and STRIX LC III have no hardware-monitor screen or rotation; STRIX LC III also omits brightness.
   const white = model === 'white';
+  const strixLc3 = model === 'strix-lc3';
+  const storedOnly = white || strixLc3;
   const title = ryujinModelTitle(model);
   const sensorCount = state?.sensorCount === 2 ? 2 : 3;
   const sensorOptions = (state?.availableSensors ?? [])
@@ -196,7 +199,7 @@ export function AsusRyujinExtremeDevicePage({ initialModel, onSectionNavigate }:
           </SettingsSection>
         ) : (
         <SettingsSection title={t('devices.asus-ryujin-extreme.displaySection')} boxClassName={styles.sectionBox}>
-          <Slider
+          {!strixLc3 && <Slider
             editable
             trackFill
             orientation={STACKED}
@@ -213,8 +216,8 @@ export function AsusRyujinExtremeDevicePage({ initialModel, onSectionNavigate }:
               setState(prev => prev && { ...prev, brightness: v });
             }}
             onCommit={v => { void commit({ brightness: v }); }}
-          />
-          {!white && <SettingRow label={t('devices.asus-ryujin-extreme.rotation')}>
+          />}
+          {!storedOnly && <SettingRow label={t('devices.asus-ryujin-extreme.rotation')}>
             <ChipGroup
               ariaLabel={t('devices.asus-ryujin-extreme.rotation')}
               activeKey={String(state?.rotation ?? '')}
@@ -234,7 +237,7 @@ export function AsusRyujinExtremeDevicePage({ initialModel, onSectionNavigate }:
             <ChipGroup
               ariaLabel={t('devices.asus-ryujin-extreme.screenMode')}
               activeKey={state?.screenMode ?? ''}
-              options={(white ? WHITE_SCREEN_MODES : SCREEN_MODES).map(mode => ({
+              options={(storedOnly ? WHITE_SCREEN_MODES : SCREEN_MODES).map(mode => ({
                 key: mode,
                 label: t(SCREEN_MODE_LABEL_KEYS[mode]),
                 disabled: !ready || sending || converting,
@@ -292,7 +295,7 @@ export function AsusRyujinExtremeDevicePage({ initialModel, onSectionNavigate }:
             <p className={styles.customNote}>{t('devices.asus-ryujin-extreme.mediaRemote')}</p>
           )}
           <input ref={fileRef} type="file" accept="image/*" className={styles.hiddenInput} onChange={e => { void onPickFile(e); }} />
-          {!white && state?.screenMode !== 'image' && (
+          {!storedOnly && state?.screenMode !== 'image' && (
             <SettingRow label={t('devices.asus-ryujin-extreme.readings')}>
               <ChipGroup
                 ariaLabel={t('devices.asus-ryujin-extreme.readings')}
@@ -310,7 +313,7 @@ export function AsusRyujinExtremeDevicePage({ initialModel, onSectionNavigate }:
               />
             </SettingRow>
           )}
-          {!white && state?.screenMode !== 'image' && Array.from({ length: sensorCount }, (_, i) => (
+          {!storedOnly && state?.screenMode !== 'image' && Array.from({ length: sensorCount }, (_, i) => (
             <SettingSelect
               key={i}
               label={t('devices.asus-ryujin-extreme.reading', { n: localizeNumbers(String(i + 1), numberFormat) })}

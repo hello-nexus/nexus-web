@@ -14,17 +14,18 @@ export type PlaceCheck = (rect: FreeformRect) => boolean;
 export interface FreeformBounds { cols: number; rows: number; }
 export type FreeformCorner = 'tl' | 'tr' | 'bl' | 'br';
 
-const FREEFORM_MIN_SIDE = 4;
+export const FREEFORM_MIN_SIDE = 4;
 
 export function spanToSize(span: GridSpan): PanelWidgetSize {
   return `${span.cols}x${span.rows}`;
 }
 
-/** Declared sizes, plus (withAnySpan) every span with both sides at least FREEFORM_MIN_SIDE, capped by the grid; the round mask is not a span. */
+/** Declared sizes, plus (withAnySpan) every span with both sides at least minSide (a widget's freeformMinSide), capped by the grid; the round mask is not a span. */
 export function freeformSnapSpans(
   declared: readonly PanelWidgetSize[],
   bounds: FreeformBounds,
   withAnySpan = true,
+  minSide = FREEFORM_MIN_SIDE,
 ): GridSpan[] {
   const spans = new Map<string, GridSpan>();
   const add = (span: GridSpan) => {
@@ -34,8 +35,8 @@ export function freeformSnapSpans(
   for (const size of declared) {
     if (size !== '2x2round') add(sizeToSpan(size));
   }
-  for (let cols = FREEFORM_MIN_SIDE; withAnySpan && cols <= bounds.cols; cols += 1) {
-    for (let rows = FREEFORM_MIN_SIDE; rows <= bounds.rows; rows += 1) add({ cols, rows });
+  for (let cols = minSide; withAnySpan && cols <= bounds.cols; cols += 1) {
+    for (let rows = minSide; rows <= bounds.rows; rows += 1) add({ cols, rows });
   }
   return [...spans.values()];
 }
