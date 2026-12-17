@@ -61,8 +61,6 @@ import { getPendingDeckEdit, type PendingDeckEdit } from '../api/streamdeck';
 import { useUnifiedDevices, deviceTitle } from '../hooks/useUnifiedDevices';
 import { fetchPanelRemoteControlState } from '../api/panel';
 import { isLocalhostUnreachable, isRemoteOrigin } from '../api/service';
-import { getAssistTransport, isAssistMode } from '../api/assistTransport';
-import { AssistBanner } from './AssistBanner';
 import { MultiplexContext, useMultiplexConnection, useTopicCallback } from '../hooks/useMultiplexSocket';
 import { UiSettingsProvider } from '../hooks/useUiSettings';
 import { LightingFeatureSeed } from './LightingFeatureSeed';
@@ -116,9 +114,6 @@ import { getUpdateStatus, type UpdateChannel, type UpdateStatus } from '../api/u
 import { IncomingAssistModal, IncomingPairModal } from './IncomingPairModal';
 import { AssistSessionChip } from './AssistSessionChip';
 import { useAssistHostStatus } from './assistHostStatus';
-import { applyRepUiChanges, publishCustomerUiState, reportCustomerViewing, resetCustomerUiMirror } from './assistUiMirror';
-import { resetCustomerCobrowse, startCustomerCobrowse } from './assistCobrowse';
-import { describePingTarget, playPingAt, playPingOn, resolvePingTarget } from './assistPing';
 import { ToastProvider } from '../components/common/Toast/Toast';
 import { TransferToasts } from './TransferToasts';
 import { LibraryRestoreNotice } from './LibraryRestoreNotice';
@@ -372,7 +367,6 @@ function ConflictOnboardingGate({
 }
 
 export function Dashboard() {
-  const assistMode = __ASSIST_DASHBOARD__ && isAssistMode();
   // Before useRoute: its canonical-path redirect drops the query this reads.
   useState(() => stashPanelEditorTarget(window.location.pathname, window.location.search));
   // Dev-tools only (statically null in distribution builds). Read here, before
@@ -401,7 +395,7 @@ export function Dashboard() {
   const status = useServiceStatus(true, DESKTOP_OFFLINE_GRACE_MS);
   const online = status.state === 'online';
   // Never blocks first paint: null until the service positively reports a not-ok driver.
-  const pawnIo = usePawnIoGate(online && !isRemoteOrigin && !assistMode);
+  const pawnIo = usePawnIoGate(online && !isRemoteOrigin);
   // Re-read on every reconnect: a factory reset restarts the service and puts
   // all three flags back to pending under this same page. Counted, not keyed on
   // `online` itself: a read issued while the service is down exhausts its
@@ -571,7 +565,7 @@ export function Dashboard() {
     lightingPending: lightingStatus === 'pending',
     lightingDismissed: lightingOnboardingDismissed,
   });
-  const showDashboard = assistMode ? true : onboardingShowDashboard;
+  const showDashboard = onboardingShowDashboard;
   // A late server read must never open a gate over a dashboard that is already showing.
   if (gateOpened) gateEverOpened.current = true;
   // An import offer skipped because its pillar is off is consumed when the whole
@@ -589,12 +583,12 @@ export function Dashboard() {
   const serviceState = useServiceState(online, multiplex);
   const profilesHook = useProfiles(online);
   // No accounts without a credential, so the sync poll below stays off too.
-  const cloudAccounts = useCloudAccounts(online && OFFICIAL_BUILD && !assistMode, multiplex);
+  const cloudAccounts = useCloudAccounts(online && OFFICIAL_BUILD, multiplex);
   // Sync conflicts only exist while a cloud account is signed in; without this
   // gate the 25s poll in useSyncStatus would run forever on every install,
   // signed in or not. useCloudAccounts itself only fetches once per online
   // flip (no poll), so activeAccountId is a safe, non-polling presence signal.
-  const syncStatus = useSyncStatus(online && !assistMode && cloudAccounts.activeAccountId != null);
+  const syncStatus = useSyncStatus(online && cloudAccounts.activeAccountId != null);
   // A list computed for another account than the signed-in one is hidden until the refetch lands.
   const pendingAccountId = profilesHook.libraryDecisionAccountId ?? syncStatus.libraryDecisionAccountId;
   const libraryPending = pendingAccountId !== null;
@@ -770,7 +764,7 @@ export function Dashboard() {
   );
   // Reported only once the service is reachable and the last-page restore has
   // settled, so the first report is the page the user actually lands on.
-  usePageViewed(online && !assistMode && restoreSettled ? activeView : '');
+  usePageViewed(online && restoreSettled ? activeView : '');
 
   // Page name shown in the top-bar search pill. Portal sections use their
   // nav.section label; inside /system the active view resolves through the
@@ -803,133 +797,19 @@ export function Dashboard() {
     return meta ? t(meta.i18nKey) : t('sidebar.section.apps');
   };
   const pageTitle = titleFor(section, activeView, subtab);
-  const currentPath = view ? `/${section}/${view}${subtab ? `/${subtab}` : ''}` : `/${section}`;
-
-  // Remote Assist: both dashboards show one shared page. Whoever navigates
-  // reports it; the other side follows. syncedPathRef holds the last page
-  // either side agreed on, so a followed navigation is not reported back.
   const assistHost = useAssistHostStatus();
   const hostActive = assistHost?.state === 'active_connected';
-  const syncedPathRef = useRef<string | null>(null);
-  const syncSeqRef = useRef(-1);
-  const currentPathRef = useRef(currentPath);
-  currentPathRef.current = currentPath;
-  const openSyncedPath = useCallback((path: string) => {
-    const [, sec, v, sub] = path.split('/');
-    if (sec !== 'system') return;
-    syncedPathRef.current = path;
-    navigate('system', v || null, sub || null);
-  }, [navigate]);
-  // Rep: follow the customer's navigation.
+  // Customer: while a rep is connected, mirror this page to them and replay their input.
   useEffect(() => {
-    if (!assistMode) return;
-    return getAssistTransport()?.onUiFrame((frame) => {
-      if (frame.t === 'ui_nav' && frame.route !== currentPathRef.current) openSyncedPath(frame.route);
+    if (!hostActive) return;
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void import('./cobrowse/session').then(({ startCustomerCobrowse }) => {
+      if (cancelled) return;
+      stop = startCustomerCobrowse();
     });
-  }, [assistMode, openSyncedPath]);
-  // Customer: follow the rep's navigation from the status poll.
-  useEffect(() => {
-    if (assistMode || !hostActive || !assistHost) return;
-    const seq = assistHost.viewingSeq ?? 0;
-    if (seq === syncSeqRef.current) return;
-    syncSeqRef.current = seq;
-    const path = assistHost.viewingPath;
-    if (path && assistHost.viewingOrigin === 'rep' && path !== currentPathRef.current) openSyncedPath(path);
-  }, [assistMode, hostActive, assistHost, openSyncedPath]);
-  // Either side: report a navigation the user made here.
-  const reportActive = assistMode || hostActive;
-  useEffect(() => {
-    if (!reportActive) { syncedPathRef.current = null; return; }
-    if (syncedPathRef.current === currentPath) return;
-    syncedPathRef.current = currentPath;
-    if (assistMode) {
-      void getAssistTransport()?.sendUiFrame({ t: 'ui_nav', route: currentPath }).catch(() => {});
-    } else {
-      void reportCustomerViewing(currentPath);
-    }
-  }, [reportActive, assistMode, currentPath]);
-  // Customer: publish browser-local UI state so the rep's dashboard matches, and apply the rep's changes.
-  useEffect(() => {
-    if (assistMode || !hostActive) return;
-    const push = () => void publishCustomerUiState();
-    push();
-    const id = window.setInterval(push, 2000);
-    return () => { window.clearInterval(id); resetCustomerUiMirror(); };
-  }, [assistMode, hostActive]);
-  // Customer: stream this page to the rep and replay the rep's input (co-browse).
-  // subscribe/unsubscribe are stable; the context goes null while the service status blips offline, which must not stop co-browse.
-  const multiplexTopicsRef = useRef<Pick<NonNullable<typeof multiplex>, 'subscribe' | 'unsubscribe'> | null>(null);
-  if (multiplex) multiplexTopicsRef.current = { subscribe: multiplex.subscribe, unsubscribe: multiplex.unsubscribe };
-  const multiplexReady = multiplexTopicsRef.current !== null;
-  useEffect(() => {
-    const topics = multiplexTopicsRef.current;
-    if (assistMode || !hostActive || !topics) return;
-    return startCustomerCobrowse(topics);
-  }, [assistMode, hostActive, multiplexReady]);
-  useEffect(() => { if (!hostActive) resetCustomerCobrowse(); }, [hostActive]);
-  const repUiSeq = hostActive ? assistHost?.uiSeq ?? 0 : 0;
-  const repUi = assistHost?.ui;
-  const appliedUiSeqRef = useRef(0);
-  useEffect(() => {
-    if (assistMode || !hostActive || !repUi || repUiSeq === appliedUiSeqRef.current) return;
-    appliedUiSeqRef.current = repUiSeq;
-    applyRepUiChanges(repUi);
-  }, [assistMode, hostActive, repUiSeq, repUi]);
-  // Rep: Alt+click, or Alt+P over the pointer, pings an element on the customer's screen.
-  useEffect(() => {
-    if (!assistMode) return;
-    let last = { x: 0, y: 0 };
-    const send = (el: Element, cx: number, cy: number) => {
-      const r = el.getBoundingClientRect();
-      const x = r.width > 0 ? Math.min(1, Math.max(0, (cx - r.left) / r.width)) : 0.5;
-      const y = r.height > 0 ? Math.min(1, Math.max(0, (cy - r.top) / r.height)) : 0.5;
-      playPingAt(cx, cy);
-      void getAssistTransport()?.sendUiFrame({ t: 'ping', target: describePingTarget(el), dx: Number(x.toFixed(3)), dy: Number(y.toFixed(3)) }).catch(() => {});
-    };
-    const onMove = (e: PointerEvent) => { last = { x: e.clientX, y: e.clientY }; };
-    const onDown = (e: MouseEvent) => { if (e.altKey) { e.preventDefault(); e.stopPropagation(); } };
-    const onClick = (e: MouseEvent) => {
-      if (!e.altKey || !(e.target instanceof Element)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      send(e.target, e.clientX, e.clientY);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (!e.altKey || e.code !== 'KeyP') return;
-      const el = document.elementFromPoint(last.x, last.y);
-      if (!el) return;
-      e.preventDefault();
-      e.stopPropagation();
-      send(el, last.x, last.y);
-    };
-    window.addEventListener('pointermove', onMove, true);
-    window.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('mousedown', onDown, true);
-    window.addEventListener('click', onClick, true);
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('pointermove', onMove, true);
-      window.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('mousedown', onDown, true);
-      window.removeEventListener('click', onClick, true);
-      window.removeEventListener('keydown', onKey, true);
-    };
-  }, [assistMode]);
-  // Customer: pulse the element the rep pinged. A follow navigation may still
-  // be rendering, so retry briefly until the full path resolves.
-  const repPing = assistHost?.state === 'active_connected' ? assistHost.ping ?? null : null;
-  const pingSeqRef = useRef(0);
-  useEffect(() => {
-    if (!repPing || repPing.seq === pingSeqRef.current) return;
-    pingSeqRef.current = repPing.seq;
-    let tries = 0;
-    const attempt = () => {
-      const hit = resolvePingTarget(repPing.target);
-      if ((!hit || !hit.exact) && ++tries < 10) { window.setTimeout(attempt, 100); return; }
-      if (hit) playPingOn(hit.el, hit.exact ? repPing.x : 0.5, hit.exact ? repPing.y : 0.5);
-    };
-    attempt();
-  }, [repPing]);
+    return () => { cancelled = true; stop?.(); };
+  }, [hostActive]);
   // null = auto (follow viewport), true = user-collapsed; false acts as null.
   // Seeded from the local settings cache so a reload doesn't flash expanded
   // before SidebarCollapsedSync restores the server value.
@@ -988,7 +868,7 @@ export function Dashboard() {
     return () => window.clearTimeout(t);
   }, []);
   useEffect(() => {
-    if (!online || assistMode) return;
+    if (!online) return;
     let cancelled = false;
     const load = () => {
       void fetchPanelRemoteControlState().then(result => {
@@ -1004,13 +884,13 @@ export function Dashboard() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [online, assistMode]);
+  }, [online]);
   // One-time boot greeting for the top search bar: fetches the service's
   // boot id once online and queues a greeting if this OS boot hasn't been
   // greeted yet (checkHelloGreetingOnce no-ops after its first call).
   useEffect(() => {
-    if (online && !assistMode) void checkHelloGreetingOnce();
-  }, [online, assistMode]);
+    if (online) void checkHelloGreetingOnce();
+  }, [online]);
   // Auto-collapse threshold. Stays above the OS-enforced min window
   // width (1000px - see MinClientWidth in nexus-overlay's DashboardWindow.cs)
   // so the sidebar still collapses before the user hits the hard floor;
@@ -1269,7 +1149,7 @@ export function Dashboard() {
     );
   }
 
-  if (!assistMode && isRemoteOrigin && status.state !== 'online') {
+  if (isRemoteOrigin && status.state !== 'online') {
     return status.state === 'checking'
       ? <div style={{ minHeight: '100dvh', background: 'var(--backdrop-base)' }} />
       : <ServiceGatePage state={status.state} page={heroForView(activeView)} />;
@@ -1282,7 +1162,7 @@ export function Dashboard() {
         activeProfileId={profilesHook.activeId}
       >
       <CrossZoneDragProvider>
-      <CommandPaletteProvider navigate={navigate} onPairPhone={assistMode ? () => {} : () => setPairPhoneOpen(true)}>
+      <CommandPaletteProvider navigate={navigate} onPairPhone={() => setPairPhoneOpen(true)}>
       <ToastProvider>
       <PageChromeProvider fullscreen={fullscreenActive}>
       <div className={classNames(styles.layout, {
@@ -1295,7 +1175,7 @@ export function Dashboard() {
         <SystemAccentSync />
         <SidebarCollapsedSync onChange={restoreSidebarCollapsed} />
         <ResolvedThemeSync />
-        {assistMode ? <AssistBanner /> : <OpenInAppBanner />}
+        <OpenInAppBanner />
         {isWindowsAppShell() && <WindowResizeStrips />}
         {/* Dashboard chrome renders only once onboarding status is resolved
             (never on 'unknown') and only when neither onboarding gate is open -
@@ -1304,9 +1184,7 @@ export function Dashboard() {
         {showDashboard && (
           <>
             <TopBar
-              assistChip={assistMode ? undefined : (
-                <AssistSessionChip />
-              )}
+              assistChip={<AssistSessionChip />}
               hasSidebar={hasSidebar}
               compact={compact}
               compactLocked={viewportNarrow}
@@ -1381,9 +1259,7 @@ export function Dashboard() {
         )}
         {/* First-run gate: server-authoritative (GET /onboarding), so a
             factory reset correctly reopens it. Sits above everything else
-            below, same root-modal tier. Never shown in assist mode. */}
-        {!assistMode && (
-        <>
+            below, same root-modal tier. */}
         <WelcomeScreen
           open={welcomeOpen}
           platform={status.ping?.platform ?? ''}
@@ -1486,7 +1362,7 @@ export function Dashboard() {
         {/* Global incoming-pair prompt, at the layout root so it lands on top
             of any section. Pair Remote stays in its own modal below. */}
         <IncomingPairModal />
-        {!assistMode && <IncomingAssistModal />}
+        <IncomingAssistModal />
         {/* Incoming phone→PC transfer toasts, active regardless of view. */}
         <TransferToasts />
         {/* Community-layout auto-apply announcements with Undo, active regardless of view. */}
@@ -1531,8 +1407,6 @@ export function Dashboard() {
         />
         {channelSwitchTarget && (
           <ChannelSwitchModal open channel={channelSwitchTarget} onClose={() => setChannelSwitchTarget(null)} />
-        )}
-        </>
         )}
       </div>
       </PageChromeProvider>

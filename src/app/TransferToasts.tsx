@@ -26,7 +26,7 @@ export function TransferToasts() {
       title: t('transfer.toast.fileTitle', { name: frame.name, from }),
       body: t('transfer.toast.savedTo', { inbox: frame.inbox }),
       action: frame.inbox
-        ? { label: t('transfer.toast.openFolder'), onClick: () => { void openTransferInbox(frame.inbox); } }
+        ? { label: t('transfer.toast.openFolder'), onClick: () => { void openTransferInbox(frame.inbox); }, noRep: true }
         : undefined,
     });
   }, [push, t]);

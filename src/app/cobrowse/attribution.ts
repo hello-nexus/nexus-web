@@ -1,0 +1,124 @@
+// Who caused a request: the customer or the rep whose input this page replays.
+// The mark outlives the replayed event (timers, debounces and promises still run
+// as the rep) and clears only on the customer's own trusted pointerdown or keydown.
+// While a session is watched, same-origin requests carry the actor header so the
+// service can refuse a rep's out-of-scope actions; requests the service never sees
+// (cloud calls straight from the page) are refused here.
+
+export const ACTOR_HEADER = 'X-Nexus-Assist-Actor';
+
+export type InputSource = 'customer' | 'rep';
+
+let source: InputSource = 'customer';
+let rawFetch: typeof window.fetch | null = null;
+
+export function getInputSource(): InputSource {
+  return source;
+}
+
+export function markRepInput(): void {
+  source = 'rep';
+}
+
+/** The page's own fetch, unmarked and unpatched, for the session's internal reads. */
+export function sessionFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return (rawFetch ?? window.fetch.bind(window))(input, init);
+}
+
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const SENSITIVE_PATH = /\/(auth|oauth|account|accounts|billing|subscription|subscriptions|checkout|portal|login|logout|signin|signout|session|sessions|token|tokens)(\/|$)/i;
+
+/** True for a rep-marked request that leaves the service's sight and could act on the account. */
+export function shouldRefuseRepRequest(url: URL, method: string, ownOrigins: ReadonlySet<string>): boolean {
+  if (ownOrigins.has(url.origin)) return false;
+  if (url.protocol === 'blob:' || url.protocol === 'data:') return false;
+  return !READ_METHODS.has(method.toUpperCase()) || SENSITIVE_PATH.test(url.pathname);
+}
+
+export interface AttributionOptions {
+  /** Origins that reach this machine's service, in addition to the page's own. */
+  serviceOrigins?: readonly string[];
+  /** Test seam: jsdom cannot mint trusted events. */
+  isTrusted?: (e: Event) => boolean;
+}
+
+function parseUrl(raw: string): URL | null {
+  try {
+    return new URL(raw, location.href);
+  } catch {
+    return null;
+  }
+}
+
+function refusedResponse(): Response {
+  return new Response(JSON.stringify({ error: true, msg: 'This action is not available to a Remote Assist rep.' }), {
+    status: 403,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+/** Installs the trusted-input listeners and the fetch, XHR and window.open patches; returns the undo. */
+export function startAttribution(options: AttributionOptions = {}): () => void {
+  const isTrusted = options.isTrusted ?? ((e: Event) => e.isTrusted);
+  const ownOrigins = new Set<string>([location.origin, ...(options.serviceOrigins ?? [])]);
+  source = 'customer';
+
+  const onCustomerInput = (e: Event) => {
+    if (isTrusted(e)) source = 'customer';
+  };
+  window.addEventListener('pointerdown', onCustomerInput, true);
+  window.addEventListener('keydown', onCustomerInput, true);
+
+  const originalFetch = window.fetch;
+  rawFetch = originalFetch.bind(window);
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    if (source !== 'rep') return originalFetch.call(window, input, init);
+    const request = input instanceof Request ? input : null;
+    const url = parseUrl(request ? request.url : String(input));
+    const method = init?.method ?? request?.method ?? 'GET';
+    if (!url) return originalFetch.call(window, input, init);
+    if (shouldRefuseRepRequest(url, method, ownOrigins)) return Promise.resolve(refusedResponse());
+    if (!ownOrigins.has(url.origin)) return originalFetch.call(window, input, init);
+    const headers = new Headers(init?.headers ?? request?.headers);
+    headers.set(ACTOR_HEADER, 'rep');
+    return originalFetch.call(window, input, { ...init, headers });
+  };
+
+  const xhrProto = XMLHttpRequest.prototype;
+  const originalOpen = xhrProto.open;
+  const originalSend = xhrProto.send;
+  const pending = new WeakMap<XMLHttpRequest, { method: string; url: URL | null }>();
+  xhrProto.open = function patchedOpen(this: XMLHttpRequest, method: string, url: string | URL, ...rest: unknown[]) {
+    pending.set(this, { method, url: parseUrl(String(url)) });
+    return (originalOpen as (...a: unknown[]) => void).call(this, method, url, ...rest);
+  } as typeof xhrProto.open;
+  xhrProto.send = function patchedSend(this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) {
+    const info = pending.get(this);
+    if (source === 'rep' && info?.url) {
+      if (shouldRefuseRepRequest(info.url, info.method, ownOrigins)) {
+        queueMicrotask(() => { this.abort(); });
+        return;
+      }
+      if (ownOrigins.has(info.url.origin)) this.setRequestHeader(ACTOR_HEADER, 'rep');
+    }
+    originalSend.call(this, body);
+  };
+
+  // A rep must not open anything outside Nexus.
+  const originalOpenWindow = window.open;
+  window.open = function patchedWindowOpen(this: Window, ...args: Parameters<typeof window.open>) {
+    if (source === 'rep') return null;
+    return originalOpenWindow.apply(this, args);
+  } as typeof window.open;
+
+  return () => {
+    window.removeEventListener('pointerdown', onCustomerInput, true);
+    window.removeEventListener('keydown', onCustomerInput, true);
+    window.fetch = originalFetch;
+    xhrProto.open = originalOpen;
+    xhrProto.send = originalSend;
+    window.open = originalOpenWindow;
+    rawFetch = null;
+    source = 'customer';
+  };
+}

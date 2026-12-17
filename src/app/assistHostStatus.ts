@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react';
-import { isAssistMode } from '../api/assistTransport';
 import { fetchSupportAssistStatus, type AssistStatus } from '../sandbox/supportAssistClient';
 
 // One poll shared by the approval prompt and the session pill.
@@ -42,10 +41,7 @@ function subscribe(fn: () => void): () => void {
   };
 }
 
-const noopSubscribe = () => () => {};
-
-/** The customer-side Remote Assist status; always null inside the rep's assist dashboard. */
+/** The customer-side Remote Assist status. */
 export function useAssistHostStatus(): AssistStatus | null {
-  const assist = isAssistMode();
-  return useSyncExternalStore(assist ? noopSubscribe : subscribe, () => (assist ? null : current));
+  return useSyncExternalStore(subscribe, () => current);
 }

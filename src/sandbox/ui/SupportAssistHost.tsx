@@ -45,7 +45,6 @@ import {
   type AssistStatus,
 } from '../supportAssistClient';
 import { isForceLanMode, isRemotePaired, isTunnelActive } from '../../api/service';
-import { isAssistMode } from '../../api/assistTransport';
 import { useTranslation } from '../../lib/i18n';
 import { useUnitPrefs } from '../../hooks/useUiSettings';
 import { formatDateTime, hour12OptionFor } from '../../lib/units';
@@ -184,8 +183,7 @@ export function SupportAssistHost(p: HostProps) {
     && surface === 'page'
     && !inDisallowedAncestor
     && !(isRemotePaired && !isForceLanMode())
-    && !isTunnelActive()
-    && !isAssistMode();
+    && !isTunnelActive();
 
   const [eligibility, setEligibility] = useState<AssistAppEligibility | null>(null);
   const [status, setStatus] = useState<AssistStatus | null>(null);
@@ -519,6 +517,7 @@ export function SupportAssistHost(p: HostProps) {
     <div
       className={styles.root}
       data-testid="support-assist-host"
+      data-assist-no-rep=""
       onClick={stopHostEvent}
       onPointerDown={stopHostEvent}
       onPointerUp={stopHostEvent}

@@ -50,7 +50,7 @@ function PairPromptBody({ sas, deviceLabel, remoteAddress, busy = false, error =
  */
 export function IncomingPairCard(props: PairPromptBodyProps) {
   return (
-    <div className={styles.modal}>
+    <div className={styles.modal} data-assist-no-rep="">
       <PairPromptBody {...props} />
     </div>
   );
@@ -83,6 +83,7 @@ export function IncomingPairModal() {
       noBackdropDismiss
       ariaLabel={t('phonePair.code.requestTitle', { device: deviceLabel })}
       className={styles.modal}
+      noRep
     >
       <PairPromptBody
         sas={active.sas}
@@ -135,6 +136,7 @@ export function IncomingAssistModal() {
       noBackdropDismiss
       ariaLabel={headline}
       className={styles.modal}
+      noRep
     >
       <p className={styles.eyebrow}>{t('assist.prompt.eyebrow')}</p>
       <p className={styles.headline}>{headline}</p>

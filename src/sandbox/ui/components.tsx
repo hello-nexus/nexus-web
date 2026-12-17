@@ -339,6 +339,7 @@ export function Button(p: HostProps) {
       disabled={disabled}
       icon={iconNode}
       aria-label={label ?? undefined}
+      data-assist-no-rep={href ? '' : undefined}
       onPointerDown={lp.onPointerDown}
       onPointerUp={lp.onPointerUp}
       onPointerLeave={lp.onPointerLeave}
