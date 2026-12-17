@@ -204,8 +204,11 @@ export async function request(url: string, init?: RequestInit): Promise<Response
   return globalThis.nexus.net.fetch(url, init);
 }
 
-/** Emit a gated host action (see the dispatch action list). Returns the
- *  dispatch result so callers can await it; fire-and-forget is fine too. */
+/** Emit a gated host action (see the dispatch action list). Resolves to
+ *  `{ ok: true, result }`, where `result` has the action's documented shape,
+ *  and to `{ ok: false, error }` or `null` on failure: check `res?.ok` before
+ *  reading `res.result`. `useHostAction` and `useTopic` hand over `result`
+ *  itself. Fire-and-forget is fine too. */
 export function useDispatch(): (action: string, args?: Record<string, unknown>) => Promise<unknown> {
   const store = useStore();
   return useCallback((action, args) => store.api.dispatch(action, args), [store]);

@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { fetchShaderSource, onShaderSourceInvalidated } from '../api/lighting';
 import { createAdaptivePacer, pageFrameCap, panelDisplayHz } from '../lib/framePacer';
+import { toEs300 } from '../lib/glslEs';
 import { BASE_UNIFORM_NAMES, clampToSpec, resolveParamUniforms, type ShaderParamSpec } from '../lib/shaderParams';
 import { effectiveBinding, sensorSweep, smoothSensor, type SensorSignal, type SensorUniform } from '../lib/sensorBinding';
 import type { EffectState } from '../types/lighting';
@@ -38,10 +39,6 @@ const ENERGY_SPEEDUP = 2;
 const PULSE_SPEEDUP = 1.5;
 // Per-second easing toward a new track's palette stops.
 const PALETTE_EASING = 2;
-
-function adaptGlsl(source: string): string {
-  return source.replace('#version 330 core', '#version 300 es\nprecision highp float;');
-}
 
 export function useShaderRenderer(
   canvasRef: React.RefObject<HTMLCanvasElement | null>,
@@ -183,7 +180,7 @@ export function useShaderRenderer(
         gl.deleteShader(vs); setLoading(false); return;
       }
       const fs = gl.createShader(gl.FRAGMENT_SHADER)!;
-      gl.shaderSource(fs, adaptGlsl(src.frag));
+      gl.shaderSource(fs, toEs300(src.frag));
       gl.compileShader(fs);
       if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
         setError(`fragment: ${gl.getShaderInfoLog(fs)}`);

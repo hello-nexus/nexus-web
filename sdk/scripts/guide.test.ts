@@ -408,6 +408,15 @@ describe('Wingman guide shapes', () => {
   it('shows the tab item fields that a widget got wrong', () => {
     expect(guide).toMatch(/- TabsTab\n {2}key\*: string\n {2}label\*: string/);
   });
+
+  // A widget read `sessions` off the awaited dispatch and always showed 0; the envelope must be spelled out.
+  it('says that an awaited dispatch gives the { ok, result } envelope, in the core and in every actions section', () => {
+    expect(core).toContain('await dispatch(...) gives { ok, result }, never the result alone: check res?.ok, then read res.result.');
+    expect(core).toMatch(/- useDispatch\(\).*Resolves to `\{ ok: true, result \}`.*`\{ ok: false, error \}` or `null` on failure/);
+    const actions = bundle.sections.filter((x) => x.name.startsWith('actions-'));
+    expect(actions.length).toBeGreaterThan(0);
+    for (const x of actions) expect(x.text, x.name).toContain('await dispatch(...) wraps it: { ok: true, result } on success, { ok: false, error } or null on failure.');
+  });
 });
 
 describe('Wingman guide size budget', () => {

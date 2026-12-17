@@ -15,7 +15,7 @@ RUNTIME CONTRACT
 - Colors follow the user's theme. Use a tone token, never a hardcoded color. A prop of kind color takes a tone token or a hex string; a prop of kind tone takes tokens only.
 - tone tokens: {{tones}}
 - PREVIEW SAMPLE (required): Add a widget draws every widget with SDK.usePreview() true. There network, actions and storage are off, but sensors can still be live, so when it is true draw fixed sample values (a realistic reading or list, at every declared size) and read no sensor. create_widget rejects a source that never calls usePreview(), and so does update_widget when it changes the code. A tile with no sample stays blank there.
-- Hooks return what their description says: useSensor returns a reading object ({ value, formatted, name, units, ... }) or undefined, never a number. useSettings() is read only. Guard every value that can be undefined.
+- Hooks return what their description says: useSensor returns a reading object ({ value, formatted, name, units, ... }) or undefined, never a number. await dispatch(...) gives { ok, result }, never the result alone: check res?.ok, then read res.result. useSettings() is read only. Guard every value that can be undefined.
 - Use h(UI.Stack, props, ...children). Give the root Stack grow: true so it fills the tile.
 
 SDK (SDK.*)

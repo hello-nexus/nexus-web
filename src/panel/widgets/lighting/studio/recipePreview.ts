@@ -1,3 +1,4 @@
+import { toEs300 } from '../../../../lib/glslEs';
 import { sensorSweep, type SensorSignal, type SensorUniform } from '../../../../lib/sensorBinding';
 import { recipeUsesWheel } from '../../../../lib/studioWheel';
 import { compileStudio, type StudioRecipe } from './studioCompiler';
@@ -102,7 +103,7 @@ function compile(g: WebGL2RenderingContext, frag: string): Program | null {
     return s;
   };
   const vs = shader(g.VERTEX_SHADER, QUAD_VERT);
-  const fs = shader(g.FRAGMENT_SHADER, frag.replace('#version 330 core', '#version 300 es\nprecision highp float;'));
+  const fs = shader(g.FRAGMENT_SHADER, toEs300(frag));
   const prog = g.createProgram()!;
   g.attachShader(prog, vs);
   g.attachShader(prog, fs);

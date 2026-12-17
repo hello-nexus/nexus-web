@@ -99,7 +99,7 @@ function planSections(plan, policy, cat, secs, sdkVersion) {
         if (placed.has(n)) throw new Error(`wingman guide plan: action ${n} lands in both ${placed.get(n)} and ${def.name}`);
         placed.set(n, def.name);
       }
-      body = `DISPATCH ACTIONS YOU MAY DECLARE (declare names in capabilities.dispatch, call with SDK.useDispatch() or SDK.useHostAction)\n${actionLines(cat, names)}`;
+      body = `DISPATCH ACTIONS YOU MAY DECLARE (declare names in capabilities.dispatch, call with SDK.useDispatch() or SDK.useHostAction)\nEach result below is the data useHostAction and useTopic give you. await dispatch(...) wraps it: { ok: true, result } on success, { ok: false, error } or null on failure.\n${actionLines(cat, names)}`;
     } else if (def.name === 'shapes') {
       body = `OBJECT SHAPES (every item, option, row and payload type the components take; one row per field)\nField names are exact and a field not listed here does not exist: a tab is { key, label }, never { value, label }. A * field is required. An item missing a required field renders nothing or breaks the component.\n${secs.shapes}`;
     } else throw new Error(`wingman guide plan: section ${def.name} has no content source`);
