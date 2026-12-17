@@ -4766,6 +4766,7 @@
   "panel.add.added": "Hinzugefügt",
   "panel.add.full": "Dein Dashboard ist voll. Entferne ein Widget oder ändere seine Größe, um Platz zu schaffen.",
   "panel.add.noMatches": "Keine Widgets gefunden",
+  "panel.add.noPreview": "Noch keine Vorschau",
   "panel.add.preferSize": "{size} bevorzugen",
   "panel.add.recent": "Zuletzt hinzugefügt",
   "panel.add.searchPlaceholder": "Widgets suchen...",

@@ -627,13 +627,13 @@ export function PanelCatalogCell({
   previewScope,
   detached = false,
   quietFailure = false,
-  badge,
+  notes,
 }: {
   widget: PanelWidget;
   /** A widget that fails to render leaves an empty tile instead of the crash report, for a small thumbnail. */
   quietFailure?: boolean;
-  /** A short note under the name, for a collection whose tiles need one. */
-  badge?: string;
+  /** Short notes under the name, for a tile that needs them. */
+  notes?: readonly string[];
   /** Runs the widget for real (live data, working controls) but attached to no placement, instead of the inert catalog preview. */
   detached?: boolean;
   /** Applied to the preview alone, for a host whose chrome is not drawn in the panel's font. */
@@ -771,7 +771,7 @@ export function PanelCatalogCell({
       {showLabel && (
         <div className={styles.cellLabelStrip}>
           <WidgetCellLabel label={label} />
-          {badge && <div className={styles.cellBadge}>{badge}</div>}
+          {notes?.map(note => <div key={note} className={styles.cellBadge}>{note}</div>)}
         </div>
       )}
       {hint && <span id={hintId} className={styles.cellHint}>{hint}</span>}

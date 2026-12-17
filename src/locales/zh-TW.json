@@ -4766,6 +4766,7 @@
   "panel.add.added": "已新增",
   "panel.add.full": "儀表板已滿。請移除小工具或調整其大小以騰出空間。",
   "panel.add.noMatches": "找不到符合的小工具",
+  "panel.add.noPreview": "尚無預覽",
   "panel.add.preferSize": "偏好{size}",
   "panel.add.recent": "最近新增",
   "panel.add.searchPlaceholder": "搜尋小工具...",

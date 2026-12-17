@@ -23,7 +23,7 @@ import {
   marketplaceIdFromType,
   subscribeMarketplaceRegistry,
 } from '../../widgets/marketplaceRegistry';
-import { isSideLoadedListing } from '../../widgets/origin';
+import { isSideLoadedListing, isWingmanListing } from '../../widgets/origin';
 import { DEV_TOOLS } from '../../lib/devTools';
 import { PanelCatalogCell, type CatalogCellDrag } from '../dnd/PanelDragCells';
 import { splitPanelFontStyle } from '../theme/panelFont';
@@ -403,6 +403,13 @@ export function PanelWidgetCatalog({
 
   const renderPacked = (items: CatalogEntry[]) => renderCells(collectionItems ? placeCollection() : packEntries(items));
 
+  // An older Wingman widget with no sample data draws a blank tile: say so.
+  const lacksSample = (type: string) => {
+    const id = marketplaceIdFromType(type);
+    const listing = id ? getMarketplaceListing(id) : undefined;
+    return isWingmanListing(listing) && listing?.samplePreview === false;
+  };
+
   const renderCells = (placed: PanelWidget[]) =>
     placed.map(w => {
       const def = defByType.get(w.type);
@@ -418,7 +425,7 @@ export function PanelWidgetCatalog({
           surface={surface}
           deviceTouch={deviceTouch}
           label={def || !item ? catalogLabel(w.type, def) : item.name}
-          badge={item?.badge}
+          notes={[item?.badge, lacksSample(w.type) ? t('panel.add.noPreview') : undefined].filter((n): n is string => !!n)}
           quietFailure={!!collection}
           selected={playlist ? playlist.enabled.includes(w.type) : selectedWidgetType === w.type}
           // Playlist toggles are not placements, so grid room and single-instance limits do not apply.

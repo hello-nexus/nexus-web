@@ -4815,6 +4815,7 @@
   "panel.add.added": "Přidáno",
   "panel.add.full": "Váš dashboard je plný. Odeberte nebo zmenšete widget, abyste uvolnili místo.",
   "panel.add.noMatches": "Žádné odpovídající widgety",
+  "panel.add.noPreview": "Zatím bez náhledu",
   "panel.add.preferSize": "Preferovat {size}",
   "panel.add.recent": "Nedávno přidané",
   "panel.add.searchPlaceholder": "Hledat widgety...",

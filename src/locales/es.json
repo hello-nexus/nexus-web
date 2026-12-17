@@ -4766,6 +4766,7 @@
   "panel.add.added": "Añadido",
   "panel.add.full": "Tu panel está lleno. Quita un widget o cambia su tamaño para hacer espacio.",
   "panel.add.noMatches": "Ningún widget encontrado",
+  "panel.add.noPreview": "Aún sin vista previa",
   "panel.add.preferSize": "Preferir {size}",
   "panel.add.recent": "Añadidos recientemente",
   "panel.add.searchPlaceholder": "Buscar widgets...",

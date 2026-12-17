@@ -4766,6 +4766,7 @@
   "panel.add.added": "追加しました",
   "panel.add.full": "ダッシュボードがいっぱいです。ウィジェットを削除するかサイズを変更して空きを作ってください。",
   "panel.add.noMatches": "一致するウィジェットがありません",
+  "panel.add.noPreview": "プレビューはまだありません",
   "panel.add.preferSize": "{size}を優先",
   "panel.add.recent": "最近追加",
   "panel.add.searchPlaceholder": "ウィジェットを検索...",

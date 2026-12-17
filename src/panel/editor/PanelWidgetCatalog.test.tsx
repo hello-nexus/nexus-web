@@ -11,6 +11,9 @@ vi.mock('../../lib/i18n', () => ({
 // curated (non-dev) path so the delist assertions below are meaningful.
 vi.mock('../../lib/devTools', () => ({ DEV_TOOLS: false }));
 
+// Extra catalog entries a test adds, such as an SDK app.
+const reg = vi.hoisted(() => ({ extra: [] as [string, { meta: { i18nKey: string; sizes: string[]; touch: boolean } }][] }));
+
 const recent = vi.hoisted(() => ({ list: [] as string[], record: vi.fn() }));
 vi.mock('../../hooks/useUiSettings', () => ({
   useRecentWidgets: () => ({ recents: recent.list, record: recent.record }),
@@ -68,7 +71,7 @@ vi.mock('../widgets/registry', () => {
     APP_REGISTRY: REGISTRY,
     // Mirror getCatalogEntries (built-in + marketplace). Tests don't register
     // marketplace widgets, so that list stays empty.
-    getCatalogEntries: () => Object.entries(REGISTRY),
+    getCatalogEntries: () => [...Object.entries(REGISTRY), ...reg.extra],
     sizesForSurface: (meta: MockMeta) => meta.sizes,
     pickerSizeFor: (meta: MockMeta) => meta.pickerSize ?? (meta.sizes.includes('4x2') ? '4x2' : meta.sizes[0]),
     appAvailableForSurface: (meta: MockMeta, surface: PanelSurface) => {
@@ -89,6 +92,10 @@ vi.mock('../../widgets/marketplaceRegistry', () => ({
   marketplaceIdFromType: (type: string) =>
     type.startsWith('app:') ? type.slice('app:'.length) : null,
   isMarketplaceIdEnabled: () => true,
+  getMarketplaceListing: (id: string) =>
+    id === 'local.wingman.old' ? { source: 'wingman', samplePreview: false }
+      : id === 'local.wingman.fresh' ? { source: 'wingman', samplePreview: true }
+      : undefined,
 }));
 
 // Stands in for the real cell's disabled rendering (a div with aria-disabled
@@ -105,7 +112,7 @@ vi.mock('../dnd/PanelDragCells', () => ({
     onEditAdded,
     onPointerLeave,
     previewScope,
-    badge,
+    notes,
   }: {
     widget: { size: string };
     previewScope?: { attrs: Record<string, string> };
@@ -116,7 +123,7 @@ vi.mock('../dnd/PanelDragCells', () => ({
     addedStage?: 'added' | 'edit' | null;
     onEditAdded?: () => void;
     onPointerLeave?: () => void;
-    badge?: string;
+    notes?: readonly string[];
   }) => (
     <button
       type="button"
@@ -136,7 +143,7 @@ vi.mock('../dnd/PanelDragCells', () => ({
       onPointerLeave={onPointerLeave}
     >
       {label}
-      {badge && <span data-testid="badge">{badge}</span>}
+      {notes?.map(note => <span key={note} data-testid="badge">{note}</span>)}
       {addedStage && <span data-testid={`added-${label}`}>{addedStage}</span>}
     </button>
   ),
@@ -147,6 +154,7 @@ describe('PanelWidgetCatalog', () => {
     localStorage.clear();
     recent.list = [];
     recent.record.mockClear();
+    reg.extra = [];
   });
 
   it('keeps the add-widget search input unfocused when the sheet opens', () => {
@@ -242,6 +250,22 @@ describe('PanelWidgetCatalog', () => {
     // Focus opens the shared HoverTooltip immediately (no rest delay).
     fireEvent.focus(chip);
     expect(screen.getByRole('tooltip')).toHaveTextContent('panel.add.preferSize');
+  });
+
+  describe('a Wingman widget with no sample data', () => {
+    const wingmanEntries = () => {
+      reg.extra = [
+        ['app:local.wingman.old', { meta: { i18nKey: 'Old one', sizes: ['2x2'], touch: false } }],
+        ['app:local.wingman.fresh', { meta: { i18nKey: 'Fresh one', sizes: ['2x2'], touch: false } }],
+      ];
+    };
+
+    it('says so on its own tile only, and draws no edit control', () => {
+      wingmanEntries();
+      render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} />);
+      expect(screen.getAllByTestId('badge').map(b => b.textContent)).toEqual(['panel.add.noPreview']);
+      expect(screen.getAllByRole('button').every(b => b.hasAttribute('data-size'))).toBe(true);
+    });
   });
 
   describe('Recently added', () => {

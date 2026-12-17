@@ -4766,6 +4766,7 @@
   "panel.add.added": "추가됨",
   "panel.add.full": "대시보드가 가득 찼습니다. 위젯을 삭제하거나 크기를 조절해 공간을 확보하세요.",
   "panel.add.noMatches": "일치하는 위젯이 없습니다",
+  "panel.add.noPreview": "아직 미리보기 없음",
   "panel.add.preferSize": "{size} 선호",
   "panel.add.recent": "최근 추가됨",
   "panel.add.searchPlaceholder": "위젯 검색...",

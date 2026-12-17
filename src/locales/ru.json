@@ -4815,6 +4815,7 @@
   "panel.add.added": "Добавлено",
   "panel.add.full": "Панель заполнена. Удалите виджет или измените его размер, чтобы освободить место.",
   "panel.add.noMatches": "Виджеты не найдены",
+  "panel.add.noPreview": "Предпросмотра пока нет",
   "panel.add.preferSize": "Предпочитать {size}",
   "panel.add.recent": "Недавно добавленные",
   "panel.add.searchPlaceholder": "Поиск виджетов...",

@@ -98,7 +98,7 @@ describe('PanelCatalogCell', () => {
 
   it('keeps a quiet tile for a widget the registry does not know: blank, named, selectable, with its note', () => {
     const onClick = vi.fn();
-    const { container } = render(<PanelCatalogCell quietFailure widget={{ ...widget, type: 'missing' }} label="Mine" badge="Waiting" onClick={onClick} />);
+    const { container } = render(<PanelCatalogCell quietFailure widget={{ ...widget, type: 'missing' }} label="Mine" notes={['Waiting']} onClick={onClick} />);
     expect(screen.getByText('Waiting')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Mine' }));
     expect(onClick).toHaveBeenCalledTimes(1);

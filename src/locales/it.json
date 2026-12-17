@@ -4766,6 +4766,7 @@
   "panel.add.added": "Aggiunto",
   "panel.add.full": "La tua dashboard è piena. Rimuovi un widget o ridimensionalo per fare spazio.",
   "panel.add.noMatches": "Nessun widget trovato",
+  "panel.add.noPreview": "Ancora nessuna anteprima",
   "panel.add.preferSize": "Preferisci {size}",
   "panel.add.recent": "Aggiunti di recente",
   "panel.add.searchPlaceholder": "Cerca widget...",

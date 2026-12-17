@@ -4766,6 +4766,7 @@
   "panel.add.added": "Ajouté",
   "panel.add.full": "Votre tableau de bord est plein. Supprimez un widget ou redimensionnez-le pour libérer de la place.",
   "panel.add.noMatches": "Aucun widget trouvé",
+  "panel.add.noPreview": "Pas encore d'aperçu",
   "panel.add.preferSize": "Préférer {size}",
   "panel.add.recent": "Ajoutés récemment",
   "panel.add.searchPlaceholder": "Rechercher des widgets...",

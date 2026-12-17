@@ -4815,6 +4815,7 @@
   "panel.add.added": "Dodano",
   "panel.add.full": "Twój pulpit jest pełny. Usuń widżet lub zmień jego rozmiar, aby zwolnić miejsce.",
   "panel.add.noMatches": "Brak pasujących widżetów",
+  "panel.add.noPreview": "Brak podglądu",
   "panel.add.preferSize": "Preferuj {size}",
   "panel.add.recent": "Ostatnio dodane",
   "panel.add.searchPlaceholder": "Szukaj widżetów...",

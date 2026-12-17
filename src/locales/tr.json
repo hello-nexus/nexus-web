@@ -4766,6 +4766,7 @@
   "panel.add.added": "Eklendi",
   "panel.add.full": "Panonuz dolu. Yer açmak için bir widget'ı kaldırın veya boyutunu değiştirin.",
   "panel.add.noMatches": "Eşleşen widget yok",
+  "panel.add.noPreview": "Henüz önizleme yok",
   "panel.add.preferSize": "{size} tercih et",
   "panel.add.recent": "Son eklenenler",
   "panel.add.searchPlaceholder": "Widget ara...",

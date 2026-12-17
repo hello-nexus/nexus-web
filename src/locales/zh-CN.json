@@ -4766,6 +4766,7 @@
   "panel.add.added": "已添加",
   "panel.add.full": "仪表板已满。请移除微件或调整其大小以腾出空间。",
   "panel.add.noMatches": "未找到匹配的小部件",
+  "panel.add.noPreview": "暂无预览",
   "panel.add.preferSize": "首选{size}",
   "panel.add.recent": "最近添加",
   "panel.add.searchPlaceholder": "搜索小部件...",
