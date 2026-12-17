@@ -162,6 +162,11 @@ export function mount(
   overlay.addEventListener('contextmenu', onContext);
   overlay.addEventListener('wheel', onWheel, { passive: false });
   container.ownerDocument.addEventListener('keydown', onKey);
+  // Replaying a focus event focuses the replay iframe and steals the rep's keys; hand focus back to the overlay.
+  const onBlur = () => window.setTimeout(() => {
+    if (document.activeElement === host.querySelector('iframe')) overlay.focus({ preventScroll: true });
+  }, 0);
+  overlay.addEventListener('blur', onBlur);
   send({ k: 'hello' });
   const helloTimer = window.setInterval(() => { if (!replayer) send({ k: 'hello' }); }, 2000);
 
