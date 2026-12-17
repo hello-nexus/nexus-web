@@ -123,7 +123,7 @@ function loadAssistManifest(distDir) {
     console: new Set(extractHtmlAssets(join(distDir, 'src', 'assist', 'console', 'index.html'))),
     fontFiles,
     apiOrigin: 'https://api.hellonexus.com',
-    relayOrigins: ['wss://relay-us.hellonexus.com'],
+    relayOrigins: ['wss://relay-assist.hellonexus.com'],
   };
 }
 
@@ -180,7 +180,7 @@ export function createApp(options = {}) {
       ? envRelayOrigins
       : manifest.relayOrigins.length > 0
         ? manifest.relayOrigins
-        : ['wss://relay-us.hellonexus.com'];
+        : ['wss://relay-assist.hellonexus.com'];
 
   const repFrameOrigin =
     parseFrameOrigin(options.repOrigin ?? process.env.ASSIST_REP_ORIGIN ?? process.env.VITE_ASSIST_REP_ORIGIN) ??

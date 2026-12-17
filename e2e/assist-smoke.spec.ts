@@ -81,7 +81,7 @@ test.describe('Remote Assist Phase 1 web smoke', () => {
     const headers = response?.headers() ?? {};
     assertFullAssistHeaders(headers, 'console');
     expect(headers['content-security-policy']).not.toMatch(/\bwss:[\s;]/);
-    expect(headers['content-security-policy']).toContain('wss://relay-us.hellonexus.com');
+    expect(headers['content-security-policy']).toContain('wss://relay-assist.hellonexus.com');
 
     // Verify SRI on every script and stylesheet/modulepreload tag in built console entry
     const sriChecks = await page.evaluate(() => {

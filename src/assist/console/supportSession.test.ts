@@ -743,11 +743,11 @@ describe('SupportRelayClient (Spec Section 5.3 & relay-host-wire.md)', () => {
   it('rejects relay URLs that are not a support relay address and mismatched/missing subprotocol', async () => {
     const fixture = await createTestFixture();
     for (const relayUrl of [
-      'ws://relay-us.hellonexus.com/ws/support',
-      'https://relay-us.hellonexus.com/ws/support',
-      'wss://relay-us.hellonexus.com/ws',
-      'wss://user:pw@relay-us.hellonexus.com/ws/support',
-      'wss://relay-us.hellonexus.com/ws/support?x=1',
+      'ws://relay-assist.hellonexus.com/ws/support',
+      'https://relay-assist.hellonexus.com/ws/support',
+      'wss://relay-assist.hellonexus.com/ws',
+      'wss://user:pw@relay-assist.hellonexus.com/ws/support',
+      'wss://relay-assist.hellonexus.com/ws/support?x=1',
       'not a url',
     ]) {
       expect(

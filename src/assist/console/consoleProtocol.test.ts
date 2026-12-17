@@ -220,7 +220,7 @@ describe('Console K_con, PoP signatures, cookieless API, and claim grant checks'
       console_key_fp: kCon.fpHex,
       rid_rest: VALID_RID_REST,
       rid_live: VALID_RID_LIVE,
-      relay_url: 'wss://relay-us.hellonexus.com/ws/support',
+      relay_url: 'wss://relay-assist.hellonexus.com/ws/support',
       web_commit: webCommit,
       reported_model: 'Y70 Touch',
       server_time: now,
@@ -241,8 +241,8 @@ describe('Console K_con, PoP signatures, cookieless API, and claim grant checks'
     expect(() => check(makeGrant(), 120)).toThrow(/RTT out of bounds/);
     expect(() => check(makeGrant(), 99)).toThrow(/RTT out of bounds/);
     const cases: Array<[Parameters<typeof makeGrant>[0], RegExp]> = [
-      [{ grant: { relay_url: 'https://relay-us.hellonexus.com/ws/support' } }, /relay_url/],
-      [{ grant: { relay_url: 'wss://relay-us.hellonexus.com/other' } }, /relay_url/],
+      [{ grant: { relay_url: 'https://relay-assist.hellonexus.com/ws/support' } }, /relay_url/],
+      [{ grant: { relay_url: 'wss://relay-assist.hellonexus.com/other' } }, /relay_url/],
       [{ grant: { server_time: 0 } }, /server_time/],
       [{ grant: { next_renew_challenge: 'short' } }, /next_renew_challenge/],
       [{ grant: { rep_credential: 'AAAA' } }, /truncated/],

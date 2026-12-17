@@ -107,7 +107,7 @@ describe('server.js host isolation, full assist security headers, M2 exact conne
         rep: ['/assets/rep-123.js'],
         console: ['/assets/console-456.js'],
         apiOrigin: 'https://api.hellonexus.com',
-        relayOrigins: ['wss://relay-us.hellonexus.com'],
+        relayOrigins: ['wss://relay-assist.hellonexus.com'],
       }),
     );
 
@@ -229,18 +229,18 @@ describe('server.js host isolation, full assist security headers, M2 exact conne
     expect(csp).not.toMatch(/\bwss:[\s;]/);
     expectFullAssistHeaders(
       root.headers,
-      "connect-src 'self' https://api.hellonexus.com wss://relay-us.hellonexus.com;",
+      "connect-src 'self' https://api.hellonexus.com wss://relay-assist.hellonexus.com;",
       'console',
     );
 
     const consoleAsset = await reqHost('assist-console.hellonexus.com', '/assets/console-456.js');
     expect(consoleAsset.status).toBe(200);
-    expectFullAssistHeaders(consoleAsset.headers, 'wss://relay-us.hellonexus.com', 'console');
+    expectFullAssistHeaders(consoleAsset.headers, 'wss://relay-assist.hellonexus.com', 'console');
 
     for (const p of ['/sandbox.html', '/src/assist/console/index.html', '/assets/rep-123.js', '/assets/app-789.js']) {
       const r = await reqHost('assist-console.hellonexus.com', p);
       expect(r.status, `assist-console.hellonexus.com${p} must be 404`).toBe(404);
-      expectFullAssistHeaders(r.headers, 'wss://relay-us.hellonexus.com', 'console');
+      expectFullAssistHeaders(r.headers, 'wss://relay-assist.hellonexus.com', 'console');
     }
   });
 

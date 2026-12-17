@@ -69,7 +69,7 @@ async function makeGrant(consoleKeySpkiDer: string, overrides: Partial<ClaimGran
     console_key_fp: fp,
     rid_rest: ridRest,
     rid_live: ridLive,
-    relay_url: 'wss://relay-us.hellonexus.com/ws/support',
+    relay_url: 'wss://relay-assist.hellonexus.com/ws/support',
     web_commit: 'c'.repeat(40),
     reported_model: 'Y70 Touch',
     server_time: now,

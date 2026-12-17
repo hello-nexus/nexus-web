@@ -100,7 +100,7 @@ function parseFrameOrigin(raw: string | undefined): string | null {
 }
 
 function parseExactWssOrigins(raw: string | undefined): string[] {
-  const items = (raw ?? 'wss://relay-us.hellonexus.com')
+  const items = (raw ?? 'wss://relay-assist.hellonexus.com')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
