@@ -1,6 +1,4 @@
 import { lazy, Suspense } from 'react';
-import { PairRedirect } from './PairRedirect';
-import { TelemetryReference } from './telemetry/reference/TelemetryReference';
 import { I18nProvider } from './lib/i18n';
 import { SIMULATOR_QUERY_FLAG } from './panel/embed/simulatorProtocol';
 import {
@@ -21,6 +19,17 @@ import { isWindowsAppShell, isMacAppShell } from './app/windowActions';
 // then tree-shakes the dead branch's dynamic import so the chunk is never
 // emitted - same technique as the DEV_TOOLS-gated StorybookModal in
 // ToolsView.tsx.
+// /r/pair is the Universal Link target on hellonexus.com; the bundled service
+// never emits /r/pair URLs (its direct fallback goes to /panel/phone), so
+// service builds dead-code-eliminate PairRedirect.
+const PairRedirect = !__SERVICE_BUILD__
+  ? lazy(() => import('./PairRedirect').then(m => ({ default: m.PairRedirect })))
+  : null;
+// Opened only from the Dev tools page; dead-code-eliminated from release builds.
+const TelemetryReference = (import.meta.env.DEV || __DEV_TOOLS__)
+  ? lazy(() => import('./telemetry/reference/TelemetryReference').then(m => ({ default: m.TelemetryReference })))
+  : null;
+
 const VerifyEmailPage = !__SERVICE_BUILD__
   ? lazy(() => import('./app/public/VerifyEmailPage').then(m => ({ default: m.VerifyEmailPage })))
   : null;
@@ -93,16 +102,24 @@ export default function App() {
   // /r/pair is the Universal Link target on hellonexus.com. iOS opens the
   // Nexus app directly when installed; otherwise this landing page
   // offers App Store + LAN-redirect fallbacks.
-  if (path === '/r/pair') {
-    return <I18nProvider><PairRedirect /></I18nProvider>;
+  if (PairRedirect && path === '/r/pair') {
+    return (
+      <I18nProvider>
+        <Suspense fallback={null}>
+          <PairRedirect />
+        </Suspense>
+      </I18nProvider>
+    );
   }
 
   // Product-telemetry event catalog (what we send), opened from the
   // Dev tools page.
-  if (path === '/telemetry-reference') {
+  if (TelemetryReference && path === '/telemetry-reference') {
     return (
       <I18nProvider>
-        <TelemetryReference />
+        <Suspense fallback={null}>
+          <TelemetryReference />
+        </Suspense>
       </I18nProvider>
     );
   }
