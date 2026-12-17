@@ -70,6 +70,15 @@ vi.mock('../../../hooks/useWingmanCloud', () => ({
 }));
 
 vi.mock('../../../api/aiIntegration', () => ({ fetchAssistantStatus: vi.fn(), loadModel: vi.fn(), unloadModel: vi.fn(), selectModel: vi.fn(), selectActiveModel: vi.fn() }));
+const customEffectsApi = vi.hoisted(() => ({ refresh: vi.fn(() => Promise.resolve()) }));
+vi.mock('../../../api/customEffects', () => ({
+  customEffectKey: (id: string) => `custom:${id}`,
+  refreshCustomEffects: customEffectsApi.refresh,
+}));
+const lightingApi = vi.hoisted(() => ({ invalidate: vi.fn() }));
+vi.mock('../../../api/lighting', () => ({
+  invalidateShaderSource: lightingApi.invalidate,
+}));
 vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopic: () => null, useTopicCallback: () => undefined }));
 
 const workspace = vi.hoisted(() => ({
@@ -111,14 +120,57 @@ vi.mock('./WingmanWidgetsTab', async () => {
   ),
   };
 });
-vi.mock('./WingmanLightingTab', () => ({
-  WingmanLightingTab: ({ onNew, onEdit, gpuAvailable }: { onNew: () => void; onEdit: (e: { name: string }) => void; gpuAvailable?: boolean }) => (
-    <div data-testid="lighting-tab" data-gpu={String(gpuAvailable)}>
-      <button type="button" onClick={onNew}>lighting-new</button>
-      <button type="button" onClick={() => onEdit({ name: 'Beacon' })}>lighting-edit</button>
-    </div>
-  ),
+const lightingWorkspace = vi.hoisted(() => ({
+  effects: [{ id: 'wmbeacon', name: 'Beacon', updatedAt: 2, marketId: null, marketAuthor: null, downloaded: null, recipe: { v: 1, kind: 'code', params: [], speed: 50, hue: 0, saturation: 1, contrast: 1 } }] as { id: string; name: string }[],
+  creating: false,
+  loaded: true,
+  select: vi.fn(),
+  startNew: vi.fn(),
+  notifyWritten: vi.fn(),
+  apply: vi.fn(),
 }));
+vi.mock('./WingmanLightingTab', async () => {
+  const { useCallback, useState } = await import('react');
+  return {
+    useLightingWorkspace: () => {
+      const [pickedId, setPickedId] = useState<string | null>(null);
+      const [creating, setCreating] = useState(false);
+      const selected = lightingWorkspace.effects.find(e => e.id === pickedId) ?? lightingWorkspace.effects[0] ?? null;
+      const select = useCallback((id: string) => { lightingWorkspace.select(id); setPickedId(id); setCreating(false); }, []);
+      const startNew = useCallback(() => { lightingWorkspace.startNew(); setCreating(true); }, []);
+      const notifyWritten = useCallback((id: string) => { lightingWorkspace.notifyWritten(id); setPickedId(id); setCreating(false); }, []);
+      return {
+        saved: lightingWorkspace.effects,
+        effects: lightingWorkspace.effects,
+        effectsLoaded: lightingWorkspace.loaded,
+        selected: lightingWorkspace.creating || creating ? null : selected,
+        selectedAudio: false,
+        changing: lightingWorkspace.creating || creating ? null : selected,
+        stageHeight: 186,
+        select,
+        startNew,
+        notifyWritten,
+        handleDeleted: vi.fn(),
+      };
+    },
+    WingmanLightingApplyButton: ({ workspace: w }: { workspace: { selected: { id: string } | null } }) => (
+      w.selected ? <button type="button" onClick={() => lightingWorkspace.apply(w.selected!.id)}>{`apply ${w.selected.id}`}</button> : null
+    ),
+    WingmanLightingPreviewPane: ({ workspace: w }: { workspace: { selected: { id: string } | null } }) => (
+      <div data-testid="lighting-preview-pane">{w.selected?.id ?? 'none'}</div>
+    ),
+    WingmanLightingList: ({ workspace: w, gpuAvailable, onSelect, onNew }: { workspace: { effects: { id: string; name: string }[] }; gpuAvailable?: boolean; onSelect: (id: string) => void; onNew: () => void }) => (
+      <ul data-testid="lighting-list" data-gpu={String(gpuAvailable)}>
+        <li><button type="button" onClick={onNew}>lighting-list-plus</button></li>
+        {w.effects.map(x => (
+          <li key={x.id}>
+            <button type="button" onClick={() => onSelect(x.id)}>{`pick-effect ${x.id}`}</button>
+          </li>
+        ))}
+      </ul>
+    ),
+  };
+});
 vi.mock('../StorePage/InstallPlacementModal', () => ({
   InstallPlacementModal: ({ app, devices, onDone }: { app: { id: string }; devices: { key: string }[]; onDone: () => void }) => (
     <div role="dialog">{`picker ${app.id} devices=${devices.map(d => d.key).join(',')}`}<button type="button" onClick={onDone}>picker-done</button></div>
@@ -169,6 +221,9 @@ beforeEach(() => {
   workspace.exchangeId = null;
   workspace.creating = false;
   workspace.loaded = true;
+  lightingWorkspace.effects = [{ id: 'wmbeacon', name: 'Beacon', updatedAt: 2, marketId: null, marketAuthor: null, downloaded: null, recipe: { v: 1, kind: 'code', params: [], speed: 50, hue: 0, saturation: 1, contrast: 1 } }];
+  lightingWorkspace.creating = false;
+  lightingWorkspace.loaded = true;
   cloud.state = { selected: false, usage: null, unavailable: null };
   cloud.canOpenBilling = true;
   vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus());
@@ -204,31 +259,90 @@ describe('WingmanPage', () => {
     expect(screen.queryByTestId('widget-list')).toBeNull();
   });
 
-  it('adds a Lighting tab beside Widgets that opens the effects list, with no history or clear controls', async () => {
+  it('adds a Lighting effects tab beside Widgets using the same preview, chat, and catalog layout', async () => {
     const onTabChange = vi.fn();
     render(<WingmanPage serviceOnline onTabChange={onTabChange} />);
     await screen.findByText('question e1');
     const tabs = screen.getAllByRole('tab').map(t => t.textContent);
-    expect(tabs.indexOf('lighting.title')).toBe(tabs.indexOf('wingman.widgets.tab') + 1);
-    fireEvent.click(screen.getByRole('tab', { name: 'lighting.title' }));
+    expect(tabs.indexOf('wingman.lighting.tab')).toBe(tabs.indexOf('wingman.widgets.tab') + 1);
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.lighting.tab' }));
     expect(onTabChange).toHaveBeenCalledWith('lighting');
-    expect(screen.getByTestId('lighting-tab')).toBeInTheDocument();
-    expect(screen.queryByRole('log')).toBeNull();
+    const log = screen.getByRole('log');
+    expect(screen.getByTestId('lighting-preview-pane')).toHaveTextContent('wmbeacon');
+    expect(log.contains(screen.getByTestId('lighting-preview-pane'))).toBe(false);
+    // Isolated per-effect chat: main Actions stream exchanges do not leak in.
+    expect(screen.queryByText('question e1')).toBeNull();
+    expect(screen.getByTestId('lighting-list').closest(`.${styles.side}`)).not.toBeNull();
+    const previewLabel = screen.getByText('wingman.widgets.preview.title');
+    const applyBtn = screen.getByRole('button', { name: 'apply wmbeacon' });
+    expect(previewLabel.parentElement).toBe(applyBtn.parentElement);
+    expect(previewLabel.compareDocumentPosition(applyBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'wingman.clear.button' })).toBeNull();
-    expect(screen.getByRole('tab', { name: 'lighting.title' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'wingman.lighting.tab' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('opens on the Lighting tab from the route, and leaves it for the others', async () => {
+  it('opens on the Lighting effects tab from the route, and leaves it for the others', async () => {
     const { rerender } = render(<WingmanPage serviceOnline tab="lighting" />);
-    expect(await screen.findByTestId('lighting-tab')).toBeInTheDocument();
+    expect(await screen.findByTestId('lighting-list')).toBeInTheDocument();
     rerender(<WingmanPage serviceOnline tab="chat" />);
-    await waitFor(() => expect(screen.queryByTestId('lighting-tab')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('lighting-list')).toBeNull());
     expect(screen.getByRole('textbox')).toBeInTheDocument();
   });
 
-  it('passes the GPU state to the Lighting tab', async () => {
+  it('passes the GPU state to the Lighting effects catalog', async () => {
     render(<WingmanPage serviceOnline tab="lighting" gpuAvailable={false} />);
-    expect((await screen.findByTestId('lighting-tab')).getAttribute('data-gpu')).toBe('false');
+    expect((await screen.findByTestId('lighting-list')).getAttribute('data-gpu')).toBe('false');
+  });
+
+  it('tweaks the selected lighting effect and creates a new one directly in the Lighting effects tab', async () => {
+    const { lightingSessionKey, isLightingDraftKey } = await import('./lightingWorkspace');
+    vi.mocked(askWingman)
+      .mockResolvedValueOnce({ kind: 'ok', exchange: makeExchange('le1') } as never)
+      .mockResolvedValueOnce({
+        kind: 'ok',
+        exchange: {
+          ...makeExchange('le2'),
+          actions: [{ tool: 'create_lighting_effect', args: {}, ok: true, summary: '{"ok":true,"key":"custom:wmaurora","name":"Aurora","status":"created"}', ts: '2026-01-01T00:00:00Z' }],
+        },
+      } as never);
+    render(<WingmanPage serviceOnline tab="lighting" />);
+    await screen.findByTestId('lighting-preview-pane');
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'make it warmer' } });
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.input.send' }));
+    await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(askWingman).mock.calls[0][0]).toBe('wingman.lighting.askUpdate name=Beacon request=make it warmer');
+    expect(vi.mocked(askWingman).mock.calls[0][3]).toBe(lightingSessionKey('wmbeacon'));
+    // Stays on the Lighting effects tab rather than switching to Actions.
+    expect(screen.getByRole('tab', { name: 'wingman.lighting.tab' })).toHaveAttribute('aria-selected', 'true');
+
+    // + starts a new lighting effect with a fresh draft session and brings back the lighting examples.
+    fireEvent.click(screen.getByRole('button', { name: 'lighting-list-plus' }));
+    expect(screen.getByTestId('lighting-preview-pane')).toHaveTextContent('none');
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.lighting.example.aurora' }));
+    await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(askWingman).mock.calls[1][0]).toBe('wingman.lighting.askCreate request=wingman.lighting.example.aurora');
+    expect(isLightingDraftKey(vi.mocked(askWingman).mock.calls[1][3] as string)).toBe(true);
+    await waitFor(() => expect(lightingWorkspace.notifyWritten).toHaveBeenCalledWith('wmaurora'));
+    expect(lightingApi.invalidate).toHaveBeenCalledWith('custom:wmaurora');
+    expect(customEffectsApi.refresh).toHaveBeenCalled();
+  });
+
+  it('loads each lighting effect session separately when switching thumbnails', async () => {
+    const { lightingSessionKey } = await import('./lightingWorkspace');
+    lightingWorkspace.effects = [
+      { id: 'wmbeacon', name: 'Beacon' },
+      { id: 'wmsweep', name: 'Sweep' },
+    ];
+    vi.mocked(fetchWingmanSession).mockImplementation(async (key: string) => ({
+      exchanges: key === lightingSessionKey('wmsweep') ? [makeExchange('sw1')] : [makeExchange('bc1')],
+      hasMore: false,
+    }));
+    render(<WingmanPage serviceOnline tab="lighting" />);
+    expect(await screen.findByText('question bc1')).toBeInTheDocument();
+    expect(screen.queryByText('question sw1')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'pick-effect wmsweep' }));
+    expect(await screen.findByText('question sw1')).toBeInTheDocument();
+    expect(screen.queryByText('question bc1')).toBeNull();
   });
 
   it('keeps a typed draft when an edit request arrives, and follows it with the request', async () => {
@@ -251,35 +365,6 @@ describe('WingmanPage', () => {
     fireEvent.input(screen.getByRole('textbox'), { target: { value: 'Edit my lighting effect "Sweep": make it blue' } });
     act(() => requestWingmanPrefill('Edit my lighting effect "Beacon": '));
     await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('make it blue Edit my lighting effect "Beacon": '));
-  });
-
-  it('replaces the + request with the pencil request from the Lighting tab', async () => {
-    render(<WingmanPage serviceOnline tab="lighting" />);
-    fireEvent.click(await screen.findByRole('button', { name: 'lighting-new' }));
-    expect(screen.getByRole('textbox')).toHaveValue('wingman.lighting.newPrompt');
-    fireEvent.click(screen.getByRole('tab', { name: 'lighting.title' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'lighting-edit' }));
-    expect(screen.getByRole('textbox')).toHaveValue('wingman.lighting.editPrompt name=Beacon');
-  });
-
-  it('opens the chat with a new-effect request waiting from + on the Lighting tab, unsent', async () => {
-    const onTabChange = vi.fn();
-    render(<WingmanPage serviceOnline tab="lighting" onTabChange={onTabChange} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'lighting-new' }));
-    expect(onTabChange).toHaveBeenCalledWith('chat');
-    expect(screen.queryByTestId('lighting-tab')).toBeNull();
-    expect(screen.getByRole('textbox')).toHaveValue('wingman.lighting.newPrompt');
-    expect(askWingman).not.toHaveBeenCalled();
-  });
-
-  it('opens the chat with an edit request for the effect from its edit button, cursor at the end', async () => {
-    render(<WingmanPage serviceOnline tab="lighting" />);
-    fireEvent.click(await screen.findByRole('button', { name: 'lighting-edit' }));
-    const box = screen.getByRole('textbox') as HTMLInputElement;
-    expect(box).toHaveValue('wingman.lighting.editPrompt name=Beacon');
-    await waitFor(() => expect(document.activeElement).toBe(box));
-    expect(box.selectionStart).toBe(box.value.length);
-    expect(askWingman).not.toHaveBeenCalled();
   });
 
   it('opens the chat with a requested prefill waiting in the box, unsent, the cursor at its end', async () => {

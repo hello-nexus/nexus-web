@@ -1,67 +1,190 @@
-import { useMemo, useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
-import { startAnimate } from '../../../api/lighting';
-import { customEffectKey, refreshCustomEffects } from '../../../api/customEffects';
+import { invalidateShaderSource, startAnimate } from '../../../api/lighting';
+import { customEffectId, customEffectKey, customEffectsLoaded, refreshCustomEffects, useCustomEffects } from '../../../api/customEffects';
+import { useAudioState } from '../../../hooks/useAudioState';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
+import type { EffectState } from '../../../types/lighting';
 import { Button } from '../../common/Button/Button';
+import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
-import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { PromptModal } from '../../common/PromptModal/PromptModal';
 import { SearchInput } from '../../common/SearchInput/SearchInput';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { isNameTaken } from '../../../lib/nameCollision';
 import { CustomEffectsGrid } from '../../../panel/widgets/lighting/studio/CustomEffectsGrid';
+import { StudioPreview } from '../../../panel/widgets/lighting/studio/StudioPreview';
 import {
-  EFFECT_NAME_MAX, deleteEffect, isCodeEffect, renameCodeEffect, useSavedEffects, type SavedCodeEffect,
+  EFFECT_NAME_MAX, isCodeEffect, renameCodeEffect, useSavedEffects, type SavedCodeEffect,
 } from '../../../panel/widgets/lighting/studio/studioLibrary';
+import { DEFAULT_PREVIEW_CHROME, previewStageHeight } from './widgetsWorkspace';
+import { useObservedRef } from './WingmanWidgetsTab';
+import { codeEffectState, orderEffects } from './lightingWorkspace';
 import historyStyles from './WingmanHistoryPanel.module.scss';
+import widgetStyles from './WingmanWidgetsTab.module.scss';
 import styles from './WingmanLightingTab.module.scss';
 
 /**
- * The lighting effects Wingman wrote, last saved first, in the Lighting page's own Custom cards. A click applies the
- * effect and selects it, and the selected one shows Rename and Delete; the hover edit button and + open the chat with
- * a request started.
+ * The lighting effects Wingman wrote, newest first, and which one the pinned preview and composer act on.
+ * An effect created or updated during the session takes the selection; with none picked, the newest is selected.
  */
-export function WingmanLightingTab({ gpuAvailable = true, onNew, onEdit }: {
-  gpuAvailable?: boolean;
-  /** Opens the chat with a new effect's request started. */
-  onNew: () => void;
-  /** Opens the chat with a request to change this effect started. */
-  onEdit: (effect: { name: string }) => void;
-}) {
-  const { t } = useTranslation();
+export function useLightingWorkspace(enabled: boolean) {
+  const rawEntries = useCustomEffects(enabled);
   const saved = useSavedEffects();
   // Wingman saves effects through the service, which announces every lighting change; the list follows.
-  useTopicCallback('lighting', true, () => { void refreshCustomEffects(); });
-  const effects = useMemo(() => saved.filter(isCodeEffect), [saved]);
-  const [query, setQuery] = useState('');
+  useTopicCallback('lighting', enabled, () => { void refreshCustomEffects(); });
+  const codeEffects = useMemo(() => saved.filter(isCodeEffect), [saved]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState<SavedCodeEffect | null>(null);
-  const [deleting, setDeleting] = useState<SavedCodeEffect | null>(null);
-  const selected = effects.find(e => e.id === selectedId) ?? null;
+  const [createNew, setCreateNew] = useState(false);
+  const [touched, setTouched] = useState<string[]>([]);
 
-  const pick = (key: string) => {
-    const id = key.slice(customEffectKey('').length);
+  const seenUpdatedRef = useRef<Map<string, number>>(new Map());
+  const baselineReadyRef = useRef(false);
+  useEffect(() => {
+    if (!enabled) {
+      baselineReadyRef.current = false;
+      return;
+    }
+    const prev = seenUpdatedRef.current;
+    const next = new Map<string, number>();
+    let newestAdded: SavedCodeEffect | null = null;
+    for (const item of codeEffects) {
+      next.set(item.id, item.updatedAt);
+      const oldTs = prev.get(item.id);
+      if (oldTs !== undefined) {
+        if (item.updatedAt > oldTs) invalidateShaderSource(customEffectKey(item.id));
+      } else if (baselineReadyRef.current && (!newestAdded || item.updatedAt > newestAdded.updatedAt)) {
+        newestAdded = item;
+      }
+    }
+    seenUpdatedRef.current = next;
+    if (!baselineReadyRef.current) {
+      if (customEffectsLoaded()) baselineReadyRef.current = true;
+      return;
+    }
+    if (newestAdded) {
+      const addedId = newestAdded.id;
+      setSelectedId(addedId);
+      setCreateNew(false);
+      setTouched(cur => [addedId, ...cur.filter(id => id !== addedId)]);
+    }
+  }, [enabled, codeEffects]);
+
+  const effects = useMemo(() => orderEffects(codeEffects, touched), [codeEffects, touched]);
+  // Pressing + leaves no effect selected, so the preview shows its empty state and the composer asks for a new one.
+  const selected = createNew ? null : effects.find(e => e.id === selectedId) ?? effects[0] ?? null;
+  const selectedIdRef = useRef<string | null>(null);
+  selectedIdRef.current = selected?.id ?? null;
+  const selectedAudio = selected ? rawEntries.find(e => e.id === selected.id)?.audio === true : false;
+
+  const [columnHeight, setColumnHeight] = useState(0);
+  const columnRef = useObservedRef(useCallback((el: HTMLElement) => setColumnHeight(el.clientHeight), []));
+  const [chrome, setChrome] = useState(DEFAULT_PREVIEW_CHROME);
+  const previewBlockRef = useObservedRef(useCallback((el: HTMLElement) => {
+    const stage = el.querySelector<HTMLElement>('[data-preview-stage]');
+    if (stage) setChrome(el.offsetHeight - stage.offsetHeight);
+  }, []));
+  const stageHeight = previewStageHeight('2x2', columnHeight, chrome);
+
+  const select = useCallback((id: string) => { setSelectedId(id); setCreateNew(false); }, []);
+  const startNew = useCallback(() => { setCreateNew(true); }, []);
+  const notifyWritten = useCallback((id: string) => {
     setSelectedId(id);
-    void startAnimate(key).catch(() => {});
+    setCreateNew(false);
+    setTouched(cur => [id, ...cur.filter(x => x !== id)]);
+  }, []);
+  const handleDeleted = useCallback((deletedId: string, nextId: string | null) => {
+    setTouched(cur => cur.filter(id => id !== deletedId));
+    if (selectedIdRef.current === deletedId) setSelectedId(nextId);
+  }, []);
+
+  return {
+    saved,
+    effects,
+    effectsLoaded: customEffectsLoaded(),
+    selected,
+    selectedAudio,
+    /** The effect the composer asks changes to; null asks for a new one. */
+    changing: selected,
+    stageHeight,
+    columnRef,
+    previewBlockRef,
+    select,
+    startNew,
+    notifyWritten,
+    handleDeleted,
   };
+}
+
+type LightingWorkspace = ReturnType<typeof useLightingWorkspace>;
+
+/** The "Apply" control right after the "Preview" label, shown while an effect is selected. */
+export function WingmanLightingApplyButton({ workspace }: { workspace: LightingWorkspace }) {
+  const { t } = useTranslation();
+  const target = workspace.selected;
+  if (!target) return null;
+  return (
+    <Button size="sm" tone="accent" onClick={() => { void startAnimate(customEffectKey(target.id)).catch(() => {}); }}>
+      {t('wingman.lighting.apply')}
+    </Button>
+  );
+}
+
+/** The selected lighting effect rendered live through the shared Studio shader preview, pinned above the chat. */
+export function WingmanLightingPreviewPane({ workspace }: { workspace: LightingWorkspace }) {
+  const { t } = useTranslation();
+  const { selected, selectedAudio, stageHeight } = workspace;
+  const stateRef = useRef<EffectState | null>(selected ? codeEffectState(selected) : null);
+  useLayoutEffect(() => {
+    stateRef.current = selected ? codeEffectState(selected) : null;
+  }, [selected]);
+  const audioRef = useAudioState(selected !== null && selectedAudio);
 
   return (
-    <div className={styles.tab}>
-      <SettingsSection title={t('wingman.lighting.catalog.title')} fill flush boxClassName={`${historyStyles.panelBox} ${styles.box}`}>
+    <div className={widgetStyles.previewPane}>
+      <div
+        className={widgetStyles.previewStage}
+        style={{ height: stageHeight }}
+        data-preview-stage
+        role="region"
+        aria-label={selected ? t('wingman.lighting.preview.label', { name: selected.name }) : t('wingman.lighting.preview.empty')}
+      >
+        {selected ? (
+          <StudioPreview
+            effectKey={customEffectKey(selected.id)}
+            stateRef={stateRef}
+            audioRef={selectedAudio ? audioRef : undefined}
+            className={styles.previewFrame}
+          />
+        ) : (
+          <EmptyState title={t('wingman.lighting.preview.empty')} compact />
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface WingmanLightingListProps {
+  workspace: LightingWorkspace;
+  gpuAvailable?: boolean;
+  onSelect: (id: string) => void;
+  /** Starts a new lighting effect: nothing selected, the composer asks for a fresh one. */
+  onNew: () => void;
+}
+
+/** Lighting effects Wingman wrote, newest first, in the Lighting page's Custom cards with hover rename and delete. */
+export function WingmanLightingList({ workspace, gpuAvailable = true, onSelect, onNew }: WingmanLightingListProps) {
+  const { t } = useTranslation();
+  const { saved, effects, selected, handleDeleted } = workspace;
+  const [query, setQuery] = useState('');
+  const [renaming, setRenaming] = useState<SavedCodeEffect | null>(null);
+
+  return (
+    <SettingsSection title={t('wingman.lighting.catalog.title')} fill flush boxClassName={historyStyles.panelBox}>
+      <div className={styles.catalog}>
         <div className={styles.toolbar}>
           <SearchInput className={styles.search} value={query} onChange={setQuery} placeholder={t('lighting.effects.search')} ariaLabel={t('lighting.effects.search')} />
-          {selected && (
-            <>
-              <HoverTooltip body={t('wingman.widgets.rename')}>
-                <Button size="sm" icon={<Pencil size={14} aria-hidden />} aria-label={t('wingman.widgets.rename')} onClick={() => setRenaming(selected)} />
-              </HoverTooltip>
-              <HoverTooltip body={t('lighting.studio.delete')}>
-                <Button size="sm" tone="danger" icon={<Trash2 size={14} aria-hidden />} aria-label={t('lighting.studio.delete')} onClick={() => setDeleting(selected)} />
-              </HoverTooltip>
-            </>
-          )}
           <HoverTooltip body={t('wingman.lighting.createNew')}>
             <Button size="sm" icon={<Plus size={14} aria-hidden />} aria-label={t('wingman.lighting.createNew')} onClick={onNew} />
           </HoverTooltip>
@@ -73,16 +196,16 @@ export function WingmanLightingTab({ gpuAvailable = true, onNew, onEdit }: {
             <CustomEffectsGrid
               kind="code"
               newestFirst
-              noCardDelete
               effect={selected ? customEffectKey(selected.id) : null}
               query={query}
               gpuAvailable={gpuAvailable}
-              onSelect={pick}
-              onEditCode={onEdit}
+              onSelect={(key) => onSelect(customEffectId(key))}
+              onRename={(effect) => { if (isCodeEffect(effect)) setRenaming(effect); }}
+              onDeleted={handleDeleted}
             />
           </div>
         )}
-      </SettingsSection>
+      </div>
       <PromptModal
         open={renaming !== null}
         title={t('wingman.lighting.rename.title')}
@@ -105,22 +228,6 @@ export function WingmanLightingTab({ gpuAvailable = true, onNew, onEdit }: {
         }}
         onCancel={() => setRenaming(null)}
       />
-      <ConfirmModal
-        open={deleting !== null}
-        title={t('lighting.studio.deleteTitle')}
-        message={t('lighting.studio.deleteMessage', { name: deleting?.name ?? '' })}
-        confirmLabel={t('lighting.studio.delete')}
-        destructive
-        onConfirm={() => {
-          const target = deleting;
-          setDeleting(null);
-          if (target) {
-            void deleteEffect(target.id);
-            setSelectedId(null);
-          }
-        }}
-        onCancel={() => setDeleting(null)}
-      />
-    </div>
+    </SettingsSection>
   );
 }

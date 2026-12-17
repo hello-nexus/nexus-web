@@ -7,8 +7,10 @@ import { useTranslation } from '../../../lib/i18n';
 import { useWingmanStatus } from '../../../hooks/useWingmanStatus';
 import { getWingmanActivity, subscribeWingmanActivity } from '../../../lib/wingmanActivity';
 import { useWingmanAsk } from '../../../hooks/useWingmanAsk';
-import { DRAFT_SESSION_PREFIX, newDraftSessionKey, useWidgetSessions } from '../../../hooks/useWidgetSessions';
+import { newDraftSessionKey, useWidgetSessions } from '../../../hooks/useWidgetSessions';
 import { cancelWingmanAsk, clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanStream, type WingmanExchange } from '../../../api/wingman';
+import { customEffectKey, refreshCustomEffects } from '../../../api/customEffects';
+import { invalidateShaderSource } from '../../../api/lighting';
 import { Button } from '../../common/Button/Button';
 import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
@@ -43,7 +45,16 @@ import { WingmanCloudUsageSummary } from './WingmanCloudNotice';
 import { WingmanCloudGate } from './WingmanCloudGate';
 import { WingmanHome } from './WingmanHome';
 import { ScanTab } from './scan/ScanTab';
-import { WingmanLightingTab } from './WingmanLightingTab';
+import { WingmanLightingApplyButton, WingmanLightingList, WingmanLightingPreviewPane, useLightingWorkspace } from './WingmanLightingTab';
+import {
+  createdEffectIdFromExchange,
+  isLightingDraftKey,
+  isWidgetDraftKey,
+  lightingAskPrompt,
+  lightingSessionKey,
+  lightingTextLimit,
+  newLightingDraftSessionKey,
+} from './lightingWorkspace';
 import { requestScanIntent } from './scan/scanViewMemory';
 import type { HomeExampleGroup } from './homeSummary';
 import { useRefreshOnBillingChange, useWingmanCloud } from '../../../hooks/useWingmanCloud';
@@ -60,6 +71,7 @@ import styles from './WingmanPage.module.scss';
 const LOAD_OLDER_THRESHOLD_PX = 80;
 
 const WIDGET_EXAMPLES = ['cpu', 'weather', 'clock'] as const;
+const LIGHTING_EXAMPLES = ['aurora', 'fireplace', 'cyberpunk'] as const;
 
 interface WingmanPageProps {
   serviceOnline: boolean;
@@ -116,49 +128,83 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderFailed, setOlderFailed] = useState(false);
-  const [tab, setTab] = useState<'chat' | 'widgets'>(() => { const routed = parseWingmanSubtab(routeTab).tab; return routed === 'widgets' ? 'widgets' : 'chat'; });
-  // The Scan tab keeps no draft or session of its own, so it sits beside the chat/widgets tab rather than in it.
+  const [tab, setTab] = useState<'chat' | 'widgets' | 'lighting'>(() => {
+    const routed = parseWingmanSubtab(routeTab).tab;
+    return routed === 'widgets' || routed === 'lighting' ? routed : 'chat';
+  });
+  // The Scan tab keeps no draft or session of its own, so it sits beside the chat/widgets/lighting tabs rather than in them.
   const [scanOpen, setScanOpen] = useState(() => parseWingmanSubtab(routeTab).tab === 'scan');
-  // The Lighting tab lists the effects Wingman wrote; like Scan it has no draft or session, since its edit and new buttons open the chat.
-  const [lightingOpen, setLightingOpen] = useState(() => parseWingmanSubtab(routeTab).tab === 'lighting');
-  // Home is the Wingman Pro landing tab: it shows until the user (or a route) picks Chat or Widgets.
+  // Home is the Wingman Pro landing tab: it shows until the user (or a route) picks another tab.
   const [leftHome, setLeftHome] = useState(() => { const routed = parseWingmanSubtab(routeTab).tab; return routed !== null && routed !== 'home'; });
-  // One draft per tab, so text typed on one tab is never wiped by the other, and an ask that resolves later
+  const homeTab = cloud.selected && !leftHome;
+  const scanTab = cloud.selected && scanOpen && leftHome;
+  const widgetsTab = !homeTab && !scanTab && tab === 'widgets';
+  const lightingTab = !homeTab && !scanTab && tab === 'lighting';
+  // One draft per tab, so text typed on one tab is never wiped by the others, and an ask that resolves later
   // can restore its own text without overwriting what was typed since.
-  const [drafts, setDrafts] = useState<Record<'chat' | 'widgets', string>>({ chat: '', widgets: '' });
+  const [drafts, setDrafts] = useState<Record<'chat' | 'widgets' | 'lighting', string>>({ chat: '', widgets: '', lighting: '' });
   const [confirmClear, setConfirmClear] = useState(false);
   const [placing, setPlacing] = useState<{ widget: WingmanWidget; dashboardColumns: number } | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
-  // Which tab started the last ask, so its notices show there and not on the other tab.
-  const [askOrigin, setAskOrigin] = useState<'chat' | 'widgets'>('chat');
-  const widgetsTab = tab === 'widgets';
-  // The suggested prompts belong to a new widget that has not been started: any message sent to Wingman spends them, and + brings them back.
+  // Which tab started the last ask, so its notices show there and not on the other tabs.
+  const [askOrigin, setAskOrigin] = useState<'chat' | 'widgets' | 'lighting'>('chat');
+  // The suggested prompts belong to a new widget or lighting effect that has not been started: any message sent spends them, and + brings them back.
   const [suggestionsSpent, setSuggestionsSpent] = useState(false);
+  const [lightingSuggestionsSpent, setLightingSuggestionsSpent] = useState(false);
   const draft = drafts[tab];
-  const editDraft = (which: 'chat' | 'widgets', next: string | ((cur: string) => string)) =>
+  const editDraft = (which: 'chat' | 'widgets' | 'lighting', next: string | ((cur: string) => string)) =>
     setDrafts((cur) => ({ ...cur, [which]: typeof next === 'function' ? next(cur[which]) : next }));
   const workspace = useWidgetsWorkspace(serviceOnline && widgetsTab);
-  // Every widget has its own conversation, keyed by its id; a new widget's chat is a draft key until its create_widget lands.
+  const lightingWorkspace = useLightingWorkspace(serviceOnline && lightingTab);
+  // Every widget and lighting effect has its own conversation; an unsaved item uses a draft key until its save lands.
   const sessions = useWidgetSessions();
+  const lightingSessions = useWidgetSessions();
   const [draftKey, setDraftKey] = useState(newDraftSessionKey);
-  // A running new-widget ask keeps the chat on its draft until the user picks a widget: the created widget takes the
-  // selection while the ask still runs, and the chat must not jump to it (or to another widget) before the answer lands.
+  const [lightingDraftKey, setLightingDraftKey] = useState(newLightingDraftSessionKey);
+  // A running new-item ask keeps the chat on its draft until the user picks an item: a newly created item takes the
+  // selection while the ask still runs, and the chat must not jump to it (or to another item) before the answer lands.
   const [askSession, setAskSession] = useState<string | null>(null);
   const pickedDuringAsk = useRef(false);
-  const draftAsking = asker.state === 'loading' && askSession !== null && askSession.startsWith(DRAFT_SESSION_PREFIX) && !pickedDuringAsk.current;
-  const sessionKey = draftAsking ? askSession : workspace.changing?.id ?? draftKey;
-  const sessionKeyRef = useRef(sessionKey);
-  useEffect(() => { sessionKeyRef.current = sessionKey; }, [sessionKey]);
-  const viewSession = sessions.get(widgetsTab ? sessionKey : null);
+  const widgetDraftAsking = asker.state === 'loading' && askOrigin === 'widgets' && askSession !== null && isWidgetDraftKey(askSession) && !pickedDuringAsk.current;
+  const widgetSessionKey = widgetDraftAsking ? askSession : workspace.changing?.id ?? draftKey;
+  const lightingDraftAsking = asker.state === 'loading' && askOrigin === 'lighting' && askSession !== null && isLightingDraftKey(askSession) && !pickedDuringAsk.current;
+  const lightingSessionKeyCurrent = lightingDraftAsking
+    ? askSession
+    : lightingWorkspace.changing
+      ? lightingSessionKey(lightingWorkspace.changing.id)
+      : lightingDraftKey;
+  const activeSessionKey = widgetsTab ? widgetSessionKey : lightingTab ? lightingSessionKeyCurrent : null;
+  const activeSessionKeyRef = useRef(activeSessionKey);
+  const activeTabRef = useRef<'chat' | 'widgets' | 'lighting'>(tab);
+  useEffect(() => {
+    activeSessionKeyRef.current = activeSessionKey;
+    activeTabRef.current = widgetsTab ? 'widgets' : lightingTab ? 'lighting' : 'chat';
+  }, [activeSessionKey, widgetsTab, lightingTab]);
+  const viewSession = widgetsTab
+    ? sessions.get(widgetSessionKey)
+    : lightingTab
+      ? lightingSessions.get(lightingSessionKeyCurrent)
+      : null;
   const widgetIds = workspace.widgets;
   const { prune: pruneSessions, refresh: refreshSession, loadOlder: loadOlderSession } = sessions;
+  const { prune: pruneLightingSessions, refresh: refreshLightingSession, loadOlder: loadOlderLightingSession } = lightingSessions;
   // Only once the list has really been read: before that, after a failed fetch, off the tab or offline it is empty and says nothing.
   const widgetsLoaded = workspace.widgetsLoaded;
   useEffect(() => { if (widgetsTab && widgetsLoaded) pruneSessions(new Set(widgetIds.map(w => w.id))); }, [widgetsTab, widgetsLoaded, widgetIds, pruneSessions]);
-  // Opening a widget's chat reads its conversation from the service; a draft has nothing stored yet.
+  const lightingEffects = lightingWorkspace.effects;
+  const lightingLoaded = lightingWorkspace.effectsLoaded;
+  useEffect(() => {
+    if (lightingTab && lightingLoaded) {
+      pruneLightingSessions(new Set(lightingEffects.map(e => lightingSessionKey(e.id))), isLightingDraftKey);
+    }
+  }, [lightingTab, lightingLoaded, lightingEffects, pruneLightingSessions]);
+  // Opening an item's chat reads its conversation from the service; an unattached draft has nothing stored yet.
   useEffect(() => {
     if (serviceOnline && widgetsTab && workspace.changing) void refreshSession(workspace.changing.id);
   }, [serviceOnline, widgetsTab, workspace.changing, refreshSession]);
+  useEffect(() => {
+    if (serviceOnline && lightingTab && lightingWorkspace.changing) void refreshLightingSession(lightingSessionKey(lightingWorkspace.changing.id));
+  }, [serviceOnline, lightingTab, lightingWorkspace.changing, refreshLightingSession]);
   // Bumped when the route asks to edit a widget, so the composer takes focus once that widget is selected.
   const [focusRequest, setFocusRequest] = useState(0);
   const { select: selectInWorkspace } = workspace;
@@ -166,10 +212,9 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     const { tab: parsedTab, widgetId } = parseWingmanSubtab(routeTab);
     // No subtab is the landing state (the sidebar entry): Home, so a later tab change and Back return to it.
     const routedTab = parsedTab ?? 'home';
-    if (routedTab === 'home') { setScanOpen(false); setLightingOpen(false); setLeftHome(false); return; }
+    if (routedTab === 'home') { setScanOpen(false); setLeftHome(false); return; }
     setScanOpen(routedTab === 'scan');
-    setLightingOpen(routedTab === 'lighting');
-    if (routedTab !== 'scan' && routedTab !== 'lighting') setTab(routedTab);
+    if (routedTab !== 'scan') setTab(routedTab);
     setLeftHome(true);
     if (widgetId) selectInWorkspace(widgetId);
     if (widgetId || routedTab === 'chat') setFocusRequest(n => n + 1);
@@ -178,8 +223,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const goTab = (key: 'home' | 'scan' | 'chat' | 'widgets' | 'lighting') => {
     setLeftHome(key !== 'home');
     setScanOpen(key === 'scan');
-    setLightingOpen(key === 'lighting');
-    if (key === 'chat' || key === 'widgets') setTab(key);
+    if (key === 'chat' || key === 'widgets' || key === 'lighting') setTab(key);
     onTabChange?.(key);
   };
   // Text another page asked the chat to open with: it lands in the chat box unsent, and the cursor goes to its end.
@@ -191,7 +235,6 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
       const text = takeWingmanPrefill();
       if (text === null) return;
       setScanOpen(false);
-      setLightingOpen(false);
       setLeftHome(true);
       setTab('chat');
       const last = lastPrefill.current;
@@ -210,8 +253,6 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const scrollerRef = useRef<HTMLDivElement>(null);
   // Bumped by Clear so an older-page fetch that resolves afterwards is dropped.
   const generation = useRef(0);
-  const widgetsTabRef = useRef(widgetsTab);
-  useEffect(() => { widgetsTabRef.current = widgetsTab; }, [widgetsTab]);
   const activity = useSyncExternalStore(subscribeWingmanActivity, getWingmanActivity);
 
   useEffect(() => {
@@ -242,7 +283,11 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
 
   const loadOlder = useCallback(async () => {
     if (widgetsTab) {
-      await loadOlderSession(sessionKey);
+      await loadOlderSession(widgetSessionKey);
+      return;
+    }
+    if (lightingTab) {
+      await loadOlderLightingSession(lightingSessionKeyCurrent);
       return;
     }
     const oldest = exchanges[0];
@@ -258,7 +303,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     const added = page.exchanges.some((e) => !loaded.has(e.id));
     setExchanges((cur) => prependOlder(cur, page.exchanges));
     setHasMore(added && page.hasMore);
-  }, [exchanges, hasMore, loadingOlder, widgetsTab, sessionKey, loadOlderSession]);
+  }, [exchanges, hasMore, loadingOlder, widgetsTab, lightingTab, widgetSessionKey, lightingSessionKeyCurrent, loadOlderSession, loadOlderLightingSession]);
 
   // The stream is column-reverse: scrollTop is 0 at the newest end and negative going up.
   const nearOldestEdge = () => {
@@ -273,9 +318,9 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   // A first page shorter than the viewport cannot scroll, so fetch further pages until it can.
   useEffect(() => {
     const el = scrollerRef.current;
-    const more = widgetsTab ? viewSession.hasMore && !viewSession.loading && !viewSession.failed : hasMore && !loadingOlder && !olderFailed;
+    const more = viewSession ? viewSession.hasMore && !viewSession.loading && !viewSession.failed : hasMore && !loadingOlder && !olderFailed;
     if (el && more && el.scrollHeight <= el.clientHeight + LOAD_OLDER_THRESHOLD_PX) void loadOlder();
-  }, [exchanges, hasMore, loadingOlder, olderFailed, loadOlder, widgetsTab, viewSession]);
+  }, [exchanges, hasMore, loadingOlder, olderFailed, loadOlder, viewSession]);
 
   const catchUp = useCallback(async () => {
     const gen = generation.current;
@@ -283,10 +328,12 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     if (!page || gen !== generation.current) return null;
     setLoadFailed(false);
     setExchanges((cur) => page.exchanges.reduce(appendExchange, cur));
-    // An ask that ended elsewhere may have answered in the widget chat on screen.
-    if (widgetsTabRef.current && !sessionKeyRef.current.startsWith(DRAFT_SESSION_PREFIX)) void refreshSession(sessionKeyRef.current);
+    // An ask that ended elsewhere may have answered in the session chat on screen.
+    const curKey = activeSessionKeyRef.current;
+    if (activeTabRef.current === 'widgets' && curKey && !isWidgetDraftKey(curKey)) void refreshSession(curKey);
+    if (activeTabRef.current === 'lighting' && curKey && !isLightingDraftKey(curKey)) void refreshLightingSession(curKey);
     return page.exchanges;
-  }, [refreshSession]);
+  }, [refreshSession, refreshLightingSession]);
   useEffect(() => { catchUpRef.current = catchUp; }, [catchUp]);
 
   // An ask from any surface (the search bar) ending means the stream has a new exchange.
@@ -304,23 +351,39 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   }, [activity.active, refresh]);
 
   // 'running': the request failed on the way but the service is still running it, so its text must not come back to be sent twice.
-  // `session` is the widget chat the ask belongs to; no session asks in the main stream.
-  const send = async (override?: string, origin: 'chat' | 'widgets' = 'chat', session?: string): Promise<WingmanExchange | 'running' | null> => {
+  // `session` is the item chat the ask belongs to; no session asks in the main stream.
+  const send = async (override?: string, origin: 'chat' | 'widgets' | 'lighting' = 'chat', session?: string): Promise<WingmanExchange | 'running' | null> => {
     const text = (override ?? draft).trim();
     if (!text || asker.state === 'loading' || pending || activity.active > 0) return null;
     setLeftHome(true);
     setAskOrigin(origin);
     setAskSession(session ?? null);
     pickedDuringAsk.current = false;
-    setSuggestionsSpent(true);
+    if (origin === 'widgets') setSuggestionsSpent(true);
+    if (origin === 'lighting') setLightingSuggestionsSpent(true);
     if (override === undefined) editDraft('chat', '');
-    const knownBefore = new Set((session ? sessions.get(session).exchanges : exchanges).map((e) => e.id));
+    const store = origin === 'lighting' ? lightingSessions : sessions;
+    const knownBefore = new Set((session ? store.get(session).exchanges : exchanges).map((e) => e.id));
     const result = await asker.ask(text, session);
     if (!result) return null;
     let sent: WingmanExchange | null = null;
     if (result.kind === 'ok') {
       sent = result.exchange;
-      if (session) {
+      if (origin === 'lighting' && session) {
+        const writtenId = createdEffectIdFromExchange(result.exchange);
+        if (writtenId) {
+          invalidateShaderSource(customEffectKey(writtenId));
+          lightingWorkspace.notifyWritten(writtenId);
+        }
+        void refreshCustomEffects();
+        // A new-effect draft that saved an effect moves onto that effect's stable session key.
+        const landed = writtenId && isLightingDraftKey(session) ? lightingSessionKey(writtenId) : session;
+        if (landed !== session) {
+          lightingSessions.rekey(session, landed);
+          setLightingDraftKey((cur) => (cur === session ? newLightingDraftSessionKey() : cur));
+        }
+        lightingSessions.append(landed, result.exchange);
+      } else if (session) {
         // The answer belongs to the session the ask was sent in, wherever the selection is now. A draft that made a widget moves onto it.
         const landed = result.sessionId || session;
         if (landed !== session) {
@@ -341,7 +404,11 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     } else {
       // The request failed on the way, but the service may still have run it: count it as sent when the stream or the pending ask shows it.
       let caught: WingmanExchange[] | null;
-      if (session) {
+      if (origin === 'lighting' && session) {
+        const page = await lightingSessions.refresh(session);
+        void refreshCustomEffects();
+        caught = page?.exchanges ?? null;
+      } else if (session) {
         const page = await sessions.refresh(session);
         // The service may have moved a draft onto the widget it created before the request failed.
         if (page?.sessionId && page.sessionId !== session) {
@@ -357,6 +424,17 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
       const latest = await refresh();
       // Only an exchange that was not in the stream before this ask can be its result, newest first, so a repeated question never matches an old answer.
       sent = caught?.slice().reverse().find((e) => e.question === text && !knownBefore.has(e.id)) ?? null;
+      if (sent && origin === 'lighting' && session) {
+        const writtenId = createdEffectIdFromExchange(sent);
+        if (writtenId) {
+          invalidateShaderSource(customEffectKey(writtenId));
+          lightingWorkspace.notifyWritten(writtenId);
+          if (isLightingDraftKey(session)) {
+            lightingSessions.rekey(session, lightingSessionKey(writtenId));
+            setLightingDraftKey((cur) => (cur === session ? newLightingDraftSessionKey() : cur));
+          }
+        }
+      }
       if (sent) asker.reset();
       else if (latest?.pending?.question === text) return 'running';
     }
@@ -372,6 +450,16 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     if (fromBox) editDraft('widgets', '');
     const sent = await send(widgetAskPrompt(t, text, target), 'widgets', target?.id ?? draftKey);
     if (sent === null && fromBox) editDraft('widgets', (cur) => (cur === '' ? request : cur));
+  };
+
+  // Mirrors submitWidgets for the Lighting effects tab: each effect uses its stable draft session key.
+  const submitLighting = async (request: string, target = lightingWorkspace.changing, fromBox = true) => {
+    const text = request.trim();
+    if (!text || inputLocked) return;
+    if (fromBox) editDraft('lighting', '');
+    const targetSession = target ? lightingSessionKey(target.id) : lightingDraftKey;
+    const sent = await send(lightingAskPrompt(t, text, target), 'lighting', targetSession);
+    if (sent === null && fromBox) editDraft('lighting', (cur) => (cur === '' ? request : cur));
   };
 
   // A Home example opens the tab it belongs to and sends its prompt there: Build goes through the widget flow.
@@ -410,12 +498,16 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const ownAsking = asker.state === 'loading';
   const asking = ownAsking || pending !== null;
   const pendingQuestion = ownAsking ? asker.question : pending?.question ?? null;
-  // The typing row shows in the chat the running ask belongs to: a widget's own, or the main one for no session.
+  // The typing row shows in the chat the running ask belongs to: an item's own session, or the main one for no session.
   const pendingSession = ownAsking ? askSession : pending?.sessionId ?? null;
-  // After a remount the ask's draft key is not this page's: a running new-widget ask shows in whichever draft chat is open.
-  const pendingIsDraft = pendingSession !== null && pendingSession.startsWith(DRAFT_SESSION_PREFIX);
-  const typingHere = asking && pendingQuestion !== null
-    && (widgetsTab ? pendingSession === sessionKey || (!ownAsking && pendingIsDraft && sessionKey.startsWith(DRAFT_SESSION_PREFIX)) : pendingSession === null);
+  // After a remount the ask's draft key is not this page's: a running new-item ask shows in its tab's open draft chat.
+  const typingHere = asking && pendingQuestion !== null && (
+    widgetsTab
+      ? pendingSession === widgetSessionKey || (!ownAsking && pendingSession !== null && isWidgetDraftKey(pendingSession) && isWidgetDraftKey(widgetSessionKey))
+      : lightingTab
+        ? pendingSession === lightingSessionKeyCurrent || (!ownAsking && pendingSession !== null && isLightingDraftKey(pendingSession) && isLightingDraftKey(lightingSessionKeyCurrent))
+        : pendingSession === null
+  );
   const busy = asker.state === 'busy' && pending === null;
   const unavailable = status !== null && !status.available;
   const localProvider = status?.providers.find((p) => LOCAL_PROVIDER_IDS.includes(p.id));
@@ -513,6 +605,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const widgetLimit = widgetTextLimit(t, workspace.changing);
   // The fixed wording around a change is longer than a create's, so a draft already typed can outgrow the limit.
   useEffect(() => { editDraft('widgets', (d) => (d.length > widgetLimit ? d.slice(0, widgetLimit) : d)); }, [widgetLimit]);
+  const lightingLimit = lightingTextLimit(t, lightingWorkspace.changing);
+  useEffect(() => { editDraft('lighting', (d) => (d.length > lightingLimit ? d.slice(0, lightingLimit) : d)); }, [lightingLimit]);
 
   const selectWidget = (id: string) => {
     pickedDuringAsk.current = true;
@@ -520,13 +614,10 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     setDrawerOpen(false);
   };
 
-  // A request started for the user to finish: the chat opens with it waiting in the box, unsent.
-  const openChatWith = (text: string) => {
-    goTab('chat');
-    const last = lastPrefill.current;
-    lastPrefill.current = text;
-    editDraft('chat', (cur) => withPrefill(cur, text, last));
-    setPrefillTick(n => n + 1);
+  const selectLighting = (id: string) => {
+    pickedDuringAsk.current = true;
+    lightingWorkspace.select(id);
+    setDrawerOpen(false);
   };
 
   const switchTab = (key: string) => {
@@ -549,16 +640,13 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     );
   }
 
-  const homeTab = cloud.selected && !leftHome;
-  const scanTab = cloud.selected && scanOpen && leftHome;
-  const lightingTab = lightingOpen && leftHome;
-  const activeTabKey = lightingTab ? 'lighting' : scanTab ? 'scan' : homeTab ? 'home' : tab;
+  const activeTabKey = scanTab ? 'scan' : homeTab ? 'home' : tab;
   const tabDefs = [
     ...(cloud.selected ? [{ key: 'home', label: t('wingman.home.tab'), icon: <House size={14} aria-hidden /> }] : []),
     ...(cloud.selected ? [{ key: 'scan', label: t('wingman.scan.tab'), icon: <ScanSearch size={14} aria-hidden /> }] : []),
     { key: 'chat', label: t('wingman.actions.tab'), icon: <Zap size={14} aria-hidden /> },
     { key: 'widgets', label: t('wingman.widgets.tab'), icon: <LayoutGrid size={14} aria-hidden /> },
-    { key: 'lighting', label: t('lighting.title'), icon: <Lightbulb size={14} aria-hidden /> },
+    { key: 'lighting', label: t('wingman.lighting.tab'), icon: <Lightbulb size={14} aria-hidden /> },
   ];
   const authoringProvider = status?.providers.find((p) => p.id === status.provider);
   const widgetsBlocked: WidgetsBlocked | null = status === null ? 'unavailable'
@@ -566,7 +654,11 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     : !status.available ? 'unavailable'
     : authoringProvider?.supportsAuthoring === true ? null : 'unsupported';
   const ownAsk = askOrigin === tab;
-  const drawerLabel = widgetsTab ? t('wingman.widgets.catalog.title') : t('wingman.history.title');
+  const drawerLabel = widgetsTab
+    ? t('wingman.widgets.catalog.title')
+    : lightingTab
+      ? t('wingman.lighting.catalog.title')
+      : t('wingman.history.title');
   // Everything that sits beside the tabs: on one row with them, never below, so nothing pushes the content down.
   // At narrow widths the secondary controls drop away and the rest turns icon-only.
   const modeControls = (
@@ -588,11 +680,11 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
           <Toggle checked={debugOn} onChange={setDebugOn} ariaLabel={t('wingman.debug')} size="sm" />
         </label>
       )}
-      {!homeTab && !scanTab && !lightingTab && <HoverTooltip body={drawerLabel}>
+      {!homeTab && !scanTab && <HoverTooltip body={drawerLabel}>
         <Button
           size="sm"
           className={styles.drawerToggle}
-          icon={widgetsTab ? <LayoutGrid size={14} /> : <History size={14} />}
+          icon={widgetsTab ? <LayoutGrid size={14} /> : lightingTab ? <Lightbulb size={14} /> : <History size={14} />}
           aria-label={drawerLabel}
           aria-pressed={drawerOpen}
           onClick={() => setDrawerOpen((o) => !o)}
@@ -641,18 +733,12 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
         />
       ) : scanTab ? (
         <ScanTab serviceOnline={serviceOnline} onAsk={askAboutItem} askBlocked={blockedNotice} askBusy={asking || activity.active > 0} />
-      ) : lightingTab ? (
-        <WingmanLightingTab
-          gpuAvailable={gpuAvailable}
-          onNew={() => openChatWith(t('wingman.lighting.newPrompt'))}
-          onEdit={effect => openChatWith(t('wingman.lighting.editPrompt', { name: effect.name }))}
-        />
       ) : (
         <div className={styles.body}>
           <div
             className={styles.mainColumn}
-            // Measured only while the Widgets tab shows the preview; the chat's own minimum comes from the same constant the preview math uses.
-            ref={widgetsTab ? workspace.columnRef : undefined}
+            // Measured only while a tab shows a preview; the chat's own minimum comes from the same constant the preview math uses.
+            ref={widgetsTab ? workspace.columnRef : lightingTab ? lightingWorkspace.columnRef : undefined}
             style={{ '--wingman-chat-min': `${CHAT_MIN_HEIGHT}px` } as CSSProperties}
           >
           {widgetsTab && (
@@ -668,6 +754,18 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
             </SettingsSection>
             </div>
           )}
+          {lightingTab && (
+            <div ref={lightingWorkspace.previewBlockRef}>
+            <SettingsSection
+              title={t('wingman.widgets.preview.title')}
+              ariaLabel={t('wingman.widgets.preview.title')}
+              titleAction={<WingmanLightingApplyButton workspace={lightingWorkspace} />}
+              boxClassName={styles.previewBox}
+            >
+              <WingmanLightingPreviewPane workspace={lightingWorkspace} />
+            </SettingsSection>
+            </div>
+          )}
           <SettingsSection title={t('wingman.chat.title')} ariaLabel={t('wingman.chat.title')} fill flush className={styles.chatSection} boxClassName={styles.chat}>
             <div
               className={styles.stream}
@@ -677,24 +775,24 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
               aria-label={t('wingman.stream.label')}
             >
               {typingHere && pendingQuestion && <WingmanTypingExchange question={pendingQuestion} />}
-              {(widgetsTab ? viewSession.exchanges : exchanges).slice().reverse().map((exchange, i) => (
+              {(viewSession ? viewSession.exchanges : exchanges).slice().reverse().map((exchange, i) => (
                 <WingmanExchangeView
                   key={exchange.id}
                   exchange={exchange}
                   latest={i === 0}
                   optionsDisabled={interactionBlocked}
-                  onOption={(prompt) => { void send(prompt, tab, widgetsTab ? sessionKey : undefined); }}
+                  onOption={(prompt) => { void send(prompt, tab, activeSessionKey ?? undefined); }}
                 />
               ))}
-              {(widgetsTab ? viewSession.hasMore && viewSession.loading : loadingOlder) && (
+              {(viewSession ? viewSession.hasMore && viewSession.loading : loadingOlder) && (
                 <div className={styles.status} role="status">
                   <Spinner size={14} />
                   <span>{t('wingman.loadOlder')}</span>
                 </div>
               )}
-              {(widgetsTab ? viewSession.loading && viewSession.exchanges.length === 0 : loading) && <div className={styles.status}><Spinner size={16} /></div>}
-              {(widgetsTab ? viewSession.failed : loadFailed) && <Notice tone="critical" role="alert">{t('wingman.error.load')}</Notice>}
-              {!(widgetsTab ? viewSession.loading || viewSession.failed || viewSession.exchanges.length > 0 : loading || loadFailed || exchanges.length > 0) && !typingHere && (
+              {(viewSession ? viewSession.loading && viewSession.exchanges.length === 0 : loading) && <div className={styles.status}><Spinner size={16} /></div>}
+              {(viewSession ? viewSession.failed : loadFailed) && <Notice tone="critical" role="alert">{t('wingman.error.load')}</Notice>}
+              {!(viewSession ? viewSession.loading || viewSession.failed || viewSession.exchanges.length > 0 : loading || loadFailed || exchanges.length > 0) && !typingHere && (
                 <EmptyState title={t('wingman.empty')} compact />
               )}
             </div>
@@ -735,24 +833,48 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
                   )}
                 </>
               )}
+              {lightingTab && !inputLocked && (
+                <>
+                  <div className={styles.target}>
+                    <span>{lightingWorkspace.changing ? t('wingman.lighting.create.changeTitle', { name: lightingWorkspace.changing.name }) : t('wingman.lighting.create.title')}</span>
+                  </div>
+                  {!lightingWorkspace.changing && !lightingSuggestionsSpent && (
+                    <div className={styles.examples} role="group" aria-label={t('wingman.options')}>
+                      {LIGHTING_EXAMPLES.map(key => (
+                        <Button key={key} size="sm" tone="accent" disabled={interactionBlocked} onClick={() => { void submitLighting(t(`wingman.lighting.example.${key}`), null, false); }}>
+                          {t(`wingman.lighting.example.${key}`)}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
               {!(widgetsTab && widgetsBlocked === 'unsupported') && (
                 <div className={styles.inputRow}>
                   <div className={styles.inputField} ref={inputWrapRef}>
                     <TextInput
                       value={draft}
-                      placeholder={widgetsTab ? t(workspace.changing ? 'wingman.widgets.create.changePlaceholder' : 'wingman.widgets.create.placeholder') : t('wingman.input.placeholder')}
-                      ariaLabel={widgetsTab ? t(workspace.changing ? 'wingman.widgets.create.changePlaceholder' : 'wingman.widgets.create.placeholder') : t('wingman.input.placeholder')}
+                      placeholder={widgetsTab
+                        ? t(workspace.changing ? 'wingman.widgets.create.changePlaceholder' : 'wingman.widgets.create.placeholder')
+                        : lightingTab
+                          ? t(lightingWorkspace.changing ? 'wingman.lighting.create.changePlaceholder' : 'wingman.lighting.create.placeholder')
+                          : t('wingman.input.placeholder')}
+                      ariaLabel={widgetsTab
+                        ? t(workspace.changing ? 'wingman.widgets.create.changePlaceholder' : 'wingman.widgets.create.placeholder')
+                        : lightingTab
+                          ? t(lightingWorkspace.changing ? 'wingman.lighting.create.changePlaceholder' : 'wingman.lighting.create.placeholder')
+                          : t('wingman.input.placeholder')}
                       disabled={inputLocked}
-                      maxLength={widgetsTab ? widgetLimit : undefined}
+                      maxLength={widgetsTab ? widgetLimit : lightingTab ? lightingLimit : undefined}
                       onInput={(value) => { setLeftHome(true); editDraft(tab, value); if (asker.state === 'tooLong') asker.reset(); }}
-                      onSubmit={(value) => { void (widgetsTab ? submitWidgets(value) : send()); }}
+                      onSubmit={(value) => { void (widgetsTab ? submitWidgets(value) : lightingTab ? submitLighting(value) : send()); }}
                     />
                   </div>
                   <Button
                     className={styles.sendButton}
                     tone="accent"
                     icon={working ? <Square size={14} /> : <Send size={14} />}
-                    onClick={() => { void (working ? stop() : widgetsTab ? submitWidgets(draft) : send()); }}
+                    onClick={() => { void (working ? stop() : widgetsTab ? submitWidgets(draft) : lightingTab ? submitLighting(draft) : send()); }}
                     disabled={working ? stopping || !stopId : inputLocked || draft.trim() === ''}
                   >
                     {working ? t('wingman.input.stop') : t('wingman.input.send')}
@@ -769,7 +891,14 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
                   onSelect={selectWidget}
                   onNew={() => { pickedDuringAsk.current = true; workspace.startNew(); setDraftKey(newDraftSessionKey()); setSuggestionsSpent(false); setDrawerOpen(false); }}
                 />
-              : <WingmanHistoryPanel exchanges={exchanges} onNearEnd={() => { void loadOlder(); }} onSelect={scrollToExchange} />}
+              : lightingTab
+                ? <WingmanLightingList
+                    workspace={lightingWorkspace}
+                    gpuAvailable={gpuAvailable}
+                    onSelect={selectLighting}
+                    onNew={() => { pickedDuringAsk.current = true; lightingWorkspace.startNew(); setLightingDraftKey(newLightingDraftSessionKey()); setLightingSuggestionsSpent(false); setDrawerOpen(false); }}
+                  />
+                : <WingmanHistoryPanel exchanges={exchanges} onNearEnd={() => { void loadOlder(); }} onSelect={scrollToExchange} />}
           </div>
         </div>
       )}
