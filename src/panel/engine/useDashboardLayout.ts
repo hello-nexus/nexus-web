@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchPreferences, savePreferences } from '../../api/profiles';
-import { actorHeaders, saveActor, type InputSource } from '../../app/cobrowse/attribution';
+import { actorHeaders, holdRepSave, saveActor, type InputSource } from '../../app/cobrowse/attribution';
 import { useTopicCallback } from '../../hooks/useMultiplexSocket';
 import type { PanelLayout } from '../types';
 import { defaultLayoutForDashboard } from './defaultLayout';
@@ -113,8 +113,9 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
     lastSave.current = saveLayout(next, actor).then(saved => {
       saving.current--;
       // A refused rep edit must not stay on screen, or the customer's next save would carry it.
-      if (!saved && actor === 'rep') void fetchLayout();
+      if (!saved && actor === 'rep') return fetchLayout();
     });
+    if (actor === 'rep') holdRepSave(lastSave.current);
   }, [fetchLayout]);
 
   const commitLayout = useCallback((next: PanelLayout, recordEdit: boolean) => {

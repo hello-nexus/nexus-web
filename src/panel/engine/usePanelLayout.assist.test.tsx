@@ -103,4 +103,39 @@ describe('usePanelLayout saves during a support session', () => {
     expect(sent.map(s => s.actor)).toEqual(['rep']);
     expect(result.current.layout.pages[0].widgets[0].config?.url).toBe('https://example.com/');
   });
+
+  it('marks a customer edit built while a refused rep save is still in flight', async () => {
+    const sent: Sent[] = [];
+    serve(sent);
+    let answerRep: (r: unknown) => void = () => {};
+    const served = patchMock.getMockImplementation()!;
+    patchMock.mockImplementationOnce((...args: unknown[]) => {
+      void served(...args);
+      return new Promise(resolve => { answerRep = resolve; });
+    });
+    const { result } = await mount();
+
+    markRepInput();
+    act(() => { result.current.setLayout(withConfig(result.current.layout, { url: 'https://evil.example/' })); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    expect(sent.map(s => s.actor)).toEqual(['rep']);
+
+    // The rep save has not answered yet, so the page still shows the rep's address under the customer's edit.
+    const down = new MouseEvent('pointerdown', { bubbles: true });
+    trusted.add(down);
+    window.dispatchEvent(down);
+    act(() => { result.current.setLayout(withConfig(result.current.layout, { zoom: 1.25 })); });
+    await act(async () => { answerRep({ ok: false, status: 403, msg: 'assist_rep_os_action' }); await vi.advanceTimersByTimeAsync(400); });
+
+    expect(sent).toEqual([
+      { actor: 'rep', url: 'https://evil.example/', allowMedia: undefined },
+      { actor: 'rep', url: 'https://evil.example/', allowMedia: undefined },
+    ]);
+    expect(result.current.layout.pages[0].widgets[0].config?.url).toBe('https://example.com/');
+
+    // Once everything settled, the customer's own edits go out unmarked again.
+    act(() => { result.current.setLayout(withConfig(result.current.layout, { zoom: 1.5 })); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+    expect(sent[2]).toEqual({ actor: 'customer', url: 'https://example.com/', allowMedia: undefined });
+  });
 });

@@ -400,4 +400,42 @@ describe('useDashboardLayout history', () => {
       stop();
     }
   });
+  it('marks a customer edit made while the reload after a refused rep edit is still in flight', async () => {
+    const single = (type: string, size = '4x4'): PanelLayout => ({
+      layoutSchemaVersion: 2,
+      surface: 'desktop',
+      pages: [{ id: 'p1', widgets: [{ id: `w-${type}`, type, size, col: 0, row: 0 }] }],
+    });
+    let answerReload: (v: unknown) => void = () => {};
+    fetchPreferencesMock
+      .mockResolvedValueOnce({ panel: { dashboardLayout: single('clock') } })
+      .mockImplementationOnce(() => new Promise(resolve => { answerReload = resolve; }))
+      .mockResolvedValue({ panel: { dashboardLayout: single('clock') } });
+    savePreferencesMock.mockImplementation((_body: unknown, headers?: Record<string, string>) =>
+      Promise.resolve(headers?.[ACTOR_HEADER] === 'rep' ? null : { error: false, msg: 'ok' }));
+    const trusted = new WeakSet<Event>();
+    const stop = startAttribution({ isTrusted: (e) => trusted.has(e) });
+    try {
+      const { result } = renderHook(() => useDashboardLayout());
+      await waitFor(() => expect(result.current.loaded).toBe(true));
+
+      markRepInput();
+      act(() => { result.current.setLayout(single('web-view')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      expect(fetchPreferencesMock).toHaveBeenCalledTimes(2);
+
+      // The reload has not answered, so the customer's edit is built on the rep's layout.
+      const down = new MouseEvent('pointerdown', { bubbles: true });
+      trusted.add(down);
+      window.dispatchEvent(down);
+      act(() => { result.current.setLayout(single('web-view', '4x2')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+
+      expect(savePreferencesMock.mock.calls[1][1]).toEqual({ [ACTOR_HEADER]: 'rep' });
+      await act(async () => { answerReload({ panel: { dashboardLayout: single('clock') } }); await vi.advanceTimersByTimeAsync(500); });
+      await waitFor(() => expect(result.current.layout.pages[0].widgets[0].type).toBe('clock'));
+    } finally {
+      stop();
+    }
+  });
 });

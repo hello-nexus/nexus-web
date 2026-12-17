@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowLeft, Trash2, Upload, Sparkles, LayoutDashboard, Palette, Settings, Download, Unplug, Camera, Wallpaper, ExternalLink } from 'lucide-react';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
-import { actorHeaders, saveActor, type InputSource } from '../../../app/cobrowse/attribution';
+import { actorHeaders, holdRepSave, saveActor, type InputSource } from '../../../app/cobrowse/attribution';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { Notice } from '../../common/Notice/Notice';
 import { splitPanelFontStyle } from '../../../panel/theme/panelFont';
@@ -972,7 +972,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     if (!editingDeviceId) return;
     // Ignore a result a newer local write overtook while it was in flight.
     const seq = writeSeqRef.current;
-    fetchPanelDevice(editingDeviceId).then(record => {
+    return fetchPanelDevice(editingDeviceId).then(record => {
       if (!record) return;
       const canvas = recordCanvasOf(record);
       setLiveCanvas(canvas ? { width: canvas.width, height: canvas.height } : null);
@@ -1043,7 +1043,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       if (actor === 'rep') missedBroadcastRef.current = true;
       reportWriteFailed();
     };
-    return patchPanelDevice(id, patch, actorHeaders(actor))
+    const write = patchPanelDevice(id, patch, actorHeaders(actor))
       .then(saved => {
         broadcastLayoutChanged();
         if (saved === null) failed();
@@ -1054,9 +1054,11 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
         pendingWritesRef.current -= 1;
         if (pendingWritesRef.current === 0 && missedBroadcastRef.current) {
           missedBroadcastRef.current = false;
-          refetchDeviceRecord();
+          return refetchDeviceRecord();
         }
       });
+    if (actor === 'rep') holdRepSave(write);
+    return write;
   }, [refetchDeviceRecord, reportWriteFailed, setKnownLayout]);
 
   const toggleRestricted = useCallback(() => {

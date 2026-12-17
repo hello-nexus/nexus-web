@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { patchPanelDeviceWithStatus } from '../../api/panel';
-import { actorHeaders, saveActor, type InputSource } from '../../app/cobrowse/attribution';
+import { actorHeaders, holdRepSave, saveActor, type InputSource } from '../../app/cobrowse/attribution';
 import {
   isSingleWidgetSurface,
   normalizePanelWidgetSizeForSurface,
@@ -309,7 +309,7 @@ export function usePanelLayout(
       writeTimer.current = null;
       const actor = saveActor(pendingActor.current);
       pendingActor.current = null;
-      void patchPanelDeviceWithStatus(deviceId, { layout: normalized }, actorHeaders(actor)).then(result => {
+      const write = patchPanelDeviceWithStatus(deviceId, { layout: normalized }, actorHeaders(actor)).then(result => {
         if (result.ok) {
           setSaveForbidden(false);
           broadcastLayoutChanged();
@@ -323,6 +323,7 @@ export function usePanelLayout(
             storedRef.current ?? defaultLayoutForSurface(surface, family), surface, deviceTouch, forcedGrid, displayBound, transposedTile));
         }
       });
+      if (actor === 'rep') holdRepSave(write);
     }, 250);
   }, [deviceId, surface, family, deviceTouch, forcedGrid, displayBound, transposedTile, refetch, canonKey]);
 

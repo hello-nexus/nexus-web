@@ -11,6 +11,7 @@ export const ACTOR_HEADER = 'X-Nexus-Assist-Actor';
 export type InputSource = 'customer' | 'rep';
 
 let source: InputSource = 'customer';
+let repSavesUnsettled = 0;
 let rawFetch: typeof window.fetch | null = null;
 
 export function getInputSource(): InputSource {
@@ -21,9 +22,16 @@ export function markRepInput(): void {
   source = 'rep';
 }
 
-/** Who a delayed save acts for: the rep once the rep took part in any edit it carries, even after the session ends. */
+/** Who a save acts for: the rep once the rep took part in any edit it carries, even after the session ends, or while a rep save it may be built on is unsettled. */
 export function saveActor(pending: InputSource | null = null): InputSource {
-  return pending === 'rep' || source === 'rep' ? 'rep' : 'customer';
+  return pending === 'rep' || source === 'rep' || repSavesUnsettled > 0 ? 'rep' : 'customer';
+}
+
+/** Tracks a rep save until it and the reload after a refusal settle; saves built meanwhile may carry the rep's edit. */
+export function holdRepSave(save: Promise<unknown>): void {
+  repSavesUnsettled += 1;
+  const done = () => { repSavesUnsettled -= 1; };
+  save.then(done, done);
 }
 
 /** The actor header a save scheduled by the rep sends itself, since the session's fetch patch may be gone by then. */
