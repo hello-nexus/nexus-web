@@ -8,10 +8,10 @@
 // encodeCb() output.
 
 export const CB_MAX_PAYLOAD_BYTES = 16 * 1024 * 1024;
-/** Largest frame handed to the session; the sealed channel's plaintext limit is a little above this. */
-export const CB_MAX_FRAME_BYTES = 256 * 1024;
+/** Largest cb frame the service accepts (a sealed frame holds about 196 KB once base64 wrapped). */
+export const CB_MAX_FRAME_BYTES = 190_000;
 /** Message bytes carried per fragment frame; leaves room for the fragment header. */
-export const CB_FRAGMENT_BYTES = 240 * 1024;
+export const CB_FRAGMENT_BYTES = 180 * 1024;
 const CB_MAX_FRAGMENTS = Math.ceil((CB_MAX_PAYLOAD_BYTES + 64) / CB_FRAGMENT_BYTES) + 1;
 const CB_MAX_OPEN_ASSEMBLIES = 8;
 const CB_FRAGMENT_TYPE_BYTE = 10;
