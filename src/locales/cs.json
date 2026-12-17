@@ -323,6 +323,7 @@
   "assist.rep.tabs.claim": "Převzetí",
   "assist.rep.tabs.history": "Historie",
   "assist.rep.title": "Nexus Remote Assist",
+  "assist.viewer.fileRefused": "Tento soubor nebyl stažen. Remote Assist tento typ souboru nepřijímá.",
   "assist.viewer.notAvailable": "Tento ovládací prvek není v Remote Assist dostupný.",
   "assist.viewer.stageLabel": "Okno Nexus zákazníka",
   "assist.viewer.tooLarge": "Tato obrazovka je příliš velká na sdílení v Remote Assist.",

@@ -323,6 +323,7 @@
   "assist.rep.tabs.claim": "Claimen",
   "assist.rep.tabs.history": "Geschiedenis",
   "assist.rep.title": "Nexus Remote Assist",
+  "assist.viewer.fileRefused": "Dit bestand is niet gedownload. Remote Assist accepteert dit bestandstype niet.",
   "assist.viewer.notAvailable": "Deze bediening is niet beschikbaar in Remote Assist.",
   "assist.viewer.stageLabel": "Het Nexus-venster van de klant",
   "assist.viewer.tooLarge": "Dit scherm is te groot om te delen in Remote Assist.",

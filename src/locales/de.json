@@ -323,6 +323,7 @@
   "assist.rep.tabs.claim": "Beanspruchen",
   "assist.rep.tabs.history": "Verlauf",
   "assist.rep.title": "Nexus Remote Assist",
+  "assist.viewer.fileRefused": "Diese Datei wurde nicht heruntergeladen. Remote Assist akzeptiert diesen Dateityp nicht.",
   "assist.viewer.notAvailable": "Dieses Steuerelement ist in Remote Assist nicht verfügbar.",
   "assist.viewer.stageLabel": "Das Nexus-Fenster des Kunden",
   "assist.viewer.tooLarge": "Dieser Bildschirm ist zu groß, um ihn in Remote Assist zu teilen.",

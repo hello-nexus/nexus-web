@@ -323,6 +323,7 @@
   "assist.rep.tabs.claim": "클레임",
   "assist.rep.tabs.history": "기록",
   "assist.rep.title": "Nexus 원격 지원",
+  "assist.viewer.fileRefused": "이 파일은 다운로드되지 않았습니다. Remote Assist는 이 파일 형식을 허용하지 않습니다.",
   "assist.viewer.notAvailable": "이 컨트롤은 Remote Assist에서 사용할 수 없습니다.",
   "assist.viewer.stageLabel": "고객의 Nexus 창",
   "assist.viewer.tooLarge": "이 화면은 너무 커서 Remote Assist에서 공유할 수 없습니다.",

@@ -323,6 +323,7 @@
   "assist.rep.tabs.claim": "认领",
   "assist.rep.tabs.history": "历史记录",
   "assist.rep.title": "Nexus 远程协助",
+  "assist.viewer.fileRefused": "此文件未下载。Remote Assist 不接受此文件类型。",
   "assist.viewer.notAvailable": "此控件在 Remote Assist 中不可用。",
   "assist.viewer.stageLabel": "客户的 Nexus 窗口",
   "assist.viewer.tooLarge": "此屏幕过大，无法在 Remote Assist 中共享。",

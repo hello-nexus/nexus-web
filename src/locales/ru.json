@@ -323,6 +323,7 @@
   "assist.rep.tabs.claim": "Заявка",
   "assist.rep.tabs.history": "История",
   "assist.rep.title": "Удаленная помощь Nexus",
+  "assist.viewer.fileRefused": "Этот файл не был скачан. Remote Assist не принимает файлы этого типа.",
   "assist.viewer.notAvailable": "Этот элемент управления недоступен в Remote Assist.",
   "assist.viewer.stageLabel": "Окно Nexus клиента",
   "assist.viewer.tooLarge": "Этот экран слишком большой для показа в Remote Assist.",

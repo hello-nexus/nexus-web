@@ -323,6 +323,7 @@
   "assist.rep.tabs.claim": "Rivendica",
   "assist.rep.tabs.history": "Cronologia",
   "assist.rep.title": "Nexus Remote Assist",
+  "assist.viewer.fileRefused": "Questo file non è stato scaricato. Remote Assist non accetta questo tipo di file.",
   "assist.viewer.notAvailable": "Questo controllo non è disponibile in Remote Assist.",
   "assist.viewer.stageLabel": "La finestra di Nexus del cliente",
   "assist.viewer.tooLarge": "Questa schermata è troppo grande per essere condivisa in Remote Assist.",

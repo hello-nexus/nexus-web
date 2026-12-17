@@ -323,6 +323,7 @@
   "assist.rep.tabs.claim": "Üstlenme",
   "assist.rep.tabs.history": "Geçmiş",
   "assist.rep.title": "Nexus Remote Assist",
+  "assist.viewer.fileRefused": "Bu dosya indirilmedi. Remote Assist bu dosya türünü kabul etmiyor.",
   "assist.viewer.notAvailable": "Bu denetim Remote Assist'te kullanılamıyor.",
   "assist.viewer.stageLabel": "Müşterinin Nexus penceresi",
   "assist.viewer.tooLarge": "Bu ekran Remote Assist'te paylaşılamayacak kadar büyük.",

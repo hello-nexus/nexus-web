@@ -323,6 +323,7 @@
   "assist.rep.tabs.claim": "クレーム",
   "assist.rep.tabs.history": "履歴",
   "assist.rep.title": "Nexus リモートアシスト",
+  "assist.viewer.fileRefused": "このファイルはダウンロードされませんでした。Remote Assist はこの種類のファイルを受け付けません。",
   "assist.viewer.notAvailable": "このコントロールは Remote Assist では使用できません。",
   "assist.viewer.stageLabel": "お客様の Nexus ウィンドウ",
   "assist.viewer.tooLarge": "この画面は大きすぎるため、Remote Assist で共有できません。",

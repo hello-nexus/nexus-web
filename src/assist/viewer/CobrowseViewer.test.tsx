@@ -79,6 +79,16 @@ describe('CobrowseViewer input', () => {
     expect(state.sendInput.mock.calls.map(([i]) => i.kind)).toEqual(['down', 'up']);
   });
 
+  it('tells the rep that a file was refused until the next press', () => {
+    render(<CobrowseViewer transport={transport} onEnd={vi.fn()} />);
+    const overlay = withViewport();
+    expect(screen.queryByRole('alert')).toBeNull();
+    act(() => { state.hooks.onFileRefused(); });
+    expect(screen.getByRole('alert')).toHaveTextContent('assist.viewer.fileRefused');
+    fireEvent.pointerDown(overlay, { clientX: 10, clientY: 10, button: 0, pointerId: 1 });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('shows the reconnecting state while the live leg is down', () => {
     render(<CobrowseViewer transport={transport} onEnd={vi.fn()} />);
     expect(screen.queryByTestId('cobrowse-reconnecting')).toBeNull();
