@@ -152,7 +152,7 @@ export function liveRecoverDeps(): RecoverDeps {
   const loaded = loadedEntry();
   return {
     now: () => Date.now(),
-    check: () => (!loaded ? Promise.resolve<CheckResult>('disabled') : checkOnce({ ...liveDeps(loaded), reload: () => {} })),
+    check: () => (loaded ? checkOnce({ ...liveDeps(loaded), reload: () => {} }) : Promise.resolve<CheckResult>('disabled')),
     readStamp: () => {
       try { return Number(sessionStorage.getItem(STAMP_KEY) ?? 0) || 0; } catch { return 0; }
     },

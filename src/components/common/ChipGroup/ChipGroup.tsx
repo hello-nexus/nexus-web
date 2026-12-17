@@ -41,7 +41,6 @@ export type ChipGroupProps = {
   partialKeys?: ReadonlySet<string>;
   /** Spoken suffix on each partial chip, so the state is not conveyed by styling alone. */
   partialLabel?: string;
-  /** Opts a non-mutating filter/range chip group out of global read-only disabling. */
 } & (ChipGroupSingleProps | ChipGroupMultiProps);
 
 /**
@@ -103,12 +102,9 @@ export function ChipGroup(props: ChipGroupProps) {
           ? props.activeKeys.has(opt.key)
           : props.activeKey === opt.key;
         const partial = !active && !props.multiSelect && partialKeys?.has(opt.key) === true;
-        const chipDisabled = Boolean(opt.disabled);
-        const handleClick = chipDisabled
-          ? undefined
-          : props.multiSelect
-            ? () => props.onToggleKey(opt.key)
-            : () => props.onChange(opt.key);
+        const handleClick = props.multiSelect
+          ? () => props.onToggleKey(opt.key)
+          : () => props.onChange(opt.key);
         const chip = (
           <button
             key={opt.key}
@@ -121,7 +117,7 @@ export function ChipGroup(props: ChipGroupProps) {
             aria-label={partial && partialLabel && (opt.ariaLabel ?? typeof opt.label === 'string')
               ? `${opt.ariaLabel ?? String(opt.label)} (${partialLabel})`
               : opt.ariaLabel}
-            disabled={chipDisabled}
+            disabled={opt.disabled}
             data-partial={partial ? 'true' : undefined}
             className={`chip-action${active ? ' chip-active' : ''}${partial ? ' chip-partial' : ''}`}
             onClick={handleClick}

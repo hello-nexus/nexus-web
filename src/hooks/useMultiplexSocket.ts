@@ -29,9 +29,6 @@ interface MultiplexTransport {
   onerror: ((e: Event) => void) | null;
 }
 
-const WS_OPEN = 1;
-const WS_CLOSING = 2;
-
 // Re-punch backoff after a failed/dropped direct upgrade: doubles up to a cap
 // so a flapping punch (or a 403 killswitch) never hammers POST /rtc/offer on
 // every relay reconnect.
@@ -876,7 +873,7 @@ export function useMultiplexConnection(enabled: boolean, wired = false): Multipl
     // gate on readyState (not nullness) to re-dial when foregrounded.
     const needsReconnect = () => {
       const sock = wsRef.current;
-      return !sock || sock.readyState >= WS_CLOSING;
+      return !sock || sock.readyState >= WebSocket.CLOSING;
     };
     const handleVisibility = () => {
       if (document.visibilityState === 'visible' && needsReconnect()) reconnect();
@@ -906,7 +903,7 @@ export function useMultiplexConnection(enabled: boolean, wired = false): Multipl
 
     if (entry.refCount === 1) {
       const ws = wsRef.current;
-      if (ws && ws.readyState === WS_OPEN) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ sub: [topic] }));
       } else {
         pendingSubsRef.current.add(topic);
@@ -929,7 +926,7 @@ export function useMultiplexConnection(enabled: boolean, wired = false): Multipl
       multiplexDiag.topics = topics.size;
       pendingSubsRef.current.delete(topic);
       const ws = wsRef.current;
-      if (ws && ws.readyState === WS_OPEN) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ unsub: [topic] }));
       }
     }

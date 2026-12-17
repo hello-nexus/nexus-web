@@ -166,19 +166,10 @@ export function Popover({
       if (e.key !== 'Escape') return;
       if (onClose(e) !== false) e.preventDefault();
     };
-    const onAssistDismiss = (e: Event) => {
-      const raw = (e as CustomEvent<{ target?: unknown }>).detail?.target;
-      const target = raw instanceof Node ? raw : null;
-      const inAnchor = target ? (anchorRef.current?.contains(target) ?? false) : false;
-      const inPopover = target ? (popoverRef.current?.contains(target) ?? false) : false;
-      if (!inAnchor && !inPopover) onClose(e);
-    };
     document.addEventListener('mousedown', onMouseDown);
-    document.addEventListener('nexus:assist-outside-dismiss', onAssistDismiss);
     document.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('mousedown', onMouseDown);
-      document.removeEventListener('nexus:assist-outside-dismiss', onAssistDismiss);
       document.removeEventListener('keydown', onKey, true);
     };
   }, [open, onClose, anchorRef]);

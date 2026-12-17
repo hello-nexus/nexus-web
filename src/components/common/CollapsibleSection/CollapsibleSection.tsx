@@ -104,7 +104,6 @@ export function CollapsibleSection({
   });
   useImperativeHandle(titleRenameRef, () => ({ startEditing: () => rename.start() }));
 
-  const effectiveHeaderContextMenu = onHeaderContextMenu;
   const classNames = [
     styles.section,
     className ?? '',
@@ -125,10 +124,10 @@ export function CollapsibleSection({
         className={styles.header}
         data-compact={compact ? 'true' : undefined}
         data-collapsed={open ? undefined : 'true'}
-        data-menu-arrow-host={effectiveHeaderContextMenu ? 'true' : undefined}
-        onContextMenu={effectiveHeaderContextMenu && (e => {
+        data-menu-arrow-host={onHeaderContextMenu ? 'true' : undefined}
+        onContextMenu={onHeaderContextMenu && (e => {
           if ((e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return;
-          effectiveHeaderContextMenu(e);
+          onHeaderContextMenu(e);
         })}
       >
         {/* The toggle (chevron + title + any non-interactive `right` content) is

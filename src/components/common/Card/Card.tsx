@@ -55,7 +55,6 @@ export interface CardProps {
   // uses, not meant to be passed together.
   role?: string;
   ariaLabel?: string;
-  /** Opts a strictly read-only navigation/inspection card into Phase 1 assist interaction. */
 }
 
 export function Card({

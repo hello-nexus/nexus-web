@@ -24,9 +24,8 @@ export interface ToggleProps {
 }
 
 export function Toggle({
-  checked, onChange, disabled: disabledProp, ariaLabel, ariaLabelledBy, className, mixed = false, size = 'md',
+  checked, onChange, disabled, ariaLabel, ariaLabelledBy, className, mixed = false, size = 'md',
 }: ToggleProps) {
-  const disabled = disabledProp;
   return (
     <button
       type="button"
@@ -37,7 +36,7 @@ export function Toggle({
       data-size={size === 'sm' ? 'sm' : undefined}
       data-on={mixed ? 'mixed' : (checked ? 'true' : 'false')}
       disabled={disabled}
-      onClick={() => { if (!disabled) onChange(mixed ? true : !checked); }}
+      onClick={() => onChange(mixed ? true : !checked)}
       className={`${styles.toggle} ${className ?? ''}`}
     >
       <span className={styles.thumb} aria-hidden="true" />

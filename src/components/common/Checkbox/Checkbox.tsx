@@ -11,15 +11,14 @@ export interface CheckboxProps {
 }
 
 /** A labelled native checkbox: the one tick-box for dialogs and forms (use Toggle for an immediate setting). */
-export function Checkbox({ checked, onChange, label, disabled: disabledProp, className }: CheckboxProps) {
-  const disabled = disabledProp;
+export function Checkbox({ checked, onChange, label, disabled, className }: CheckboxProps) {
   return (
     <label className={`${styles.checkbox} ${disabled ? styles.disabled : ''} ${className ?? ''}`}>
       <input
         type="checkbox"
         checked={checked}
         disabled={disabled}
-        onChange={e => { if (!disabled) onChange(e.target.checked); }}
+        onChange={e => onChange(e.target.checked)}
       />
       <span>{label}</span>
     </label>

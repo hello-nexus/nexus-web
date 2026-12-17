@@ -439,7 +439,6 @@ function filenameFromContentDisposition(header: string | null): string | null {
 
 export interface DiagnosticsDownloadResult {
   ok: boolean;
-  error?: string;
 }
 
 function triggerBlobDownload(blob: Blob, filename: string): void {

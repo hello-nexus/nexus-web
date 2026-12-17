@@ -19,17 +19,7 @@ export function useClickOutside<T extends HTMLElement>(
       const el = ref.current;
       if (el && !el.contains(e.target as Node)) onClose();
     };
-    const onAssistDismiss = (e: Event) => {
-      const el = ref.current;
-      const raw = (e as CustomEvent<{ target?: unknown }>).detail?.target;
-      const target = raw instanceof Node ? raw : null;
-      if (el && (!target || !el.contains(target))) onClose();
-    };
     document.addEventListener('mousedown', handler);
-    document.addEventListener('nexus:assist-outside-dismiss', onAssistDismiss);
-    return () => {
-      document.removeEventListener('mousedown', handler);
-      document.removeEventListener('nexus:assist-outside-dismiss', onAssistDismiss);
-    };
+    return () => document.removeEventListener('mousedown', handler);
   }, [enabled, ref, onClose]);
 }

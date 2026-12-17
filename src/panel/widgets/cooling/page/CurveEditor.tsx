@@ -258,7 +258,7 @@ function sampleCurveShape(
 // piecewise-linear rule); the live dot follows the same rule.
 export function CurveGraph({
   points, currentTemp, showPoints = true, height = GRAPH_H,
-  tempMin = TEMP_MIN, tempMax = TEMP_MAX, editable: editableProp = false, onChange, onPreview, onCancel, limitPercent, axis, easing = 'linear', markers, readOnly: readOnlyProp = false, verticalDrag, yAxis, keyboardStep,
+  tempMin = TEMP_MIN, tempMax = TEMP_MAX, editable = false, onChange, onPreview, onCancel, limitPercent, axis, easing = 'linear', markers, readOnly = false, verticalDrag, yAxis, keyboardStep,
 }: {
   points: CurvePoint[];
   currentTemp?: number;
@@ -287,8 +287,6 @@ export function CurveGraph({
   /** Makes each editable point focusable; the up and down arrows move it by this much (Shift: several times as far) and commit. */
   keyboardStep?: number;
 }) {
-  const readOnly = readOnlyProp;
-  const editable = editableProp && !readOnly;
   const { t } = useTranslation();
   const { numberFormat } = useUnitPrefs();
   const formatX = axis?.formatX ?? ((v: number) => `${v}°`);
@@ -735,7 +733,7 @@ function MixControls({ curve, allCurves, sources, channels, onChange }: {
 
 export const CurveCard = memo(function CurveCard({
   curve, allCurves, sources, channels = [], syncExcludedIds = [], children,
-  onChange, onCommit, onDelete, onResetPreset, readOnly: readOnlyProp = false,
+  onChange, onCommit, onDelete, onResetPreset, readOnly = false,
 }: {
   curve: CurveDef;
   allCurves: CurveDef[];
@@ -760,13 +758,12 @@ export const CurveCard = memo(function CurveCard({
   /** Every control is disabled and the graph is not draggable (a curve the service manages). */
   readOnly?: boolean;
 }) {
-  const readOnly = readOnlyProp;
   const { t } = useTranslation();
   const { numberFormat } = useUnitPrefs();
-  const set = (partial: Partial<CurveDef>) => { if (!readOnly) onChange({ ...curve, ...partial }); };
+  const set = (partial: Partial<CurveDef>) => onChange({ ...curve, ...partial });
   // A slider step is live (history waits for onCommit); a typed value arrives
   // with commit set and has no gesture, so it records its own entry.
-  const setLive = (partial: Partial<CurveDef>, commit = false) => { if (!readOnly) onChange({ ...curve, ...partial }, !commit); };
+  const setLive = (partial: Partial<CurveDef>, commit = false) => onChange({ ...curve, ...partial }, !commit);
 
   const excludedSyncIds = useMemo(() => new Set(syncExcludedIds), [syncExcludedIds]);
 

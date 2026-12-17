@@ -17,7 +17,6 @@ export interface IconLabelButtonProps {
   type?: 'button' | 'submit' | 'reset';
   /** 'bare' drops the resting fill and border - glyph only, neutral square on hover/ON. */
   variant?: 'default' | 'bare';
-  /** Opts a non-mutating button (navigation/filter/dismiss) out of global read-only disabling. */
 }
 
 export function IconLabelButton({
@@ -25,7 +24,7 @@ export function IconLabelButton({
   description,
   icon,
   active,
-  disabled: disabledProp = false,
+  disabled = false,
   className,
   title,
   ariaLabel,
@@ -33,7 +32,6 @@ export function IconLabelButton({
   type = 'button',
   variant = 'default',
 }: IconLabelButtonProps) {
-  const disabled = disabledProp;
   const pointerHandledRef = useRef(false);
   const pointerResetRef = useRef<number | null>(null);
 

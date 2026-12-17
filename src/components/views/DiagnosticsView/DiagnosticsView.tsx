@@ -165,10 +165,7 @@ export function DiagnosticsView({ serviceOnline, connectionState, platform, tab:
     const res = await downloadSupportBundleResult();
     setDownloading(false);
     if (!res.ok) {
-      push({
-        title: t('settings.diagnostics.supportBundleFailed'),
-        ...(res.error ? { detail: res.error } : {}),
-      });
+      push({ title: t('settings.diagnostics.supportBundleFailed') });
     }
   }, [push, t]);
 
@@ -178,10 +175,7 @@ export function DiagnosticsView({ serviceOnline, connectionState, platform, tab:
     const res = await downloadDiagnosticsReportResult();
     setDownloadingReport(false);
     if (!res.ok) {
-      push({
-        title: t('diagnostics.header.downloadReportFailed'),
-        ...(res.error ? { detail: res.error } : {}),
-      });
+      push({ title: t('diagnostics.header.downloadReportFailed') });
     }
   }, [push, t]);
 

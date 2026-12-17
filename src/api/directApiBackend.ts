@@ -24,7 +24,6 @@ import type {
 // A build call that takes longer is dropped and tried again later.
 const BUILD_TIMEOUT_MS = 20000;
 
-
 const DEFAULT_API = 'https://api.hellonexus.com';
 const BASE = import.meta.env.VITE_API_URL ?? DEFAULT_API;
 

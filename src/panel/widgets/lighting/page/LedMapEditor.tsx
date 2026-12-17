@@ -152,11 +152,7 @@ interface Props {
   onNavigateToDevicePage?: (deviceKey: string) => void;
 }
 
-export function LedMapEditor(props: Props) {
-  return <LedMapEditorInner {...props} />;
-}
-
-function LedMapEditorInner({ deviceId, initialZoneId, devices, zoneCustomizable, onClose, initialCommunityOpen, onCompositionChanged, onRateCapChanged, onNavigateToDevicePage }: Props) {
+export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizable, onClose, initialCommunityOpen, onCompositionChanged, onRateCapChanged, onNavigateToDevicePage }: Props) {
   const { t, language } = useTranslation();
   const { push } = useToast();
 
