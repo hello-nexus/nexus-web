@@ -319,13 +319,16 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(screen.getByText('On a call with iBUYPOWER support? Show them a code so they can look at this PC.')).toBeTruthy();
     expect(screen.queryByText(/Never: firmware/i)).toBeNull();
 
-    expect(screen.getByText('Your support specialist can see and use Nexus on this PC until you end the session.')).toBeTruthy();
+    const hint = 'Your support specialist can see and use Nexus on this PC until you end the session.';
+    expect(screen.queryByText(hint)).toBeNull();
     expect(screen.getAllByRole('button').map((x) => x.textContent)).toEqual(['Get a support code']);
     expect(document.querySelector('dialog[data-assist-top-layer-dialog="true"]')).toBeNull();
 
     await clickCodeButton();
 
     expect(screen.getByTestId('support-assist-code').textContent).toBe('1234 567 890');
+    expect(screen.getByText(hint)).toBeTruthy();
+    expect(screen.getByText('Only share this code on a call you started.')).toBeTruthy();
 
     const postCalls = authFetchSpy.mock.calls.filter(([, opts]) => opts?.method === 'POST');
     expect(postCalls[0][0]).toBe(`/assist/apps/${encodeURIComponent(APP_ID)}/approve`);
@@ -604,6 +607,26 @@ describe('ui-support-assist contract and host renderer', () => {
 
     await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
     expect(screen.getByTestId('support-assist-elapsed').textContent).toBe('1:01');
+  });
+
+  it('opens on the base state when the last session already ended before the card opened', async () => {
+    vi.useFakeTimers();
+    const events: unknown[] = [];
+    authFetchSpy.mockImplementation(async (path) => {
+      if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
+        return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: true, availability: 'available', brandName: 'iBUYPOWER' }), status: 200 };
+      }
+      if (path === '/assist/history') return { response: jsonResponse({ sessions: [] }), status: 200 };
+      return { response: jsonResponse({ state: 'ended', offerRemainingSeconds: 0, elapsedSeconds: 10, remainingSessionSeconds: 0, mode: 'view_only', canExtend: false, extended: false }), status: 200 };
+    });
+
+    renderHost({ onStateChange: (s) => events.push(s) });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+    expect(screen.queryByTestId('support-assist-ended')).toBeNull();
+    expect(screen.getByText('Get help from iBUYPOWER')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Get a support code' })).toBeTruthy();
+    expect(events).toEqual([]);
   });
 
   it('polling drives offer_open -> awaiting_identity_approval -> active_connected -> ended and refreshes past sessions on remote end', async () => {

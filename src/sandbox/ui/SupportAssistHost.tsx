@@ -207,7 +207,8 @@ export function SupportAssistHost(p: HostProps) {
     const seq = offerSeqRef.current;
     void fetchSupportAssistStatus(controller.signal).then((s) => {
       if (controller.signal.aborted || seq !== offerSeqRef.current) return;
-      if (s) syncStatus(s);
+      // The service keeps the last session 'ended' until the next offer; the ended screen is only for an end seen while the card is open.
+      if (s) syncStatus(s.state === 'ended' ? { ...s, state: 'off' } : s);
     });
     void loadReceipts(controller.signal);
     return () => controller.abort();
@@ -503,8 +504,6 @@ export function SupportAssistHost(p: HostProps) {
                   </Button>
                 </div>
               </div>
-
-              <p className={styles.hint}>{t('assist.host.consent.hint')}</p>
             </>
           )}
 
@@ -526,6 +525,7 @@ export function SupportAssistHost(p: HostProps) {
                 </div>
               )}
 
+              <p className={styles.hint}>{t('assist.host.consent.hint')}</p>
               <Notice tone="info">
                 {t('assist.host.code.shareWarning')}
               </Notice>
