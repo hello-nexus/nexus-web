@@ -23,26 +23,19 @@
 
 .home .pillar {
   min-width: 0;
+  min-height: 8rem;
   height: 100%;
   box-sizing: border-box;
+  border-color: var(--border);
+  position: relative;
+  overflow: hidden;
+  // The glyph's negative z-index paints above the card surface but beneath the text.
+  isolation: isolate;
 }
 
-.pillarIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  color: var(--accent-glow);
-}
-
+// The card title keeps to one line; three columns leave some languages no room for that.
 .pillarTitle {
-  @include text-body;
-  font-weight: var(--weight-heading);
-  color: var(--text);
-  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .pillarSub {

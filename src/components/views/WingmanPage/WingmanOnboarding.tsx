@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { LayoutGrid, Lightbulb, Monitor, SlidersHorizontal, Sparkles, WandSparkles, Wifi, Zap } from 'lucide-react';
+import { LayoutGrid, Lightbulb } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { Button } from '../../common/Button/Button';
 import { Card } from '../../common/Card/Card';
@@ -8,8 +8,8 @@ import { LIGHTING_TEMPLATES, WIDGET_TEMPLATES } from './templates';
 import styles from './WingmanOnboarding.module.scss';
 
 const CONTENT = {
-  widgets: { icon: <LayoutGrid />, templates: WIDGET_TEMPLATES, points: { data: <Wifi />, control: <Zap />, place: <Monitor /> } },
-  lighting: { icon: <Lightbulb />, templates: LIGHTING_TEMPLATES, points: { devices: <Sparkles />, adjust: <SlidersHorizontal />, change: <WandSparkles /> } },
+  widgets: { icon: <LayoutGrid />, templates: WIDGET_TEMPLATES },
+  lighting: { icon: <Lightbulb />, templates: LIGHTING_TEMPLATES },
 } as const;
 
 interface WingmanOnboardingProps {
@@ -26,7 +26,7 @@ interface WingmanOnboardingProps {
 /** What the Widgets and Lighting effects tabs show until Wingman has made the first one: what it can do, three ideas to try, and a way to ask for anything else. */
 export function WingmanOnboarding({ kind, notice, disabled, onTemplate, onDescribe }: WingmanOnboardingProps) {
   const { t } = useTranslation();
-  const { icon, templates, points } = CONTENT[kind];
+  const { icon, templates } = CONTENT[kind];
   const base = `wingman.${kind}`;
   return (
     <div className={styles.root}>
@@ -35,7 +35,6 @@ export function WingmanOnboarding({ kind, notice, disabled, onTemplate, onDescri
         icon={icon}
         title={t(`${base}.intro.title`)}
         hint={t(`${base}.intro.hint`)}
-        points={Object.entries(points).map(([key, point]) => ({ icon: point, text: t(`${base}.intro.${key}`) }))}
         action={(
           <div className={styles.try}>
             {notice}
