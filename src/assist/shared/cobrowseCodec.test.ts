@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
+  CB_FRAGMENT_BYTES,
+  CB_MAX_FRAME_BYTES,
   CB_MAX_PAYLOAD_BYTES,
+  CbReceiver,
+  CbSender,
   CB_TYPE_BYTE,
   CbCodecError,
   decodeCb,
@@ -88,5 +92,70 @@ describe('cobrowseCodec', () => {
     const p = new TextEncoder().encode('{"kind":"move","x":1,"y":2,"evil":"x"}');
     const out = decodeCb(new Uint8Array([CB_TYPE_BYTE.input, p.length, ...p]));
     expect(out).toEqual({ type: 'input', input: { kind: 'move', x: 1, y: 2 } });
+  });
+});
+
+describe('fragmentation', () => {
+  const big: CbMessage = { type: 'snap', seq: 3, viewport: { w: 800, h: 600, dpr: 1 }, events: [{ pad: 'x'.repeat(700_000) }] };
+
+  it('sends a small message as one unchanged frame', () => {
+    const msg: CbMessage = { type: 'cursor', x: 1, y: 2 };
+    const frames = new CbSender().encode(msg);
+    expect(frames).toHaveLength(1);
+    expect(frames[0]).toEqual(encodeCb(msg));
+    expect(new CbReceiver().push(frames[0])).toEqual(msg);
+  });
+
+  it('splits a large message into frames that fit the session limit and reassembles it', () => {
+    const frames = new CbSender().encode(big);
+    expect(frames.length).toBeGreaterThan(2);
+    for (const f of frames) expect(f.length).toBeLessThanOrEqual(CB_MAX_FRAME_BYTES);
+    expect(CB_FRAGMENT_BYTES).toBeLessThan(CB_MAX_FRAME_BYTES);
+    const rx = new CbReceiver();
+    const out = frames.map((f) => rx.push(f));
+    expect(out.slice(0, -1).every((o) => o === null)).toBe(true);
+    expect(out[out.length - 1]).toEqual(big);
+  });
+
+  it('reassembles fragments that arrive out of order and interleaved with other messages', () => {
+    const tx = new CbSender();
+    const frames = tx.encode(big);
+    const rx = new CbReceiver();
+    const ping: CbMessage = { type: 'ping', x: 4, y: 5 };
+    expect(rx.push(frames[1])).toBeNull();
+    expect(rx.push(encodeCb(ping))).toEqual(ping);
+    for (const i of frames.map((_, n) => n).filter((n) => n !== 1 && n !== frames.length - 1)) rx.push(frames[i]);
+    const done = rx.push(frames[frames.length - 1]);
+    expect(done?.type).toBe('snap');
+    expect(done && 'seq' in done ? done.seq : -1).toBe(3);
+  });
+
+  it('keeps concurrent fragmented messages apart', () => {
+    const tx = new CbSender();
+    const a = tx.encode(big);
+    const b = tx.encode({ ...big, seq: 4 });
+    const rx = new CbReceiver();
+    const seqs: number[] = [];
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      for (const frames of [a, b]) {
+        const r = i < frames.length ? rx.push(frames[i]) : null;
+        if (r && r.type === 'snap') seqs.push(r.seq);
+      }
+    }
+    expect(seqs.sort()).toEqual([3, 4]);
+  });
+
+  it('rejects duplicate and malformed fragments', () => {
+    const frames = new CbSender().encode(big);
+    const rx = new CbReceiver();
+    rx.push(frames[0]);
+    expect(() => rx.push(frames[0])).toThrow(CbCodecError);
+    expect(() => new CbReceiver().push(new Uint8Array([10, 3, 1, 5, 2]))).toThrow(CbCodecError);
+    expect(() => new CbReceiver().push(new Uint8Array([10, 1, 1]))).toThrow(CbCodecError);
+  });
+
+  it('rejects a bare fragment frame passed to decodeCb', () => {
+    const frames = new CbSender().encode(big);
+    expect(() => decodeCb(frames[0])).toThrow(CbCodecError);
   });
 });

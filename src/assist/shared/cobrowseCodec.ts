@@ -1,8 +1,20 @@
 // Remote Assist co-browse wire format. One `cb` session frame carries exactly
 // one message: a type byte, an unsigned LEB128 payload length, then the payload.
 // The service forwards the bytes opaque; only the two web ends parse them.
+//
+// A session frame carries at most CB_MAX_FRAME_BYTES, so CbSender.encode()
+// splits a larger message into fragment frames (type byte 10) and CbReceiver
+// puts them back together. Small messages are a single frame, identical to
+// encodeCb() output.
 
 export const CB_MAX_PAYLOAD_BYTES = 16 * 1024 * 1024;
+/** Largest frame handed to the session; the sealed channel's plaintext limit is a little above this. */
+export const CB_MAX_FRAME_BYTES = 256 * 1024;
+/** Message bytes carried per fragment frame; leaves room for the fragment header. */
+export const CB_FRAGMENT_BYTES = 240 * 1024;
+const CB_MAX_FRAGMENTS = Math.ceil((CB_MAX_PAYLOAD_BYTES + 64) / CB_FRAGMENT_BYTES) + 1;
+const CB_MAX_OPEN_ASSEMBLIES = 8;
+const CB_FRAGMENT_TYPE_BYTE = 10;
 
 export type CbViewport = { w: number; h: number; dpr: number };
 
@@ -313,5 +325,88 @@ export function decodeCb(frame: Uint8Array): CbMessage {
     }
     default:
       throw new CbCodecError('unknown type');
+  }
+}
+
+function fragmentFrame(id: number, index: number, count: number, slice: Uint8Array): Uint8Array {
+  const head = [...writeVarint(id), ...writeVarint(index), ...writeVarint(count)];
+  const payload = new Uint8Array(head.length + slice.length);
+  payload.set(head, 0);
+  payload.set(slice, head.length);
+  const len = writeVarint(payload.length);
+  const out = new Uint8Array(1 + len.length + payload.length);
+  out[0] = CB_FRAGMENT_TYPE_BYTE;
+  out.set(len, 1);
+  out.set(payload, 1 + len.length);
+  return out;
+}
+
+/** Encodes messages into session frames, fragmenting any that exceed CB_MAX_FRAME_BYTES. */
+export class CbSender {
+  private nextId = 1;
+
+  encode(msg: CbMessage): Uint8Array[] {
+    const whole = encodeCb(msg);
+    if (whole.length <= CB_MAX_FRAME_BYTES) return [whole];
+    const id = this.nextId;
+    this.nextId = this.nextId >= 0x0fffffff ? 1 : this.nextId + 1;
+    const count = Math.ceil(whole.length / CB_FRAGMENT_BYTES);
+    const frames: Uint8Array[] = [];
+    for (let i = 0; i < count; i++) {
+      frames.push(fragmentFrame(id, i, count, whole.subarray(i * CB_FRAGMENT_BYTES, (i + 1) * CB_FRAGMENT_BYTES)));
+    }
+    return frames;
+  }
+}
+
+interface Assembly {
+  count: number;
+  parts: (Uint8Array | undefined)[];
+  have: number;
+}
+
+/** Decodes session frames; returns null while a fragmented message is still incomplete. */
+export class CbReceiver {
+  private readonly open = new Map<number, Assembly>();
+
+  push(frame: Uint8Array): CbMessage | null {
+    if (frame.length < 2 || frame[0] !== CB_FRAGMENT_TYPE_BYTE) return decodeCb(frame);
+    const { value: length, next } = readVarint(frame, 1);
+    if (next + length !== frame.length) throw new CbCodecError('length mismatch');
+    const id = readVarint(frame, next);
+    const index = readVarint(frame, id.next);
+    const count = readVarint(frame, index.next);
+    if (count.value < 2 || count.value > CB_MAX_FRAGMENTS || index.value >= count.value) {
+      throw new CbCodecError('bad fragment');
+    }
+    let asm = this.open.get(id.value);
+    if (!asm || asm.count !== count.value) {
+      asm = { count: count.value, parts: new Array<Uint8Array | undefined>(count.value), have: 0 };
+      this.open.delete(id.value);
+      this.open.set(id.value, asm);
+      while (this.open.size > CB_MAX_OPEN_ASSEMBLIES) {
+        const oldest = this.open.keys().next().value as number;
+        this.open.delete(oldest);
+      }
+    }
+    if (asm.parts[index.value]) throw new CbCodecError('duplicate fragment');
+    asm.parts[index.value] = frame.slice(count.next);
+    asm.have += 1;
+    if (asm.have < asm.count) return null;
+    this.open.delete(id.value);
+    let total = 0;
+    for (const part of asm.parts) total += part!.length;
+    if (total > CB_MAX_PAYLOAD_BYTES + 64) throw new CbCodecError('payload too large');
+    const whole = new Uint8Array(total);
+    let at = 0;
+    for (const part of asm.parts) {
+      whole.set(part!, at);
+      at += part!.length;
+    }
+    return decodeCb(whole);
+  }
+
+  reset(): void {
+    this.open.clear();
   }
 }
