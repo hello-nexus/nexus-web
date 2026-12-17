@@ -144,7 +144,7 @@ import {
 import { recordWidgetSizeOf } from './engine/recordWidgetSize';
 import { kioskViewportSettled, recordCanvasOf } from './engine/recordCanvas';
 import { kioskViewportReporter } from './engine/kioskViewportReport';
-import { largeChromeGrid, isSingleWidgetSurface, surfaceDisplayShape, cellInputOf, widgetInputOf, panelCanvasEditable, panelLayoutDpi, forcedGridOf, panelLayoutSurface, panelShortSideSlots, surfaceAllowsDock, surfaceAllowsPages, surfaceSupportsTouch, isGenericDisplayPanel, genericSinglePage, allLayoutWidgets, isWidgetDocked } from './types';
+import { largeChromeGrid, isSingleWidgetSurface, surfaceDisplayShape, cellInputOf, widgetInputOf, panelCanvasEditable, panelLayoutDpi, forcedGridOf, panelLayoutSurface, panelShortSideSlots, surfaceAllowsDock, surfaceAllowsPages, surfaceSupportsTouch, isGenericDisplayPanel, genericSinglePage, allLayoutWidgets, canDockWidget, isWidgetDocked } from './types';
 import { PanelGlassSurfaceProvider } from './widgets/common/PanelGlassSurfaceContext';
 import { q60OfflineClockPages } from './engine/q60OfflineClock';
 import { tileTransposed } from './engine/tileOrientation';
@@ -2978,9 +2978,9 @@ export function PanelContent({
             themeStyle={webkitSafePanelScale != null ? { ...panelThemeVars, '--panel-scale': webkitSafePanelScale, '--panel-chrome-scale': webkitSafeChromeScale ?? webkitSafePanelScale } as CSSProperties : panelThemeVars}
             onResize={size => resizeWidget(ctxWidget.id, size, { animateFromContextMenu: true })}
             onResizeMode={canResizeType(ctxWidget.type, lockedOf()) ? () => setFreeformId(ctxWidget.id) : undefined}
-            docked={dockAvailable ? isWidgetDocked(paginatedLayout, ctxWidget.id) : undefined}
+            docked={isWidgetDocked(paginatedLayout, ctxWidget.id)}
             dockTaken={Boolean(paginatedLayout.docked) && !isWidgetDocked(paginatedLayout, ctxWidget.id)}
-            onToggleDock={dockAvailable ? () => toggleDockWidget(ctxWidget.id) : undefined}
+            onToggleDock={dockAvailable && canDockWidget(ctxWidget) ? () => toggleDockWidget(ctxWidget.id) : undefined}
             // The preview edits in the device page's settings pane, as a plain click does.
             onEdit={() => (simulator ? onSimulatorWidgetClicked?.(ctxWidget.id) : openWidgetSettings(ctxWidget, ctxPoint))}
             onRemove={() => removeWidget(ctxWidget.id)}
@@ -3068,7 +3068,7 @@ export function PanelContent({
           transposedTile={transposedTile}
           touchPanelChrome={touchPanelChrome}
           editingWidget={sheetMode === 'settings' ? editingWidget : null}
-          dockAvailable={dockAvailable && editingWidget !== null}
+          dockAvailable={dockAvailable && editingWidget !== null && canDockWidget(editingWidget)}
           docked={paginatedLayout.docked}
           onToggleDock={toggleDockWidget}
           onDockEdgeChange={changeDockEdge}

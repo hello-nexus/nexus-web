@@ -1,4 +1,4 @@
-import type { PanelLayout, PanelPage, PanelWidget, PanelWidgetSize } from '../types';
+import { canDockWidget, type PanelLayout, type PanelPage, type PanelWidget, type PanelWidgetSize } from '../types';
 import type { DeckIcon } from '../widgets/deck/types';
 import {
   dockBand,
@@ -252,13 +252,13 @@ function nearerEdgeRow(row: number, rowSpan: number, rows: number): number {
   return row < toBottom ? 0 : rows - rowSpan;
 }
 
-/** Docks a page widget on its nearer edge, keeping its column. One widget can be docked per panel. */
+/** Docks a Deck on its nearer edge, keeping its column; any other widget stays put. One Deck can be docked per panel. */
 export function dockWidget(layout: PanelLayout, widgetId: string, capacity: PaginateCapacity): DockResult {
   if (layout.docked) {
     return layout.docked.id === widgetId ? { ok: true, layout } : { ok: false, refusal: { reason: 'taken' } };
   }
   const source = layout.pages.flatMap(p => p.widgets).find(w => w.id === widgetId);
-  if (!source) return { ok: true, layout };
+  if (!source || !canDockWidget(source)) return { ok: true, layout };
   const rows = Math.max(1, capacity.pageRows);
   const row = nearerEdgeRow(source.row, widgetRect(source, Math.max(1, capacity.gridCols)).rowSpan, rows);
   const pages = layout.pages.map(p =>

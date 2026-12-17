@@ -92,24 +92,29 @@ describe('panel docking & page operations', () => {
 
   it('docks at the top from the upper half and at the bottom from the middle', () => {
     const cap = { gridCols: 4, pageRows: 16 };
-    expect(docked(dockWidget(layoutOf([[w('a', 'clock', '2x2', 1, 5)]]), 'a', cap)).docked).toMatchObject({ col: 1, row: 0 });
-    expect(docked(dockWidget(layoutOf([[w('a', 'clock', '2x2', 1, 7)]]), 'a', cap)).docked).toMatchObject({ col: 1, row: 14 });
+    expect(docked(dockWidget(layoutOf([[w('a', 'deck', '2x2', 1, 5)]]), 'a', cap)).docked).toMatchObject({ col: 1, row: 0 });
+    expect(docked(dockWidget(layoutOf([[w('a', 'deck', '2x2', 1, 7)]]), 'a', cap)).docked).toMatchObject({ col: 1, row: 14 });
+  });
+
+  it('leaves any widget but the Deck where it is', () => {
+    const base = layoutOf([[w('calc', 'calculator', '4x2', 0, 0)]]);
+    expect(docked(dockWidget(base, 'calc', CAP_4X8))).toBe(base);
   });
 
   it('refuses a second docked widget', () => {
-    const base = layoutOf([[w('a', 'clock', '2x2', 0, 2)]], w('deck', 'deck', '4x1', 0, 0));
+    const base = layoutOf([[w('a', 'deck', '2x2', 0, 2)]], w('deck', 'deck', '4x1', 0, 0));
     expect(dockWidget(base, 'a', CAP_4X8)).toEqual({ ok: false, refusal: { reason: 'taken' } });
     expect(docked(dockWidget(base, 'deck', CAP_4X8))).toBe(base);
   });
 
   it('refuses a size that leaves no room for page widgets', () => {
-    expect(dockWidget(layoutOf([[w('a', 'clock', '2x2', 0, 0)]]), 'a', CAP_8X3)).toEqual({ ok: false, refusal: { reason: 'noRoom' } });
+    expect(dockWidget(layoutOf([[w('a', 'deck', '2x2', 0, 0)]]), 'a', CAP_8X3)).toEqual({ ok: false, refusal: { reason: 'noRoom' } });
     expect(tryResizeWidget(layoutOf([[]], w('deck', 'deck', '4x1', 0, 2)), 'deck', '4x2', CAP_8X3)).toBeNull();
   });
 
   it('refuses when a page cannot hold its displaced widgets, naming the page and widget', () => {
     const base = layoutOf([
-      [w('toDock', 'weather', '2x2', 0, 0)],
+      [w('toDock', 'deck', '2x2', 0, 0)],
       [w('b1', 'media', '2x2', 0, 0), w('b2', 'volume', '2x2', 2, 0), w('b3', 'lighting', '2x2', 0, 2), w('b4', 'cooling', '2x2', 2, 2)],
     ]);
     base.pages[1].label = 'Media';

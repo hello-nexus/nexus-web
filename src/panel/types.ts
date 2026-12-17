@@ -590,7 +590,7 @@ export interface PanelLayout {
   layoutSchemaVersion: number;
   surface: PanelSurface;
   pages: PanelPage[];
-  // One widget shown on every page, flush with the top (row 0) or bottom edge; its full rows are reserved on every page.
+  // The Deck shown on every page, flush with the top (row 0) or bottom edge; its full rows are reserved on every page.
   docked?: PanelWidget;
   activePageId?: string;
   // Single-widget surfaces (Q-series) show one widget at a time; swapping which
@@ -607,6 +607,11 @@ export interface PanelLayout {
   // sets it is only reachable there, so normalizePanelLayout drops an id that
   // names no first-page widget rather than stranding it.
   immersiveOnLoadWidgetId?: string;
+}
+
+/** Only the Deck can be docked. */
+export function canDockWidget(widget: PanelWidget): boolean {
+  return widget.type === 'deck';
 }
 
 export function isWidgetDocked(layout: PanelLayout, widgetId: string): boolean {
