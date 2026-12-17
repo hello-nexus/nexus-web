@@ -4,6 +4,7 @@ import hoverGuard from './scripts/hover-guard-postcss'
 import { createHash } from 'crypto'
 import { execFileSync } from 'child_process'
 import { buildInfoJson, resolveWebCommit } from './scripts/web-build-info'
+import { filterServiceLocale, findLeakedRepLocaleKey } from './scripts/service-locale-filter'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { dirname, resolve, sep } from 'path'
 
@@ -304,10 +305,38 @@ function webBuildInfoPlugin(): Plugin {
   }
 }
 
+// Drops rep-only locale keys from src/locales/*.json when building the bundled
+// service SPA so those strings never ship in wwwroot while staying intact for
+// the hosted rep site and console builds.
+function serviceLocaleFilterPlugin(): Plugin {
+  const localesRoot = resolve(__dirname, 'src/locales').replace(/\\/g, '/') + '/'
+  return {
+    name: 'nexus-service-locale-filter',
+    enforce: 'pre',
+    apply: 'build',
+    load(id) {
+      const normalized = id.split('?')[0].replace(/\\/g, '/')
+      if (!normalized.startsWith(localesRoot) || !normalized.endsWith('.json')) return null
+      const parsed = JSON.parse(readFileSync(normalized, 'utf8')) as Record<string, string>
+      return JSON.stringify(filterServiceLocale(parsed))
+    },
+    generateBundle(_options, bundle) {
+      for (const item of Object.values(bundle)) {
+        if (item.type !== 'chunk') continue
+        const leaked = findLeakedRepLocaleKey(item.code)
+        if (leaked) {
+          this.error(`Rep-only locale key (${leaked}*) leaked into service chunk ${item.fileName}`)
+        }
+      }
+    },
+  }
+}
+
 export default defineConfig({
   plugins: [
     react(),
     webBuildInfoPlugin(),
+    ...(isServiceBuild ? [serviceLocaleFilterPlugin()] : []),
     ...(!isServiceBuild ? [assistSriAndManifestPlugin()] : []),
     ...(releaseSourcemaps ? [moveSourcemapsOutOfDist()] : []),
   ],
