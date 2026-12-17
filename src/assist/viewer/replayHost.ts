@@ -20,12 +20,12 @@ const HOVER_MIN_INTERVAL_MS = 40;
 export { NO_REP_SELECTOR };
 
 const GREYED = 'opacity: 0.45 !important; filter: grayscale(1) !important; cursor: not-allowed !important;';
-const CONTROLS = ':is(button, a, input, select, textarea, [role="button"], [role="switch"], [role="checkbox"], [role="option"], [role="menuitem"])';
+const CONTROLS = ':is(button, a, input, select, textarea, label, canvas, [tabindex], [role="button"], [role="switch"], [role="checkbox"], [role="option"], [role="menuitem"], [role="tab"], [role="radio"], [role="slider"])';
 
 // Opacity on a blocked dialog would also fade its dismiss control, so such a region greys its other controls instead.
 const REPLAY_STYLE_RULES = [
   `${NO_REP_SELECTOR}:not(:has(${REP_DISMISS_SELECTOR})) { ${GREYED} }`,
-  `${NO_REP_SELECTOR}:has(${REP_DISMISS_SELECTOR}) ${CONTROLS}:not(${REP_DISMISS_SELECTOR}) { ${GREYED} }`,
+  `${NO_REP_SELECTOR}:has(${REP_DISMISS_SELECTOR}) ${CONTROLS}:not(${REP_DISMISS_SELECTOR}):not(:has(${REP_DISMISS_SELECTOR})) { ${GREYED} }`,
 ];
 
 type RrwebEvent = eventWithTime;

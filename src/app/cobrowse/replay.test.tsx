@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACTOR_HEADER, getInputSource, startAttribution } from './attribution';
+import { pushModalStackEntry, resetModalStackForTests } from '../../components/common/Overlay/modalStack';
+import { fireEvent, render } from '@testing-library/react';
+import { ConfirmModal } from '../../components/common/ConfirmModal/ConfirmModal';
+import { HotkeyInput } from '../../panel/widgets/deck/HotkeyInput';
 import { createReplayer, REP_POINTER_ID, type Replayer } from './replay';
 
 // jsdom has no layout, so the point-to-element lookup is a test-owned table.
 let hit: Element | null = null;
 const click = (r: Replayer) => { r.handle({ kind: 'down', x: 5, y: 5 }); r.handle({ kind: 'up', x: 5, y: 5 }); r.handle({ kind: 'click', x: 5, y: 5 }); };
+
+vi.mock('../../lib/i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 describe('rep input replay', () => {
   let replayer: Replayer;
@@ -118,7 +124,7 @@ describe('rep input replay', () => {
     expect(input.value).toBe('');
   });
 
-  it('lets Escape reach a no-rep dialog but nothing else typed there', () => {
+  it('closes the topmost dialog on Escape but sends no key event into a no-rep region', () => {
     const wrap = document.createElement('div');
     wrap.setAttribute('data-assist-no-rep', '');
     const input = document.createElement('input');
@@ -126,11 +132,57 @@ describe('rep input replay', () => {
     document.body.append(wrap);
     input.focus();
     const onKey = vi.fn();
-    input.addEventListener('keydown', (e) => onKey(e.key));
-    replayer.handle({ kind: 'keydown', key: 'Escape', code: 'Escape' });
+    input.addEventListener('keydown', onKey);
+    const onEscape = vi.fn(() => true);
+    pushModalStackEntry({ id: 'm', containerRef: { current: wrap }, trapFocus: false, onEscape, onEnter: () => true });
+    replayer.handle({ kind: 'keydown', key: 'Escape', code: 'KeyQ', mods: 8 });
     replayer.handle({ kind: 'keydown', key: 'Enter', code: 'Enter' });
     replayer.handle({ kind: 'keydown', key: 'Escape', code: 'Escape', mods: 2 });
-    expect(onKey.mock.calls).toEqual([['Escape']]);
+    expect(onEscape).toHaveBeenCalledTimes(1);
+    expect(onKey).not.toHaveBeenCalled();
+    resetModalStackForTests();
+  });
+
+  it('never lets a forged Escape record a hotkey in a blocked field', () => {
+    const onChange = vi.fn();
+    const wrap = document.createElement('div');
+    wrap.setAttribute('data-assist-no-rep', '');
+    document.body.append(wrap);
+    const { unmount } = render(<HotkeyInput value="" onChange={onChange} />, { container: wrap });
+    const field = wrap.querySelector('button') as HTMLButtonElement;
+    fireEvent.click(field);
+    field.focus();
+    replayer.handle({ kind: 'keydown', key: 'Escape', code: 'KeyQ', mods: 8 });
+    replayer.handle({ kind: 'keydown', key: 'a', code: 'KeyA' });
+    expect(onChange).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it('drops a rep Enter on a blocked dialog Cancel and never runs confirm', () => {
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    const { getByText, unmount } = render(<ConfirmModal open noRep title="T" message="M" onConfirm={onConfirm} onCancel={onCancel} />);
+    const cancel = getByText('confirm.cancel').closest('button') as HTMLElement;
+    expect(document.activeElement).toBe(cancel);
+    replayer.handle({ kind: 'keydown', key: 'Enter', code: 'Enter' });
+    replayer.handle({ kind: 'keyup', key: 'Enter', code: 'Enter' });
+    replayer.handle({ kind: 'keydown', key: ' ', code: 'Space' });
+    replayer.handle({ kind: 'keyup', key: ' ', code: 'Space' });
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
+    hit = cancel;
+    click(replayer);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
+  it('skips the modal stack Enter action while the rep is the input source and the dialog is blocked', () => {
+    const onConfirm = vi.fn();
+    const { unmount } = render(<ConfirmModal open noRep title="T" message="M" onConfirm={onConfirm} onCancel={() => {}} />);
+    replayer.handle({ kind: 'move', x: 1, y: 1 });
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(onConfirm).not.toHaveBeenCalled();
+    unmount();
   });
 
   it('clicks only the dismiss control inside a no-rep dialog', () => {

@@ -4,7 +4,8 @@
 
 import type { CbInput } from '../../assist/shared/cobrowseCodec';
 import { markRepInput } from './attribution';
-import { isRepBlockedElement, NO_REP_SELECTOR } from '../../lib/repAccess';
+import { isInRepBlockedRegion, isRepBlockedElement, NO_REP_SELECTOR } from '../../lib/repAccess';
+import { escapeTopModal } from '../../components/common/Overlay/modalStack';
 
 export { NO_REP_SELECTOR };
 
@@ -333,12 +334,18 @@ export function createReplayer(): Replayer {
     key: input.key ?? '', code: input.code ?? '', bubbles: true, cancelable: true, composed: true, ...modifiers(input.mods),
   });
 
-  // Escape only dismisses, so it reaches a blocked dialog too.
   const isEscape = (input: CbInput) => input.key === 'Escape' && !(input.mods && input.mods & (MOD_ALT | MOD_CTRL | MOD_META));
+
+  // Keys never reach a blocked region or a dialog's dismiss control; Escape only closes the topmost dialog.
+  const keyHeldOff = (input: CbInput, target: Element): boolean => {
+    if (!isInRepBlockedRegion(target)) return false;
+    if (isEscape(input)) { markRepInput(); escapeTopModal(); }
+    return true;
+  };
 
   const onKeyDown = (input: CbInput) => {
     const target = keyTarget();
-    if (isRepBlocked(target) && !isEscape(input)) return;
+    if (keyHeldOff(input, target)) return;
     markRepInput();
     const key = input.key ?? '';
     const notPrevented = target.dispatchEvent(new KeyboardEvent('keydown', keyInit(input)));
@@ -363,7 +370,7 @@ export function createReplayer(): Replayer {
 
   const onKeyUp = (input: CbInput) => {
     const target = keyTarget();
-    if (isRepBlocked(target) && !isEscape(input)) return;
+    if (isInRepBlockedRegion(target)) return;
     markRepInput();
     const notPrevented = target.dispatchEvent(new KeyboardEvent('keyup', keyInit(input)));
     if (notPrevented && input.key === ' ' && (target instanceof HTMLButtonElement || target.getAttribute('role') === 'button'
@@ -375,7 +382,7 @@ export function createReplayer(): Replayer {
   const onText = (input: CbInput) => {
     const text = input.text ?? '';
     const target = keyTarget();
-    if (!text || isRepBlocked(target)) return;
+    if (!text || isInRepBlockedRegion(target)) return;
     markRepInput();
     if (isTextField(target)) insertText(target, text);
     else if (target instanceof HTMLSelectElement) selectByText(target, text);
