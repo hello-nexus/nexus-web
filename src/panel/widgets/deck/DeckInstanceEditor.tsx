@@ -156,8 +156,6 @@ export function DeckInstanceEditor({
           instanceGrid={instanceGrid}
           switcherPage={page}
           onSwitcherPageChange={onPageChange}
-          folderPath={folderPath}
-          onFolderPathChange={onFolderPathChange}
           selectedSlot={selectedSlot}
           onSelectedSlotChange={onSelectedSlotChange}
           surface={surface}

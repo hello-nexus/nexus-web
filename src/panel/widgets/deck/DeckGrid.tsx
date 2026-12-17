@@ -140,6 +140,8 @@ interface CellProps {
   selected: boolean;
   slotState?: DeckSlotState;
   ariaLabel?: string;
+  /** Hide dashed placeholder outlines on empty cells (used by Page switcher for unused trailing slots). */
+  hideEmptyFrames?: boolean;
   onClick: () => void;
   /** Right-click on a non-empty cell; omitted when the grid offers no delete action. */
   onCellContextMenu?: (e: ReactMouseEvent<HTMLButtonElement>, index: number, empty: boolean) => void;
@@ -148,8 +150,11 @@ interface CellProps {
 }
 
 /** Run/select cell (no drag). */
-function StaticCell({ slot, index, selectable, selected, slotState, ariaLabel, onClick, onCellContextMenu, liveSrc }: CellProps) {
+function StaticCell({ slot, index, selectable, selected, slotState, ariaLabel, hideEmptyFrames, onClick, onCellContextMenu, liveSrc }: CellProps) {
   const { accent, content, empty } = useCellVisual(slot, liveSrc);
+  if (empty && hideEmptyFrames) {
+    return <div className={`${styles.cell} ${styles.blank}`} data-deck-slot-index={index} aria-hidden="true" />;
+  }
   if (empty && !selectable) {
     return <div className={`${styles.cell} ${styles.empty}`} data-deck-slot-index={index} />;
   }
@@ -282,10 +287,12 @@ export interface DeckGridProps {
   slotStates?: readonly (DeckSlotState | undefined)[];
   /** Optional per-slot accessible label overrides. */
   slotAriaLabels?: readonly (string | undefined)[];
+  /** Hide dashed placeholder outlines and interaction on empty cells. */
+  hideEmptyFrames?: boolean;
 }
 
 /** Pure icon grid for one folder level. The back affordance is overlaid by DeckWidget. */
-export function DeckGrid({ slots, cols, rows, selectable, dragEnabled, selectedIndex, onCell, backCell, square, onDeleteSlot, liveTiles, page, folderPath, keyAspect = 1, dense = false, slotStates, slotAriaLabels }: DeckGridProps) {
+export function DeckGrid({ slots, cols, rows, selectable, dragEnabled, selectedIndex, onCell, backCell, square, onDeleteSlot, liveTiles, page, folderPath, keyAspect = 1, dense = false, slotStates, slotAriaLabels, hideEmptyFrames }: DeckGridProps) {
   const { t } = useTranslation();
   const [ctxMenu, setCtxMenu] = useState<{ index: number; x: number; y: number } | null>(null);
   const Cell = dragEnabled ? DraggableCell : StaticCell;
@@ -344,6 +351,7 @@ export function DeckGrid({ slots, cols, rows, selectable, dragEnabled, selectedI
           selected={selectable && i === selectedIndex}
           slotState={slotStates?.[i]}
           ariaLabel={slotAriaLabels?.[i]}
+          hideEmptyFrames={hideEmptyFrames}
           onClick={() => onCell(i)}
           onCellContextMenu={handleCellContextMenu}
           liveSrc={liveSrcFor(i)}

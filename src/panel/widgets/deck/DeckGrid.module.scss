@@ -94,6 +94,13 @@
   cursor: default;
 }
 
+.blank {
+  border-color: transparent;
+  background: transparent;
+  pointer-events: none;
+  cursor: default;
+}
+
 // Ring/drop-indicator shadow layers, composed via custom properties on
 // .cell's own box (never a ::after descendant) so both can render at once -
 // a selected key that is also a drag drop target. .cell's own

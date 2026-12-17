@@ -13,19 +13,17 @@ export interface PageSwitcherGridProps {
   onSwitcherPageChange: (page: number) => void;
   cols: number;
   rows: number;
+  showPageNumbers: boolean;
   selectable: boolean;
   selectedIndex?: number;
-  /** Transforms an extra slot for run-mode display (e.g. live toggle branch icon/color). */
-  decorateExtraSlot?: (slot: DeckSlot, extraIndex: number) => DeckSlot;
   onSelectCell?: (cellIndex: number) => void;
   onPressPage: (pageId: string) => void;
-  onPressExtra: (extraIndex: number, slot: DeckSlot) => void;
 }
 
 /**
- * Renders one page of a Page-switcher Deck by projecting its auto-filled page
- * keys, overflow nav keys, and remaining user extra keys straight into
- * DeckGrid for full visual and sizing parity with custom Deck widgets.
+ * Renders one page of a Page-switcher Deck: one key per panel page in page
+ * order, overflow nav keys when pages exceed the grid, and blank space for
+ * unused trailing slots.
  */
 export function PageSwitcherGrid({
   viewPages,
@@ -33,12 +31,11 @@ export function PageSwitcherGrid({
   onSwitcherPageChange,
   cols,
   rows,
+  showPageNumbers,
   selectable,
   selectedIndex,
-  decorateExtraSlot,
   onSelectCell,
   onPressPage,
-  onPressExtra,
 }: PageSwitcherGridProps) {
   const { t } = useTranslation();
   const maxPage = Math.max(0, viewPages.length - 1);
@@ -52,14 +49,15 @@ export function PageSwitcherGrid({
     for (const key of keys) {
       if (key.kind === 'page') {
         const pageLabel = key.page.label || t('panel.page.numbered', { n: key.pageIndex + 1 });
-        outSlots.push(key.page.icon
-          ? { icon: key.page.icon, color: PANEL_PAGE_ACCENT }
-          : {
-              icon: { kind: 'lucide', value: 'Layers' },
-              color: PANEL_PAGE_ACCENT,
-              label: key.page.label || String(key.pageIndex + 1),
-              title: { show: true, align: 'bottom' },
-            });
+        const slot: DeckSlot = {
+          icon: key.page.icon ?? { kind: 'lucide', value: 'Layers' },
+          color: PANEL_PAGE_ACCENT,
+        };
+        if (showPageNumbers) {
+          slot.label = String(key.pageIndex + 1);
+          slot.title = { show: true, align: 'bottom' };
+        }
+        outSlots.push(slot);
         outStates.push(key.active ? 'page-active' : 'page-inactive');
         outLabels.push(pageLabel);
       } else if (key.kind === 'navNext') {
@@ -79,17 +77,17 @@ export function PageSwitcherGrid({
         outStates.push(undefined);
         outLabels.push(t('panel.settings.deck.pageSwitcher.prevPage'));
       } else {
-        outSlots.push(decorateExtraSlot ? decorateExtraSlot(key.slot, key.extraIndex) : key.slot);
+        outSlots.push({});
         outStates.push(undefined);
-        outLabels.push(key.slot.label || undefined);
+        outLabels.push(undefined);
       }
     }
     return { slots: outSlots, slotStates: outStates, slotAriaLabels: outLabels };
-  }, [keys, decorateExtraSlot, t]);
+  }, [keys, showPageNumbers, t]);
 
   const handleCell = (index: number) => {
     const key = keys[index];
-    if (!key) return;
+    if (!key || key.kind === 'blank') return;
     if (key.kind === 'navNext') {
       onSwitcherPageChange(Math.min(clampedPage + 1, maxPage));
       return;
@@ -102,11 +100,7 @@ export function PageSwitcherGrid({
       onSelectCell?.(index);
       return;
     }
-    if (key.kind === 'page') {
-      onPressPage(key.page.id);
-      return;
-    }
-    onPressExtra(key.extraIndex, key.slot);
+    onPressPage(key.page.id);
   };
 
   return (
@@ -118,6 +112,7 @@ export function PageSwitcherGrid({
       selectedIndex={selectedIndex}
       slotStates={slotStates}
       slotAriaLabels={slotAriaLabels}
+      hideEmptyFrames
       onCell={handleCell}
     />
   );

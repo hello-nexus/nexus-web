@@ -18,12 +18,12 @@ vi.mock('./useRecentApps', () => ({
 }));
 
 import { DeckWidget } from './DeckWidget';
-import { buildPageSwitcherView, countPageSwitcherExtraKeys, switcherPageForActivePage } from './pageSwitcherView';
+import { buildPageSwitcherView, switcherPageForActivePage } from './pageSwitcherView';
 import { PanelPagesProvider, type PanelPagesContextValue } from '../../engine/PanelPagesContext';
 import { PanelRestrictedProvider } from '../../engine/PanelRestrictedContext';
 import { innerGridForSize } from './deckLayout';
 import type { PanelPage, PanelWidget } from '../../types';
-import type { DeckConfig, DeckPage, DeckSlot } from './types';
+import type { DeckPage } from './types';
 
 function deckWidget(size: PanelWidget['size'] = '4x1'): PanelWidget {
   return { id: 'deck-1', type: 'deck', size, col: 2, row: 2, config: {} };
@@ -50,36 +50,18 @@ function makePanelPagesContext(overrides: Partial<PanelPagesContextValue> = {}):
   };
 }
 
-function mockPageSwitcher(extraSlots: DeckSlot[] = [], size: PanelWidget['size'] = '4x1') {
+function mockPageSwitcher(showPageNumbers?: boolean, size: PanelWidget['size'] = '4x1') {
   const { cols, rows } = innerGridForSize(size);
-  const psConfig: DeckConfig = { pages: [{ slots: extraSlots }] };
   mockUseDeckInstance.mockReturnValue({
-    instance: { mode: 'pageSwitcher', activePresetId: 'p1', pageSwitcherDeck: psConfig },
+    instance: { mode: 'pageSwitcher', activePresetId: 'p1', showPageNumbers },
     preset: { id: 'p1', name: 'Essentials', cols, rows, pageCount: 1, deck: { pages: [{ slots: [] }] } },
     presets: [],
     target: null,
-    pageSwitcherTarget: {
-      kind: 'widget',
-      cols,
-      rows,
-      keyCount: cols * rows,
-      config: psConfig,
-      updateSlot: vi.fn(),
-      swapSlots: vi.fn(),
-      dialCount: 0,
-      updateDial: vi.fn(),
-      swapDials: vi.fn(),
-      addPage: () => -1,
-      authoredPageStarts: [0],
-      removePage: (p: number) => p,
-      removePageKeyCount: () => 0,
-      authoredPageCount: 1,
-      setTitleDefault: vi.fn(),
-    },
     loaded: true,
     error: false,
     retry: vi.fn(),
     setMode: vi.fn(),
+    setShowPageNumbers: vi.fn(),
     activate: vi.fn(),
     createPreset: vi.fn(),
     renamePreset: vi.fn(),
@@ -100,11 +82,11 @@ function mockCustomDeck(pages: DeckPage[], size: PanelWidget['size'] = '4x1') {
     preset: { id: 'p1', name: 'Custom', cols, rows, pageCount: pages.length, deck: { pages } },
     presets: [],
     target: null,
-    pageSwitcherTarget: null,
     loaded: true,
     error: false,
     retry: vi.fn(),
     setMode: vi.fn(),
+    setShowPageNumbers: vi.fn(),
     activate: vi.fn(),
     createPreset: vi.fn(),
     renamePreset: vi.fn(),
@@ -119,31 +101,27 @@ function mockCustomDeck(pages: DeckPage[], size: PanelWidget['size'] = '4x1') {
 }
 
 describe('buildPageSwitcherView', () => {
-  it('fills one key per page in order and keeps remaining keys free for normal actions', () => {
+  it('fills one key per page in order and pads unused trailing slots as blank', () => {
     const pages = makePages();
-    const extra: DeckSlot[] = [{ label: 'HYTE', action: { type: 'openUrl', url: 'https://hyte.com' } }];
-    const view = buildPageSwitcherView(pages, 'page-home', extra, 4, 1);
+    const view = buildPageSwitcherView(pages, 'page-home', 4, 1);
 
     expect(view).toHaveLength(1);
-    expect(view[0].map(k => k.kind)).toEqual(['page', 'page', 'page', 'extra']);
+    expect(view[0].map(k => k.kind)).toEqual(['page', 'page', 'page', 'blank']);
     expect(view[0][0]).toMatchObject({ kind: 'page', active: false, page: { id: 'page-perf' } });
     expect(view[0][1]).toMatchObject({ kind: 'page', active: true, page: { id: 'page-home' } });
     expect(view[0][2]).toMatchObject({ kind: 'page', active: false, page: { id: 'page-calc' } });
-    expect(view[0][3]).toMatchObject({ kind: 'extra', extraIndex: 0, slot: extra[0] });
-    expect(countPageSwitcherExtraKeys(view)).toBe(1);
+    expect(view[0][3]).toEqual({ kind: 'blank' });
   });
 
-  it('paginates with navNext/navPrev on overflow and puts leftover extra keys on the last page', () => {
+  it('paginates with navNext/navPrev on overflow and pads leftover slots on the last page as blank', () => {
     const fivePages: PanelPage[] = [1, 2, 3, 4, 5].map(n => ({ id: `p${n}`, widgets: [] }));
-    const extra: DeckSlot[] = [{ label: 'Bonus', action: { type: 'openUrl', url: 'https://example.com' } }];
-    const view = buildPageSwitcherView(fivePages, 'p5', extra, 4, 1);
+    const view = buildPageSwitcherView(fivePages, 'p5', 4, 1);
 
     expect(view).toHaveLength(2);
     expect(view[0].map(k => k.kind)).toEqual(['page', 'page', 'page', 'navNext']);
-    expect(view[1].map(k => k.kind)).toEqual(['navPrev', 'page', 'page', 'extra']);
+    expect(view[1].map(k => k.kind)).toEqual(['navPrev', 'page', 'page', 'blank']);
     expect(switcherPageForActivePage(view, 'p2')).toBe(0);
     expect(switcherPageForActivePage(view, 'p5')).toBe(1);
-    expect(countPageSwitcherExtraKeys(view)).toBe(1);
   });
 });
 
@@ -153,9 +131,8 @@ describe('DeckWidget page-switcher mode', () => {
     mockUseDeckInstance.mockReset();
   });
 
-  it('fills itself from panel pages, jumps on tap, follows active page on swipe, and fires normal extra keys', () => {
-    const extraAction = { type: 'openUrl' as const, url: 'https://hyte.com' };
-    mockPageSwitcher([{ label: 'H', color: '#f97316', action: extraAction }], '4x1');
+  it('fills itself from panel pages, leaves unused slots blank without an icon, jumps on tap, and follows swipes', () => {
+    mockPageSwitcher(false, '4x1');
     const ctx = makePanelPagesContext({ activePageId: 'page-perf' });
 
     const { container, rerender } = render(
@@ -169,16 +146,15 @@ describe('DeckWidget page-switcher mode', () => {
     expect(cells()[0].getAttribute('data-slot-state')).toBe('page-active');
     expect(cells()[1].getAttribute('data-slot-state')).toBe('page-inactive');
     expect(cells()[2].getAttribute('data-slot-state')).toBe('page-inactive');
-    // Normal extra key keeps its own styling (no page slot state).
-    expect(cells()[3].getAttribute('data-slot-state')).toBeNull();
+    // Unused trailing slot renders blank with no button, no icon, and no action.
+    expect(cells()[3].tagName).toBe('DIV');
+    expect(cells()[3].getAttribute('aria-hidden')).toBe('true');
+    expect(cells()[3].querySelector('svg')).toBeNull();
+    expect(cells()[3].textContent).toBe('');
 
     // Tap key 3 -> jumps directly from page 1 to page 3.
     fireEvent.click(cells()[2]);
     expect(ctx.goToPageId).toHaveBeenCalledWith('page-calc');
-
-    // Tap key 4 -> fires the normal extra action.
-    fireEvent.click(cells()[3]);
-    expect(executeDeckAction).toHaveBeenCalledWith(extraAction);
 
     // Simulate a swipe changing activePageId to page-home -> selected state follows automatically.
     rerender(
@@ -192,8 +168,34 @@ describe('DeckWidget page-switcher mode', () => {
     expect(cells()[2].getAttribute('data-slot-state')).toBe('page-inactive');
   });
 
+  it('toggles page numbers on and off across all page keys', () => {
+    const pages: PanelPage[] = [
+      { id: 'p1', widgets: [] },
+      { id: 'p2', icon: { kind: 'lucide', value: 'Home' }, widgets: [] },
+    ];
+    const ctx = makePanelPagesContext({ pages, activePageId: 'p1' });
+
+    mockPageSwitcher(true, '4x1');
+    const { container, rerender } = render(
+      <PanelPagesProvider value={ctx}>
+        <DeckWidget widget={deckWidget('4x1')} deviceId="panel-lmk100" />
+      </PanelPagesProvider>,
+    );
+    expect(container.querySelector('[data-deck-slot-index="0"]')?.textContent).toBe('1');
+    expect(container.querySelector('[data-deck-slot-index="1"]')?.textContent).toBe('2');
+
+    mockPageSwitcher(false, '4x1');
+    rerender(
+      <PanelPagesProvider value={ctx}>
+        <DeckWidget widget={deckWidget('4x1')} deviceId="panel-lmk100" />
+      </PanelPagesProvider>,
+    );
+    expect(container.querySelector('[data-deck-slot-index="0"]')?.textContent).toBe('');
+    expect(container.querySelector('[data-deck-slot-index="1"]')?.textContent).toBe('');
+  });
+
   it('follows page additions, removals, and reorders automatically', () => {
-    mockPageSwitcher([], '4x1');
+    mockPageSwitcher(false, '4x1');
     const ctx = makePanelPagesContext({ activePageId: 'page-calc' });
 
     const { container, rerender } = render(
@@ -215,7 +217,7 @@ describe('DeckWidget page-switcher mode', () => {
     expect(cells[0].getAttribute('aria-label')).toBe('Calculator');
     expect(cells[1].getAttribute('aria-label')).toBe('Performance');
 
-    // Remove a page -> 2 page keys + 2 extra slots.
+    // Remove a page -> 2 page keys + 2 blank trailing slots.
     rerender(
       <PanelPagesProvider value={{ ...ctx, pages: reordered.slice(0, 2), activePageId: 'page-calc' }}>
         <DeckWidget widget={deckWidget('4x1')} deviceId="panel-lmk100" />
@@ -224,12 +226,12 @@ describe('DeckWidget page-switcher mode', () => {
     const afterRemove = Array.from(container.querySelectorAll('[data-deck-slot-index]'));
     expect(afterRemove[0].getAttribute('data-slot-state')).toBe('page-active');
     expect(afterRemove[1].getAttribute('data-slot-state')).toBe('page-inactive');
-    expect(afterRemove[2].getAttribute('data-slot-state')).toBeNull();
-    expect(afterRemove[3].getAttribute('data-slot-state')).toBeNull();
+    expect(afterRemove[2].getAttribute('aria-hidden')).toBe('true');
+    expect(afterRemove[3].getAttribute('aria-hidden')).toBe('true');
   });
 
   it('auto-follows overflow switcher page on swipe and keeps working in Restricted mode', () => {
-    mockPageSwitcher([], '4x1');
+    mockPageSwitcher(true, '4x1');
     const fivePages: PanelPage[] = [1, 2, 3, 4, 5].map(n => ({ id: `p${n}`, label: `Page ${n}`, widgets: [] }));
     const ctx = makePanelPagesContext({ pages: fivePages, activePageId: 'p1' });
 

@@ -1,5 +1,4 @@
 import type { PanelPage } from '../../types';
-import type { DeckSlot } from './types';
 
 export interface PageSwitcherPageKey {
   kind: 'page';
@@ -8,10 +7,8 @@ export interface PageSwitcherPageKey {
   active: boolean;
 }
 
-export interface PageSwitcherExtraKey {
-  kind: 'extra';
-  extraIndex: number;
-  slot: DeckSlot;
+export interface PageSwitcherBlankKey {
+  kind: 'blank';
 }
 
 export interface PageSwitcherNavNextKey {
@@ -24,41 +21,32 @@ export interface PageSwitcherNavPrevKey {
 
 export type PageSwitcherViewKey =
   | PageSwitcherPageKey
-  | PageSwitcherExtraKey
+  | PageSwitcherBlankKey
   | PageSwitcherNavNextKey
   | PageSwitcherNavPrevKey;
 
 /** One switcher page's keys in grid order (index 0 = top-left). */
 export type PageSwitcherViewPage = PageSwitcherViewKey[];
 
+const BLANK: PageSwitcherBlankKey = { kind: 'blank' };
 const NAV_NEXT: PageSwitcherNavNextKey = { kind: 'navNext' };
 const NAV_PREV: PageSwitcherNavPrevKey = { kind: 'navPrev' };
 
-function fillWithExtra(
-  keys: readonly PageSwitcherViewKey[],
-  count: number,
-  extraSlots: readonly DeckSlot[],
-): PageSwitcherViewKey[] {
+function padBlank(keys: readonly PageSwitcherViewKey[], count: number): PageSwitcherViewKey[] {
   const out = keys.slice(0, count);
-  let extraIndex = 0;
-  while (out.length < count) {
-    out.push({ kind: 'extra', extraIndex, slot: extraSlots[extraIndex] ?? {} });
-    extraIndex++;
-  }
+  while (out.length < count) out.push(BLANK);
   return out;
 }
 
 /**
- * Lays panel pages in page order onto a cols x rows Deck grid, leaving
- * remaining keys free for user-assigned actions (`extraSlots`). When there are
- * more panel pages than keys (and keyCount >= 3), paginates with synthesized
- * navNext/navPrev keys matching recentAppsView.ts; remaining free keys sit
- * after the final panel page on the last switcher page.
+ * Lays panel pages in page order onto a cols x rows Deck grid. Unused trailing
+ * slots stay blank (no icon, no action). When there are more panel pages than
+ * keys (and keyCount >= 3), paginates with synthesized navNext/navPrev keys
+ * matching recentAppsView.ts.
  */
 export function buildPageSwitcherView(
   pages: readonly PanelPage[],
   activePageId: string | null | undefined,
-  extraSlots: readonly DeckSlot[],
   cols: number,
   rows: number,
 ): PageSwitcherViewPage[] {
@@ -73,7 +61,7 @@ export function buildPageSwitcherView(
   }));
 
   if (entries.length <= keyCount || keyCount < 3) {
-    return [fillWithExtra(entries, keyCount, extraSlots)];
+    return [padBlank(entries, keyCount)];
   }
 
   const viewPages: PageSwitcherViewPage[] = [[...entries.slice(0, keyCount - 1), NAV_NEXT]];
@@ -81,7 +69,7 @@ export function buildPageSwitcherView(
   while (idx < entries.length) {
     const remaining = entries.length - idx;
     if (remaining <= keyCount - 1) {
-      viewPages.push(fillWithExtra([NAV_PREV, ...entries.slice(idx)], keyCount, extraSlots));
+      viewPages.push(padBlank([NAV_PREV, ...entries.slice(idx)], keyCount));
       break;
     }
     const chunk = entries.slice(idx, idx + (keyCount - 2));
@@ -98,15 +86,4 @@ export function switcherPageForActivePage(
 ): number {
   if (!activePageId) return -1;
   return viewPages.findIndex(vp => vp.some(k => k.kind === 'page' && k.page.id === activePageId));
-}
-
-/** How many free extra keys exist on the final switcher page. */
-export function countPageSwitcherExtraKeys(viewPages: readonly PageSwitcherViewPage[]): number {
-  const last = viewPages[viewPages.length - 1];
-  if (!last) return 0;
-  let count = 0;
-  for (const key of last) {
-    if (key.kind === 'extra') count++;
-  }
-  return count;
 }

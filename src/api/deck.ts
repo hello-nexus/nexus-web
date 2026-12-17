@@ -37,7 +37,7 @@ export interface DeckPresetFull extends DeckPresetSummary {
 export interface DeckInstance {
   mode: DeckInstanceMode;
   activePresetId: string;
-  pageSwitcherDeck?: DeckConfig;
+  showPageNumbers?: boolean;
 }
 
 interface DeckPresetsListResponse {
@@ -161,7 +161,7 @@ export async function getDeckInstance(id: string, grid?: { cols: number; rows: n
 export interface UpdateDeckInstanceBody {
   mode?: DeckInstanceMode;
   activePresetId?: string;
-  pageSwitcherDeck?: DeckConfig;
+  showPageNumbers?: boolean;
 }
 
 export async function updateDeckInstance(id: string, patch: UpdateDeckInstanceBody): Promise<DeckInstance | null> {

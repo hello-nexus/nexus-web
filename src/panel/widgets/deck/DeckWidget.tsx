@@ -36,13 +36,12 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
   const instance = useDeckInstance(instanceId, 'widget', { cols, rows }, false);
   const preset = instance.preset;
   const target = instance.target;
-  const pageSwitcherTarget = instance.pageSwitcherTarget;
 
-  // Recent Apps has no per-key content to fit/edit - every key is the live
-  // ring, rendered by RecentAppsGrid instead of the fitToGrid/DndContext path
-  // below. Hooks stay unconditional; only the render branches on mode.
+  // Recent Apps and Page switcher have no per-key action config to fit/edit -
+  // hooks stay unconditional and only the render branches on mode.
   const showRecentApps = !preview && instance.instance?.mode === 'recentApps';
   const showPageSwitcher = !preview && instance.instance?.mode === 'pageSwitcher' && panelPages !== null;
+  const showPageNumbers = instance.instance?.showPageNumbers ?? true;
   const recentApps = useRecentApps(showRecentApps);
   // This widget's own display order (stableRecentAppsOrder): a focus change
   // only reorders when the focused app is not on the page being shown, so
@@ -69,21 +68,17 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
   const gridCount = count;
   const deck: DeckConfig | null = useMemo(() => {
     if (preview) return DECK_PREVIEW_CONFIG;
-    if (showPageSwitcher) return pageSwitcherTarget?.config ?? emptyDeck();
+    if (showPageSwitcher) return emptyDeck();
     if (editing) return target?.config ?? null;
     if (!preset) return null;
     return fitToGrid({ cols: preset.cols, rows: preset.rows, deck: preset.deck }, { cols, rows, kind: 'widget' });
-  }, [preview, showPageSwitcher, pageSwitcherTarget, editing, target, preset, cols, rows]);
+  }, [preview, showPageSwitcher, editing, target, preset, cols, rows]);
 
-  const extraSlots = useMemo(
-    () => (showPageSwitcher ? (pageSwitcherTarget?.config.pages[0]?.slots ?? []) : []),
-    [showPageSwitcher, pageSwitcherTarget],
-  );
   const switcherViewPages = useMemo(
     () => (showPageSwitcher && panelPages
-      ? buildPageSwitcherView(panelPages.pages, panelPages.activePageId, extraSlots, cols, rows)
+      ? buildPageSwitcherView(panelPages.pages, panelPages.activePageId, cols, rows)
       : []),
-    [showPageSwitcher, panelPages, extraSlots, cols, rows],
+    [showPageSwitcher, panelPages, cols, rows],
   );
   const [internalSwitcherPage, setInternalSwitcherPage] = useState(0);
 
@@ -183,8 +178,7 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
   // panel device record) keeps every action on its unchanged direct route.
   // Routing of a direct-shaped launchApp key depends on the listed-id set;
   // load it ahead of the press so no press waits on the fetch.
-  const hasDirectKey = (showPageSwitcher && !inFolder ? extraSlots : slots)
-    .some(s => !!s.action && hasDirectLaunchApp(s.action));
+  const hasDirectKey = !showPageSwitcher && slots.some(s => !!s.action && hasDirectLaunchApp(s.action));
   useEffect(() => {
     if (hasDirectKey) void ensureListedAppIds();
   }, [hasDirectKey]);
@@ -243,13 +237,12 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
     runSlotPress(slots[i], i, deckPageForSlots, folderPath);
   };
 
-  const activeTarget = showPageSwitcher ? pageSwitcherTarget : target;
   const onDragEnd = (e: DragEndEvent) => {
-    if (!activeTarget) return;
+    if (!target) return;
     const from = Number(e.active.id);
     const to = e.over ? Number(e.over.id) : NaN;
     if (!Number.isFinite(from) || !Number.isFinite(to) || from === to) return;
-    activeTarget.swapSlots(deckPageForSlots, folderPath, from, to);
+    target.swapSlots(deckPageForSlots, folderPath, from, to);
   };
 
   const grid = (
@@ -285,14 +278,7 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
     );
   }
 
-  if (showPageSwitcher && !inFolder && panelPages) {
-    const decorateExtraSlot = editing
-      ? undefined
-      : (slot: DeckSlot, extraIndex: number): DeckSlot => {
-          if (slot.action?.type !== 'toggle') return slot;
-          const on = toggleOn(slot.action, keyFor(extraIndex, 0, []));
-          return toggleBranchSlot(slot, slot.action, on);
-        };
+  if (showPageSwitcher && panelPages) {
     return (
       <div className={styles.root} data-deck-mode="pageSwitcher" data-deck-page={page}>
         <PageSwitcherGrid
@@ -301,12 +287,11 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
           onSwitcherPageChange={setPage}
           cols={gridCols}
           rows={gridRows}
+          showPageNumbers={showPageNumbers}
           selectable={editing}
           selectedIndex={selectedSlot}
-          decorateExtraSlot={decorateExtraSlot}
           onSelectCell={onSelectSlot}
           onPressPage={pageId => panelPages.goToPageId(pageId)}
-          onPressExtra={(extraIndex, slot) => runSlotPress(slot, extraIndex, 0, [])}
         />
       </div>
     );
