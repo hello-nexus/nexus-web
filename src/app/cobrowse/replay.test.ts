@@ -118,6 +118,41 @@ describe('rep input replay', () => {
     expect(input.value).toBe('');
   });
 
+  it('lets Escape reach a no-rep dialog but nothing else typed there', () => {
+    const wrap = document.createElement('div');
+    wrap.setAttribute('data-assist-no-rep', '');
+    const input = document.createElement('input');
+    wrap.append(input);
+    document.body.append(wrap);
+    input.focus();
+    const onKey = vi.fn();
+    input.addEventListener('keydown', (e) => onKey(e.key));
+    replayer.handle({ kind: 'keydown', key: 'Escape', code: 'Escape' });
+    replayer.handle({ kind: 'keydown', key: 'Enter', code: 'Enter' });
+    replayer.handle({ kind: 'keydown', key: 'Escape', code: 'Escape', mods: 2 });
+    expect(onKey.mock.calls).toEqual([['Escape']]);
+  });
+
+  it('clicks only the dismiss control inside a no-rep dialog', () => {
+    const dialog = document.createElement('div');
+    dialog.setAttribute('data-assist-no-rep', '');
+    const close = document.createElement('button');
+    close.setAttribute('data-assist-rep-dismiss', '');
+    const other = document.createElement('button');
+    dialog.append(close, other);
+    document.body.append(dialog);
+    const onClose = vi.fn();
+    const onOther = vi.fn();
+    close.addEventListener('click', onClose);
+    other.addEventListener('click', onOther);
+    hit = other;
+    click(replayer);
+    hit = close;
+    click(replayer);
+    expect(onOther).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('types into the focused field at the caret and handles Backspace', () => {
     const input = document.createElement('input');
     document.body.append(input);

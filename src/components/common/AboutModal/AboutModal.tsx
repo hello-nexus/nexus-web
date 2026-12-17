@@ -77,7 +77,7 @@ export function AboutModal({ open, onClose, onCheckUpdate }: AboutModalProps) {
       </div>
 
       <div className={styles.actions}>
-        <Button tone="accent" onClick={onClose}>
+        <Button tone="accent" onClick={onClose} data-assist-rep-dismiss="">
           {t('confirm.ok')}
         </Button>
       </div>

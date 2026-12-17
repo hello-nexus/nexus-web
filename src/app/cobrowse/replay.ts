@@ -4,8 +4,9 @@
 
 import type { CbInput } from '../../assist/shared/cobrowseCodec';
 import { markRepInput } from './attribution';
+import { isRepBlockedElement, NO_REP_SELECTOR } from '../../lib/repAccess';
 
-export const NO_REP_SELECTOR = '[data-assist-no-rep]';
+export { NO_REP_SELECTOR };
 
 /** The pointer id replayed events carry; real pointers never use it. */
 export const REP_POINTER_ID = 1_000_003;
@@ -22,7 +23,7 @@ export interface Replayer {
 }
 
 export function isRepBlocked(el: Element | null): boolean {
-  return !!el && el.closest(NO_REP_SELECTOR) !== null;
+  return isRepBlockedElement(el);
 }
 
 function isTextField(el: Element | null): el is HTMLInputElement | HTMLTextAreaElement {
@@ -332,9 +333,12 @@ export function createReplayer(): Replayer {
     key: input.key ?? '', code: input.code ?? '', bubbles: true, cancelable: true, composed: true, ...modifiers(input.mods),
   });
 
+  // Escape only dismisses, so it reaches a blocked dialog too.
+  const isEscape = (input: CbInput) => input.key === 'Escape' && !(input.mods && input.mods & (MOD_ALT | MOD_CTRL | MOD_META));
+
   const onKeyDown = (input: CbInput) => {
     const target = keyTarget();
-    if (isRepBlocked(target)) return;
+    if (isRepBlocked(target) && !isEscape(input)) return;
     markRepInput();
     const key = input.key ?? '';
     const notPrevented = target.dispatchEvent(new KeyboardEvent('keydown', keyInit(input)));
@@ -359,7 +363,7 @@ export function createReplayer(): Replayer {
 
   const onKeyUp = (input: CbInput) => {
     const target = keyTarget();
-    if (isRepBlocked(target)) return;
+    if (isRepBlocked(target) && !isEscape(input)) return;
     markRepInput();
     const notPrevented = target.dispatchEvent(new KeyboardEvent('keyup', keyInit(input)));
     if (notPrevented && input.key === ' ' && (target instanceof HTMLButtonElement || target.getAttribute('role') === 'button'

@@ -136,7 +136,7 @@ export function ConfirmModal({
         {children}
       </div>
       <div ref={actionsRef} className={styles.actions}>
-        <Button ref={cancelRef} tone="neutral" size="md" onClick={onCancel} disabled={cancelDisabled}>
+        <Button ref={cancelRef} tone="neutral" size="md" onClick={onCancel} disabled={cancelDisabled} data-assist-rep-dismiss="">
           {cancelLabel ?? t('confirm.cancel')}
         </Button>
         <div className={styles.actionsEnd}>

@@ -71,7 +71,7 @@ export function DeviceModal({ open, onClose, title, subtitle, icon, large, xlarg
         <div className={styles.headerRight}>
           {headerRight}
           {closable && !footerMode && (
-            <button type="button" className={styles.closeBtn} onClick={onClose} aria-label={t('app.window.close')}>
+            <button type="button" className={styles.closeBtn} onClick={onClose} aria-label={t('app.window.close')} data-assist-rep-dismiss="">
               <X size={18} />
             </button>
           )}
@@ -82,7 +82,7 @@ export function DeviceModal({ open, onClose, title, subtitle, icon, large, xlarg
       </div>
       {closable && footerMode && (
         <div className={styles.footer}>
-          <Button tone="neutral" size="md" onClick={onClose} disabled={cancelDisabled}>
+          <Button tone="neutral" size="md" onClick={onClose} disabled={cancelDisabled} data-assist-rep-dismiss="">
             {cancelLabel ?? t('confirm.cancel')}
           </Button>
           {footer && <div className={styles.footerEnd}>{footer}</div>}

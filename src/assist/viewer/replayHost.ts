@@ -8,6 +8,7 @@ import 'rrweb/dist/style.css';
 import type { Size } from './geometry';
 import { AssetStore } from './assetStore';
 import { BLANK_URL, rewriteEvent } from './replayRewrite';
+import { isRepBlockedElement, NO_REP_SELECTOR } from '../../lib/repAccess';
 
 const LIVE_BUFFER_MS = 100;
 const SWEEP_MS = 250;
@@ -16,8 +17,7 @@ const PLACEHOLDER_GRACE_MS = 5000;
 const MAX_PLACEHOLDERS = 4096;
 const HOVER_MIN_INTERVAL_MS = 40;
 
-/** Elements the rep may not operate: shown greyed, never targeted by rep input. */
-export const NO_REP_SELECTOR = '[data-assist-no-rep]';
+export { NO_REP_SELECTOR };
 
 const REPLAY_STYLE_RULES = [
   `${NO_REP_SELECTOR} { opacity: 0.45 !important; filter: grayscale(1) !important; cursor: not-allowed !important; }`,
@@ -224,7 +224,7 @@ export class ReplayHost {
 
   /** True when the customer point is on, or inside, a control the rep may not operate. */
   isBlockedAt(x: number, y: number): boolean {
-    return this.elementAt(x, y)?.closest(NO_REP_SELECTOR) != null;
+    return isRepBlockedElement(this.elementAt(x, y));
   }
 
   /** Shows :hover under the rep's pointer by feeding the replayer a pointer move. */
