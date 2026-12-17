@@ -28,6 +28,7 @@ export function WeatherSettings({ widget, surface, desktopEditor, onUpdate }: Wi
   const showCondition = (widget.config?.showCondition as boolean | undefined) ?? true;
   const showLocation = (widget.config?.showLocation as boolean | undefined) ?? true;
   const showDetails = (widget.config?.showDetails as boolean | undefined) ?? true;
+  const showDate = widget.config?.showDate === true;
   const animatedSky = widget.config?.animatedSky === true;
   const accentBars = widget.config?.accentBars === true;
   const location = (widget.config?.location as WeatherLocation | null | undefined) ?? null;
@@ -112,6 +113,11 @@ export function WeatherSettings({ widget, surface, desktopEditor, onUpdate }: Wi
           label={t('panel.widget.weather.settings.location')}
           checked={showLocation}
           onChange={checked => onUpdate({ showLocation: checked })}
+        />
+        <SettingsToggle
+          label={t('panel.widget.weather.settings.date')}
+          checked={showDate}
+          onChange={checked => onUpdate({ showDate: checked })}
         />
         <SettingsToggle
           label={t('panel.widget.weather.settings.humidityAndWind')}

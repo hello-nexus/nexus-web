@@ -5848,6 +5848,7 @@
   "panel.widget.weather.settings.clearLocation": "Locatie wissen",
   "panel.widget.weather.settings.condition": "Weersgesteldheid",
   "panel.widget.weather.settings.currentLocation": "Geselecteerde locatie: {location}",
+  "panel.widget.weather.settings.date": "Datum",
   "panel.widget.weather.settings.display": "Weergave",
   "panel.widget.weather.settings.fahrenheit": "Fahrenheit",
   "panel.widget.weather.settings.humidityAndWind": "Luchtvochtigheid en wind",

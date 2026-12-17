@@ -5848,6 +5848,7 @@
   "panel.widget.weather.settings.clearLocation": "Konumu temizle",
   "panel.widget.weather.settings.condition": "Durum",
   "panel.widget.weather.settings.currentLocation": "Seçilen konum: {location}",
+  "panel.widget.weather.settings.date": "Tarih",
   "panel.widget.weather.settings.display": "Görüntü",
   "panel.widget.weather.settings.fahrenheit": "Fahrenheit",
   "panel.widget.weather.settings.humidityAndWind": "Nem ve rüzgâr",

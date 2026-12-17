@@ -5848,6 +5848,7 @@
   "panel.widget.weather.settings.clearLocation": "위치 지우기",
   "panel.widget.weather.settings.condition": "날씨",
   "panel.widget.weather.settings.currentLocation": "선택한 위치: {location}",
+  "panel.widget.weather.settings.date": "날짜",
   "panel.widget.weather.settings.display": "표시",
   "panel.widget.weather.settings.fahrenheit": "화씨",
   "panel.widget.weather.settings.humidityAndWind": "습도 및 바람",

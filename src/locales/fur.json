@@ -5848,6 +5848,7 @@
   "panel.widget.weather.settings.clearLocation": "Nete posizion",
   "panel.widget.weather.settings.condition": "Condizion",
   "panel.widget.weather.settings.currentLocation": "Posizion sielte: {location}",
+  "panel.widget.weather.settings.date": "Date",
   "panel.widget.weather.settings.display": "Visualizazion",
   "panel.widget.weather.settings.fahrenheit": "Fahrenheit",
   "panel.widget.weather.settings.humidityAndWind": "Umiditât e aiar",

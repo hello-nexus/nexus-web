@@ -5899,6 +5899,7 @@
   "panel.widget.weather.settings.clearLocation": "Очистить местоположение",
   "panel.widget.weather.settings.condition": "Условия",
   "panel.widget.weather.settings.currentLocation": "Выбранное местоположение: {location}",
+  "panel.widget.weather.settings.date": "Дата",
   "panel.widget.weather.settings.display": "Отображение",
   "panel.widget.weather.settings.fahrenheit": "Фаренгейт",
   "panel.widget.weather.settings.humidityAndWind": "Влажность и ветер",

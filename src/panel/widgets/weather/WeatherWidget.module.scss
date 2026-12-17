@@ -149,7 +149,8 @@ $row-seam: calc(
   max-width: 100%;
 }
 
-.compactLocation {
+.compactLocation,
+.compactDate {
   @include label-secondary;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -287,8 +288,17 @@ $row-seam: calc(
   white-space: nowrap;
 }
 
+.largeTodayRow {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  max-width: 100%;
+  @include hgap(10px);
+}
+
 .largeHiLo,
-.largeLocation {
+.largeLocation,
+.largeDate {
   @include label-secondary;
   max-width: 100%;
   overflow: hidden;

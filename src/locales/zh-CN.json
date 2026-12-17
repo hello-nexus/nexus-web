@@ -5848,6 +5848,7 @@
   "panel.widget.weather.settings.clearLocation": "清除位置",
   "panel.widget.weather.settings.condition": "天气状况",
   "panel.widget.weather.settings.currentLocation": "已选位置：{location}",
+  "panel.widget.weather.settings.date": "日期",
   "panel.widget.weather.settings.display": "显示",
   "panel.widget.weather.settings.fahrenheit": "华氏",
   "panel.widget.weather.settings.humidityAndWind": "湿度和风",

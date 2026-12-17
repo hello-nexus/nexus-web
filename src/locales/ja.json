@@ -5848,6 +5848,7 @@
   "panel.widget.weather.settings.clearLocation": "場所をクリア",
   "panel.widget.weather.settings.condition": "天気",
   "panel.widget.weather.settings.currentLocation": "選択した場所: {location}",
+  "panel.widget.weather.settings.date": "日付",
   "panel.widget.weather.settings.display": "表示",
   "panel.widget.weather.settings.fahrenheit": "華氏",
   "panel.widget.weather.settings.humidityAndWind": "湿度と風",

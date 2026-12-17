@@ -5899,6 +5899,7 @@
   "panel.widget.weather.settings.clearLocation": "Vymazat polohu",
   "panel.widget.weather.settings.condition": "Podmínky",
   "panel.widget.weather.settings.currentLocation": "Vybraná poloha: {location}",
+  "panel.widget.weather.settings.date": "Datum",
   "panel.widget.weather.settings.display": "Zobrazení",
   "panel.widget.weather.settings.fahrenheit": "Fahrenheit",
   "panel.widget.weather.settings.humidityAndWind": "Vlhkost a vítr",

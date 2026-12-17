@@ -5848,6 +5848,7 @@
   "panel.widget.weather.settings.clearLocation": "Clear location",
   "panel.widget.weather.settings.condition": "Condition",
   "panel.widget.weather.settings.currentLocation": "Selected location: {location}",
+  "panel.widget.weather.settings.date": "Date",
   "panel.widget.weather.settings.display": "Display",
   "panel.widget.weather.settings.fahrenheit": "Fahrenheit",
   "panel.widget.weather.settings.humidityAndWind": "Humidity and wind",
