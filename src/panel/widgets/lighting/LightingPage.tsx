@@ -58,6 +58,8 @@ import { hiddenCardIds, reconcileDeviceOrder } from '../../../lib/lightingVisibi
 import { controlGroupOf } from './page/controlGroupOf';
 import { stackLayoutOf, type StackLayout } from '../../../lib/stackSlots';
 import { useTranslation } from '../../../lib/i18n';
+import { WINGMAN_BUILD } from '../../../lib/wingmanBuild';
+import { wingmanEditHandler } from './effectEditRouting';
 import { publishControlSync, subscribeControlSync } from '../../../lib/controlSync';
 import { LIGHTING_MODE_ICONS } from '../../../lib/lightingModeIcons';
 import { pluralKey } from '../../../lib/pluralKey';
@@ -97,7 +99,7 @@ import {
 } from './pins';
 import { usePanelBackgroundUsage } from '../../../hooks/usePanelBackgroundUsage';
 import {
-  customEffectDef, customEffectId, customEffectKey, customEffectsLoaded, isCustomEffectKey, refreshCustomEffects, useCustomEffects,
+  customEffectDef, customEffectId, customEffectKey, customEffectsLoaded, isCustomEffectKey, refreshCustomEffects, studioTargetId, useCustomEffects,
 } from '../../../api/customEffects';
 import {
   EFFECTS, ANIMATE_EFFECTS, STATIC_EFFECTS, STATIC_PATTERN_EFFECTS, DEFAULT_STATIC_EFFECT, MODES,
@@ -1444,8 +1446,13 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   useEffect(() => {
     if (!studioRequested) return;
     setStudioRequested(false);
-    setStudioTarget({ id: activeCustomId });
+    setStudioTarget({ id: studioTargetId(activeCustomId) });
   }, [studioRequested, activeCustomId]);
+  // A Wingman effect's edit button: the chat opens with the request started, for the user to finish and send.
+  const editWithWingman = useMemo(
+    () => wingmanEditHandler(WINGMAN_BUILD, onSectionNavigate, name => t('wingman.lighting.editPrompt', { name })),
+    [onSectionNavigate, t],
+  );
   // A saved effect matching the search keeps the browser's no-matches hint away.
   const savedMatch = viewMode === 'animate' && effectQuery.trim() !== ''
     && customEffects.some(e => matchesAllWords(effectQuery, [e.name]));
@@ -3656,7 +3663,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
                 ariaLabel={t('lighting.effects.search')}
               />
               {viewMode === 'animate' && (
-                <Button size="sm" icon={<SprayCan size={14} />} onClick={() => setStudioTarget({ id: activeCustom?.id ?? null })}>
+                <Button size="sm" icon={<SprayCan size={14} />} onClick={() => setStudioTarget({ id: studioTargetId(activeCustom?.id) })}>
                   {t('lighting.studio.title')}
                 </Button>
               )}
@@ -3685,6 +3692,8 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
                     username={accountUsername}
                     gpuAvailable={serviceState.lighting?.gpuAvailable ?? true}
                     onSelect={handleEffectPick}
+                    onEditStudio={id => setStudioTarget({ id })}
+                    onEditCode={editWithWingman}
                   />
                 </Suspense>
               ) : viewMode === 'static' ? (

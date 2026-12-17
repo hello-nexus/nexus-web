@@ -221,6 +221,18 @@
   right: 0.3rem;
 }
 
+// The edit action is not destructive: it keeps the accent on hover instead of the delete red.
+.editBtnSlot {
+  position: absolute;
+  top: 0.3rem;
+  left: 0.3rem;
+}
+
+.card .editBtnSlot:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
 // Shared edit hint (see EditHint). Dark scrim, so white glyph regardless of
 // theme; the glyph is sized as a share of the tile's width.
 .cardEditable {

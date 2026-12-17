@@ -5,6 +5,7 @@ import {
   type CustomEffectEntry,
 } from '../../../../api/customEffects';
 import { isSensorBinding } from '../../../../lib/sensorBinding';
+import { isCodeKind, parseCodeRecipe, type CodeRecipe } from '../../../../lib/codeRecipe';
 import { STUDIO_COST_BUDGET, STUDIO_STAGES, STUDIO_STAGE_LIMIT, studioBlock } from './studioBlocks';
 import {
   MOD_GATE, MOD_RATE, STUDIO_MOD_SOURCES, blockParams, compileStudio, isMusicSource, isSensorSource, recipeCost, stageCount,
@@ -14,15 +15,29 @@ import {
 // Where the prototype kept effects before the service stored them; migrated once, then removed.
 const LEGACY_KEY = 'nexus.studio.saved';
 
-export interface SavedEffect {
+interface SavedBase {
   id: string;
   name: string;
-  recipe: StudioRecipe;
   updatedAt: number;
   marketId: string | null;
   marketAuthor: string | null;
   downloaded: boolean | null;
 }
+
+/** An effect built in the Studio. */
+export interface SavedStudioEffect extends SavedBase {
+  recipe: StudioRecipe;
+}
+
+/** An effect Wingman wrote as shader code: listed, renamed and deleted like any other, never opened in the Studio. */
+export interface SavedCodeEffect extends SavedBase {
+  recipe: CodeRecipe;
+}
+
+export type SavedEffect = SavedStudioEffect | SavedCodeEffect;
+
+export const isCodeEffect = (s: SavedEffect): s is SavedCodeEffect => 'kind' in s.recipe;
+export const isStudioEffect = (s: SavedEffect): s is SavedStudioEffect => !isCodeEffect(s);
 
 const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const isObj = (o: unknown): o is Record<string, unknown> => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -46,7 +61,8 @@ function isBlock(b: StudioBlock | null | undefined): boolean {
 }
 
 export function isRecipe(x: unknown): x is StudioRecipe {
-  if (!isObj(x)) return false;
+  // A code recipe is its own kind, never a block recipe that happens to carry blocks.
+  if (!isObj(x) || isCodeKind(x)) return false;
   const r = x as unknown as StudioRecipe;
   if (r.v !== 1 || !Array.isArray(r.blocks) || !r.blocks.every(isBlock)) return false;
   if (![r.speed, r.hue, r.saturation, r.contrast].every(isNum)) return false;
@@ -94,7 +110,10 @@ function toSaved(entry: CustomEffectEntry): SavedEffect | null {
   } catch {
     /* unreadable: skipped */
   }
-  const saved = isRecipe(recipe)
+  const code = isCodeKind(recipe) ? parseCodeRecipe(recipe) : null;
+  const saved: SavedEffect | null = code
+    ? { id: entry.id, name: entry.name, recipe: code, updatedAt: entry.updatedAt, marketId: null, marketAuthor: null, downloaded: null }
+    : isRecipe(recipe)
     ? { id: entry.id, name: entry.name, recipe, updatedAt: entry.updatedAt, marketId: entry.marketId ?? null, marketAuthor: entry.marketAuthor ?? null, downloaded: entry.downloaded ?? null }
     : null;
   parsed.set(entry, saved);
@@ -103,6 +122,7 @@ function toSaved(entry: CustomEffectEntry): SavedEffect | null {
 
 const parseAll = (list: CustomEffectEntry[]) => list.map(toSaved).filter((s): s is SavedEffect => !!s);
 
+/** Every saved effect, Wingman's code effects included. */
 export function getSavedEffects(): SavedEffect[] {
   return parseAll(getCustomEffects());
 }
@@ -110,6 +130,14 @@ export function getSavedEffects(): SavedEffect[] {
 export function useSavedEffects(): SavedEffect[] {
   const list = useCustomEffects();
   return useMemo(() => parseAll(list), [list]);
+}
+
+/** The effects the Studio can open: a code effect is never among them. */
+export const getStudioEffects = (): SavedStudioEffect[] => getSavedEffects().filter(isStudioEffect);
+
+export function useStudioEffects(): SavedStudioEffect[] {
+  const all = useSavedEffects();
+  return useMemo(() => all.filter(isStudioEffect), [all]);
 }
 
 export const newEffectId = () => `fx${Date.now().toString(36)}`;
@@ -145,11 +173,11 @@ export function copyName(base: string, taken: readonly string[]): string {
 }
 
 /** The most recently created of the user's own effects (any effect when there are none): a newEffectId's base36 suffix is its creation time. */
-export function lastCreatedEffect(list: SavedEffect[], username: string | null | undefined): SavedEffect | undefined {
+export function lastCreatedEffect<T extends SavedEffect>(list: T[], username: string | null | undefined): T | undefined {
   const createdAt = (id: string) => (/^fx[0-9a-z]+$/.test(id) ? parseInt(id.slice(2), 36) : 0);
   const own = list.filter(s => !isDownloaded(s, username));
   return (own.length ? own : list)
-    .reduce<SavedEffect | undefined>((best, s) => (!best || createdAt(s.id) >= createdAt(best.id) ? s : best), undefined);
+    .reduce<T | undefined>((best, s) => (!best || createdAt(s.id) >= createdAt(best.id) ? s : best), undefined);
 }
 
 export interface MarketLink {
@@ -169,7 +197,7 @@ export async function saveEffect(id: string, name: string, recipe: StudioRecipe,
 }
 
 /** Drops an effect's Marketplace link (its listing was removed); its look is unchanged. An empty marketId clears the link. */
-export async function unlinkEffect(effect: SavedEffect): Promise<string | null> {
+export async function unlinkEffect(effect: SavedStudioEffect): Promise<string | null> {
   const frag = compileStudio(effect.recipe, { bake: true }).frag;
   const result = await putCustomEffect(effect.id, { name: effect.name, recipe: JSON.stringify(effect.recipe), frag, marketId: '' });
   if ('error' in result) return result.error;

@@ -10,6 +10,7 @@ vi.mock('./recipePreview', () => ({ renderRecipeStill: (r: { speed: number }) =>
 vi.mock('./studioLibrary', async importOriginal => ({
   isDownloaded: (await importOriginal<typeof import('./studioLibrary')>()).isDownloaded,
   isMarketCopy: (await importOriginal<typeof import('./studioLibrary')>()).isMarketCopy,
+  isCodeEffect: (await importOriginal<typeof import('./studioLibrary')>()).isCodeEffect,
   migrateLegacyEffects: async () => {},
   deleteEffect: async () => true,
   useSavedEffects: () => [
@@ -18,9 +19,56 @@ vi.mock('./studioLibrary', async importOriginal => ({
     { id: 'fxm', name: 'Gamma', updatedAt: 1, marketId: 'L1', marketAuthor: 'Someone', recipe: { v: 1, blocks: [makeBlock('rings'), makeBlock('palette')], speed: 50, hue: 0, saturation: 1, contrast: 1 } },
     { id: 'fxp', name: 'Delta', updatedAt: 1, marketId: 'L2', marketAuthor: 'Me', recipe: { v: 1, blocks: [makeBlock('rings'), makeBlock('palette')], speed: 50, hue: 0, saturation: 1, contrast: 1 } },
     { id: 'fxd', name: 'Epsilon', updatedAt: 1, marketId: 'L3', marketAuthor: 'Me', downloaded: true, recipe: { v: 1, blocks: [makeBlock('rings'), makeBlock('palette')], speed: 50, hue: 0, saturation: 1, contrast: 1 } },
+    { id: 'wmcode', name: 'Wingman Beacon', updatedAt: 1, recipe: { v: 1, kind: 'code', params: [], speed: 50, hue: 0, saturation: 1, contrast: 1 } },
     { id: 'fxo', name: 'Zeta', updatedAt: 1, marketId: 'L4', marketAuthor: 'Someone', downloaded: false, recipe: { v: 1, blocks: [makeBlock('rings'), makeBlock('palette')], speed: 50, hue: 0, saturation: 1, contrast: 1 } },
   ],
 }));
+
+describe('edit button', () => {
+  it('opens the Studio on a Studio effect and routes a code effect to the Wingman handler', () => {
+    const onEditStudio = vi.fn();
+    const onEditCode = vi.fn();
+    render(<SavedEffectSections effect={null} query="alp" username="me" onSelect={() => {}} onEditStudio={onEditStudio} onEditCode={onEditCode} />);
+    fireEvent.click(screen.getByRole('button', { name: 'lighting.effects.editInStudio' }));
+    expect(onEditStudio).toHaveBeenCalledWith('fxa');
+    expect(onEditCode).not.toHaveBeenCalled();
+  });
+
+  it('sends a code effect to Wingman, labeled for Wingman, without selecting the card', () => {
+    const onEditStudio = vi.fn();
+    const onEditCode = vi.fn();
+    const onSelect = vi.fn();
+    render(<SavedEffectSections effect={null} query="beacon" username="me" onSelect={onSelect} onEditStudio={onEditStudio} onEditCode={onEditCode} />);
+    fireEvent.click(screen.getByRole('button', { name: 'lighting.effects.editWithWingman' }));
+    expect(onEditCode).toHaveBeenCalledWith(expect.objectContaining({ id: 'wmcode', name: 'Wingman Beacon' }));
+    expect(onEditStudio).not.toHaveBeenCalled();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('shows no code-effect button without a Wingman handler, and none at all without handlers', () => {
+    const { unmount } = render(<SavedEffectSections effect={null} query="" username="me" onSelect={() => {}} onEditStudio={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'lighting.effects.editWithWingman' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'lighting.effects.editInStudio' }).length).toBeGreaterThan(0);
+    unmount();
+    render(<SavedEffectSections effect={null} query="" username="me" onSelect={() => {}} />);
+    expect(screen.queryByRole('button', { name: /lighting\.effects\.edit/ })).toBeNull();
+  });
+
+  it('offers the Studio edit on Marketplace copies too, since the Studio opens them', () => {
+    render(<SavedEffectSections effect={null} query="gamma" username="me" onSelect={() => {}} onEditStudio={() => {}} />);
+    expect(screen.getByRole('button', { name: 'lighting.effects.editInStudio' })).toBeInTheDocument();
+  });
+
+  it('lists only the Studio effects for kind studio, only code effects for kind code', () => {
+    const { unmount } = render(<SavedEffectSections effect={null} query="" kind="studio" username="me" onSelect={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Wingman Beacon' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Alpha' })).toBeInTheDocument();
+    unmount();
+    render(<SavedEffectSections effect={null} query="" kind="code" username="me" onSelect={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Wingman Beacon' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Alpha' })).toBeNull();
+  });
+});
 
 describe('CustomEffectsGrid', () => {
   it('selects an effect by its custom key on click instead of opening the editor', () => {

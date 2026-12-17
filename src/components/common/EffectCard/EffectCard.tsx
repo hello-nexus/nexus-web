@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Music } from 'lucide-react';
+import { Music, Pencil } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { CardDeleteButton } from '../CardDeleteButton/CardDeleteButton';
 import { EditHint } from '../EditHint/EditHint';
@@ -19,6 +19,12 @@ interface EffectCardBaseProps {
   /** Optional delete action. Rendered as a hover-revealed X on the thumbnail. */
   onDelete?: () => void;
   deleteAriaLabel?: string;
+  /**
+   * Optional edit action, a hover-revealed pencil at the thumbnail's top left (always shown on touch).
+   * Distinct from `editHint`, whose click is the card's own onClick.
+   */
+  onEdit?: () => void;
+  editAriaLabel?: string;
   /**
    * Shows the shared edit hint (icon-only scrim with a pencil) over the card on
    * hover for hover-capable fine pointers. The click itself is the card's
@@ -88,7 +94,7 @@ type EffectCardProps = EffectCardBaseProps & (
 
 export function EffectCard({
   label, keepCase, thumbUrl, active, onClick,
-  audio, meta, onDelete, deleteAriaLabel, editHint, ariaExpanded, layoutKey,
+  audio, meta, onDelete, deleteAriaLabel, onEdit, editAriaLabel, editHint, ariaExpanded, layoutKey,
   asDiv, noPressedState, thumbOverlay, thumbStatic, cornerBadge, ariaLabel, dataEffectKey, overlay, thumbAspect, thumbRound, hideLabel, labelClassName, metaSans, nonInteractive, disabled,
 }: EffectCardProps) {
   const { t } = useTranslation();
@@ -131,6 +137,14 @@ export function EffectCard({
           <Music className={styles.audioBadge} size={10} />
         )}
         {cornerBadge}
+        {onEdit && (
+          <CardDeleteButton
+            className={styles.editBtnSlot}
+            onDelete={onEdit}
+            ariaLabel={editAriaLabel ?? label}
+            icon={<Pencil size={11} strokeWidth={2.5} aria-hidden />}
+          />
+        )}
         {onDelete && (
           <CardDeleteButton
             className={styles.deleteBtnSlot}

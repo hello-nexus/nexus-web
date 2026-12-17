@@ -1062,6 +1062,8 @@ export function Dashboard() {
         if (target === 'devices' && payload?.tab) { navigate('system', 'devices', payload.tab); return; }
         // The Studio links a just-published effect's Marketplace page.
         if (target === 'store' && payload?.tab) { navigate('system', 'store', payload.tab); return; }
+        // Editing a Wingman effect opens the Wingman chat, whose box the caller has already filled.
+        if (target === 'wingman' && payload?.tab) { navigate('system', 'wingman', payload.tab); return; }
         setView(target);
       }} /></FeatureGate>;
       case 'smart-lights': return <SmartLightsPage onSectionNavigate={(target) => setView(target)} />;

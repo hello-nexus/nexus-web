@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearWingmanProIntent, hasWingmanProIntent } from '../../../lib/wingmanProIntent';
 import { WingmanPage } from './WingmanPage';
+import { requestWingmanPrefill, takeWingmanPrefill } from '../../../lib/wingmanPrefill';
 import { CHAT_MIN_HEIGHT } from './widgetsWorkspace';
 import styles from './WingmanPage.module.scss';
 import { wingmanAskFinished, wingmanAskStarted } from '../../../lib/wingmanActivity';
@@ -191,6 +192,28 @@ describe('WingmanPage', () => {
     expect(await screen.findByText('question e1')).toBeInTheDocument();
     expect(screen.queryByTestId('preview-pane')).toBeNull();
     expect(screen.queryByTestId('widget-list')).toBeNull();
+  });
+
+  it('opens the chat with a requested prefill waiting in the box, unsent, the cursor at its end', async () => {
+    const text = 'Edit my lighting effect "Beacon": ';
+    requestWingmanPrefill(text);
+    render(<WingmanPage serviceOnline tab="chat" />);
+    const box = await screen.findByRole('textbox');
+    expect(box).toHaveValue(text);
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    expect((box as HTMLInputElement).selectionStart).toBe(text.length);
+    expect((box as HTMLInputElement).selectionEnd).toBe(text.length);
+    expect(askWingman).not.toHaveBeenCalled();
+    expect(takeWingmanPrefill()).toBeNull();
+  });
+
+  it('takes a prefill requested while open, and moves from another tab to the chat for it', async () => {
+    render(<WingmanPage serviceOnline tab="widgets" />);
+    await screen.findByTestId('preview-pane');
+    act(() => requestWingmanPrefill('Edit my lighting effect "Beacon": '));
+    await waitFor(() => expect(screen.queryByTestId('preview-pane')).toBeNull());
+    expect(screen.getByRole('textbox')).toHaveValue('Edit my lighting effect "Beacon": ');
+    expect(askWingman).not.toHaveBeenCalled();
   });
 
   it('opens on the Widgets tab with the routed widget selected and the composer focused, for an edit request from the dashboard', async () => {

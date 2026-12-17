@@ -98,3 +98,45 @@ describe('deleteCustomEffect', () => {
     vi.doUnmock('./service');
   });
 });
+
+const codeRecipe = (params: unknown) => ({ v: 1, kind: 'code', speed: 50, hue: 0, saturation: 1, contrast: 1, params });
+
+describe('customEffectDef for a code effect', () => {
+  it('turns its params into sliders, labeled as declared', () => {
+    const def = customEffectDef(entry(codeRecipe([
+      { name: 'u_aHue', label: 'Color A', min: 0, max: 1, def: 0.2 },
+      { name: 'u_width', label: 'Width', min: 0.05, max: 1, def: 0.3 },
+    ])), t);
+    expect(def.params).toEqual([{ name: 'u_aHue', label: 'Color A' }, { name: 'u_width', label: 'Width' }]);
+    expect(def.sensors).toBeUndefined();
+    expect(def.audio).toBe(true);
+  });
+
+  it('shows no sliders for a malformed code recipe, never a block-knob guess', () => {
+    const bad = { ...codeRecipe([{ name: 'time', label: 'x', min: 0, max: 1, def: 0 }]), blocks: [{ uid: 'b1', type: 'wipe' }], knobs: [{ uid: 'b1', key: 'speed' }] };
+    expect(customEffectDef(entry(bad), t).params).toEqual([]);
+  });
+});
+
+describe('studioTargetId', () => {
+  it('passes a Studio effect id, and sends a code effect or nothing to the Studio default', async () => {
+    vi.resetModules();
+    vi.doMock('./service', () => ({
+      fetchService: async () => [
+        { id: 'fx1', name: 'a', recipe: JSON.stringify({ v: 1, blocks: [], speed: 50, hue: 0, saturation: 1, contrast: 1 }), updatedAt: 1, audio: false },
+        { id: 'wmx', name: 'b', recipe: JSON.stringify(codeRecipe([])), updatedAt: 1, audio: false },
+      ],
+      deleteService: async () => null,
+      authFetchWithStatus: async () => ({ status: 0, response: null }),
+    }));
+    const { refreshCustomEffects, studioTargetId, isCodeEffectId } = await import('./customEffects');
+    await refreshCustomEffects();
+    expect(studioTargetId('fx1')).toBe('fx1');
+    expect(studioTargetId('wmx')).toBeNull();
+    expect(studioTargetId(null)).toBeNull();
+    expect(studioTargetId(undefined)).toBeNull();
+    expect(isCodeEffectId('wmx')).toBe(true);
+    expect(isCodeEffectId('nope')).toBe(false);
+    vi.doUnmock('./service');
+  });
+});

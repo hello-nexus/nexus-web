@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { authFetchWithStatus, deleteService, fetchService } from './service';
 import type { EffectDef } from '../types/lighting';
+import { isCodeKind, parseCodeRecipe } from '../lib/codeRecipe';
 
 export const CUSTOM_EFFECT_PREFIX = 'custom:';
 
@@ -95,6 +96,22 @@ export function useCustomEffects(enabled = true): CustomEffectEntry[] {
   return list;
 }
 
+/** Whether the saved effect `id` is a code effect (written by Wingman), by its stored recipe alone. */
+export function isCodeEffectId(id: string): boolean {
+  const entry = snapshot.find(e => e.id === id);
+  if (!entry) return false;
+  try {
+    return isCodeKind(JSON.parse(entry.recipe));
+  } catch {
+    return false;
+  }
+}
+
+/** `id` for the Studio to open, or null (the Studio's own default pick) when it names a code effect, which the Studio never opens. */
+export function studioTargetId(id: string | null | undefined): string | null {
+  return id && !isCodeEffectId(id) ? id : null;
+}
+
 interface RecipeShape {
   blocks?: { uid?: unknown; type?: unknown; mods?: Record<string, { source?: unknown }> }[];
   knobs?: { uid?: unknown; key?: unknown }[];
@@ -115,6 +132,11 @@ export function customEffectDef(entry: CustomEffectEntry, t: (key: string) => st
     shape = JSON.parse(entry.recipe) as RecipeShape;
   } catch {
     /* unreadable recipe: no knobs */
+  }
+  // A code effect's sliders are the params its recipe declares; it has no blocks or knobs.
+  if (isCodeKind(shape)) {
+    const code = parseCodeRecipe(shape);
+    return { key: customEffectKey(entry.id), labelKey: '', params: (code?.params ?? []).map(p => ({ name: p.name, label: p.label })), audio: entry.audio };
   }
   const types = new Map((shape.blocks ?? []).map(b => [b.uid, b.type]));
   const params = (shape.knobs ?? [])

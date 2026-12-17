@@ -43,6 +43,86 @@ describe('studioLibrary', () => {
     expect(lib.getSavedEffects().map(e => e.id)).toEqual(['ok']);
   });
 
+  describe('code effects', () => {
+    const code = () => ({ v: 1, kind: 'code', speed: 50, hue: 0, saturation: 1, contrast: 1, params: [{ name: 'u_aHue', label: 'Color', min: 0, max: 1, def: 0.4 }] });
+
+    it('lists a code effect beside the Studio ones, flagged, with no Marketplace link', async () => {
+      list = [
+        { id: 'fxa', name: 'studio', recipe: JSON.stringify(recipe()), updatedAt: 1, audio: false },
+        { id: 'wmbeacon1', name: 'beacon', recipe: JSON.stringify(code()), updatedAt: 2, audio: false },
+      ];
+      const lib = await fresh();
+      const all = lib.getSavedEffects();
+      expect(all.map(e => [e.id, lib.isCodeEffect(e)])).toEqual([['fxa', false], ['wmbeacon1', true]]);
+      expect(all[1]).toMatchObject({ marketId: null, marketAuthor: null, downloaded: null });
+    });
+
+    it('keeps code effects out of what the Studio can open', async () => {
+      list = [
+        { id: 'fxa', name: 'studio', recipe: JSON.stringify(recipe()), updatedAt: 1, audio: false },
+        { id: 'wmbeacon1', name: 'beacon', recipe: JSON.stringify(code()), updatedAt: 2, audio: false },
+      ];
+      const lib = await fresh();
+      expect(lib.getStudioEffects().map(e => e.id)).toEqual(['fxa']);
+    });
+
+    it('skips a malformed code recipe without taking the list down', async () => {
+      list = [
+        { id: 'wmbad1', name: 'bad', recipe: JSON.stringify({ ...code(), params: [{ name: 'time', label: 'x', min: 0, max: 1, def: 0 }] }), updatedAt: 1, audio: false },
+        { id: 'wmbad2', name: 'bad2', recipe: JSON.stringify({ ...code(), params: new Array(50).fill(code().params[0]) }), updatedAt: 1, audio: false },
+        { id: 'fxa', name: 'studio', recipe: JSON.stringify(recipe()), updatedAt: 1, audio: false },
+      ];
+      const lib = await fresh();
+      expect(lib.getSavedEffects().map(e => e.id)).toEqual(['fxa']);
+    });
+
+    it('never lets a code recipe through the Marketplace parse or the block-recipe check', async () => {
+      const lib = await fresh();
+      expect(lib.parseMarketRecipe(code())).toBeNull();
+      expect(lib.parseMarketRecipe({ ...code(), blocks: recipe().blocks })).toBeNull();
+      expect(lib.isRecipe(code())).toBe(false);
+    });
+  });
+
+  // The saved-effect format is shared with the Marketplace, so what parsed before must parse to the same thing now.
+  describe('existing recipes parse as before', () => {
+    it('keeps every shipped starter exactly as stored, with no code fields added', async () => {
+      const { STUDIO_STARTERS } = await import('./studioRecipes');
+      const lib = await fresh();
+      const built = STUDIO_STARTERS.map(s => s.build());
+      list = built.map((r, i) => ({ id: `fx${i}`, name: `s${i}`, recipe: JSON.stringify(r), updatedAt: 1, audio: false }));
+      const saved = lib.getSavedEffects();
+      expect(saved).toHaveLength(STUDIO_STARTERS.length);
+      saved.forEach((e, i) => {
+        expect(lib.isCodeEffect(e)).toBe(false);
+        expect(e.recipe).toEqual(JSON.parse(JSON.stringify(built[i])));
+        expect(e.recipe).not.toHaveProperty('kind');
+      });
+    });
+
+    it('parses Marketplace recipes the same: clamped bases, only real knobs', async () => {
+      const lib = await fresh();
+      const r = recipe();
+      const uid = r.blocks[0].uid;
+      const market = { ...r, speed: 500, hue: 3, saturation: -2, contrast: 9, colorize: 4, knobs: [{ uid, key: 'scale' }, { uid, key: 'nope' }] };
+      expect(lib.parseMarketRecipe(market)).toEqual({ ...r, speed: 100, hue: 1, saturation: 0, contrast: 2, colorize: 1, knobs: [{ uid, key: 'scale' }] });
+      expect(lib.parseMarketRecipe(r)).toEqual({ ...r, knobs: undefined });
+    });
+
+    it('lists Marketplace entries with their link fields and a legacy migrated one as a Studio effect', async () => {
+      const r = recipe();
+      list = [
+        { id: 'fxm', name: 'market', recipe: JSON.stringify(r), updatedAt: 3, audio: false, marketId: 'L1', marketAuthor: 'Someone', downloaded: true } as never,
+        { id: 'fxold', name: 'old', recipe: JSON.stringify(r), updatedAt: 1, audio: false },
+      ];
+      const lib = await fresh();
+      expect(lib.getSavedEffects()).toEqual([
+        { id: 'fxm', name: 'market', recipe: r, updatedAt: 3, marketId: 'L1', marketAuthor: 'Someone', downloaded: true },
+        { id: 'fxold', name: 'old', recipe: r, updatedAt: 1, marketId: null, marketAuthor: null, downloaded: null },
+      ]);
+    });
+  });
+
   it('saves the baked shader and reports the service error', async () => {
     put.mockResolvedValueOnce({ error: 'fragment: 0:12 syntax error' });
     const lib = await fresh();

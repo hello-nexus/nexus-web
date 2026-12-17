@@ -27,7 +27,7 @@ import { PreviewSensorFeed } from '../../../panel/widgets/lighting/studio/Previe
 import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { formatNumber } from '../../../lib/units';
-import { copyName, isDownloaded, isMarketCopy, newEffectId, parseMarketRecipe, saveEffect, unlinkEffect, useSavedEffects } from '../../../panel/widgets/lighting/studio/studioLibrary';
+import { copyName, isDownloaded, isStudioEffect, isMarketCopy, newEffectId, parseMarketRecipe, saveEffect, unlinkEffect, useSavedEffects } from '../../../panel/widgets/lighting/studio/studioLibrary';
 import { compileStudio, recipeUsesSensors, type StudioRecipe } from '../../../panel/widgets/lighting/studio/studioCompiler';
 import storeStyles from './StorePage.module.scss';
 import styles from './EffectsMarket.module.scss';
@@ -344,7 +344,7 @@ function EffectDetail({ id, username, onBack, onCreator, onOpenListing, onNeedsS
       return;
     }
     // The author's own copies stop showing as published; a later publish lists them anew.
-    const errors = await Promise.all(saved.filter(s => s.marketId === id && !isDownloaded(s, username)).map(s => unlinkEffect(s)));
+    const errors = await Promise.all(saved.filter(isStudioEffect).filter(s => s.marketId === id && !isDownloaded(s, username)).map(s => unlinkEffect(s)));
     if (errors.some(Boolean)) setUnpublishFailed(true);
     else onBack();
   };

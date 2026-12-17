@@ -15,3 +15,11 @@ describe('EffectCard edit hint reveal', () => {
     expect(css).not.toMatch(/@media[^{]*(hover|pointer)/);
   });
 });
+
+describe('EffectCard edit button', () => {
+  it('sits at the top left, opposite the delete X, and reveals with the same hover and focus rule', () => {
+    expect(css).toMatch(/\.editBtnSlot\s*{[^}]*left:/);
+    expect(css).toContain(".card:hover [data-card-delete='hover']");
+    expect(css).toContain(".card:focus-within [data-card-delete='hover']");
+  });
+});

@@ -23,6 +23,7 @@ let deleteNeighbor: string | null = null;
 vi.mock('./CustomEffectsGrid', () => ({
   CustomEffectsGrid: ({ effect, onCreate, onDeleted }: { effect: string | null; onCreate: () => void; onDeleted: (id: string, next: string | null) => void }) => (
     <>
+      <span data-testid="current-effect">{effect ?? ''}</span>
       <button type="button" onClick={onCreate}>create-tile</button>
       <button type="button" onClick={() => onDeleted((effect ?? '').slice('custom:'.length), deleteNeighbor)}>delete-open</button>
     </>
@@ -37,6 +38,7 @@ vi.mock('../../../../api/customEffects', () => ({
   STUDIO_UID_RE: /^[a-z0-9]{1,24}$/,
   customEffectKey: (id: string) => `custom:${id}`,
   customEffectId: (key: string) => key.slice('custom:'.length),
+  studioTargetId: (id: string | null) => (id && !(savedEntries as { id: string; recipe: string }[]).some(e => e.id === id && e.recipe.includes('"kind":"code"')) ? id : null),
   getCustomEffects: () => savedEntries,
   useCustomEffects: () => savedEntries,
   refreshCustomEffects: async () => {},
@@ -75,6 +77,22 @@ describe('ShaderStudio publishing', () => {
     expect(put.mock.calls[1][0]).toBe(put.mock.calls[0][0]);
     expect(put.mock.calls[1][1]).toMatchObject({ name: 'Spin', marketId: 'L1', marketAuthor: 'alice' });
     clock.mockRestore();
+  });
+});
+
+describe('ShaderStudio and code effects', () => {
+  const studioRecipe = JSON.stringify({ v: 1, blocks: [{ uid: 'b1', type: 'plasma', params: {} }, { uid: 'b2', type: 'palette', params: {} }], speed: 50, hue: 0, saturation: 1, contrast: 1 });
+  const codeRecipe = JSON.stringify({ v: 1, kind: 'code', speed: 77, hue: 0, saturation: 1, contrast: 1, params: [] });
+
+  afterEach(() => { savedEntries = []; });
+
+  it('opens on a Studio effect, not on the code effect it was asked for, and never offers it', () => {
+    savedEntries = [
+      { id: 'fx1abc', name: 'mine', recipe: studioRecipe, updatedAt: 1, audio: false },
+      { id: 'wmbeacon', name: 'beacon', recipe: codeRecipe, updatedAt: 2, audio: false },
+    ];
+    render(<ShaderStudio open effectId="wmbeacon" onClose={() => {}} />);
+    expect(screen.getByTestId('current-effect').textContent).toBe('custom:fx1abc');
   });
 });
 

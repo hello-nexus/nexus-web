@@ -42,6 +42,19 @@ describe('EffectCard', () => {
     expect(hint.closest('[role="button"]')).not.toBeNull();
   });
 
+  it('renders an edit button only when given a handler, and clicking it does not select the card', () => {
+    const onClick = vi.fn();
+    const onEdit = vi.fn();
+    const { container, rerender } = render(<EffectCard label="a" thumbUrl={null} asDiv onClick={onClick} />);
+    expect(container.querySelector('[data-card-delete]')).toBeNull();
+    rerender(<EffectCard label="a" thumbUrl={null} asDiv onClick={onClick} onEdit={onEdit} editAriaLabel="Edit it" />);
+    const button = container.querySelector('button[aria-label="Edit it"]')!;
+    expect(button.getAttribute('data-card-delete')).toBe('hover');
+    fireEvent.click(button);
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
   it('drops an image that fails to load for the plain tile, and shows the next one', () => {
     const { container, rerender } = render(<EffectCard label="Glitch Garden" thumbUrl="blob:gone" onClick={() => {}} />);
     fireEvent.error(container.querySelector('img')!);

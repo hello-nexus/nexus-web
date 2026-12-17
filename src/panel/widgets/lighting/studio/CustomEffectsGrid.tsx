@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CopyPlus, Plus, Store } from 'lucide-react';
 import { HoverTooltip } from '../../../../components/common/HoverTooltip/HoverTooltip';
 import { EffectCard } from '../../../../components/common/EffectCard/EffectCard';
@@ -9,7 +9,7 @@ import { useEffectThumbnail } from '../../../../hooks/useEffectThumbnail';
 import { useTranslation } from '../../../../lib/i18n';
 import { matchesAllWords } from '../../../../search/match';
 import { renderRecipeStill } from './recipePreview';
-import { deleteEffect, isDownloaded, isMarketCopy, migrateLegacyEffects, useSavedEffects, type SavedEffect } from './studioLibrary';
+import { deleteEffect, isDownloaded, isMarketCopy, isCodeEffect, migrateLegacyEffects, useSavedEffects, type SavedEffect } from './studioLibrary';
 import type { StudioRecipe } from './studioCompiler';
 import pageStyles from '../LightingPage.module.scss';
 import styles from './ShaderStudio.module.scss';
@@ -46,7 +46,15 @@ function useRecipeStill(recipe: StudioRecipe | null): string | null {
   return recipe ? url : null;
 }
 
-function CustomEffectCell({ effect, active, published, copiedFrom, draft, gpuAvailable, onSelect, onDelete }: {
+/** Which saved effects a grid lists: the Studio's own, Wingman's code effects, or all of them (the Lighting page's Custom category). */
+export type EffectKind = 'all' | 'studio' | 'code';
+
+function useListedEffects(kind: EffectKind): SavedEffect[] {
+  const saved = useSavedEffects();
+  return useMemo(() => (kind === 'all' ? saved : saved.filter(s => isCodeEffect(s) === (kind === 'code'))), [saved, kind]);
+}
+
+function CustomEffectCell({ effect, active, published, copiedFrom, draft, gpuAvailable, onSelect, onDelete, onEdit }: {
   effect: SavedEffect;
   active: boolean;
   /** The user's own effect, listed in the Marketplace. */
@@ -58,6 +66,8 @@ function CustomEffectCell({ effect, active, published, copiedFrom, draft, gpuAva
   gpuAvailable: boolean;
   onSelect: () => void;
   onDelete: () => void;
+  /** Present when this tile offers an edit button: the Studio for a Studio effect, Wingman for a code effect. */
+  onEdit?: () => void;
 }) {
   const { t } = useTranslation();
   const key = customEffectKey(effect.id);
@@ -75,6 +85,8 @@ function CustomEffectCell({ effect, active, published, copiedFrom, draft, gpuAva
       onClick={onSelect}
       onDelete={onDelete}
       deleteAriaLabel={t('lighting.studio.delete')}
+      onEdit={onEdit}
+      editAriaLabel={t(isCodeEffect(effect) ? 'lighting.effects.editWithWingman' : 'lighting.effects.editInStudio')}
       cornerBadge={published ? (
         <HoverTooltip body={t('lighting.studio.publishedBadge')} side="top">
           <span className={styles.publishedBadge} data-testid="effect-published-badge"><Store aria-hidden={true} /></span>
@@ -99,7 +111,7 @@ function NewDraftCell({ recipe, label }: { recipe: StudioRecipe; label: string }
  * it leads with a create tile; with `draft`, the edited effect's tile shows the
  * unsaved recipe.
  */
-export function SavedEffectSections({ effect, query, username, gpuAvailable = true, draft, flat, onSelect, onCreate, onDeleted }: {
+export function SavedEffectSections({ effect, query, username, gpuAvailable = true, draft, flat, kind = 'all', onSelect, onCreate, onDeleted, onEditStudio, onEditCode }: {
   /** Running effect key, highlighted when it is one of these. */
   effect: string | null;
   query: string;
@@ -109,13 +121,18 @@ export function SavedEffectSections({ effect, query, username, gpuAvailable = tr
   draft?: StudioDraft | null;
   /** One grid with no section header. */
   flat?: boolean;
+  kind?: EffectKind;
   onSelect: (key: string) => void;
   onCreate?: () => void;
   /** After an effect was deleted from this grid, with the effect listed after it (before it when it was last). */
   onDeleted?: (id: string, nextId: string | null) => void;
+  /** Gives each Studio effect an edit button that opens it in the Studio. */
+  onEditStudio?: (id: string) => void;
+  /** Gives each code effect an edit button; the host passes it only where Wingman exists. */
+  onEditCode?: (effect: { name: string }) => void;
 }) {
   const { t } = useTranslation();
-  const saved = useSavedEffects();
+  const saved = useListedEffects(kind);
   const [collapsed, setCollapsed] = useState<ReadonlySet<Section>>(() => new Set());
   const [pendingDelete, setPendingDelete] = useState<SavedEffect | null>(null);
 
@@ -155,6 +172,7 @@ export function SavedEffectSections({ effect, query, username, gpuAvailable = tr
           gpuAvailable={gpuAvailable}
           onSelect={() => onSelect(customEffectKey(item.id))}
           onDelete={() => setPendingDelete(item)}
+          onEdit={isCodeEffect(item) ? (onEditCode && (() => onEditCode(item))) : (onEditStudio && (() => onEditStudio(item.id)))}
         />
       ))}
     </div>
@@ -198,7 +216,7 @@ export function SavedEffectSections({ effect, query, username, gpuAvailable = tr
 /** The Studio's My effects: every saved effect in one headerless grid, in its own scroller, with a create tile. */
 export function CustomEffectsGrid({ query, ...rest }: Parameters<typeof SavedEffectSections>[0] & { onCreate: () => void }) {
   const { t } = useTranslation();
-  const saved = useSavedEffects();
+  const saved = useListedEffects(rest.kind ?? 'all');
   const none = query.trim() !== '' && saved.length > 0 && !saved.some(s => matchesAllWords(query, [s.name]));
   return (
     <div className={pageStyles.animateGridWrap}>

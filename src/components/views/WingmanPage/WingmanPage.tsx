@@ -47,6 +47,7 @@ import { requestScanIntent } from './scan/scanViewMemory';
 import type { HomeExampleGroup } from './homeSummary';
 import { useRefreshOnBillingChange, useWingmanCloud } from '../../../hooks/useWingmanCloud';
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
+import { subscribeWingmanPrefill, takeWingmanPrefill } from '../../../lib/wingmanPrefill';
 import { LOCAL_PROVIDER_IDS } from './premiumProvider';
 import { WINGMAN_CLOUD_FEATURE } from './wingmanCloud';
 import { useWingmanProArrival } from './useWingmanProArrival';
@@ -165,6 +166,21 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     if (key === 'chat' || key === 'widgets') setTab(key);
     onTabChange?.(key);
   };
+  // Text another page asked the chat to open with: it lands in the chat box unsent, and the cursor goes to its end.
+  const [prefillTick, setPrefillTick] = useState(0);
+  useEffect(() => {
+    const apply = () => {
+      const text = takeWingmanPrefill();
+      if (text === null) return;
+      setScanOpen(false);
+      setLeftHome(true);
+      setTab('chat');
+      setDrafts((cur) => ({ ...cur, chat: text }));
+      setPrefillTick(n => n + 1);
+    };
+    apply();
+    return subscribeWingmanPrefill(apply);
+  }, []);
   const tabsSlot = usePageTabsSlot();
   const fullscreen = useIsFullscreen();
   // A cancel is on its way; the Stop button holds until the ask returns its stopped exchange.
@@ -439,6 +455,16 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   useEffect(() => {
     if (focusRequest > 0 && !interactionBlocked && !showSetup) inputWrapRef.current?.querySelector('input')?.focus();
   }, [focusRequest, interactionBlocked, showSetup]);
+
+  const prefillPlaced = useRef(0);
+  useEffect(() => {
+    if (prefillTick === prefillPlaced.current || interactionBlocked || showSetup) return;
+    const input = inputWrapRef.current?.querySelector('input');
+    if (!input) return;
+    prefillPlaced.current = prefillTick;
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }, [prefillTick, interactionBlocked, showSetup]);
 
   // Choosing Local turns everything on: master, every permission, and the local provider.
   const chooseLocal = async (): Promise<boolean> => {

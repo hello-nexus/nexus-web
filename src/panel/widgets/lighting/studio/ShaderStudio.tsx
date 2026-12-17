@@ -33,7 +33,7 @@ import {
   type CompiledStudio, type StudioBlock, type StudioRecipe,
 } from './studioCompiler';
 import { STUDIO_STARTERS, mutateRecipe, randomRecipe } from './studioRecipes';
-import { EFFECT_NAME_MAX, getSavedEffects, isDownloaded, lastCreatedEffect, newEffectId, saveEffect, useSavedEffects, type MarketLink, type SavedEffect } from './studioLibrary';
+import { EFFECT_NAME_MAX, getStudioEffects, isDownloaded, lastCreatedEffect, newEffectId, saveEffect, useStudioEffects, type MarketLink, type SavedStudioEffect } from './studioLibrary';
 import { marketEffectUrl } from '../../../../lib/marketLinks';
 import { copyText } from '../../../../lib/clipboard';
 import { StarterPicker } from './StarterPicker';
@@ -41,6 +41,7 @@ import { StudioBlockCard } from './StudioBlockCard';
 import { StudioPreview } from './StudioPreview';
 import { useStudioAudio } from './syntheticAudio';
 import { GALLERY_FPS } from './recipePreview';
+import { studioTargetId } from '../../../../api/customEffects';
 import { CustomEffectsGrid } from './CustomEffectsGrid';
 import pageStyles from '../LightingPage.module.scss';
 import mapStyles from '../page/LedMapEditor.module.scss';
@@ -112,13 +113,14 @@ export function ShaderStudio({ open, effectId, username, gpuAvailable = true, on
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const saved = useSavedEffects();
+  const saved = useStudioEffects();
   const [initial] = useState(() => {
-    const list = getSavedEffects();
-    return effectId ? list.find(s => s.id === effectId) : lastCreatedEffect(list, username);
+    const list = getStudioEffects();
+    const target = studioTargetId(effectId);
+    return target ? list.find(s => s.id === target) : lastCreatedEffect(list, username);
   });
   // Opened before the list loaded: the default pick is made once it arrives, unless the user acted first.
-  const adoptOnLoad = useRef(!effectId && !customEffectsLoaded());
+  const adoptOnLoad = useRef(!studioTargetId(effectId) && !customEffectsLoaded());
   const [currentId, setCurrentId] = useState<string | null>(initial?.id ?? null);
   const [recipe, setRecipe] = useState<StudioRecipe>(() => {
     const existing = initial;
@@ -333,7 +335,7 @@ export function ShaderStudio({ open, effectId, username, gpuAvailable = true, on
   const saveCurrent = async (name: string, id: string): Promise<string | undefined> => {
     const trimmed = name.trim();
     const snapshot = recipe;
-    const previous = getSavedEffects().find(e => e.id === id)?.recipe;
+    const previous = getStudioEffects().find(e => e.id === id)?.recipe;
     const error = await saveEffect(id, trimmed, snapshot);
     if (error) return t('lighting.studio.saveFailed', { error });
     setCurrentId(id);
@@ -350,7 +352,7 @@ export function ShaderStudio({ open, effectId, username, gpuAvailable = true, on
     const id = publishIdRef.current ?? currentId ?? newEffectId();
     publishIdRef.current = id;
     const snapshot = recipe;
-    const previous = getSavedEffects().find(e => e.id === id)?.recipe;
+    const previous = getStudioEffects().find(e => e.id === id)?.recipe;
     const error = await saveEffect(id, name, snapshot, link);
     if (error) return t('lighting.studio.saveFailed', { error });
     setCurrentId(id);
@@ -378,7 +380,7 @@ export function ShaderStudio({ open, effectId, username, gpuAvailable = true, on
     setBaseline(JSON.stringify(pick.recipe));
   }, [saved, username, currentId]);
 
-  const openSaved = (s: SavedEffect) => {
+  const openSaved = (s: SavedStudioEffect) => {
     apply(structuredClone(s.recipe), true);
     setCurrentId(s.id);
     setBaseline(JSON.stringify(s.recipe));
@@ -390,7 +392,7 @@ export function ShaderStudio({ open, effectId, username, gpuAvailable = true, on
     setBaseline(JSON.stringify(starter));
   };
   const loadSaved = (id: string) => unlessDirty(() => {
-    const s = getSavedEffects().find(e => e.id === id);
+    const s = getStudioEffects().find(e => e.id === id);
     if (s) openSaved(s);
   });
 
@@ -400,7 +402,7 @@ export function ShaderStudio({ open, effectId, username, gpuAvailable = true, on
   // The open effect was deleted from My effects: open its neighbor, or a new effect when none is left.
   const forgetDeleted = (id: string, nextId: string | null) => {
     if (currentIdRef.current !== id) return;
-    const next = nextId ? getSavedEffects().find(e => e.id === nextId) : undefined;
+    const next = nextId ? getStudioEffects().find(e => e.id === nextId) : undefined;
     if (next) openSaved(next);
     else startNew();
   };
@@ -584,6 +586,7 @@ export function ShaderStudio({ open, effectId, username, gpuAvailable = true, on
                   />
                 </div>
                 <CustomEffectsGrid
+                  kind="studio"
                   effect={currentId ? customEffectKey(currentId) : null}
                   query={effectQuery}
                   username={username}
