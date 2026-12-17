@@ -3992,6 +3992,7 @@
   "lighting.pin.pinnedTo": "Pinned to {name}",
   "lighting.pin.tooltipBody": "Modes only change this device when it's selected. Click to unpin.",
   "lighting.pin.unpinDesc": "Follow lighting modes even when not selected",
+  "lighting.previewCompileFailed": "The preview can't run this effect's code: {error}",
   "lighting.renderGpu.auto": "Automatic",
   "lighting.renderGpu.confirmButton": "Restart now",
   "lighting.renderGpu.confirmMessage": "Changing the rendering device needs a restart to take effect. Restart Nexus now?",

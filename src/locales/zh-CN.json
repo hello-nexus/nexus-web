@@ -3992,6 +3992,7 @@
   "lighting.pin.pinnedTo": "已固定到 {name}",
   "lighting.pin.tooltipBody": "模式仅在选中此设备时才会更改它。点击取消固定。",
   "lighting.pin.unpinDesc": "未选中时也跟随灯效模式",
+  "lighting.previewCompileFailed": "预览无法运行此效果的代码：{error}",
   "lighting.renderGpu.auto": "自动",
   "lighting.renderGpu.confirmButton": "立即重启",
   "lighting.renderGpu.confirmMessage": "更改渲染设备需要重启才能生效。现在重启 Nexus 吗？",

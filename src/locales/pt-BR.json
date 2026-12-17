@@ -3992,6 +3992,7 @@
   "lighting.pin.pinnedTo": "Fixado em {name}",
   "lighting.pin.tooltipBody": "Os modos só alteram este dispositivo quando ele está selecionado. Clique para desafixar.",
   "lighting.pin.unpinDesc": "Seguir os modos de iluminação mesmo sem seleção",
+  "lighting.previewCompileFailed": "A pré-visualização não consegue executar o código deste efeito: {error}",
   "lighting.renderGpu.auto": "Automático",
   "lighting.renderGpu.confirmButton": "Reiniciar agora",
   "lighting.renderGpu.confirmMessage": "Alterar o dispositivo de renderização exige uma reinicialização para ter efeito. Reiniciar o Nexus agora?",

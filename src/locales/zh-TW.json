@@ -3992,6 +3992,7 @@
   "lighting.pin.pinnedTo": "已釘選到 {name}",
   "lighting.pin.tooltipBody": "模式僅在選取此裝置時才會變更它。點擊取消釘選。",
   "lighting.pin.unpinDesc": "未選取時也跟隨燈效模式",
+  "lighting.previewCompileFailed": "預覽無法執行此效果的程式碼：{error}",
   "lighting.renderGpu.auto": "自動",
   "lighting.renderGpu.confirmButton": "立即重新啟動",
   "lighting.renderGpu.confirmMessage": "變更算繪裝置需要重新啟動才會生效。要現在重新啟動 Nexus 嗎？",

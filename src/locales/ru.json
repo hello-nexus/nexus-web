@@ -4034,6 +4034,7 @@
   "lighting.pin.pinnedTo": "Закреплено: {name}",
   "lighting.pin.tooltipBody": "Режимы меняют это устройство только при выборе. Нажмите, чтобы открепить.",
   "lighting.pin.unpinDesc": "Следовать режимам подсветки, даже если не выбрано",
+  "lighting.previewCompileFailed": "Предпросмотр не может выполнить код этого эффекта: {error}",
   "lighting.renderGpu.auto": "Автоматически",
   "lighting.renderGpu.confirmButton": "Перезапустить",
   "lighting.renderGpu.confirmMessage": "Чтобы смена устройства рендеринга вступила в силу, нужен перезапуск. Перезапустить Nexus сейчас?",

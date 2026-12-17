@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useShaderRenderer } from '../../../../hooks/useShaderRenderer';
+import { useTranslation } from '../../../../lib/i18n';
+import { CanvasNoticeBar } from '../../../../components/common/CanvasNoticeBar';
 import { useShaderParams } from '../../../../hooks/useShaderParams';
 import { SensorSignalProvider } from '../../../../hooks/SensorSignalProvider';
 import { useAudioState } from '../../../../hooks/useAudioState';
@@ -66,11 +68,13 @@ function BackgroundEffectPreviewCanvas({ effect, template, effectState, audioRea
   const platform = useServicePlatform(audioShown);
   const showSource = platform === 'windows' && music.enabled;
   const audioOutput = useLightingAudioOutput(audioShown && showSource);
-  const { ready, error } = useShaderRenderer(canvasRef, fx, stateRef, audioRef, RENDER_OPTIONS);
+  const { t } = useTranslation();
+  const { ready, error, compileError } = useShaderRenderer(canvasRef, fx, stateRef, audioRef, RENDER_OPTIONS);
 
   return (
     <div className={styles.preview} data-ready={ready && !error ? 'true' : 'false'}>
       <canvas ref={canvasRef} className={styles.canvas} />
+      <CanvasNoticeBar visible={compileError != null} message={compileError ? t('lighting.previewCompileFailed', { error: compileError }) : ''} />
       {audioShown && (
         <MusicReactiveControl active={music.enabled} onToggle={music.toggle} output={showSource ? audioOutput : undefined} />
       )}

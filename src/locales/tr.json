@@ -3992,6 +3992,7 @@
   "lighting.pin.pinnedTo": "{name} öğesine sabitlendi",
   "lighting.pin.tooltipBody": "Modlar bu cihazı yalnızca seçiliyken değiştirir. Sabitlemeyi kaldırmak için tıklayın.",
   "lighting.pin.unpinDesc": "Seçili olmasa da aydınlatma modlarını izle",
+  "lighting.previewCompileFailed": "Önizleme bu efektin kodunu çalıştıramıyor: {error}",
   "lighting.renderGpu.auto": "Otomatik",
   "lighting.renderGpu.confirmButton": "Şimdi yeniden başlat",
   "lighting.renderGpu.confirmMessage": "İşleme aygıtını değiştirmek için yeniden başlatma gerekir. Nexus şimdi yeniden başlatılsın mı?",

@@ -49,7 +49,7 @@ export function FullscreenShader({
     onCloseRef.current = onClose;
   });
 
-  const { loading, error } = useShaderRenderer(canvasRef, effect, stateRef, audioRef, undefined, paused);
+  const { loading, error, compileError } = useShaderRenderer(canvasRef, effect, stateRef, audioRef, undefined, paused);
 
   const [closeVisible, setCloseVisible] = useState(false);
   const hideTimerRef = useRef(0);
@@ -94,7 +94,7 @@ export function FullscreenShader({
       <CanvasNoticeBar visible={notice != null} message={notice ? t(notice.key) : ''}
         tone={notice?.tone} />
       {loading && <div className={styles.overlay}>{t('lighting.fullscreen.loadingShader')}</div>}
-      {error && <div className={styles.overlay}>{error}</div>}
+      {error && <div className={styles.overlay}>{compileError ? t('lighting.previewCompileFailed', { error: compileError }) : error}</div>}
       <button type="button" aria-label={t('lighting.fullscreen.prevEffect')} className={`${styles.navZone} ${styles.navZoneLeft}`} onClick={onPrev}>
         <ChevronLeft className={styles.navArrow} strokeWidth={1.5} />
       </button>

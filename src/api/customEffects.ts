@@ -1,7 +1,7 @@
 // Custom (Shader Studio) effects stored by the service and run as `custom:<id>` effect keys.
 
 import { useEffect, useSyncExternalStore } from 'react';
-import { authFetchWithStatus, deleteService, fetchService } from './service';
+import { authFetchWithStatus, deleteService, fetchService, postService } from './service';
 import type { EffectDef } from '../types/lighting';
 import { isCodeKind, parseCodeRecipe } from '../lib/codeRecipe';
 
@@ -95,6 +95,25 @@ export async function renameCustomEffect(id: string, name: string): Promise<Rena
   }
   publish(snapshot.map(e => (e.id === id ? json : e)));
   return { entry: json };
+}
+
+const reportedPreviewErrors = new Set<string>();
+const MAX_REPORTED = 200;
+
+/** Tells the service the effect preview could not compile this effect's source, once per source, so Wingman can read it. */
+export function reportCustomEffectPreviewError(id: string, frag: string, error: string): void {
+  if (!error.trim()) return;
+  const key = `${id}:${frag.length}:${hashString(frag)}`;
+  if (reportedPreviewErrors.has(key)) return;
+  if (reportedPreviewErrors.size >= MAX_REPORTED) reportedPreviewErrors.clear();
+  reportedPreviewErrors.add(key);
+  void postService(`/lighting/custom-effects/${encodeURIComponent(id)}/preview-error`, { error, frag }).catch(() => null);
+}
+
+function hashString(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0;
+  return h;
 }
 
 /** False when the service did not confirm the delete; the entry then stays listed. */

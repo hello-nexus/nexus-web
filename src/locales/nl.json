@@ -3992,6 +3992,7 @@
   "lighting.pin.pinnedTo": "Vastgezet op {name}",
   "lighting.pin.tooltipBody": "Modi wijzigen dit apparaat alleen als het geselecteerd is. Klik om los te maken.",
   "lighting.pin.unpinDesc": "Verlichtingsmodi ook volgen zonder selectie",
+  "lighting.previewCompileFailed": "De voorvertoning kan de code van dit effect niet uitvoeren: {error}",
   "lighting.renderGpu.auto": "Automatisch",
   "lighting.renderGpu.confirmButton": "Nu opnieuw starten",
   "lighting.renderGpu.confirmMessage": "Het wijzigen van het renderapparaat vereist een herstart om van kracht te worden. Nexus nu herstarten?",

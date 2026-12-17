@@ -1,4 +1,4 @@
-import { toEs300 } from '../../../../lib/glslEs';
+import { compileEsFragment } from '../../../../lib/glslEs';
 import { sensorSweep, type SensorSignal, type SensorUniform } from '../../../../lib/sensorBinding';
 import { recipeUsesWheel } from '../../../../lib/studioWheel';
 import { compileStudio, type StudioRecipe } from './studioCompiler';
@@ -103,13 +103,13 @@ function compile(g: WebGL2RenderingContext, frag: string): Program | null {
     return s;
   };
   const vs = shader(g.VERTEX_SHADER, QUAD_VERT);
-  const fs = shader(g.FRAGMENT_SHADER, toEs300(frag));
+  const fs = compileEsFragment(g, frag).shader;
   const prog = g.createProgram()!;
   g.attachShader(prog, vs);
-  g.attachShader(prog, fs);
+  if (fs) g.attachShader(prog, fs);
   g.linkProgram(prog);
   g.deleteShader(vs);
-  g.deleteShader(fs);
+  if (fs) g.deleteShader(fs);
   let result: Program | null = null;
   if (g.getProgramParameter(prog, g.LINK_STATUS)) {
     const locs = new Map<string, WebGLUniformLocation>();

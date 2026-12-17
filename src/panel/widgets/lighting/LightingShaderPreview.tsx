@@ -27,8 +27,9 @@ export function LightingShaderPreview({ effect, state, gpuAvailable, gpuState, p
   }, [state]);
   const { sensors } = useShaderParams(effect);
   const sensorRef = useSensorSignal(sensors.length > 0);
-  const { ready, error } = useShaderRenderer(canvasRef, effect, stateRef, undefined, { sensorRef }, paused);
+  const { ready, error, compileError } = useShaderRenderer(canvasRef, effect, stateRef, undefined, { sensorRef }, paused);
   const notice = gpuNotice(gpuState, gpuAvailable);
+  const message = compileError ? t('lighting.previewCompileFailed', { error: compileError }) : notice ? t(notice.key) : '';
 
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
@@ -38,8 +39,8 @@ export function LightingShaderPreview({ effect, state, gpuAvailable, gpuState, p
         data-ready={ready && !error ? 'true' : 'false'}
         aria-hidden="true"
       />
-      <CanvasNoticeBar visible={notice != null} message={notice ? t(notice.key) : ''}
-        tone={notice?.tone} />
+      <CanvasNoticeBar visible={message !== ''} message={message}
+        tone={compileError ? 'fault' : notice?.tone} />
     </div>
   );
 }

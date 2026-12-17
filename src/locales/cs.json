@@ -4034,6 +4034,7 @@
   "lighting.pin.pinnedTo": "Připnuto k: {name}",
   "lighting.pin.tooltipBody": "Režimy toto zařízení mění, jen když je vybrané. Kliknutím odepnete.",
   "lighting.pin.unpinDesc": "Sledovat režimy osvětlení i bez výběru",
+  "lighting.previewCompileFailed": "Náhled nemůže spustit kód tohoto efektu: {error}",
   "lighting.renderGpu.auto": "Automaticky",
   "lighting.renderGpu.confirmButton": "Restartovat nyní",
   "lighting.renderGpu.confirmMessage": "Změna zařízení pro vykreslování se projeví až po restartu. Restartovat Nexus nyní?",

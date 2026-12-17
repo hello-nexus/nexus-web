@@ -1,7 +1,8 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { fetchShaderSource, onShaderSourceInvalidated } from '../api/lighting';
 import { createAdaptivePacer, pageFrameCap, panelDisplayHz } from '../lib/framePacer';
-import { toEs300 } from '../lib/glslEs';
+import { compileEsFragment, firstCompileError } from '../lib/glslEs';
+import { customEffectId, isCustomEffectKey, reportCustomEffectPreviewError } from '../api/customEffects';
 import { BASE_UNIFORM_NAMES, clampToSpec, resolveParamUniforms, type ShaderParamSpec } from '../lib/shaderParams';
 import { effectiveBinding, sensorSweep, smoothSensor, type SensorSignal, type SensorUniform } from '../lib/sensorBinding';
 import type { EffectState } from '../types/lighting';
@@ -68,7 +69,7 @@ export function useShaderRenderer(
   // true, so the preview freezes on the same frame the server-side lighting
   // engine freezes at instead of blanking or drifting.
   paused = false,
-): { ready: boolean; loading: boolean; error: string | null } {
+): { ready: boolean; loading: boolean; error: string | null; compileError: string | null } {
   const contextSensors = useContext(SensorSignalContext);
   const sensorSignal = options?.sensorRef ?? contextSensors;
   const glRef = useRef<WebGL2RenderingContext | null>(null);
@@ -105,6 +106,8 @@ export function useShaderRenderer(
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The first compiler error line when the effect's own code does not compile here.
+  const [compileError, setCompileError] = useState<string | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -152,6 +155,7 @@ export function useShaderRenderer(
       setReady(false);
       setLoading(false);
       setError(null);
+      setCompileError(null);
       compiledRef.current = null;
       return;
     }
@@ -160,6 +164,7 @@ export function useShaderRenderer(
     setReady(false);
     setLoading(true);
     setError(null);
+    setCompileError(null);
     cancelAnimationFrame(rafRef.current);
     const myEpoch = ++epochRef.current;
 
@@ -179,12 +184,13 @@ export function useShaderRenderer(
         setError(`vertex: ${gl.getShaderInfoLog(vs)}`);
         gl.deleteShader(vs); setLoading(false); return;
       }
-      const fs = gl.createShader(gl.FRAGMENT_SHADER)!;
-      gl.shaderSource(fs, toEs300(src.frag));
-      gl.compileShader(fs);
-      if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
-        setError(`fragment: ${gl.getShaderInfoLog(fs)}`);
-        gl.deleteShader(vs); gl.deleteShader(fs); setLoading(false); return;
+      const { shader: fs, log } = compileEsFragment(gl, src.frag);
+      if (!fs) {
+        const first = firstCompileError(log);
+        setError(`fragment: ${log}`);
+        setCompileError(first);
+        if (isCustomEffectKey(effect)) reportCustomEffectPreviewError(customEffectId(effect), src.frag, first);
+        gl.deleteShader(vs); setLoading(false); return;
       }
       const prog = gl.createProgram()!;
       gl.attachShader(prog, vs); gl.attachShader(prog, fs);
@@ -392,5 +398,5 @@ export function useShaderRenderer(
     });
   }, [effect, sourceRev, canvasRef, stateRef, options?.maxDevicePixelRatio, options?.maxFps, options?.screenSize, options?.visibleRef, options?.paletteRef, options?.audioTime, sensorSignal, options?.sensorSweep, audioRef]);
 
-  return { ready, loading, error };
+  return { ready, loading, error, compileError };
 }

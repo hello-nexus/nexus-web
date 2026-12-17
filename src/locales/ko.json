@@ -3992,6 +3992,7 @@
   "lighting.pin.pinnedTo": "{name}에 고정됨",
   "lighting.pin.tooltipBody": "모드는 이 기기가 선택된 경우에만 변경합니다. 클릭하여 고정 해제.",
   "lighting.pin.unpinDesc": "선택하지 않아도 조명 모드를 따름",
+  "lighting.previewCompileFailed": "미리보기에서 이 효과의 코드를 실행할 수 없습니다: {error}",
   "lighting.renderGpu.auto": "자동",
   "lighting.renderGpu.confirmButton": "지금 다시 시작",
   "lighting.renderGpu.confirmMessage": "렌더링 장치를 변경하려면 다시 시작해야 적용됩니다. 지금 Nexus를 다시 시작할까요?",

@@ -3992,6 +3992,7 @@
   "lighting.pin.pinnedTo": "{name} にピン留め中",
   "lighting.pin.tooltipBody": "モードは、選択中のときだけこのデバイスを変更します。クリックでピン留めを解除。",
   "lighting.pin.unpinDesc": "選択していなくてもライティングモードに従う",
+  "lighting.previewCompileFailed": "プレビューでこのエフェクトのコードを実行できません: {error}",
   "lighting.renderGpu.auto": "自動",
   "lighting.renderGpu.confirmButton": "今すぐ再起動",
   "lighting.renderGpu.confirmMessage": "レンダリングデバイスを変更するには再起動が必要です。今すぐ Nexus を再起動しますか？",

@@ -4034,6 +4034,7 @@
   "lighting.pin.pinnedTo": "Przypięto do: {name}",
   "lighting.pin.tooltipBody": "Tryby zmieniają to urządzenie tylko wtedy, gdy jest zaznaczone. Kliknij, aby odpiąć.",
   "lighting.pin.unpinDesc": "Podążaj za trybami oświetlenia także bez zaznaczenia",
+  "lighting.previewCompileFailed": "Podgląd nie może uruchomić kodu tego efektu: {error}",
   "lighting.renderGpu.auto": "Automatycznie",
   "lighting.renderGpu.confirmButton": "Uruchom ponownie",
   "lighting.renderGpu.confirmMessage": "Zmiana urządzenia renderującego wymaga ponownego uruchomienia, aby zaczęła obowiązywać. Uruchomić Nexus ponownie teraz?",

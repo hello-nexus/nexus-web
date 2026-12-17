@@ -3992,6 +3992,7 @@
   "lighting.pin.pinnedTo": "Fissât su {name}",
   "lighting.pin.tooltipBody": "Lis modalitâts a cambiin chest dispositîf dome se selezionât. Fâs clic par sfissâ.",
   "lighting.pin.unpinDesc": "Va daûr des modalitâts di iluminazion ancje cence selezion",
+  "lighting.previewCompileFailed": "La anteprime no pues eseguî il codiç di chest efiet: {error}",
   "lighting.renderGpu.auto": "Automatic",
   "lighting.renderGpu.confirmButton": "Torne invie cumò",
   "lighting.renderGpu.confirmMessage": "Cambiâ il dispositîf di rendering al à bisugne di un gnûf inviament par jessi aplicât. Tornâ a inviâ Nexus cumò?",

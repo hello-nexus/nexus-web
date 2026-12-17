@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useShaderRenderer } from '../../../../hooks/useShaderRenderer';
+import { useTranslation } from '../../../../lib/i18n';
 import type { AudioSnapshot } from '../../../../hooks/useAudioState';
 import type { EffectState } from '../../../../types/lighting';
 import { InlineError } from '../../../../components/common/InlineError/InlineError';
@@ -16,7 +17,8 @@ interface StudioPreviewProps {
 
 export function StudioPreview({ effectKey, stateRef, audioRef, className, maxFps }: StudioPreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const { error } = useShaderRenderer(canvasRef, effectKey, stateRef, audioRef, { maxFps, sensorSweep: true });
+  const { t } = useTranslation();
+  const { error, compileError } = useShaderRenderer(canvasRef, effectKey, stateRef, audioRef, { maxFps, sensorSweep: true });
   // Chromium caps live WebGL contexts per page and evicts the oldest (possibly the
   // lighting page's own canvas), so release this one on unmount instead of waiting
   // for GC. StrictMode and Fast Refresh re-run setup synchronously on the same
@@ -35,7 +37,7 @@ export function StudioPreview({ effectKey, stateRef, audioRef, className, maxFps
   return (
     <div className={`${styles.previewFrame} ${className ?? ''}`}>
       <canvas ref={canvasRef} className={styles.previewCanvas} />
-      {error && <InlineError className={styles.previewError}>{error}</InlineError>}
+      {error && <InlineError className={styles.previewError}>{compileError ? t('lighting.previewCompileFailed', { error: compileError }) : error}</InlineError>}
     </div>
   );
 }

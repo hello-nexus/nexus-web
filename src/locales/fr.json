@@ -3992,6 +3992,7 @@
   "lighting.pin.pinnedTo": "Épinglé sur {name}",
   "lighting.pin.tooltipBody": "Les modes ne modifient cet appareil que s'il est sélectionné. Cliquez pour désépingler.",
   "lighting.pin.unpinDesc": "Suivre les modes d'éclairage même sans sélection",
+  "lighting.previewCompileFailed": "L'aperçu ne peut pas exécuter le code de cet effet : {error}",
   "lighting.renderGpu.auto": "Automatique",
   "lighting.renderGpu.confirmButton": "Redémarrer maintenant",
   "lighting.renderGpu.confirmMessage": "Le changement du périphérique de rendu nécessite un redémarrage pour prendre effet. Redémarrer Nexus maintenant ?",

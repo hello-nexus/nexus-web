@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { customEffectDef, customEffectId, customEffectKey, isCustomEffectKey, type CustomEffectEntry } from './customEffects';
+import { customEffectDef, customEffectId, customEffectKey, isCustomEffectKey, reportCustomEffectPreviewError, type CustomEffectEntry } from './customEffects';
+import { postService } from './service';
+
+vi.mock('./service', async (orig) => ({ ...(await orig<typeof import('./service')>()), postService: vi.fn(() => Promise.resolve(null)) }));
 
 const t = (key: string) => key.split('.').pop()!;
 
@@ -188,5 +191,17 @@ describe('renameCustomEffect', () => {
 
     expect(await (await load(null)).mod.renameCustomEffect('wmx', 'n')).toEqual({ error: 'HTTP unreachable' });
     vi.doUnmock('./service');
+  });
+});
+
+describe('reportCustomEffectPreviewError', () => {
+  it('posts once per effect and source', () => {
+    vi.mocked(postService).mockClear();
+    reportCustomEffectPreviewError('fx9', 'src-a', 'bad');
+    reportCustomEffectPreviewError('fx9', 'src-a', 'bad');
+    reportCustomEffectPreviewError('fx9', 'src-b', 'bad');
+    reportCustomEffectPreviewError('fx9', 'src-c', '  ');
+    expect(postService).toHaveBeenCalledTimes(2);
+    expect(postService).toHaveBeenCalledWith('/lighting/custom-effects/fx9/preview-error', { error: 'bad', frag: 'src-a' });
   });
 });
