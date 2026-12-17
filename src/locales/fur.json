@@ -5222,6 +5222,8 @@
   "panel.settings.deck.pageSwitcher.nextPage": "Pagjine dopo",
   "panel.settings.deck.pageSwitcher.pagesTitle": "Pagjinis",
   "panel.settings.deck.pageSwitcher.prevPage": "Pagjine prime",
+  "panel.settings.deck.pageSwitcher.showNumbers": "Mostre i numars di pagjine",
+  "panel.settings.deck.pageSwitcher.showNumbersHint": "Al mostre il numar di pagjine su ogni tast.",
   "panel.settings.deck.panelPage.deleted": "Pagjine eliminade",
   "panel.settings.deck.panelPage.deletedHint": "Cheste pagjine e je stade eliminade. Sielç un'altre pagjine par ripristinâ chest tast.",
   "panel.settings.deck.panelPage.deletedOption": "Pagjine eliminade",
@@ -7382,7 +7384,5 @@
   "welcome.startWithOs.description": "Otimizât par sta in esecuzion come servizi in sotfont.",
   "welcome.startWithOs.label": "Invie cul to PC",
   "welcome.tagline": "Control unificât dal computer",
-  "welcome.title": "Benvignûts in Nexus",
-  "panel.settings.deck.pageSwitcher.showNumbers": "Mostre i numars di pagjine",
-  "panel.settings.deck.pageSwitcher.showNumbersHint": "Al mostre il numar di pagjine su ogni tast."
+  "welcome.title": "Benvignûts in Nexus"
 }

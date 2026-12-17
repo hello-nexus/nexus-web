@@ -5222,6 +5222,8 @@
   "panel.settings.deck.pageSwitcher.nextPage": "Sonraki sayfa",
   "panel.settings.deck.pageSwitcher.pagesTitle": "Sayfalar",
   "panel.settings.deck.pageSwitcher.prevPage": "Önceki sayfa",
+  "panel.settings.deck.pageSwitcher.showNumbers": "Sayfa numaralarını göster",
+  "panel.settings.deck.pageSwitcher.showNumbersHint": "Her tuşta sayfa numarasını gösterir.",
   "panel.settings.deck.panelPage.deleted": "Sayfa silindi",
   "panel.settings.deck.panelPage.deletedHint": "Bu sayfa silindi. Bu tuşu geri yüklemek için başka bir sayfa seçin.",
   "panel.settings.deck.panelPage.deletedOption": "Silinmiş sayfa",
@@ -7382,7 +7384,5 @@
   "welcome.startWithOs.description": "Arka planda hizmet olarak çalışacak şekilde optimize edilmiştir.",
   "welcome.startWithOs.label": "Bilgisayarınızla başlat",
   "welcome.tagline": "Birleşik bilgisayar kontrolü",
-  "welcome.title": "Nexus'a hoş geldiniz",
-  "panel.settings.deck.pageSwitcher.showNumbers": "Sayfa numaralarını göster",
-  "panel.settings.deck.pageSwitcher.showNumbersHint": "Her tuşta sayfa numarasını gösterir."
+  "welcome.title": "Nexus'a hoş geldiniz"
 }

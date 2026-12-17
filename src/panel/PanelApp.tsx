@@ -2005,7 +2005,7 @@ export function PanelContent({
   const stepPanelPage = useCallback((delta: 1 | -1) => {
     const maxRealIdx = Math.max(0, paginatedLayout.pages.length - 1);
     const nextIdx = activePageIndex > maxRealIdx
-      ? (delta < 0 ? maxRealIdx : maxRealIdx)
+      ? maxRealIdx
       : Math.max(0, Math.min(maxRealIdx, activePageIndex + delta));
     handlePageChange(nextIdx);
   }, [activePageIndex, handlePageChange, paginatedLayout.pages.length]);
@@ -2026,6 +2026,7 @@ export function PanelContent({
     if (newIdx >= 0 && newIdx !== activePageIndex) setActivePageIndex(newIdx);
   }, [activePageIdForContext, activePageIndex, paginatedLayout, setActivePageIndex, setLayout]);
 
+  const hasPages = !(embedded && surface === 'desktop') && surfaceAllowsPages(surface, deviceTouch, displayBound, genericDisplay);
   const panelPagesValue = useMemo<PanelPagesContextValue>(() => ({
     deviceId: deviceId ?? null,
     pages: paginatedLayout.pages,
@@ -2528,7 +2529,7 @@ export function PanelContent({
     <PanelImmersiveOpenProvider value={immersiveWidgetId !== null}>
     <PanelOpenWidgetProvider value={cellTapAction}>
     <PanelGaugeGradientProvider value={gaugeGradientValue}>
-    <PanelPagesProvider value={panelPagesValue}>
+    <PanelPagesProvider value={hasPages ? panelPagesValue : null}>
     <DeckInstanceProvider value={editingDeckInstanceId ? { instanceId: editingDeckInstanceId, value: sharedDeckInstance } : null}>
     <DndContext
       sensors={sensors}

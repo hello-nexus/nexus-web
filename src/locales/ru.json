@@ -5272,6 +5272,8 @@
   "panel.settings.deck.pageSwitcher.nextPage": "Следующая страница",
   "panel.settings.deck.pageSwitcher.pagesTitle": "Страницы",
   "panel.settings.deck.pageSwitcher.prevPage": "Предыдущая страница",
+  "panel.settings.deck.pageSwitcher.showNumbers": "Показывать номера страниц",
+  "panel.settings.deck.pageSwitcher.showNumbersHint": "Отображает номер страницы на каждой кнопке.",
   "panel.settings.deck.panelPage.deleted": "Страница удалена",
   "panel.settings.deck.panelPage.deletedHint": "Эта страница была удалена. Выберите другую страницу, чтобы восстановить клавишу.",
   "panel.settings.deck.panelPage.deletedOption": "Удалённая страница",
@@ -7439,7 +7441,5 @@
   "welcome.startWithOs.description": "Оптимизировано для работы в фоновом режиме как служба.",
   "welcome.startWithOs.label": "Запускать вместе с ПК",
   "welcome.tagline": "Единое управление компьютером",
-  "welcome.title": "Добро пожаловать в Nexus",
-  "panel.settings.deck.pageSwitcher.showNumbers": "Показывать номера страниц",
-  "panel.settings.deck.pageSwitcher.showNumbersHint": "Отображает номер страницы на каждой кнопке."
+  "welcome.title": "Добро пожаловать в Nexus"
 }

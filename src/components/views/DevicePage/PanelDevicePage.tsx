@@ -811,7 +811,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       // Per-panel persisted settings (promoted monitors).
       setRecordReserve(match?.reserveMonitor ?? true);
       setRecordAlwaysOnTop(match?.alwaysOnTop ?? true);
-      setRecordWidgetsLocked(resolveWidgetsLocked(match?.widgetsLocked, match?.layout?.pages.flatMap(p => p.widgets) ?? []));
+      setRecordWidgetsLocked(resolveWidgetsLocked(match?.widgetsLocked, match?.layout ? allLayoutWidgets(match.layout) : []));
       setRecordAutoOrient(match?.autoOrient ?? true);
       setRecordKeepCursorOff(match?.keepCursorOff ?? false);
       setRecordRestricted(match?.restrictedMode ?? false);
@@ -1836,7 +1836,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
               strip panels stack instead: options above, canvas docked below. */}
           <div className={styles.leftPane}>
             {configuringWidget ? (
-              <PanelPagesProvider value={panelPagesValue}>
+              <PanelPagesProvider value={pagesAllowed ? panelPagesValue : null}>
               <PanelGaugeGradientProvider value={gaugeGradientValue}>
               <InlineWidgetSettings
                 key={configuringWidget.id}

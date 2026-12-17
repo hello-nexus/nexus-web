@@ -5222,6 +5222,8 @@
   "panel.settings.deck.pageSwitcher.nextPage": "下一页",
   "panel.settings.deck.pageSwitcher.pagesTitle": "页面",
   "panel.settings.deck.pageSwitcher.prevPage": "上一页",
+  "panel.settings.deck.pageSwitcher.showNumbers": "显示页码",
+  "panel.settings.deck.pageSwitcher.showNumbersHint": "在每个按键上显示页码。",
   "panel.settings.deck.panelPage.deleted": "页面已删除",
   "panel.settings.deck.panelPage.deletedHint": "此页面已被删除。请选择其他页面以恢复该按键。",
   "panel.settings.deck.panelPage.deletedOption": "已删除的页面",
@@ -7382,7 +7384,5 @@
   "welcome.startWithOs.description": "已针对后台服务运行进行优化。",
   "welcome.startWithOs.label": "随电脑启动",
   "welcome.tagline": "统一电脑控制",
-  "welcome.title": "欢迎使用 Nexus",
-  "panel.settings.deck.pageSwitcher.showNumbers": "显示页码",
-  "panel.settings.deck.pageSwitcher.showNumbersHint": "在每个按键上显示页码。"
+  "welcome.title": "欢迎使用 Nexus"
 }

@@ -6,7 +6,7 @@ import type { WidgetProps } from '../types';
 import { DeckGrid, type DeckSlotState } from './DeckGrid';
 import { innerGridForSize, fitToGrid, resolveViewSlots, padSlots, emptyDeck } from './deckLayout';
 import { useDeckInstance } from './useDeckInstance';
-import { executeDeckAction, hasDirectLaunchApp, isPrivilegedDeckAction } from './deckExecutor';
+import { executeDeckAction, hasDirectLaunchApp, withOwnPanel, isPrivilegedDeckAction } from './deckExecutor';
 import { ensureListedAppIds } from '../common/listedApps';
 import { useDeckLiveState } from './useDeckState';
 import { toggleBranchSlot, withPageIndicatorDisplay } from './deckIcons';
@@ -111,7 +111,7 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
     else { setInternalPage(next); setInternalFolder([]); }
   };
 
-  // In page-switcher mode, extra keys and their folders live on page 0 of pageSwitcherDeck.
+  // In page-switcher mode `page` counts switcher pages, not the preset's.
   const deckPageForSlots = showPageSwitcher ? 0 : page;
   const resolved = deck ? resolveViewSlots(deck, deckPageForSlots, folderPath, gridCount) : null;
   const inFolder = resolved != null && folderPath.length > 0;
@@ -191,6 +191,12 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
     dispatchFolder: readonly number[] = folderPath,
   ) => {
     if (restricted && !restrictedAllowsDeckAction(action)) return;
+    if (action.type === 'panelPage' && targetsOwnPanel(action) && panelPages) {
+      if (action.op === 'next') panelPages.stepPage(1);
+      else if (action.op === 'prev') panelPages.stepPage(-1);
+      else if (action.pageId && panelPages.pages.some(p => p.id === action.pageId)) panelPages.goToPageId(action.pageId);
+      return;
+    }
     if (hasDirectLaunchApp(action)) void ensureListedAppIds();
     if (deviceId && isPrivilegedDeckAction(action)) {
       const location = { deviceId, widgetId: widget.id, page: dispatchPage, folderPath: dispatchFolder, slot: i };
@@ -198,7 +204,7 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
       else void executeDeckAction(action, location);
       return;
     }
-    void executeDeckAction(action);
+    void executeDeckAction(deviceId ? withOwnPanel(action, deviceId) : action);
   };
 
   const runSlotPress = (slot: DeckSlot, i: number, pressPage: number, pressFolder: readonly number[]) => {
@@ -222,12 +228,6 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
       return;
     }
     if (a.type === 'pageIndicator') return;
-    if (a.type === 'panelPage' && targetsOwnPanel(a) && panelPages) {
-      if (a.op === 'next') panelPages.stepPage(1);
-      else if (a.op === 'prev') panelPages.stepPage(-1);
-      else if (a.pageId && panelPages.pages.some(p => p.id === a.pageId)) panelPages.goToPageId(a.pageId);
-      return;
-    }
     dispatchAction(a, i, undefined, pressPage, pressFolder);
   };
 

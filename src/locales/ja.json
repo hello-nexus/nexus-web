@@ -5222,6 +5222,8 @@
   "panel.settings.deck.pageSwitcher.nextPage": "次のページ",
   "panel.settings.deck.pageSwitcher.pagesTitle": "ページ",
   "panel.settings.deck.pageSwitcher.prevPage": "前のページ",
+  "panel.settings.deck.pageSwitcher.showNumbers": "ページ番号を表示",
+  "panel.settings.deck.pageSwitcher.showNumbersHint": "各キーにページ番号を表示します。",
   "panel.settings.deck.panelPage.deleted": "ページが削除されました",
   "panel.settings.deck.panelPage.deletedHint": "このページは削除されました。別のページを選択してこのキーを復元してください。",
   "panel.settings.deck.panelPage.deletedOption": "削除されたページ",
@@ -7382,7 +7384,5 @@
   "welcome.startWithOs.description": "バックグラウンドサービスとして動作するように最適化されています。",
   "welcome.startWithOs.label": "PCと同時に起動",
   "welcome.tagline": "統合コンピューター制御",
-  "welcome.title": "Nexus へようこそ",
-  "panel.settings.deck.pageSwitcher.showNumbers": "ページ番号を表示",
-  "panel.settings.deck.pageSwitcher.showNumbersHint": "各キーにページ番号を表示します。"
+  "welcome.title": "Nexus へようこそ"
 }

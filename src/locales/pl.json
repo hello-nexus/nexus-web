@@ -5272,6 +5272,8 @@
   "panel.settings.deck.pageSwitcher.nextPage": "Następna strona",
   "panel.settings.deck.pageSwitcher.pagesTitle": "Strony",
   "panel.settings.deck.pageSwitcher.prevPage": "Poprzednia strona",
+  "panel.settings.deck.pageSwitcher.showNumbers": "Pokaż numery stron",
+  "panel.settings.deck.pageSwitcher.showNumbersHint": "Wyświetla numer strony na każdym przycisku.",
   "panel.settings.deck.panelPage.deleted": "Strona usunięta",
   "panel.settings.deck.panelPage.deletedHint": "Ta strona została usunięta. Wybierz inną stronę, aby przywrócić ten klawisz.",
   "panel.settings.deck.panelPage.deletedOption": "Usunięta strona",
@@ -7439,7 +7441,5 @@
   "welcome.startWithOs.description": "Zoptymalizowany do działania jako usługa w tle.",
   "welcome.startWithOs.label": "Uruchamiaj z komputerem",
   "welcome.tagline": "Ujednolicone sterowanie komputerem",
-  "welcome.title": "Witamy w Nexus",
-  "panel.settings.deck.pageSwitcher.showNumbers": "Pokaż numery stron",
-  "panel.settings.deck.pageSwitcher.showNumbersHint": "Wyświetla numer strony na każdym przycisku."
+  "welcome.title": "Witamy w Nexus"
 }

@@ -5272,6 +5272,8 @@
   "panel.settings.deck.pageSwitcher.nextPage": "Další stránka",
   "panel.settings.deck.pageSwitcher.pagesTitle": "Stránky",
   "panel.settings.deck.pageSwitcher.prevPage": "Předchozí stránka",
+  "panel.settings.deck.pageSwitcher.showNumbers": "Zobrazit čísla stránek",
+  "panel.settings.deck.pageSwitcher.showNumbersHint": "Zobrazí číslo stránky na každé klávese.",
   "panel.settings.deck.panelPage.deleted": "Stránka odstraněna",
   "panel.settings.deck.panelPage.deletedHint": "Tato stránka byla odstraněna. Vyberte jinou stránku pro obnovení této klávesy.",
   "panel.settings.deck.panelPage.deletedOption": "Odstraněná stránka",
@@ -7439,7 +7441,5 @@
   "welcome.startWithOs.description": "Optimalizováno pro běh jako služba na pozadí.",
   "welcome.startWithOs.label": "Spustit spolu s PC",
   "welcome.tagline": "Sjednocené ovládání počítače",
-  "welcome.title": "Vítejte v Nexusu",
-  "panel.settings.deck.pageSwitcher.showNumbers": "Zobrazit čísla stránek",
-  "panel.settings.deck.pageSwitcher.showNumbersHint": "Zobrazí číslo stránky na každé klávese."
+  "welcome.title": "Vítejte v Nexusu"
 }

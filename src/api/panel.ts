@@ -384,7 +384,7 @@ export const patchPanelDevice = (id: string, patch: PanelDevicePatch) =>
   postService<PanelDeviceRecord>(`/panel/devices/${encodeURIComponent(id)}`, patch).then(canonicalPanelRecord);
 
 export const switchPanelPage = (id: string, op: 'goto' | 'next' | 'prev', pageId?: string) =>
-  postService<PanelDeviceRecord>(`/panel/devices/${encodeURIComponent(id)}/page`, pageId ? { op, pageId } : { op }).then(canonicalPanelRecord);
+  postService<{ error: boolean; msg: string }>(`/panel/devices/${encodeURIComponent(id)}/page`, pageId ? { op, pageId } : { op });
 
 // Personalization reset: clears the record's layout/theme/widget state
 // (defaults reseed on the next read) and deletes its uploaded media.

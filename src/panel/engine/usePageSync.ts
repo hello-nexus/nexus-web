@@ -2,6 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PanelLayout } from '../types';
 import { BLANK_PAGE_ID } from './panelLayoutOps';
 
+/** Whether `next` holds the same pages as `prev` in another order. */
+function isReorder(prev: readonly string[], next: readonly string[]): boolean {
+  return prev.length === next.length && prev.some((id, i) => id !== next[i]) && prev.every(id => next.includes(id));
+}
+
 // Owns the active page index and keeps it in sync with layout.activePageId so
 // the device-page preview, the on-device panel, and sibling tabs track the same
 // page. Also exposes refs the dnd handlers + collision detector read without
@@ -51,14 +56,16 @@ export function usePageSync(params: {
   // writes the layout from it.
   const pageBootRef = useRef(false);
   const lastSeenPageIdRef = useRef<string | undefined>(undefined);
-  const lastPagesOrderRef = useRef<string>('');
+  const lastPageIdsRef = useRef<readonly string[]>([]);
+  const shownPageIdRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!loaded || pageDragging) return;
     const pages = paginatedLayout.pages;
     if (pages.length === 0) return;
-    const pagesOrder = pages.map(p => p.id).join(',');
-    const orderChanged = lastPagesOrderRef.current !== '' && lastPagesOrderRef.current !== pagesOrder;
-    lastPagesOrderRef.current = pagesOrder;
+    const ids = shownPageIds ?? pages.map(p => p.id);
+    const shownBefore = isReorder(lastPageIdsRef.current, ids) ? shownPageIdRef.current : undefined;
+    lastPageIdsRef.current = ids;
+    shownPageIdRef.current = ids[activePageIndex];
     // A stored blank page resolves to the last rendered page: the blank page
     // itself, or the last page where none renders.
     const indexOf = (id: string) => (id === BLANK_PAGE_ID
@@ -81,11 +88,12 @@ export function usePageSync(params: {
       }
       return;
     }
-    // Post-boot: honor a page change pushed from another client, or follow the
-    // active page id to its new index when pages were reordered underneath it.
-    const target = layout.activePageId;
-    if (!target || (target === lastSeenPageIdRef.current && !orderChanged)) return;
-    lastSeenPageIdRef.current = target;
+    // Post-boot: honor a page change pushed from another client. After a pure
+    // reorder keep the page on screen; activePageId lags behind it after a drag.
+    const pushed = layout.activePageId !== lastSeenPageIdRef.current ? layout.activePageId : undefined;
+    if (pushed) lastSeenPageIdRef.current = pushed;
+    const target = pushed ?? shownBefore;
+    if (!target) return;
     const idx = indexOf(target);
     if (idx >= 0 && idx !== activePageIndex) setActivePageIndex(idx);
   }, [loaded, kioskBehavior, paginatedLayout, layout, pageDragging, activePageIndex, setLayout, blankPageIndex, shownPageIds]);

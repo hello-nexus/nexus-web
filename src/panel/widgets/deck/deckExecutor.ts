@@ -29,6 +29,16 @@ export const PRIVILEGED_DECK_ACTION_TYPES: ReadonlySet<DeckActionType> = new Set
   'openFile', 'openFolder', 'hotkey', 'hotkeySwitch', 'text', 'playAudio',
 ]);
 
+/** `action` with every "Panel page" step that names no panel aimed at `deviceId`. */
+export function withOwnPanel(action: DeckAction, deviceId: string): DeckAction {
+  if (action.type === 'panelPage') return action.deviceId ? action : { ...action, deviceId };
+  if (action.type === 'sequence') {
+    return { ...action, steps: action.steps.map(step => ({ ...step, action: withOwnPanel(step.action, deviceId) })) };
+  }
+  if (action.type === 'toggle') return { ...action, on: withOwnPanel(action.on, deviceId), off: withOwnPanel(action.off, deviceId) };
+  return action;
+}
+
 /** True when `action` is, or contains, a launchApp with a direct-shaped id. */
 export function hasDirectLaunchApp(action: DeckAction): boolean {
   if (action.type === 'launchApp') return isDirectLaunchTarget(action.appId);

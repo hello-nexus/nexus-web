@@ -5222,6 +5222,8 @@
   "panel.settings.deck.pageSwitcher.nextPage": "Nächste Seite",
   "panel.settings.deck.pageSwitcher.pagesTitle": "Seiten",
   "panel.settings.deck.pageSwitcher.prevPage": "Vorherige Seite",
+  "panel.settings.deck.pageSwitcher.showNumbers": "Seitenzahlen anzeigen",
+  "panel.settings.deck.pageSwitcher.showNumbersHint": "Zeigt die Seitennummer auf jeder Taste an.",
   "panel.settings.deck.panelPage.deleted": "Seite gelöscht",
   "panel.settings.deck.panelPage.deletedHint": "Diese Seite wurde gelöscht. Wähle eine andere Seite, um diese Taste wiederherzustellen.",
   "panel.settings.deck.panelPage.deletedOption": "Gelöschte Seite",
@@ -7382,7 +7384,5 @@
   "welcome.startWithOs.description": "Für den Betrieb als Hintergrunddienst optimiert.",
   "welcome.startWithOs.label": "Mit deinem PC starten",
   "welcome.tagline": "Einheitliche Computersteuerung",
-  "welcome.title": "Willkommen bei Nexus",
-  "panel.settings.deck.pageSwitcher.showNumbers": "Seitenzahlen anzeigen",
-  "panel.settings.deck.pageSwitcher.showNumbersHint": "Zeigt die Seitennummer auf jeder Taste an."
+  "welcome.title": "Willkommen bei Nexus"
 }

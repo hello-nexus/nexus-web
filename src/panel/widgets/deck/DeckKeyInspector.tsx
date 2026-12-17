@@ -24,7 +24,7 @@ import { DesktopOnlyBadge } from '../../../components/common/DesktopOnlyBadge/De
 import { Notice } from '../../../components/common/Notice/Notice';
 import { fetchPanelDevices, type PanelDeviceRecord } from '../../../api/panel';
 import { usePanelPagesSafe } from '../../engine/PanelPagesContext';
-import { canEditFreeText, surfaceAllowsDock } from '../../types';
+import { canEditFreeText, isGenericDisplayPanel, surfaceAllowsDock } from '../../types';
 import type { PanelSurface } from '../../types';
 import { HotkeyInput } from './HotkeyInput';
 import { padSlots, gotoPageOptions } from './deckLayout';
@@ -537,6 +537,13 @@ function ActionFieldsBody({ action, onChange, allowed, surface, desktopEditor, p
   }
 }
 
+function panelRecordAllowsPages(record: PanelDeviceRecord): boolean {
+  const caps = record.capabilities;
+  if (!caps?.surface) return true;
+  const displayBound = !!record.displayId;
+  return surfaceAllowsDock(caps.surface, caps.touch, displayBound, isGenericDisplayPanel(caps.surface, caps.family, displayBound));
+}
+
 const PANEL_PAGE_OPS = ['goto', 'next', 'prev'] as const;
 
 function PanelPageFields({ action, onChange }: { action: Extract<DeckAction, { type: 'panelPage' }>; onChange: (a: DeckAction) => void }) {
@@ -544,7 +551,11 @@ function PanelPageFields({ action, onChange }: { action: Extract<DeckAction, { t
   const panelPages = usePanelPagesSafe();
   const { freezeSeed } = useContext(DeckEditContext);
   const useOwnPanel = panelPages !== null && (!action.deviceId || action.deviceId === panelPages.deviceId);
-  const [devices, setDevices] = useState<PanelDeviceRecord[]>([]);
+  const [records, setRecords] = useState<PanelDeviceRecord[]>([]);
+  const devices = useMemo(
+    () => records.filter(d => d.id === action.deviceId || (panelRecordAllowsPages(d) && (d.layout?.pages?.length ?? 0) > 1)),
+    [records, action.deviceId],
+  );
   const [devicesLoaded, setDevicesLoaded] = useState(false);
 
   useEffect(() => {
@@ -552,10 +563,7 @@ function PanelPageFields({ action, onChange }: { action: Extract<DeckAction, { t
     let cancelled = false;
     void fetchPanelDevices().then(res => {
       if (cancelled) return;
-      const eligible = (res?.devices ?? []).filter(d =>
-        (!d.capabilities?.surface || surfaceAllowsDock(d.capabilities.surface)) && (d.layout?.pages?.length ?? 0) > 0,
-      );
-      setDevices(eligible);
+      setRecords(res?.devices ?? []);
       setDevicesLoaded(true);
     });
     return () => { cancelled = true; };
@@ -569,14 +577,12 @@ function PanelPageFields({ action, onChange }: { action: Extract<DeckAction, { t
     }
   }, [freezeSeed, useOwnPanel, panelPages, action, onChange]);
 
-  // Seed first available panel (and its first page) when editing on a physical Stream Deck.
+  // Seed a fresh goto key only: one with a page or a step op and no panel was set up on a panel sharing this preset.
   useEffect(() => {
-    if (freezeSeed || useOwnPanel || !devicesLoaded || action.deviceId || devices.length === 0) return;
+    if (freezeSeed || useOwnPanel || !devicesLoaded || devices.length === 0) return;
+    if (action.op !== 'goto' || action.deviceId || action.pageId) return;
     const first = devices[0];
-    const firstPageId = first.layout?.pages?.[0]?.id;
-    onChange(action.op === 'goto'
-      ? { type: 'panelPage', op: 'goto', deviceId: first.id, pageId: firstPageId }
-      : { ...action, deviceId: first.id });
+    onChange({ type: 'panelPage', op: 'goto', deviceId: first.id, pageId: first.layout?.pages?.[0]?.id });
   }, [freezeSeed, useOwnPanel, devicesLoaded, action, devices, onChange]);
 
   const opSelect = (

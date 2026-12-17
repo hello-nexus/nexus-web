@@ -5222,6 +5222,8 @@
   "panel.settings.deck.pageSwitcher.nextPage": "Next page",
   "panel.settings.deck.pageSwitcher.pagesTitle": "Pages",
   "panel.settings.deck.pageSwitcher.prevPage": "Previous page",
+  "panel.settings.deck.pageSwitcher.showNumbers": "Show page numbers",
+  "panel.settings.deck.pageSwitcher.showNumbersHint": "Display the page number on each key.",
   "panel.settings.deck.panelPage.deleted": "Page deleted",
   "panel.settings.deck.panelPage.deletedHint": "This page was deleted. Choose another page to restore this key.",
   "panel.settings.deck.panelPage.deletedOption": "Deleted page",
@@ -7382,7 +7384,5 @@
   "welcome.startWithOs.description": "Optimized to run as a background service.",
   "welcome.startWithOs.label": "Start with your PC",
   "welcome.tagline": "Unified Computer Control",
-  "welcome.title": "Welcome to Nexus",
-  "panel.settings.deck.pageSwitcher.showNumbers": "Show page numbers",
-  "panel.settings.deck.pageSwitcher.showNumbersHint": "Display the page number on each key."
+  "welcome.title": "Welcome to Nexus"
 }

@@ -16,7 +16,7 @@ const PanelPagesContext = createContext<PanelPagesContextValue | null>(null);
 
 export const PanelPagesProvider = PanelPagesContext.Provider;
 
-/** Returns the enclosing panel's page state and controls, or null outside a multi-page panel. */
+/** Returns the enclosing panel's page state and controls, or null on a surface with a single page. */
 export function usePanelPagesSafe(): PanelPagesContextValue | null {
   return useContext(PanelPagesContext);
 }

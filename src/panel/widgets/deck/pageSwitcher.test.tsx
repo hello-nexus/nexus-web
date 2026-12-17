@@ -334,4 +334,41 @@ describe('DeckWidget custom panelPage action', () => {
     expect(ctx.goToPageId).not.toHaveBeenCalled();
     expect(executeDeckAction).toHaveBeenCalledWith(remoteAction);
   });
+
+  it('aims a page step inside a sequence at its own panel', () => {
+    mockCustomDeck([{ slots: [{ action: { type: 'sequence', steps: [
+      { action: { type: 'panelPage', op: 'goto', pageId: 'page-home' } },
+      { action: { type: 'panelPage', op: 'next', deviceId: 'other-panel' } },
+    ] } }] }], '4x1');
+    const { container } = render(
+      <PanelPagesProvider value={makePanelPagesContext()}>
+        <DeckWidget widget={deckWidget('4x1')} deviceId="panel-lmk100" />
+      </PanelPagesProvider>,
+    );
+
+    fireEvent.click(container.querySelector('[data-deck-slot-index="0"]')!);
+    expect(executeDeckAction).toHaveBeenCalledWith({ type: 'sequence', steps: [
+      { action: { type: 'panelPage', op: 'goto', pageId: 'page-home', deviceId: 'panel-lmk100' } },
+      { action: { type: 'panelPage', op: 'next', deviceId: 'other-panel' } },
+    ] });
+  });
+
+  it('switches its own panel from a toggle branch', () => {
+    mockCustomDeck([{ slots: [{ action: {
+      type: 'toggle', on: { type: 'panelPage', op: 'goto', pageId: 'page-calc' }, off: { type: 'panelPage', op: 'prev' },
+    } }] }], '4x1');
+    const ctx = makePanelPagesContext();
+    const { container } = render(
+      <PanelPagesProvider value={ctx}>
+        <DeckWidget widget={deckWidget('4x1')} deviceId="panel-lmk100" />
+      </PanelPagesProvider>,
+    );
+
+    const key = container.querySelector('[data-deck-slot-index="0"]')!;
+    fireEvent.click(key);
+    expect(ctx.goToPageId).toHaveBeenCalledWith('page-calc');
+    fireEvent.click(key);
+    expect(ctx.stepPage).toHaveBeenCalledWith(-1);
+    expect(executeDeckAction).not.toHaveBeenCalled();
+  });
 });

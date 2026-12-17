@@ -5222,6 +5222,8 @@
   "panel.settings.deck.pageSwitcher.nextPage": "Página siguiente",
   "panel.settings.deck.pageSwitcher.pagesTitle": "Páginas",
   "panel.settings.deck.pageSwitcher.prevPage": "Página anterior",
+  "panel.settings.deck.pageSwitcher.showNumbers": "Mostrar números de página",
+  "panel.settings.deck.pageSwitcher.showNumbersHint": "Muestra el número de página en cada tecla.",
   "panel.settings.deck.panelPage.deleted": "Página eliminada",
   "panel.settings.deck.panelPage.deletedHint": "Esta página fue eliminada. Elige otra página para restaurar esta tecla.",
   "panel.settings.deck.panelPage.deletedOption": "Página eliminada",
@@ -7382,7 +7384,5 @@
   "welcome.startWithOs.description": "Optimizado para funcionar como servicio en segundo plano.",
   "welcome.startWithOs.label": "Iniciar con tu PC",
   "welcome.tagline": "Control unificado del equipo",
-  "welcome.title": "Bienvenido a Nexus",
-  "panel.settings.deck.pageSwitcher.showNumbers": "Mostrar números de página",
-  "panel.settings.deck.pageSwitcher.showNumbersHint": "Muestra el número de página en cada tecla."
+  "welcome.title": "Bienvenido a Nexus"
 }

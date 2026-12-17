@@ -5222,6 +5222,8 @@
   "panel.settings.deck.pageSwitcher.nextPage": "다음 페이지",
   "panel.settings.deck.pageSwitcher.pagesTitle": "페이지",
   "panel.settings.deck.pageSwitcher.prevPage": "이전 페이지",
+  "panel.settings.deck.pageSwitcher.showNumbers": "페이지 번호 표시",
+  "panel.settings.deck.pageSwitcher.showNumbersHint": "각 키에 페이지 번호를 표시합니다.",
   "panel.settings.deck.panelPage.deleted": "페이지가 삭제됨",
   "panel.settings.deck.panelPage.deletedHint": "이 페이지가 삭제되었습니다. 이 키를 복원하려면 다른 페이지를 선택하세요.",
   "panel.settings.deck.panelPage.deletedOption": "삭제된 페이지",
@@ -7382,7 +7384,5 @@
   "welcome.startWithOs.description": "백그라운드 서비스로 실행되도록 최적화되어 있습니다.",
   "welcome.startWithOs.label": "PC와 함께 실행",
   "welcome.tagline": "통합 컴퓨터 제어",
-  "welcome.title": "Nexus에 오신 것을 환영합니다",
-  "panel.settings.deck.pageSwitcher.showNumbers": "페이지 번호 표시",
-  "panel.settings.deck.pageSwitcher.showNumbersHint": "각 키에 페이지 번호를 표시합니다."
+  "welcome.title": "Nexus에 오신 것을 환영합니다"
 }

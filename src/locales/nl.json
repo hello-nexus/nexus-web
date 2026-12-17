@@ -5222,6 +5222,8 @@
   "panel.settings.deck.pageSwitcher.nextPage": "Volgende pagina",
   "panel.settings.deck.pageSwitcher.pagesTitle": "Pagina's",
   "panel.settings.deck.pageSwitcher.prevPage": "Vorige pagina",
+  "panel.settings.deck.pageSwitcher.showNumbers": "Paginanummers tonen",
+  "panel.settings.deck.pageSwitcher.showNumbersHint": "Toont het paginanummer op elke toets.",
   "panel.settings.deck.panelPage.deleted": "Pagina verwijderd",
   "panel.settings.deck.panelPage.deletedHint": "Deze pagina is verwijderd. Kies een andere pagina om deze toets te herstellen.",
   "panel.settings.deck.panelPage.deletedOption": "Verwijderde pagina",
@@ -7382,7 +7384,5 @@
   "welcome.startWithOs.description": "Geoptimaliseerd om als achtergrondservice te draaien.",
   "welcome.startWithOs.label": "Starten met je pc",
   "welcome.tagline": "Verenigde computerbediening",
-  "welcome.title": "Welkom bij Nexus",
-  "panel.settings.deck.pageSwitcher.showNumbers": "Paginanummers tonen",
-  "panel.settings.deck.pageSwitcher.showNumbersHint": "Toont het paginanummer op elke toets."
+  "welcome.title": "Welkom bij Nexus"
 }
