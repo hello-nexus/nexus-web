@@ -269,6 +269,7 @@
   "assist.rep.claim.cancelSessionButton": "取消認領工作階段",
   "assist.rep.claim.locatorLabel": "4 位定位碼",
   "assist.rep.connect.checking": "正在檢查代碼...",
+  "assist.rep.connect.codeNotFound": "找不到此代碼或此代碼已過期。請向客戶索取新代碼。",
   "assist.rep.connect.frameTitle": "客戶代碼",
   "assist.rep.connect.hint": "請輸入客戶告知您的代碼。",
   "assist.rep.connect.title": "連線至客戶",

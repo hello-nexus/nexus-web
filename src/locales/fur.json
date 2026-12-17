@@ -269,6 +269,7 @@
   "assist.rep.claim.cancelSessionButton": "Anule session rivendicade",
   "assist.rep.claim.locatorLabel": "Localizadôr di 4 cifris",
   "assist.rep.connect.checking": "Daûr a controlâ il codiç...",
+  "assist.rep.connect.codeNotFound": "Chest codiç nol è stât cjatât o al è scjadût. Domande al client un gnûf codiç.",
   "assist.rep.connect.frameTitle": "Codiç dal client",
   "assist.rep.connect.hint": "Inserìs il codiç che il client ti lei.",
   "assist.rep.connect.title": "Conetiti a un client",

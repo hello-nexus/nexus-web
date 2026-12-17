@@ -269,6 +269,7 @@
   "assist.rep.claim.cancelSessionButton": "Annuler la session prise en charge",
   "assist.rep.claim.locatorLabel": "Localisateur à 4 chiffres",
   "assist.rep.connect.checking": "Vérification du code...",
+  "assist.rep.connect.codeNotFound": "Ce code est introuvable ou a expiré. Demandez un nouveau code au client.",
   "assist.rep.connect.frameTitle": "Code client",
   "assist.rep.connect.hint": "Saisissez le code que le client vous lit.",
   "assist.rep.connect.title": "Se connecter à un client",

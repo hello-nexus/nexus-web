@@ -269,6 +269,7 @@
   "assist.rep.claim.cancelSessionButton": "Cancel claimed session",
   "assist.rep.claim.locatorLabel": "4-digit locator",
   "assist.rep.connect.checking": "Checking the code...",
+  "assist.rep.connect.codeNotFound": "This code was not found or has expired. Ask the customer for a new code.",
   "assist.rep.connect.frameTitle": "Customer code",
   "assist.rep.connect.hint": "Enter the code the customer reads to you.",
   "assist.rep.connect.title": "Connect to a customer",

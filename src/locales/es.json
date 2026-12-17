@@ -269,6 +269,7 @@
   "assist.rep.claim.cancelSessionButton": "Cancelar sesión reclamada",
   "assist.rep.claim.locatorLabel": "Localizador de 4 dígitos",
   "assist.rep.connect.checking": "Comprobando el código...",
+  "assist.rep.connect.codeNotFound": "Este código no se ha encontrado o ha caducado. Pida al cliente un código nuevo.",
   "assist.rep.connect.frameTitle": "Código del cliente",
   "assist.rep.connect.hint": "Introduzca el código que le lee el cliente.",
   "assist.rep.connect.title": "Conectar con un cliente",

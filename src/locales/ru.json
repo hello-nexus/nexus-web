@@ -269,6 +269,7 @@
   "assist.rep.claim.cancelSessionButton": "Отменить заявленный сеанс",
   "assist.rep.claim.locatorLabel": "4-значный локатор",
   "assist.rep.connect.checking": "Проверка кода...",
+  "assist.rep.connect.codeNotFound": "Этот код не найден или срок его действия истёк. Попросите у клиента новый код.",
   "assist.rep.connect.frameTitle": "Код клиента",
   "assist.rep.connect.hint": "Введите код, который называет клиент.",
   "assist.rep.connect.title": "Подключение к клиенту",

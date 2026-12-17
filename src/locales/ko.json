@@ -269,6 +269,7 @@
   "assist.rep.claim.cancelSessionButton": "클레임 세션 취소",
   "assist.rep.claim.locatorLabel": "4자리 로케이터",
   "assist.rep.connect.checking": "코드를 확인하는 중...",
+  "assist.rep.connect.codeNotFound": "이 코드를 찾을 수 없거나 코드가 만료되었습니다. 고객에게 새 코드를 요청하세요.",
   "assist.rep.connect.frameTitle": "고객 코드",
   "assist.rep.connect.hint": "고객이 알려 주는 코드를 입력하세요.",
   "assist.rep.connect.title": "고객에게 연결",

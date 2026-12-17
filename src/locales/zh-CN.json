@@ -269,6 +269,7 @@
   "assist.rep.claim.cancelSessionButton": "取消认领会话",
   "assist.rep.claim.locatorLabel": "4 位定位码",
   "assist.rep.connect.checking": "正在检查代码...",
+  "assist.rep.connect.codeNotFound": "找不到此代码或此代码已过期。请向客户索取新代码。",
   "assist.rep.connect.frameTitle": "客户代码",
   "assist.rep.connect.hint": "请输入客户告知您的代码。",
   "assist.rep.connect.title": "连接客户",

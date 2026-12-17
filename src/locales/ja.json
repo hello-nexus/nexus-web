@@ -269,6 +269,7 @@
   "assist.rep.claim.cancelSessionButton": "クレーム済みセッションをキャンセル",
   "assist.rep.claim.locatorLabel": "4桁ロケーター",
   "assist.rep.connect.checking": "コードを確認しています...",
+  "assist.rep.connect.codeNotFound": "このコードは見つからないか、有効期限が切れています。お客様に新しいコードを確認してください。",
   "assist.rep.connect.frameTitle": "お客様のコード",
   "assist.rep.connect.hint": "お客様が伝えるコードを入力してください。",
   "assist.rep.connect.title": "お客様に接続",

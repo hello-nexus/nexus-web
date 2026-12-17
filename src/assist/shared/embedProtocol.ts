@@ -6,6 +6,7 @@ import { isLocator4 } from './encoding';
 export const CLAIM_REQUEST_TYPE = 'nexus-assist/claim-request';
 export const CLAIM_GRANTED_TYPE = 'nexus-assist/claim-granted';
 export const FRAME_STATE_TYPE = 'nexus-assist/frame-state';
+export const FRAME_HEIGHT_TYPE = 'nexus-assist/frame-height';
 
 export interface ClaimRequestMessage {
   type: typeof CLAIM_REQUEST_TYPE;
@@ -27,6 +28,13 @@ export interface FrameStateMessage {
   state: FrameState;
 }
 
+/** The height the console's forms need, in CSS pixels. */
+export interface FrameHeightMessage {
+  type: typeof FRAME_HEIGHT_TYPE;
+  height: number;
+}
+
+const FRAME_HEIGHT_MAX = 2000;
 const CONSOLE_KEY_RE = /^[A-Za-z0-9_-]{122}$/;
 
 export function parseClaimRequest(data: unknown): ClaimRequestMessage | null {
@@ -53,6 +61,15 @@ export function parseFrameState(data: unknown): FrameState | null {
   if (Object.keys(d).sort().join(',') !== 'state,type') return null;
   if (d.type !== FRAME_STATE_TYPE) return null;
   return d.state === 'idle' || d.state === 'busy' || d.state === 'active' ? d.state : null;
+}
+
+export function parseFrameHeight(data: unknown): number | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as Record<string, unknown>;
+  if (Object.keys(d).sort().join(',') !== 'height,type' || d.type !== FRAME_HEIGHT_TYPE) return null;
+  return Number.isInteger(d.height) && (d.height as number) > 0 && (d.height as number) <= FRAME_HEIGHT_MAX
+    ? (d.height as number)
+    : null;
 }
 
 /**

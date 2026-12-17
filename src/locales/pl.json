@@ -269,6 +269,7 @@
   "assist.rep.claim.cancelSessionButton": "Anuluj przejętą sesję",
   "assist.rep.claim.locatorLabel": "4-cyfrowy lokalizator",
   "assist.rep.connect.checking": "Sprawdzanie kodu...",
+  "assist.rep.connect.codeNotFound": "Nie znaleziono tego kodu lub kod wygasł. Poproś klienta o nowy kod.",
   "assist.rep.connect.frameTitle": "Kod klienta",
   "assist.rep.connect.hint": "Wprowadź kod, który podaje klient.",
   "assist.rep.connect.title": "Połącz z klientem",

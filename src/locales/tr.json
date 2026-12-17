@@ -269,6 +269,7 @@
   "assist.rep.claim.cancelSessionButton": "Üstlenilen oturumu iptal et",
   "assist.rep.claim.locatorLabel": "4 haneli bulucu",
   "assist.rep.connect.checking": "Kod denetleniyor...",
+  "assist.rep.connect.codeNotFound": "Bu kod bulunamadı veya süresi doldu. Müşteriden yeni bir kod isteyin.",
   "assist.rep.connect.frameTitle": "Müşteri kodu",
   "assist.rep.connect.hint": "Müşterinin size söylediği kodu girin.",
   "assist.rep.connect.title": "Müşteriye bağlan",

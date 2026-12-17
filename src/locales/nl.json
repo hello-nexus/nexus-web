@@ -269,6 +269,7 @@
   "assist.rep.claim.cancelSessionButton": "Geclaimde sessie annuleren",
   "assist.rep.claim.locatorLabel": "4-cijferige locator",
   "assist.rep.connect.checking": "Code controleren...",
+  "assist.rep.connect.codeNotFound": "Deze code is niet gevonden of is verlopen. Vraag de klant om een nieuwe code.",
   "assist.rep.connect.frameTitle": "Klantcode",
   "assist.rep.connect.hint": "Voer de code in die de klant aan je doorgeeft.",
   "assist.rep.connect.title": "Verbinden met een klant",

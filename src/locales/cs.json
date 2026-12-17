@@ -269,6 +269,7 @@
   "assist.rep.claim.cancelSessionButton": "Zrušit převzatou relaci",
   "assist.rep.claim.locatorLabel": "4místný lokátor",
   "assist.rep.connect.checking": "Kontrola kódu...",
+  "assist.rep.connect.codeNotFound": "Tento kód nebyl nalezen nebo jeho platnost vypršela. Požádejte zákazníka o nový kód.",
   "assist.rep.connect.frameTitle": "Kód zákazníka",
   "assist.rep.connect.hint": "Zadejte kód, který vám zákazník sděluje.",
   "assist.rep.connect.title": "Připojit se k zákazníkovi",

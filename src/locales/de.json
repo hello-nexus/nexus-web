@@ -269,6 +269,7 @@
   "assist.rep.claim.cancelSessionButton": "Beanspruchte Sitzung abbrechen",
   "assist.rep.claim.locatorLabel": "4-stelliger Locator",
   "assist.rep.connect.checking": "Code wird geprüft...",
+  "assist.rep.connect.codeNotFound": "Dieser Code wurde nicht gefunden oder ist abgelaufen. Bitten Sie den Kunden um einen neuen Code.",
   "assist.rep.connect.frameTitle": "Kundencode",
   "assist.rep.connect.hint": "Geben Sie den Code ein, den der Kunde Ihnen vorliest.",
   "assist.rep.connect.title": "Mit einem Kunden verbinden",
