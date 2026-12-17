@@ -329,6 +329,7 @@
   "assist.rep.title": "Nexus Remote Assist",
   "assist.viewer.notAvailable": "Ce contrôle n'est pas disponible dans Remote Assist.",
   "assist.viewer.stageLabel": "La fenêtre Nexus du client",
+  "assist.viewer.tooLarge": "Cet écran est trop volumineux pour être partagé dans Remote Assist.",
   "assist.viewer.waiting": "En attente de l'écran du client...",
   "auth.confirmPassword.action": "Confirmer le changement de mot de passe",
   "auth.confirmPassword.body": "Votre mot de passe Nexus ne change que lorsque vous confirmez. Si vous n'avez rien demandé, fermez cette page et rien ne changera.",

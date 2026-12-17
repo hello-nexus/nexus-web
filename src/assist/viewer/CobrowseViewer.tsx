@@ -3,7 +3,7 @@ import { Button } from '../../components/common/Button/Button';
 import { useTranslation } from '../../lib/i18n';
 import type { CobrowseTransport } from '../shared/cobrowseTransport';
 import { fitViewport, toCustomerPoint, type Fit, type Size } from './geometry';
-import { isPingKey, keyInputs, pointerInput, wheelInput } from './inputMap';
+import { isPingKey, keyInputs, pasteInputs, pointerInput, wheelInput } from './inputMap';
 import { ViewerController } from './viewerController';
 import styles from './CobrowseViewer.module.scss';
 
@@ -30,6 +30,7 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
   const [fit, setFit] = useState<Fit>(EMPTY_FIT);
   const [waiting, setWaiting] = useState(true);
   const [reconnecting, setReconnecting] = useState(false);
+  const [tooLarge, setTooLarge] = useState(false);
   // The blob behind the latest download stays valid until the next download or unmount.
   const downloadUrlRef = useRef<string | null>(null);
   const [blockedTip, setBlockedTip] = useState<{ x: number; y: number } | null>(null);
@@ -66,6 +67,7 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
         a.remove();
       },
       onReconnecting: setReconnecting,
+      onTooLarge: setTooLarge,
     });
     controllerRef.current = controller;
     const observer = new ResizeObserver(refit);
@@ -158,7 +160,7 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
   const onPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
     e.preventDefault();
     const text = e.clipboardData.getData('text/plain');
-    if (text) controllerRef.current?.sendInput({ kind: 'text', text: text.slice(0, 4096) });
+    for (const input of pasteInputs(text)) controllerRef.current?.sendInput(input);
   };
 
   // React registers wheel listeners as passive, which cannot stop the rep page from scrolling.
@@ -215,7 +217,7 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
         )}
         {waiting && !reconnecting && (
           <p className={styles.status} role="status">
-            {t('assist.viewer.waiting')}
+            {tooLarge ? t('assist.viewer.tooLarge') : t('assist.viewer.waiting')}
           </p>
         )}
         {blockedTip && (

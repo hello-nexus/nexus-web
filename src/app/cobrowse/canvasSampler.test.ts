@@ -71,6 +71,70 @@ describe('canvas sampler', () => {
     expect(grabs).toHaveLength(2);
   });
 
+  describe('a draw that cannot go out at once', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    const advance = async (ms: number) => {
+      clock += ms;
+      await vi.advanceTimersByTimeAsync(ms);
+    };
+
+    it('sends the latest skipped draw on a trailing timer', async () => {
+      const canvas = makeCanvas(800, 600, ids, 1);
+      let version = 0;
+      const sampler = build(() => { version += 1; const v = version; return { ...frame(), w: 100 + v }; });
+      clock = 1000;
+      sampler.drawn(canvas);
+      await advance(1);
+      sampler.drawn(canvas);
+      sampler.drawn(canvas);
+      await advance(500);
+      expect(sent.map((m) => m.w)).toEqual([101, 103]);
+    });
+
+    it('holds a draw made before the recorder knows the canvas and sends it once known', async () => {
+      const canvas = makeCanvas(800, 600, ids, 1);
+      ids.delete(canvas);
+      const sampler = build(() => frame());
+      clock = 1000;
+      sampler.drawn(canvas);
+      await advance(200);
+      expect(sent).toHaveLength(0);
+      ids.set(canvas, 7);
+      await advance(500);
+      expect(sent.map((m) => m.nodeId)).toEqual([7]);
+    });
+
+    it('holds a draw whose read came back empty instead of dropping it', async () => {
+      const canvas = makeCanvas(800, 600, ids, 1);
+      const sampler = build(() => frame(true));
+      clock = 1000;
+      sampler.drawn(canvas);
+      expect(sent).toHaveLength(0);
+      await advance(500);
+      expect(sent).toHaveLength(1);
+    });
+
+    it('never copies a masked canvas and sends nothing after destroy', async () => {
+      const masked = makeCanvas(100, 100, ids, 1);
+      const wrap = document.createElement('div');
+      wrap.setAttribute('data-assist-mask', '');
+      document.body.append(wrap);
+      wrap.append(masked);
+      const open = makeCanvas(100, 100, ids, 2);
+      const grab = vi.fn(() => frame(true));
+      const sampler = build(grab);
+      clock = 1000;
+      sampler.drawn(masked);
+      expect(grab).not.toHaveBeenCalled();
+      sampler.drawn(open);
+      sampler.destroy();
+      await advance(1000);
+      expect(sent).toHaveLength(0);
+    });
+  });
+
   it('skips canvases that are offscreen, hidden, masked or unknown to the recorder', async () => {
     const off = makeCanvas(100, 100, ids, 1);
     off.getBoundingClientRect = () => ({ left: 0, top: -500, right: 100, bottom: -400, width: 100, height: 100, x: 0, y: -500, toJSON() {} });

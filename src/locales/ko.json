@@ -329,6 +329,7 @@
   "assist.rep.title": "Nexus 원격 지원",
   "assist.viewer.notAvailable": "이 컨트롤은 Remote Assist에서 사용할 수 없습니다.",
   "assist.viewer.stageLabel": "고객의 Nexus 창",
+  "assist.viewer.tooLarge": "이 화면은 너무 커서 Remote Assist에서 공유할 수 없습니다.",
   "assist.viewer.waiting": "고객 화면을 기다리는 중...",
   "auth.confirmPassword.action": "비밀번호 변경 확인",
   "auth.confirmPassword.body": "Nexus 비밀번호는 확인해야만 변경됩니다. 요청하지 않았다면 이 페이지를 닫으세요. 아무것도 바뀌지 않습니다.",

@@ -90,4 +90,32 @@ describe('ViewerController', () => {
     t.resume();
     expect(reconnecting).toEqual([true, false]);
   });
+
+  it('stops re-asking for a snapshot after the customer reports one too large, until the session resumes', () => {
+    const tooLarge: boolean[] = [];
+    controller.dispose();
+    t = fakeTransport();
+    controller = new ViewerController(t.transport, {} as HTMLElement, {
+      onViewport: () => {}, onWaiting: () => {}, onFile: () => {}, onReconnecting: () => {}, onTooLarge: (v) => tooLarge.push(v),
+    });
+    t.push({ type: 'error', code: 'snapshot-too-large' });
+    const before = t.sentCount();
+    vi.advanceTimersByTime(10_000);
+    expect(t.sentCount()).toBe(before);
+    expect(tooLarge).toEqual([true]);
+    t.resume();
+    expect(tooLarge).toEqual([true, false]);
+    expect(t.sentCount()).toBeGreaterThan(before);
+  });
+
+  it('applies a snapshot larger than the old 8 MB cap', () => {
+    const applied: number[] = [];
+    controller.dispose();
+    t = fakeTransport();
+    controller = new ViewerController(t.transport, {} as HTMLElement, {
+      onViewport: () => {}, onWaiting: (w) => applied.push(w ? 1 : 0), onFile: () => {}, onReconnecting: () => {},
+    });
+    t.push({ type: 'snap', seq: 1, viewport: { w: 1, h: 1, dpr: 1 }, events: ['x'.repeat(9 * 1024 * 1024)] });
+    expect(applied.at(-1)).toBe(0);
+  });
 });

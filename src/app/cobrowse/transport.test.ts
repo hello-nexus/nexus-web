@@ -51,6 +51,14 @@ describe('cobrowse transport', () => {
     return t;
   };
 
+  it('answers a snapshot over the codec limit with a too-large error instead of throwing', async () => {
+    const t = await open();
+    const huge = 'x'.repeat(16 * 1024 * 1024 + 1);
+    expect(() => t.send({ type: 'snap', seq: 1, viewport: { w: 1, h: 1, dpr: 1 }, events: [huge] })).not.toThrow();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sockets[0].sent).toEqual([{ type: 'error', code: 'snapshot-too-large' }]);
+  });
+
   it('holds frames until the socket opens, then sends them by priority', async () => {
     const t = openCobrowseTransport({ openSocket: () => { const s = new FakeSocket(); sockets.push(s); return Promise.resolve(s); }, onMessage: () => {}, onEnded: ended, onOverflow: overflow });
     await flushPromises();

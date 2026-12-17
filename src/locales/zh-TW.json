@@ -329,6 +329,7 @@
   "assist.rep.title": "Nexus 遠端協助",
   "assist.viewer.notAvailable": "此控制項在 Remote Assist 中無法使用。",
   "assist.viewer.stageLabel": "客戶的 Nexus 視窗",
+  "assist.viewer.tooLarge": "此畫面過大，無法在 Remote Assist 中分享。",
   "assist.viewer.waiting": "正在等待客戶的畫面...",
   "auth.confirmPassword.action": "確認變更密碼",
   "auth.confirmPassword.body": "只有在你確認後，Nexus 密碼才會變更。如果這不是你本人的操作，請關閉此頁面，一切都不會改變。",

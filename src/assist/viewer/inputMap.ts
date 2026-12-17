@@ -42,6 +42,26 @@ export function keyInputs(kind: 'keydown' | 'keyup', e: KeyLike): CbInput[] {
   return [base];
 }
 
+/** Longest paste a rep may send, in UTF-16 units. */
+export const MAX_PASTE_CHARS = 4096;
+/** Chunk size in UTF-16 units; the worst case, JSON-escaped control characters, stays under the customer's inbound cap. */
+export const PASTE_CHUNK_CHARS = 1024;
+
+/** Splits pasted text into text inputs that each fit the customer's inbound cap, never inside a surrogate pair. */
+export function pasteInputs(text: string): CbInput[] {
+  const out: CbInput[] = [];
+  const capped = text.slice(0, MAX_PASTE_CHARS);
+  let at = 0;
+  while (at < capped.length) {
+    let end = Math.min(capped.length, at + PASTE_CHUNK_CHARS);
+    const last = capped.charCodeAt(end - 1);
+    if (end < capped.length && last >= 0xd800 && last <= 0xdbff) end -= 1;
+    out.push({ kind: 'text', text: capped.slice(at, end) });
+    at = end;
+  }
+  return out;
+}
+
 export function pointerInput(
   kind: 'move' | 'down' | 'up' | 'click' | 'contextmenu',
   point: { x: number; y: number },

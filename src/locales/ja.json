@@ -329,6 +329,7 @@
   "assist.rep.title": "Nexus リモートアシスト",
   "assist.viewer.notAvailable": "このコントロールは Remote Assist では使用できません。",
   "assist.viewer.stageLabel": "お客様の Nexus ウィンドウ",
+  "assist.viewer.tooLarge": "この画面は大きすぎるため、Remote Assist で共有できません。",
   "assist.viewer.waiting": "お客様の画面を待っています...",
   "auth.confirmPassword.action": "パスワードの変更を確定",
   "auth.confirmPassword.body": "Nexusのパスワードは確定したときにのみ変更されます。心当たりがない場合は、このページを閉じてください。何も変更されません。",

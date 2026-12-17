@@ -6,6 +6,8 @@
 // canvas is never sampled from the generic ticks, which run outside its draw and read black.
 // Other canvases are sampled after every requestAnimationFrame callback. A read that comes
 // back empty means the canvas has not drawn yet this frame; it is skipped and tried again.
+// A draw that cannot be sent at once is copied on the spot and flushed on a trailing timer,
+// so a renderer that draws only on change still leaves the rep with its last picture.
 
 import type { CbMessage } from '../../assist/shared/cobrowseCodec';
 
@@ -20,6 +22,8 @@ const EMPTY_RETRIES = 4;
 const PROBE_EDGE = 16;
 const WEBP_QUALITY = 0.6;
 const SECRET_SELECTOR = '[data-assist-mask]';
+/** Flush attempts for one held copy before it is dropped, so a canvas that never qualifies stops timing. */
+const MAX_FLUSH_ATTEMPTS = 40;
 
 export interface GrabbedFrame {
   w: number;
@@ -88,19 +92,23 @@ export function createCanvasSampler(deps: CanvasSamplerDeps): CanvasSampler {
       ?? shown.reduce<HTMLCanvasElement | null>((best, c) => (!best || areaOf(c) > areaOf(best) ? c : best), null);
   };
 
-  const sample = (canvas: HTMLCanvasElement, t: number) => {
-    const isPrimary = canvas === primary;
-    const interval = 1000 / (isPrimary ? PRIMARY_FPS : OTHER_FPS);
-    if (inFlight.has(canvas)) return;
-    if (t - (lastSent.get(canvas) ?? Number.NEGATIVE_INFINITY) < interval) return;
-    if (t < (retryAt.get(canvas) ?? Number.NEGATIVE_INFINITY)) return;
-    const nodeId = deps.nodeIdOf(canvas);
-    if (nodeId < 0) return;
-    const frame = deps.grab(canvas, isPrimary ? PRIMARY_MAX_EDGE : OTHER_MAX_EDGE);
-    if (!frame) { retryAt.set(canvas, t + EMPTY_RETRY_MS); return; }
-    const streak = frame.empty ? (emptyStreak.get(canvas) ?? 0) + 1 : 0;
-    emptyStreak.set(canvas, streak % EMPTY_RETRIES);
-    if (frame.empty && streak < EMPTY_RETRIES) { retryAt.set(canvas, t + EMPTY_RETRY_MS); return; }
+  const pending = new Map<HTMLCanvasElement, GrabbedFrame>();
+  const flushTimers = new Map<HTMLCanvasElement, ReturnType<typeof setTimeout>>();
+  const flushAttempts = new WeakMap<HTMLCanvasElement, number>();
+  const heldAt = new WeakMap<HTMLCanvasElement, number>();
+
+  const intervalOf = (canvas: HTMLCanvasElement) => 1000 / (canvas === primary ? PRIMARY_FPS : OTHER_FPS);
+  const edgeOf = (canvas: HTMLCanvasElement) => (canvas === primary ? PRIMARY_MAX_EDGE : OTHER_MAX_EDGE);
+
+  const clearHeld = (canvas: HTMLCanvasElement) => {
+    pending.delete(canvas);
+    const timer = flushTimers.get(canvas);
+    if (timer !== undefined) clearTimeout(timer);
+    flushTimers.delete(canvas);
+  };
+
+  const dispatch = (canvas: HTMLCanvasElement, frame: GrabbedFrame, nodeId: number, t: number) => {
+    clearHeld(canvas);
     lastSent.set(canvas, t);
     inFlight.add(canvas);
     void frame.encode().then((bytes) => {
@@ -108,6 +116,60 @@ export function createCanvasSampler(deps: CanvasSamplerDeps): CanvasSampler {
       if (destroyed || !bytes) return;
       deps.send({ type: 'canvas', nodeId, w: frame.w, h: frame.h, seq: seq++, bytes });
     }, () => { inFlight.delete(canvas); });
+  };
+
+  const scheduleFlush = (canvas: HTMLCanvasElement, t: number) => {
+    if (flushTimers.has(canvas)) return;
+    const wait = Math.max((lastSent.get(canvas) ?? Number.NEGATIVE_INFINITY) + intervalOf(canvas) - t, EMPTY_RETRY_MS);
+    flushTimers.set(canvas, setTimeout(() => {
+      flushTimers.delete(canvas);
+      const frame = pending.get(canvas);
+      if (destroyed || !frame) return;
+      const at = now();
+      const nodeId = deps.nodeIdOf(canvas);
+      const ready = deps.canSend() && !document.hidden && !inFlight.has(canvas) && nodeId >= 0 && isShown(canvas)
+        && at - (lastSent.get(canvas) ?? Number.NEGATIVE_INFINITY) >= intervalOf(canvas);
+      if (ready) { dispatch(canvas, frame, nodeId, at); return; }
+      const attempts = (flushAttempts.get(canvas) ?? 0) + 1;
+      flushAttempts.set(canvas, attempts);
+      if (attempts >= MAX_FLUSH_ATTEMPTS) { pending.delete(canvas); return; }
+      scheduleFlush(canvas, at);
+    }, wait));
+  };
+
+  // Keeps the latest draw that could not go out now; an offscreen canvas is copied at most once per slow interval.
+  const hold = (canvas: HTMLCanvasElement, t: number, grabbed?: GrabbedFrame | null) => {
+    if (canvas.closest(SECRET_SELECTOR)) return;
+    if (!grabbed && !shown.includes(canvas) && t - (heldAt.get(canvas) ?? Number.NEGATIVE_INFINITY) < 1000 / OTHER_FPS) return;
+    const frame = grabbed ?? deps.grab(canvas, edgeOf(canvas));
+    if (!frame) return;
+    heldAt.set(canvas, t);
+    flushAttempts.set(canvas, 0);
+    pending.set(canvas, frame);
+    scheduleFlush(canvas, t);
+  };
+
+  /** Returns true when a frame went out; on a draw, a frame that could not go out is held for later. */
+  const sample = (canvas: HTMLCanvasElement, t: number, onDraw = false): boolean => {
+    const isPrimary = canvas === primary;
+    const interval = 1000 / (isPrimary ? PRIMARY_FPS : OTHER_FPS);
+    const nodeId = deps.nodeIdOf(canvas);
+    if (inFlight.has(canvas) || t - (lastSent.get(canvas) ?? Number.NEGATIVE_INFINITY) < interval
+      || t < (retryAt.get(canvas) ?? Number.NEGATIVE_INFINITY) || nodeId < 0) {
+      if (onDraw) hold(canvas, t);
+      return false;
+    }
+    const frame = deps.grab(canvas, isPrimary ? PRIMARY_MAX_EDGE : OTHER_MAX_EDGE);
+    if (!frame) { retryAt.set(canvas, t + EMPTY_RETRY_MS); return false; }
+    const streak = frame.empty ? (emptyStreak.get(canvas) ?? 0) + 1 : 0;
+    emptyStreak.set(canvas, streak % EMPTY_RETRIES);
+    if (frame.empty && streak < EMPTY_RETRIES) {
+      retryAt.set(canvas, t + EMPTY_RETRY_MS);
+      if (onDraw) hold(canvas, t, frame);
+      return false;
+    }
+    dispatch(canvas, frame, nodeId, t);
+    return true;
   };
 
   return {
@@ -118,14 +180,19 @@ export function createCanvasSampler(deps: CanvasSamplerDeps): CanvasSampler {
       for (const canvas of shown) if (!announced.has(canvas)) sample(canvas, t);
     },
     drawn(canvas) {
-      if (destroyed || document.hidden || !deps.canSend()) return;
+      if (destroyed || document.hidden) return;
       announced.add(canvas);
       const t = now();
+      if (!deps.canSend()) { hold(canvas, t); return; }
       if (t - refreshedAt >= REFRESH_MS) refresh(t);
-      if (shown.includes(canvas)) sample(canvas, t);
+      if (shown.includes(canvas)) sample(canvas, t, true);
+      else hold(canvas, t);
     },
     destroy() {
       destroyed = true;
+      for (const timer of flushTimers.values()) clearTimeout(timer);
+      flushTimers.clear();
+      pending.clear();
       shown = [];
       primary = null;
     },

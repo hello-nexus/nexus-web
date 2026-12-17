@@ -329,6 +329,7 @@
   "assist.rep.title": "Удаленная помощь Nexus",
   "assist.viewer.notAvailable": "Этот элемент управления недоступен в Remote Assist.",
   "assist.viewer.stageLabel": "Окно Nexus клиента",
+  "assist.viewer.tooLarge": "Этот экран слишком большой для показа в Remote Assist.",
   "assist.viewer.waiting": "Ожидание экрана клиента...",
   "auth.confirmPassword.action": "Подтвердить смену пароля",
   "auth.confirmPassword.body": "Пароль Nexus изменится только после подтверждения. Если вы этого не запрашивали, закройте страницу, и ничего не изменится.",

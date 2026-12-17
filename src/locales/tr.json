@@ -329,6 +329,7 @@
   "assist.rep.title": "Nexus Remote Assist",
   "assist.viewer.notAvailable": "Bu denetim Remote Assist'te kullanılamıyor.",
   "assist.viewer.stageLabel": "Müşterinin Nexus penceresi",
+  "assist.viewer.tooLarge": "Bu ekran Remote Assist'te paylaşılamayacak kadar büyük.",
   "assist.viewer.waiting": "Müşterinin ekranı bekleniyor...",
   "auth.confirmPassword.action": "Parola değişikliğini onayla",
   "auth.confirmPassword.body": "Nexus parolanız yalnızca onayladığınızda değişir. Bunu siz istemediyseniz bu sayfayı kapatın, hiçbir şey değişmez.",

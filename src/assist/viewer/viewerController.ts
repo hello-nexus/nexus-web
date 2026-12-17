@@ -2,7 +2,7 @@
 // applies, and asks the customer for a fresh snapshot whenever the stream
 // cannot be trusted (start, sequence gap, apply failure, session resume).
 
-import { CbReceiver, CbSender, type CbInput, type CbMessage } from '../shared/cobrowseCodec';
+import { CB_MAX_PAYLOAD_BYTES, CbReceiver, CbSender, type CbInput, type CbMessage } from '../shared/cobrowseCodec';
 import type { CobrowseTransport } from '../shared/cobrowseTransport';
 import { FileAssembler, type CompletedFile } from './fileAssembler';
 import type { Size } from './geometry';
@@ -11,7 +11,7 @@ import { Sequencer } from './sequencer';
 
 const RESYNC_RETRY_MS = 2000;
 /** Largest customer message the rep reassembles; a DOM snapshot is the biggest thing that travels. */
-const MAX_INBOUND_BYTES = 8 * 1024 * 1024;
+const MAX_INBOUND_BYTES = CB_MAX_PAYLOAD_BYTES;
 /** A customer file is accepted only this soon after the rep's own click. */
 const FILE_AFTER_CLICK_MS = 10_000;
 
@@ -22,6 +22,8 @@ export interface ViewerControllerHooks {
   onFile(file: CompletedFile): void;
   /** True while the live leg is down and the session is resuming. */
   onReconnecting(reconnecting: boolean): void;
+  /** The customer cannot produce a snapshot; no retry is sent until the session resumes. */
+  onTooLarge?(tooLarge: boolean): void;
 }
 
 export class ViewerController {
@@ -34,6 +36,7 @@ export class ViewerController {
   private readonly offResume: () => void;
   private readonly offSuspend: () => void;
   private suspended = false;
+  private tooLarge = false;
   private lastClickAt = -Infinity;
   private readonly retryTimer: ReturnType<typeof setInterval>;
   private disposed = false;
@@ -53,13 +56,15 @@ export class ViewerController {
     this.offResume = transport.onResume(() => {
       this.suspended = false;
       this.hooks.onReconnecting(false);
+      this.tooLarge = false;
+      this.hooks.onTooLarge?.(false);
       this.files.reset();
       this.receiver.reset();
       this.invalidate();
     });
     this.retryTimer = setInterval(() => {
       this.files.sweep();
-      if (this.seq.awaitingSnapshot && !this.suspended) this.requestSnapshot();
+      if (this.seq.awaitingSnapshot && !this.suspended && !this.tooLarge) this.requestSnapshot();
     }, RESYNC_RETRY_MS);
     this.hooks.onWaiting(true);
     this.requestSnapshot();
@@ -137,6 +142,10 @@ export class ViewerController {
         if (done) this.hooks.onFile(done);
         break;
       }
+      case 'error':
+        this.tooLarge = true;
+        this.hooks.onTooLarge?.(true);
+        break;
       default:
         // input, cursor, ping and resync flow rep to customer only.
         break;

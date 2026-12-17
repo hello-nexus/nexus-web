@@ -329,6 +329,7 @@
   "assist.rep.title": "Nexus Remote Assist",
   "assist.viewer.notAvailable": "Tento ovládací prvek není v Remote Assist dostupný.",
   "assist.viewer.stageLabel": "Okno Nexus zákazníka",
+  "assist.viewer.tooLarge": "Tato obrazovka je příliš velká na sdílení v Remote Assist.",
   "assist.viewer.waiting": "Čekání na obrazovku zákazníka...",
   "auth.confirmPassword.action": "Potvrdit změnu hesla",
   "auth.confirmPassword.body": "Heslo k Nexus se změní, až když to potvrdíte. Pokud jste o změnu nežádali, zavřete tuto stránku a nic se nezmění.",

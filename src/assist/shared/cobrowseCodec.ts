@@ -64,7 +64,11 @@ export type CbMessage =
   | { type: 'input'; input: CbInput }
   | { type: 'cursor'; x: number; y: number }
   | { type: 'ping'; x: number; y: number }
-  | { type: 'resync'; lastSeq: number };
+  | { type: 'resync'; lastSeq: number }
+  /** customer to rep: the stream cannot be produced; the rep stops asking until the session resumes. */
+  | { type: 'error'; code: CbErrorCode };
+
+export type CbErrorCode = 'snapshot-too-large';
 
 export const CB_TYPE_BYTE = {
   snap: 1,
@@ -76,6 +80,7 @@ export const CB_TYPE_BYTE = {
   cursor: 7,
   ping: 8,
   resync: 9,
+  error: 11,
 } as const;
 
 const INPUT_KINDS: ReadonlySet<string> = new Set<CbInputKind>([
@@ -226,6 +231,9 @@ export function encodeCb(msg: CbMessage): Uint8Array {
     case 'resync':
       payload = jsonBytes({ lastSeq: msg.lastSeq });
       break;
+    case 'error':
+      payload = jsonBytes({ code: msg.code });
+      break;
   }
   const len = writeVarint(payload.length);
   const out = new Uint8Array(1 + len.length + payload.length);
@@ -324,6 +332,11 @@ export function decodeCb(frame: Uint8Array): CbMessage {
     case CB_TYPE_BYTE.resync: {
       const o = parseJson(payload);
       return { type: 'resync', lastSeq: num(o.lastSeq, 'lastSeq', { int: true, min: 0 }) };
+    }
+    case CB_TYPE_BYTE.error: {
+      const o = parseJson(payload);
+      if (o.code !== 'snapshot-too-large') throw new CbCodecError('bad code');
+      return { type: 'error', code: o.code };
     }
     default:
       throw new CbCodecError('unknown type');

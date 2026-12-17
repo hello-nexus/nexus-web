@@ -329,6 +329,7 @@
   "assist.rep.title": "Nexus Remote Assist",
   "assist.viewer.notAvailable": "Ta kontrolka jest niedostępna w Remote Assist.",
   "assist.viewer.stageLabel": "Okno Nexus klienta",
+  "assist.viewer.tooLarge": "Ten ekran jest zbyt duży, aby udostępnić go w Remote Assist.",
   "assist.viewer.waiting": "Oczekiwanie na ekran klienta...",
   "auth.confirmPassword.action": "Potwierdź zmianę hasła",
   "auth.confirmPassword.body": "Hasło do Nexus zmieni się dopiero po potwierdzeniu. Jeśli to nie Ty o to prosisz, zamknij tę stronę i nic się nie zmieni.",

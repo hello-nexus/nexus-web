@@ -329,6 +329,7 @@
   "assist.rep.title": "Nexus Remote Assist",
   "assist.viewer.notAvailable": "Deze bediening is niet beschikbaar in Remote Assist.",
   "assist.viewer.stageLabel": "Het Nexus-venster van de klant",
+  "assist.viewer.tooLarge": "Dit scherm is te groot om te delen in Remote Assist.",
   "assist.viewer.waiting": "Wachten op het scherm van de klant...",
   "auth.confirmPassword.action": "Wachtwoordwijziging bevestigen",
   "auth.confirmPassword.body": "Je Nexus-wachtwoord verandert pas als je bevestigt. Heb je dit niet aangevraagd, sluit dan deze pagina en er verandert niets.",

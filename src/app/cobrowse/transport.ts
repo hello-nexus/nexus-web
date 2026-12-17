@@ -2,10 +2,10 @@
 // encoded `cb` frame, in both directions. Sends are prioritized so the rep's pointer
 // and the DOM stream are never stuck behind canvas frames or files.
 
-import { CB_TYPE_BYTE, CbSender, decodeCb, type CbMessage } from '../../assist/shared/cobrowseCodec';
+import { CB_TYPE_BYTE, CbCodecError, CbSender, decodeCb, type CbMessage } from '../../assist/shared/cobrowseCodec';
 
 /** Lower runs first. */
-const PRIORITY = { snap: 1, mut: 1, input: 0, cursor: 0, ping: 0, resync: 0, canvas: 2, asset: 3, file: 3 } as const;
+const PRIORITY = { snap: 1, mut: 1, input: 0, cursor: 0, ping: 0, resync: 0, error: 0, canvas: 2, asset: 3, file: 3 } as const;
 
 /** The socket buffer above which only control and DOM frames go out; bulk waits in the queue. */
 const HIGH_WATER_BYTES = 256 * 1024;
@@ -127,7 +127,7 @@ export function openCobrowseTransport(opts: TransportOptions): CobrowseTransport
   };
   connect();
 
-  return {
+  const api: CobrowseTransport = {
     send(msg) {
       if (closed) return;
       const level = PRIORITY[msg.type];
@@ -138,7 +138,14 @@ export function openCobrowseTransport(opts: TransportOptions): CobrowseTransport
         const stale = q.findIndex((item) => item.msg.type === 'canvas' && item.msg.nodeId === msg.nodeId);
         if (stale >= 0) q.splice(stale, 1);
       }
-      const frames = sender.encode(msg);
+      let frames: Uint8Array[];
+      try {
+        frames = sender.encode(msg);
+      } catch (e) {
+        if (msg.type !== 'snap' || !(e instanceof CbCodecError)) throw e;
+        api.send({ type: 'error', code: 'snapshot-too-large' });
+        return;
+      }
       const size = frames.reduce((n, f) => n + f.length, 0);
       if (msg.type === 'snap') {
         // A snapshot supersedes every DOM update still queued behind it.
@@ -169,4 +176,5 @@ export function openCobrowseTransport(opts: TransportOptions): CobrowseTransport
       open = false;
     },
   };
+  return api;
 }
