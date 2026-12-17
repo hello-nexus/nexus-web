@@ -282,6 +282,14 @@ describe('Console K_con, PoP signatures, cookieless API, and redemption verifica
     const ended = await client.endSession(kCon, sessionId, 'rep_end');
     expect(ended.status).toBe('ended');
 
+    const callsBefore = calls.length;
+    const prepared = await client.prepareEnd(kCon, sessionId, 'rep_end');
+    expect(calls.length).toBe(callsBefore + 1);
+    expect(prepared.send()).toBe(true);
+    const last = calls[calls.length - 1];
+    expect(last.url).toContain(`/assist/sessions/${sessionId}/end/console`);
+    expect((last.init as RequestInit).keepalive).toBe(true);
+
     // Every single call MUST have credentials: 'omit' and cache: 'no-store'.
     for (const call of calls) {
       expect(call.init?.credentials).toBe('omit');
