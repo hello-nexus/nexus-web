@@ -79,6 +79,7 @@ vi.mock('../../../panel/widgets/registry', () => ({
     Widget: () => <div data-testid="widget-preview" />,
     Settings: undefined,
   }),
+  keepsFreeformSpan: () => false,
   sizesForSurface: (_meta: unknown, surface: string, _touch?: boolean, slots?: number) => (
     slots !== undefined ? ['2x2', '2x4'] : surface === 'q60' ? ['2x4'] : ['2x2', '4x4']
   ),

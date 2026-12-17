@@ -74,6 +74,7 @@ vi.mock('../../../panel/widgets/registry', () => ({
     Widget: () => <div data-testid="widget-preview" />,
     Settings: undefined,
   }),
+  keepsFreeformSpan: () => false,
   sizesForSurface: () => ['2x2', '4x4'],
   // 'hidden' stands in for a widget the panel filters out on this surface.
   appAvailableForSurface: (meta: { type: string }) => meta.type !== 'hidden',

@@ -83,6 +83,7 @@ vi.mock('../../../panel/widgets/registry', () => ({
     Widget: () => <div />,
     Settings: () => <div />,
   }),
+  keepsFreeformSpan: () => false,
   sizesForSurface: () => ['2x2', '4x4'],
   appAvailableForSurface: () => true,
 }));

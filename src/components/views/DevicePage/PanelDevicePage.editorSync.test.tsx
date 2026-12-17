@@ -78,6 +78,7 @@ vi.mock('../../../panel/widgets/registry', () => ({
       <div data-testid="settings-label">{String(props.widget.config?.label ?? '')}</div>
     ),
   }),
+  keepsFreeformSpan: () => false,
   sizesForSurface: () => ['2x2', '4x4'],
   appAvailableForSurface: () => true,
 }));
