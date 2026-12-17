@@ -51,6 +51,8 @@ interface ConfirmModalProps {
   onCancel: () => void;
   /** Esc or a backdrop click, when it should differ from the Cancel button; defaults to onCancel. */
   onDismiss?: () => void;
+  /** Marks the whole dialog as off limits to a Remote Assist rep. */
+  noRep?: boolean;
 }
 
 /**
@@ -85,6 +87,7 @@ export function ConfirmModal({
   onConfirm,
   onCancel,
   onDismiss,
+  noRep,
 }: ConfirmModalProps) {
   const { t } = useTranslation();
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -114,7 +117,7 @@ export function ConfirmModal({
   return (
     <Overlay open={open} onClose={onDismiss ?? onCancel} variant="alert" onEnter={enterHandler}
       noEscDismiss={cancelDisabled} noBackdropDismiss={cancelDisabled}
-      backdropClassName={styles.backdrop}
+      backdropClassName={styles.backdrop} noRep={noRep}
       className={size === 'wider' ? `${styles.modal} ${styles.wider}` : size === 'wide' ? `${styles.modal} ${styles.wide}` : styles.modal} ariaLabel={title}>
       {icon ? (
         <div className={styles.titleRow}>

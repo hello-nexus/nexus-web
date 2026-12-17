@@ -345,6 +345,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
                     data-idx={idx}
                     role="option"
                     aria-selected={idx === active}
+                    data-assist-no-rep={entry.noRep ? '' : undefined}
                     className={classNames(styles.row, {
                       [styles.rowActive]: idx === active,
                       [styles.rowFlash]: triggered === entry.id,

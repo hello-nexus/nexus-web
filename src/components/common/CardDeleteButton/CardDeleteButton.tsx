@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
-import { useReadOnly } from '../../../lib/readOnlyContext';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 import styles from './CardDeleteButton.module.scss';
 
@@ -29,7 +28,6 @@ interface CardDeleteButtonProps {
 export function CardDeleteButton({
   onDelete, ariaLabel, title, revealOnHover = true, icon, className,
 }: CardDeleteButtonProps) {
-  if (useReadOnly()) return null;
   return (
     <HoverTooltip body={title ?? ariaLabel} side="top">
       <button

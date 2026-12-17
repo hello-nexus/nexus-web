@@ -1,7 +1,6 @@
 import { type ReactNode, type RefObject } from 'react';
 import classNames from 'classnames';
 import { Check, ChevronDown } from 'lucide-react';
-import { useReadOnly } from '../../../lib/readOnlyContext';
 import { Popover } from '../Popover/Popover';
 import styles from './ModeMenu.module.scss';
 
@@ -36,7 +35,6 @@ export const MODE_MENU_TAB_KEY = 'modeMenu';
  * which is why the caller owns the anchor element and the open state.
  */
 export function ModeMenu({ open, onClose, anchorRef, entries, ariaLabel }: ModeMenuProps) {
-  const readOnly = useReadOnly();
   return (
     <Popover
       open={open}
@@ -53,9 +51,8 @@ export function ModeMenu({ open, onClose, anchorRef, entries, ariaLabel }: ModeM
           type="button"
           role="menuitemradio"
           aria-checked={!!entry.active}
-          disabled={readOnly}
           className={classNames(styles.entry, entry.active && styles.entryActive)}
-          onClick={e => { if (readOnly) return; const origin = e.currentTarget; onClose(); entry.onSelect(origin); }}
+          onClick={e => { const origin = e.currentTarget; onClose(); entry.onSelect(origin); }}
         >
           <span className={styles.entryIcon} aria-hidden>{entry.icon}</span>
           <span className={styles.entryText}>

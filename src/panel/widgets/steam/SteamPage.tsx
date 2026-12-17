@@ -382,7 +382,7 @@ function EntryView({
             <ul className={styles.newsList}>
               {news.map(item => (
                 <li key={item.gid} className={styles.newsRow}>
-                  <a className={styles.newsLink} href={item.url} target="_blank" rel="noopener noreferrer">
+                  <a className={styles.newsLink} href={item.url} target="_blank" rel="noopener noreferrer" data-assist-no-rep="">
                     <div className={styles.newsTitle}>{item.title}</div>
                     <div className={styles.newsMeta}>{item.feedLabel || item.feedName} - {formatSteamDate(item.date, dateFormat)}</div>
                   </a>
@@ -863,7 +863,7 @@ function DrillView({
               <ul className={styles.drillNewsList}>
                 {news.map(item => (
                   <li key={item.gid}>
-                    <a className={styles.drillNewsItem} href={item.url} target="_blank" rel="noopener noreferrer">
+                    <a className={styles.drillNewsItem} href={item.url} target="_blank" rel="noopener noreferrer" data-assist-no-rep="">
                       <div className={styles.drillNewsTitle}>{item.title}</div>
                       <div className={styles.drillNewsMeta}>{item.feedLabel || item.feedName} - {formatSteamDate(item.date, dateFormat)}</div>
                     </a>

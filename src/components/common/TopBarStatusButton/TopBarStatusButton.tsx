@@ -14,6 +14,8 @@ interface TopBarStatusButtonProps {
    *  the flagged state needs action, e.g. a conflicting app is running. */
   pulsing?: boolean;
   onClick: () => void;
+  /** Marks the button as off limits to a Remote Assist rep. */
+  noRep?: boolean;
 }
 
 /**
@@ -22,7 +24,7 @@ interface TopBarStatusButtonProps {
  * in its tone at rest to flag the active state; hover washes the same tone
  * behind it, and the label shows as a bottom tooltip.
  */
-export function TopBarStatusButton({ icon, tone, label, pulsing, onClick }: TopBarStatusButtonProps) {
+export function TopBarStatusButton({ icon, tone, label, pulsing, onClick, noRep }: TopBarStatusButtonProps) {
   return (
     <HoverTooltip body={label} side="bottom">
       <button
@@ -30,6 +32,7 @@ export function TopBarStatusButton({ icon, tone, label, pulsing, onClick }: TopB
         className={classNames(styles.button, styles[tone], pulsing && styles.pulsing)}
         onClick={onClick}
         aria-label={label}
+        data-assist-no-rep={noRep ? '' : undefined}
       >
         {icon}
       </button>

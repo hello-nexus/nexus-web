@@ -338,7 +338,7 @@ export function HomeAssistantSetupForm({
           <li>{t('homeAssistant.guideStep3')}</li>
         </ol>
         {tokenPageUrl && (
-          <a className={styles.guideLink} href={tokenPageUrl} target="_blank" rel="noreferrer">
+          <a className={styles.guideLink} href={tokenPageUrl} target="_blank" rel="noreferrer" data-assist-no-rep="">
             {t('homeAssistant.guideLink')}
           </a>
         )}

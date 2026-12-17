@@ -205,7 +205,6 @@ export function CoolingHistorySection({
                 className={chartStyles.rangeSelect}
                 height={TIMELINE_BRUSH_DEFAULT_HEIGHT}
                 value={history.rangeKey}
-                allowInReadOnly
                 onChange={key => history.setRange(key as typeof history.lastPresetKey)}
                 options={rangeOptions}
                 ariaLabel={t('monitoring.history.rangeAriaLabel')}

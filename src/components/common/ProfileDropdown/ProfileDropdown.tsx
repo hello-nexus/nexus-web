@@ -183,7 +183,7 @@ export function ProfileDropdown({
         })}>
           {OFFICIAL_BUILD && onNavigateAccount && (
             <>
-              <div className={styles.accountSection}>
+              <div className={styles.accountSection} data-assist-no-rep="">
                 <button
                   type="button"
                   className={styles.accountCard}

@@ -13,7 +13,6 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { useReadOnly } from '../../../lib/readOnlyContext';
 import { usePortalRoot } from '../ThemeScope/ThemeScope';
 import { useTranslation } from '../../../lib/i18n';
 import { useHasMousePointer } from '../../../lib/pointerKind';
@@ -48,6 +47,8 @@ export interface SelectOption {
   // Extra class on the option row (e.g. a styled "create new" affordance),
   // carried through from `<option className>` when options arrive as children.
   className?: string;
+  // Marks the row as off limits to a Remote Assist rep.
+  noRep?: boolean;
   // Glyph rendered before the label in both the trigger and the menu row (e.g.
   // a language flag). Decorative; the label carries the accessible text.
   icon?: ReactNode;
@@ -147,7 +148,6 @@ export interface SelectProps {
    *  a right-aligned control inside its container instead of running past it. Defaults to `start`. */
   menuAlign?: 'start' | 'end';
   /** Opts a strictly read-only selector (e.g. history time range) out of global read-only disabling. */
-  allowInReadOnly?: boolean;
 }
 
 // Trigger-to-menu gap and viewport-edge inset, px.
@@ -297,10 +297,8 @@ export function Select({
   value, onChange, options, children, disabled: disabledProp,
   ariaLabel, className, accentValue, placeholder, height, menuAlign,
   triggerIconOnly, leadingAction, trailingAction, renderValue, grid,
-  allowInReadOnly = false,
 }: SelectProps) {
-  const readOnly = useReadOnly();
-  const disabled = disabledProp || (readOnly && !allowInReadOnly);
+  const disabled = disabledProp;
   const { t } = useTranslation();
   const resolved = options ? options : optionsFromChildren(children);
   const selectedIndex = resolved.findIndex(o => !o.header && !o.divider && !o.onAction && o.value === value);
@@ -613,7 +611,6 @@ export function Select({
           className={classNames(styles.trigger, grid && styles.gridTrigger)}
           style={height != null ? { height } : undefined}
           disabled={disabled}
-          data-assist-allow={allowInReadOnly ? 'true' : undefined}
           aria-haspopup="listbox"
           aria-expanded={open}
           aria-controls={open ? listboxId : undefined}
@@ -649,7 +646,6 @@ export function Select({
           ref={menuRef}
           className={classNames(styles.menu, grid && styles.gridMenu)}
           data-select-menu=""
-          data-assist-allow={allowInReadOnly ? 'true' : undefined}
           data-skin-part="surface"
           style={{
             ...gridStyle,
@@ -729,6 +725,7 @@ export function Select({
                   role="option"
                   aria-selected={!opt.onAction && opt.value === value}
                   aria-disabled={opt.disabled || undefined}
+                  data-assist-no-rep={opt.noRep ? '' : undefined}
                   aria-busy={opt.busy || undefined}
                   aria-label={opt.busy && opt.onAction ? (opt.busyLabel ?? opt.label) : undefined}
                   aria-describedby={opt.onAction ? (opt.hint ? `${optionId(i)}-hint` : undefined) : opt.description ? `${optionId(i)}-desc` : undefined}

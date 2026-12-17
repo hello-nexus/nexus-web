@@ -1,4 +1,3 @@
-import { useReadOnly } from '../../../lib/readOnlyContext';
 import styles from './Toggle.module.scss';
 
 /**
@@ -27,8 +26,7 @@ export interface ToggleProps {
 export function Toggle({
   checked, onChange, disabled: disabledProp, ariaLabel, ariaLabelledBy, className, mixed = false, size = 'md',
 }: ToggleProps) {
-  const readOnly = useReadOnly();
-  const disabled = disabledProp || readOnly;
+  const disabled = disabledProp;
   return (
     <button
       type="button"

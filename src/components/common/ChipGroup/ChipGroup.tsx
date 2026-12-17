@@ -1,6 +1,5 @@
 import classNames from 'classnames';
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { useReadOnly } from '../../../lib/readOnlyContext';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 
 export interface ChipOption {
@@ -43,7 +42,6 @@ export type ChipGroupProps = {
   /** Spoken suffix on each partial chip, so the state is not conveyed by styling alone. */
   partialLabel?: string;
   /** Opts a non-mutating filter/range chip group out of global read-only disabling. */
-  allowInReadOnly?: boolean;
 } & (ChipGroupSingleProps | ChipGroupMultiProps);
 
 /**
@@ -55,9 +53,7 @@ export type ChipGroupProps = {
  * toggle independently, so they stay `aria-pressed` toggle buttons in a group.
  */
 export function ChipGroup(props: ChipGroupProps) {
-  const { options, ariaLabel, className, fullWidth, wrap, partialKeys, partialLabel, allowInReadOnly = false } = props;
-  const readOnly = useReadOnly();
-  const forceDisabled = readOnly && !allowInReadOnly;
+  const { options, ariaLabel, className, fullWidth, wrap, partialKeys, partialLabel } = props;
   const groupRef = useRef<HTMLDivElement>(null);
 
   // Radio semantics put the whole group on one tab stop and arrows move inside
@@ -100,7 +96,6 @@ export function ChipGroup(props: ChipGroupProps) {
       className={classNames('chip-group', fullWidth && 'chip-group-full', wrap && 'chip-group-wrap', className)}
       role={singleSelect ? 'radiogroup' : 'group'}
       aria-label={ariaLabel}
-      data-assist-allow={allowInReadOnly ? 'true' : undefined}
       onKeyDown={handleKeyDown}
     >
       {options.map(opt => {
@@ -108,7 +103,7 @@ export function ChipGroup(props: ChipGroupProps) {
           ? props.activeKeys.has(opt.key)
           : props.activeKey === opt.key;
         const partial = !active && !props.multiSelect && partialKeys?.has(opt.key) === true;
-        const chipDisabled = Boolean(opt.disabled) || forceDisabled;
+        const chipDisabled = Boolean(opt.disabled);
         const handleClick = chipDisabled
           ? undefined
           : props.multiSelect

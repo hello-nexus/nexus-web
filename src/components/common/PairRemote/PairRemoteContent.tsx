@@ -540,7 +540,7 @@ export function PairRemoteContent({
                     </div>
                     <div>
                       <span className={appStyles.phonePairCodeFieldLabel}>{t('phonePair.code.codeLabel')}</span>
-                      <span className={appStyles.phonePairCodeDigits}>{pairCode.code}</span>
+                      <span className={appStyles.phonePairCodeDigits} data-assist-mask="">{pairCode.code}</span>
                     </div>
                   </div>
                 ) : (
@@ -768,6 +768,7 @@ export function PairRemoteContent({
         open={confirmRemoveAllOpen}
         title={t('phonePair.confirmRemoveAllTitle')}
         message={t('phonePair.confirmRemoveAllMessage')}
+        noRep
         note={t('phonePair.confirmRemoveAllNote')}
         confirmLabel={t('phonePair.removeAll')}
         onConfirm={revokeAllSessions}
@@ -777,6 +778,7 @@ export function PairRemoteContent({
         open={confirmDisableOpen}
         title={t('phonePair.killswitch.confirmTitle')}
         message={t('phonePair.killswitch.confirmMessage')}
+        noRep
         note={t('phonePair.killswitch.confirmNote')}
         confirmLabel={t('phonePair.killswitch.confirmAction')}
         onConfirm={confirmDisableRemote}
@@ -788,7 +790,7 @@ export function PairRemoteContent({
   if (layout === 'stacked') {
     return (
       <>
-        <div className={local.stacked} data-remote-enabled={effRemoteEnabled ? 'true' : 'false'}>
+        <div className={local.stacked} data-assist-no-rep="" data-remote-enabled={effRemoteEnabled ? 'true' : 'false'}>
           <SettingsBlock>{flowSection}</SettingsBlock>
           {connectionSection}
           {sessionsSection}
@@ -802,7 +804,7 @@ export function PairRemoteContent({
 
   return (
     <>
-      <div className={appStyles.phonePairLayout} data-remote-enabled={effRemoteEnabled ? 'true' : 'false'}>
+      <div className={appStyles.phonePairLayout} data-assist-no-rep="" data-remote-enabled={effRemoteEnabled ? 'true' : 'false'}>
         {/* Left column: connection options + authorized device list */}
         <div className={appStyles.phonePairCol}>
           {connectionSection}

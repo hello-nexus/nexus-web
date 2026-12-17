@@ -1,5 +1,4 @@
 import { useEffect, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { useReadOnly } from '../../../lib/readOnlyContext';
 import { EditableNumber } from '../Editable/EditableNumber';
 import { InfoTooltip } from '../InfoTooltip/InfoTooltip';
 import { NATIVE_KNOB_PX } from './Slider';
@@ -104,8 +103,7 @@ export function RangeSlider({
   lowEnabled = true, highEnabled = true, marker, outsideTone, softBounds = false,
   openEnded = false, lowOffLabel, highOffLabel,
 }: RangeSliderProps) {
-  const readOnly = useReadOnly();
-  const disabled = disabledProp || readOnly;
+  const disabled = disabledProp;
   const [valMin, valMax] = value;
   const span = max - min;
   const defaultGap = step > 0 ? Math.max(1, Math.round((span * DEFAULT_GAP_FRACTION) / step)) * step : 0;

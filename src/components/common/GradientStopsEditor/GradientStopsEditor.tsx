@@ -2,7 +2,6 @@ import { useCallback, useMemo, useRef, useState, type CSSProperties, type MouseE
 import { ColorPickerWithPresets } from '../ColorPickerWithPresets/ColorPickerWithPresets';
 import type { PopoverPlacement } from '../Popover/Popover';
 import { PRESET_ACCENTS } from '../../../lib/settings';
-import { useReadOnly } from '../../../lib/readOnlyContext';
 import { useTranslation } from '../../../lib/i18n';
 import {
   ACCENT_STOP_COLOR,
@@ -58,7 +57,6 @@ interface Drag {
  * empty bar to add a stop with the colour already there.
  */
 export function GradientStopsEditor({ stops, accent, onPreview, onCommit, minStops, maxStops, className }: GradientStopsEditorProps) {
-  const readOnly = useReadOnly();
   const { t } = useTranslation();
   const trackRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -198,10 +196,10 @@ export function GradientStopsEditor({ stops, accent, onPreview, onCommit, minSto
         ref={trackRef}
         className={styles.track}
         style={{ background: `linear-gradient(90deg, ${gaugeGradientCssStops(painted)})` }}
-        onPointerDown={readOnly ? undefined : handlePointerDown}
-        onPointerMove={readOnly ? undefined : handlePointerMove}
-        onPointerUp={readOnly ? undefined : handlePointerUp}
-        onPointerCancel={readOnly ? undefined : handlePointerUp}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
         role="group"
         aria-label={t('gradientEditor.bar')}
       >
@@ -215,9 +213,8 @@ export function GradientStopsEditor({ stops, accent, onPreview, onCommit, minSto
               style={{ left: `${stop.at * 100}%`, '--stop-color': painted[i].color } as CSSProperties}
               aria-label={t('gradientEditor.stop', { percent: Math.round(stop.at * 100) })}
               aria-pressed={selected === i}
-              disabled={readOnly}
-              onKeyDown={readOnly ? undefined : event => handleKeyDown(event, i)}
-              onContextMenu={readOnly ? undefined : event => handleContextMenu(event, i)}
+              onKeyDown={event => handleKeyDown(event, i)}
+              onContextMenu={event => handleContextMenu(event, i)}
               // The track owns the pointer gesture; a handle must not start a
               // second one or swallow the tap that selects it.
               onPointerDown={event => event.preventDefault()}

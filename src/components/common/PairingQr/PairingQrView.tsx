@@ -49,7 +49,7 @@ export function PairingQrView({ qrDataUrl, expiresAt, loading, now, variant = 'm
   const card = variant === 'card';
   return (
     <>
-      <div className={classNames(styles.qrBox, { [styles.qrBoxCard]: card })}>
+      <div className={classNames(styles.qrBox, { [styles.qrBoxCard]: card })} data-assist-mask="">
         {qrDataUrl ? (
           <img src={qrDataUrl} alt={t('phonePair.qrAlt')} />
         ) : (

@@ -373,7 +373,6 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
             onClick={exportSupportBundle}
             loading={exportingSupport}
             disabled={!serviceOnline}
-            allowInReadOnly
           >
             {t('settings.diagnostics.supportBundleButton')}
           </Button>
@@ -390,6 +389,7 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
             tone="neutral"
             size="sm"
             icon={<FolderOpen size={14} aria-hidden />}
+            data-assist-no-rep=""
             onClick={openDataFolder}
             disabled={!serviceOnline}
           >
@@ -442,6 +442,7 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
               type="button"
               tone="danger"
               size="sm"
+              data-assist-no-rep=""
               onClick={() => setStopConfirmOpen(true)}
               disabled={!serviceOnline || stopping || flashing}
             >
@@ -461,6 +462,7 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
             type="button"
             tone="danger"
             size="sm"
+            data-assist-no-rep=""
             onClick={() => setResetConfirmOpen(true)}
             disabled={!serviceOnline || resetting || flashing}
           >
@@ -486,6 +488,7 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
         open={stopConfirmOpen}
         title={t('settings.shutDown.confirmTitle')}
         message={t('settings.shutDown.confirmMessage')}
+        noRep
         confirmLabel={t('settings.shutDown.button')}
         destructive
         onConfirm={shutDown}
@@ -496,6 +499,7 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
         open={resetConfirmOpen}
         title={t('settings.factoryReset.confirmTitle')}
         message={t('settings.factoryReset.confirmMessage')}
+        noRep
         bullets={t('settings.factoryReset.wipeList').split('\n')}
         note={t('settings.factoryReset.confirmNote')}
         // eslint-disable-next-line i18next/no-literal-string -- note tone enum value

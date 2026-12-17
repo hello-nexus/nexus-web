@@ -5,7 +5,6 @@ import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } f
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
-import { useReadOnly } from '../../../lib/readOnlyContext';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 import { Popover } from '../Popover/Popover';
 import sidebarStyles from './Sidebar.module.scss';
@@ -37,16 +36,15 @@ interface EntryProps {
 }
 
 function MenuEntry({ item, active, sortable, onClick, onContextMenu }: EntryProps) {
-  const readOnly = useReadOnly();
   // Only the pointer listeners: dnd-kit's button role, tab stop and keyboard
   // drag description would override the menuitem semantics.
   const { listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: item.key, disabled: !sortable || readOnly });
+    useSortable({ id: item.key, disabled: !sortable });
   return (
     <button
       ref={setNodeRef}
       type="button"
-      {...(readOnly ? {} : listeners)}
+      {...listeners}
       role="menuitem"
       tabIndex={-1}
       data-menu-key={item.key}
@@ -54,7 +52,7 @@ function MenuEntry({ item, active, sortable, onClick, onContextMenu }: EntryProp
       className={classNames(styles.entry, { [styles.entryActive]: active, [styles.entryDragging]: isDragging })}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       onClick={onClick}
-      onContextMenu={readOnly ? undefined : onContextMenu}
+      onContextMenu={onContextMenu}
     >
       <span className={styles.entryIcon} aria-hidden>{item.icon}</span>
       <span className={styles.entryLabel}>{item.label}</span>

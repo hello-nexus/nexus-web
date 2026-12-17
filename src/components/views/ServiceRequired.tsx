@@ -67,7 +67,7 @@ export function ServiceRequired({ page, state = 'offline' }: ServiceRequiredProp
             {showDownload && (
               <p className={styles.reinstall}>
                 {t(downloadLabelKey)}
-                <a className={styles.reinstallLink} href={DOWNLOAD_URLS[primaryOS]} download rel="noopener">
+                <a className={styles.reinstallLink} href={DOWNLOAD_URLS[primaryOS]} download rel="noopener" data-assist-no-rep="">
                   <PlatformIcon platform={primaryOS} size={12} />
                   {t('service.required.downloadFor', { os: t(`service.required.os.${primaryOS}`) })}
                 </a>

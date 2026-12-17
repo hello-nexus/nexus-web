@@ -5,6 +5,8 @@ import styles from './Toast.module.scss';
 export interface ToastAction {
   label: string;
   onClick: () => void;
+  /** Marks the action as off limits to a Remote Assist rep. */
+  noRep?: boolean;
 }
 
 export interface ToastInput {
@@ -102,6 +104,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   size="sm"
                   tone="accent"
                   className={styles.action}
+                  data-assist-no-rep={toast.action.noRep ? '' : undefined}
                   onClick={(e) => {
                     e.stopPropagation();
                     toast.action?.onClick();

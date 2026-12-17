@@ -79,6 +79,8 @@ export interface SearchEntry {
   run: () => void;
   /** Surface in the empty-state suggestions (the primary destinations). */
   suggest?: boolean;
+  /** Marks the row as off limits to a Remote Assist rep. */
+  noRep?: boolean;
 }
 
 /** A source contributes entries for the current context. The whole catalog is

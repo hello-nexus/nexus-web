@@ -13,7 +13,6 @@ import {
 } from '../../../../api/lighting';
 import { LIANLI_PRIMARY_HUB } from '../../../../api/lianli';
 import { HubCompositionPanel } from './HubCompositionPanel';
-import { useReadOnly } from '../../../../lib/readOnlyContext';
 import { useTranslation } from '../../../../lib/i18n';
 import { pluralKey } from '../../../../lib/pluralKey';
 import { useToast } from '../../../../components/common/Toast/Toast';
@@ -154,7 +153,6 @@ interface Props {
 }
 
 export function LedMapEditor(props: Props) {
-  if (useReadOnly()) return null;
   return <LedMapEditorInner {...props} />;
 }
 
@@ -2993,6 +2991,7 @@ function LedMapEditorInner({ deviceId, initialZoneId, devices, zoneCustomizable,
             <a
               className={styles.hintLink}
               href={LED_MAP_DOCS_URL}
+              data-assist-no-rep=""
               target="_blank"
               rel="noreferrer noopener"
             >

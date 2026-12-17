@@ -19,12 +19,13 @@ import { sliceStackSlot, stackSlotOf, type DeviceStack } from '../../../lib/stac
 import { canvasLabelName } from '../../../lib/canvasLabelName';
 import { lockedFrameSize } from '../../../lib/aspectResize';
 import styles from './DeviceCanvas.module.scss';
-import { useReadOnly } from '../../../lib/readOnlyContext';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 
 interface DeviceCanvasProps {
   /** Drawn over the canvas stream and under the shader canvas and frames; it must not take pointer events. */
   backdrop?: React.ReactNode;
+  /** The background shows the screen capture, which must not reach a Remote Assist rep. */
+  maskBackground?: boolean;
   devices: LightingDevice[];
   /** Draw only the preview: no frames, names or frame gestures. */
   hideFrames?: boolean;
@@ -323,7 +324,7 @@ function layoutLabels(
 }
 
 // Paints from ledFrameStore: a pixels prop would re-render the lighting page per frame.
-export const CanvasBackground = memo(function CanvasBackground() {
+export const CanvasBackground = memo(function CanvasBackground({ masked }: { masked?: boolean }) {
   const bgRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => subscribeLedFrame(f => {
@@ -331,7 +332,7 @@ export const CanvasBackground = memo(function CanvasBackground() {
     if (el) paintLedFrame(el, f.pixels, f.w, f.h);
   }), []);
 
-  return <canvas ref={bgRef} className={styles.bgCanvas} />;
+  return <canvas ref={bgRef} className={styles.bgCanvas} data-assist-mask={masked ? '' : undefined} />;
 });
 
 const DeviceOverlays = memo(function DeviceOverlays({ devices, hiddenIds, foreignFrames, selectedIds, primaryDeviceId, onSelectDevice, onSetSelection, containerRef, selectedDeviceLeds, onOpenSettings, onOpenKeyReactions, keyReactiveIds, onDragActiveChange, onBeforeLayoutSave, onLayoutCommit, onSetDevicesPower, stacks, stackActionsFor }: {
@@ -357,7 +358,6 @@ const DeviceOverlays = memo(function DeviceOverlays({ devices, hiddenIds, foreig
   stackActionsFor?: (ids: string[]) => StackActions;
 }) {
   const { t, language } = useTranslation();
-  const readOnly = useReadOnly();
   // Stack members, self included; the first shown one owns the frame.
   const stackedWith = useCallback((id: string): string[] => stacks?.find(s => s.members.includes(id))?.members ?? [id], [stacks]);
   const frameOwner = useCallback((id: string): string => {
@@ -483,11 +483,6 @@ const DeviceOverlays = memo(function DeviceOverlays({ devices, hiddenIds, foreig
 
   const startDrag = useCallback((e: React.PointerEvent, dev: LightingDevice, mode: DragMode, viaLabel = false) => {
     if (e.button !== 0) return; // right/middle click never starts a drag
-    if (readOnly) {
-      e.preventDefault(); e.stopPropagation();
-      onSelectDevice(dev.id);
-      return;
-    }
     e.preventDefault(); e.stopPropagation();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     tapRef.current = { prevPrimary: primaryDeviceIdRef.current, moved: false, viaLabel };
@@ -514,7 +509,7 @@ const DeviceOverlays = memo(function DeviceOverlays({ devices, hiddenIds, foreig
         )
       : undefined;
     setDrag({ id: dev.id, mode, startX: p.x, startY: p.y, origX: dev.canvasX, origY: dev.canvasY, origW: dev.canvasW, origH: dev.canvasH, groupOrigs, stackOnly: isGroup && !inSelection });
-  }, [readOnly, toCanvas, onSelectDevice, onDragActiveChange, selectedIds, hiddenIds, withStacks]);
+  }, [toCanvas, onSelectDevice, onDragActiveChange, selectedIds, hiddenIds, withStacks]);
 
   // Cmd/Ctrl+click on a frame: toggle membership without starting a drag. Plain
   // click on a frame still falls through to startDrag. A stack toggles whole.
@@ -806,9 +801,8 @@ const DeviceOverlays = memo(function DeviceOverlays({ devices, hiddenIds, foreig
   const handleFrameContextMenu = useCallback((e: React.MouseEvent, dev: LightingDevice) => {
     e.preventDefault();
     e.stopPropagation();
-    if (readOnly) return;
     setCtxMenu({ id: dev.id, x: e.clientX, y: e.clientY });
-  }, [readOnly]);
+  }, []);
 
   const handleOverlayPointerDown = useCallback((e: React.PointerEvent) => {
     if (e.target !== e.currentTarget) return; // device frames handle their own pointer-down
@@ -963,14 +957,12 @@ const DeviceOverlays = memo(function DeviceOverlays({ devices, hiddenIds, foreig
             }}
             onPointerDown={e => handleFramePointerDown(e, dev)}
             onContextMenu={e => handleFrameContextMenu(e, dev)}>
-            {!readOnly && <div className={styles.resizeHandle} onPointerDown={e => startDrag(e, dev, 'resize-br')} />}
-            {!readOnly && (
-              <HoverTooltip body={t('lighting.devices.rotateHandle')}>
-                <div className={styles.rotateHandle} onPointerDown={e => startDrag(e, dev, 'rotate')}>
-                  <RotateCw size={10} aria-hidden />
-                </div>
-              </HoverTooltip>
-            )}
+            <div className={styles.resizeHandle} onPointerDown={e => startDrag(e, dev, 'resize-br')} />
+            <HoverTooltip body={t('lighting.devices.rotateHandle')}>
+              <div className={styles.rotateHandle} onPointerDown={e => startDrag(e, dev, 'rotate')}>
+                <RotateCw size={10} aria-hidden />
+              </div>
+            </HoverTooltip>
             {foreign && <span className={styles.foreignCaption}>{foreignFrames.get(dev.id) ?? foreignFrames.get(shownMembers[0])}</span>}
             {selected && selectedDeviceLeds && shownMembers
               .filter(id => !foreignFrames?.has(id))
@@ -1137,7 +1129,7 @@ const DeviceOverlays = memo(function DeviceOverlays({ devices, hiddenIds, foreig
   );
 });
 
-export function DeviceCanvas({ backdrop, devices, hideFrames, selectedIds, primaryDeviceId, onSelectDevice, onSetSelection, shaderEffect, shaderState, shaderPaused, audioRef, hiddenFrameIds, foreignFrames, selectedDeviceLeds, onOpenSettings, onOpenKeyReactions, keyReactiveIds, onDragActiveChange, onBeforeLayoutSave, onLayoutCommit, onSetDevicesPower, gpuAvailable, gpuState, onPickRenderGpu, stacks, stackActionsFor }: DeviceCanvasProps) {
+export function DeviceCanvas({ backdrop, maskBackground, devices, hideFrames, selectedIds, primaryDeviceId, onSelectDevice, onSetSelection, shaderEffect, shaderState, shaderPaused, audioRef, hiddenFrameIds, foreignFrames, selectedDeviceLeds, onOpenSettings, onOpenKeyReactions, keyReactiveIds, onDragActiveChange, onBeforeLayoutSave, onLayoutCommit, onSetDevicesPower, gpuAvailable, gpuState, onPickRenderGpu, stacks, stackActionsFor }: DeviceCanvasProps) {
   const notice = gpuNotice(gpuState, gpuAvailable);
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1152,7 +1144,7 @@ export function DeviceCanvas({ backdrop, devices, hideFrames, selectedIds, prima
   const hiddenIds = hiddenFrameIds ?? new Set<string>();
   return (
     <div ref={containerRef} className={styles.canvas}>
-      <CanvasBackground />
+      <CanvasBackground masked={maskBackground} />
       {backdrop}
       <canvas ref={glCanvasRef} className={`${styles.glCanvas} ${ready ? styles.glCanvasReady : ''}`} />
       {!hideFrames && <DeviceOverlays devices={devices} hiddenIds={hiddenIds} foreignFrames={foreignFrames} selectedIds={selectedIds} primaryDeviceId={primaryDeviceId} onSelectDevice={onSelectDevice} onSetSelection={onSetSelection} containerRef={containerRef} selectedDeviceLeds={selectedDeviceLeds} onOpenSettings={onOpenSettings} onOpenKeyReactions={onOpenKeyReactions} keyReactiveIds={keyReactiveIds} onDragActiveChange={onDragActiveChange} onBeforeLayoutSave={onBeforeLayoutSave} onLayoutCommit={onLayoutCommit} onSetDevicesPower={onSetDevicesPower} stacks={stacks} stackActionsFor={stackActionsFor} />}

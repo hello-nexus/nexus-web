@@ -11,7 +11,6 @@ import {
 } from '@dnd-kit/sortable';
 import { restrictToVerticalAxis, restrictToParentElement } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
-import { useReadOnly } from '../../../lib/readOnlyContext';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 import { NexusControlOffIcon } from '../NexusControlOffIcon/NexusControlOffIcon';
 import { SidebarMore } from './SidebarMore';
@@ -193,9 +192,8 @@ const uniformVerticalStrategy: SortingStrategy = ({ activeIndex, activeNodeRect,
 };
 
 function SortableRow(props: RowProps) {
-  const readOnly = useReadOnly();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
-    useSortable({ id: props.item.key, disabled: readOnly });
+    useSortable({ id: props.item.key });
   const style: React.CSSProperties = {
     // Translate only: dnd-kit scales the dragged row to the rect it hovers.
     transform: CSS.Translate.toString(transform),
@@ -213,7 +211,7 @@ function SortableRow(props: RowProps) {
         setNodeRef,
         setActivatorNodeRef,
         attributes,
-        listeners: readOnly ? {} : (listeners ?? {}),
+        listeners: listeners ?? {},
         style,
         isDragging,
       }}
@@ -275,7 +273,6 @@ export function Sidebar({
     if (pinned) onArrange(pinned);
   };
 
-  const readOnly = useReadOnly();
   const rowProps = (item: NavItem): RowProps => ({
     item,
     active: item.key === active,
@@ -284,7 +281,7 @@ export function Sidebar({
     arrival: arrival?.key === item.key ? arrival : undefined,
     onArrivalDone,
     onClick: () => onChange(item.key),
-    onContextMenu: !readOnly && onItemContextMenu ? (e) => {
+    onContextMenu: onItemContextMenu ? (e) => {
       e.preventDefault();
       onItemContextMenu(item.key, e);
     } : undefined,
@@ -324,6 +321,7 @@ export function Sidebar({
               <a
                 key={item.key}
                 href={item.href}
+                data-assist-no-rep=""
                 target="_blank"
                 rel="noopener noreferrer"
                 className={classNames(styles.item, { [styles.itemCompact]: compact })}

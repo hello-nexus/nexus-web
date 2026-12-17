@@ -35,6 +35,7 @@ export function UpdateBadge({ updateMode, canAutoInstall, canStage = true, downl
       icon={<Download size={16} />}
       label={label}
       onClick={handleClick}
+      noRep
     />
   );
 }

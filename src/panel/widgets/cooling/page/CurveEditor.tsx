@@ -2,7 +2,6 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type React
 import { Button } from '../../../../components/common/Button/Button';
 import { Minus, TrendingUp, Activity, Combine, Trash2, RotateCcw, Pencil, ToggleRight, Link, Wand2 } from 'lucide-react';
 import type { CurvePoint, FanChannel, TemperatureSource } from '../../../../api/cooling';
-import { useReadOnly } from '../../../../lib/readOnlyContext';
 import { useUnitPrefs } from '../../../../hooks/useUiSettings';
 import { useTranslation } from '../../../../lib/i18n';
 import { localizeNumbers } from '../../../../lib/units';
@@ -288,8 +287,7 @@ export function CurveGraph({
   /** Makes each editable point focusable; the up and down arrows move it by this much (Shift: several times as far) and commit. */
   keyboardStep?: number;
 }) {
-  const contextReadOnly = useReadOnly();
-  const readOnly = readOnlyProp || contextReadOnly;
+  const readOnly = readOnlyProp;
   const editable = editableProp && !readOnly;
   const { t } = useTranslation();
   const { numberFormat } = useUnitPrefs();
@@ -762,8 +760,7 @@ export const CurveCard = memo(function CurveCard({
   /** Every control is disabled and the graph is not draggable (a curve the service manages). */
   readOnly?: boolean;
 }) {
-  const contextReadOnly = useReadOnly();
-  const readOnly = readOnlyProp || contextReadOnly;
+  const readOnly = readOnlyProp;
   const { t } = useTranslation();
   const { numberFormat } = useUnitPrefs();
   const set = (partial: Partial<CurveDef>) => { if (!readOnly) onChange({ ...curve, ...partial }); };

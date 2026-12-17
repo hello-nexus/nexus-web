@@ -143,6 +143,7 @@ export function DeckPresetToolbar({
         onDelete={onDelete}
         onManageApps={desktopActions ? () => { if (activeSummary) setAppsTarget({ id: activeSummary.id, name: deckPresetDisplayName(activeSummary, t), apps: activeSummary.apps ?? [] }); } : undefined}
         onImport={onImport}
+        importNoRep
         onImportStarters={onImportStarters}
         onExport={desktopActions ? id => void exportDeckPreset(id) : undefined}
         onImportFile={desktopActions ? () => importFileInputRef.current?.click() : undefined}

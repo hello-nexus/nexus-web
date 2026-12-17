@@ -79,5 +79,5 @@ export function MirrorBackdrop() {
   }, []);
 
   if (unavailable) return null;
-  return <canvas ref={canvasRef} className={styles.mirrorBackdrop} aria-hidden="true" />;
+  return <canvas ref={canvasRef} className={styles.mirrorBackdrop} aria-hidden="true" data-assist-mask="" />;
 }

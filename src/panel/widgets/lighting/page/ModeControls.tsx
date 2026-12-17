@@ -335,6 +335,7 @@ function MediaControls({ keepMode, onSelectionPick, onBlockedPick }: { keepMode:
           <Button
             className={styles.manageFolderBtn}
             icon={<FolderOpen size={16} aria-hidden />}
+            data-assist-no-rep=""
             onClick={handleOpenFolder}
           >
             {t('lighting.controls.mediaManageFolder')}

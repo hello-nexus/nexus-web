@@ -5,7 +5,6 @@ import type { EditableTextHandle } from '../Editable/EditableText';
 import { DEVICE_NAME_MAX_LENGTH } from '../Editable/editableLimits';
 import { useEditable } from '../Editable/useEditable';
 import editableStyles from '../Editable/Editable.module.scss';
-import { useReadOnly } from '../../../lib/readOnlyContext';
 import styles from './CollapsibleSection.module.scss';
 
 /**
@@ -105,8 +104,7 @@ export function CollapsibleSection({
   });
   useImperativeHandle(titleRenameRef, () => ({ startEditing: () => rename.start() }));
 
-  const readOnly = useReadOnly();
-  const effectiveHeaderContextMenu = readOnly ? undefined : onHeaderContextMenu;
+  const effectiveHeaderContextMenu = onHeaderContextMenu;
   const classNames = [
     styles.section,
     className ?? '',
