@@ -1,0 +1,15 @@
+@font-face {
+  font-family: 'Lexend';
+  font-weight: 100 900;
+  src: url('/fonts/lexend/lexend-latin.woff2') format('woff2-variations');
+}
+html, body { margin: 0; overflow: hidden; background: #14161c; color: #e8eaf0; font-family: 'Lexend', sans-serif; }
+#bar { height: 48px; display: flex; align-items: center; padding: 0 16px; background: #1d2029; border-bottom: 1px solid #2c303c; }
+main { padding: 16px; display: grid; grid-template-columns: repeat(3, 220px); gap: 12px; align-items: start; }
+.title { grid-column: 1 / -1; margin: 0; font-size: 22px; color: #7ad0ff; }
+.btn { height: 36px; border-radius: 8px; border: 1px solid #3a3f50; background: #232734; color: inherit; font: inherit; }
+.btn:hover { background: #3b63d6; border-color: #7ad0ff; }
+#bgimg { width: 64px; height: 64px; background: url('/logo.png') center / contain no-repeat; }
+#cv { width: 200px; height: 100px; background: #222; border: 1px solid #555; }
+#list li { padding: 4px 0; }
+input { height: 32px; background: #0f1116; color: inherit; border: 1px solid #3a3f50; border-radius: 6px; padding: 0 8px; font: inherit; }
