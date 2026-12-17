@@ -58,21 +58,6 @@ type CoarseWorkerState = 'idle' | 'code_shown' | 'connected' | 'ended';
 
 const STATUS_POLL_MS = 2000;
 const BLOB_REVOKE_DELAY_MS = 1000;
-const STATUS_MISSES_BEFORE_DROP = 3;
-
-const OFFER_DROPPED_STATUS: AssistStatus = {
-  state: 'off',
-  offerRemainingSeconds: 0,
-  elapsedSeconds: 0,
-  remainingSessionSeconds: 0,
-  mode: 'view_only',
-  canExtend: false,
-  extended: false,
-};
-
-function isOfferState(state: AssistSessionState): boolean {
-  return state === 'offer_open' || state === 'awaiting_identity_approval';
-}
 
 function toCoarseState(state: AssistSessionState): CoarseWorkerState {
   switch (state) {
@@ -288,18 +273,10 @@ export function SupportAssistHost(p: HostProps) {
   useEffect(() => {
     if (!shouldPoll) return;
     const controller = new AbortController();
-    let misses = 0;
     const id = window.setInterval(() => {
       const seq = offerSeqRef.current;
       void fetchSupportAssistStatus(controller.signal).then((s) => {
-        if (controller.signal.aborted || seq !== offerSeqRef.current) return;
-        if (!s) {
-          // A code the service no longer answers for is not one to keep showing.
-          misses += 1;
-          if (misses >= STATUS_MISSES_BEFORE_DROP && isOfferState(currentState)) syncStatus(OFFER_DROPPED_STATUS);
-          return;
-        }
-        misses = 0;
+        if (controller.signal.aborted || !s || seq !== offerSeqRef.current) return;
         syncStatus(s);
         if (s.state === 'ended' || s.state === 'off') {
           void loadReceipts(controller.signal);

@@ -22,7 +22,6 @@ import type {
   ConsoleEndReason,
   LeaseRenewChallengeResponse,
   LeaseRenewResponse,
-  PreparedConsoleEnd,
   VerifiedRedemption,
 } from './consoleApi';
 import type { ConsoleKeyHandle } from './consoleCrypto';
@@ -66,8 +65,6 @@ export interface AssistConsoleHandoffContext {
   readonly fetchLeaseRenewChallenge?: () => Promise<LeaseRenewChallengeResponse>;
   /** Ends the session from the console using K_con PoP (Spec Section 5.1). */
   readonly endSession: (reason: ConsoleEndReason) => Promise<{ status: 'ended' }>;
-  /** Signs an end request ahead of time so a closing tab can still end the session server-side. */
-  readonly prepareEnd?: (reason: ConsoleEndReason) => Promise<PreparedConsoleEnd>;
   /**
    * Starts a fresh CPace-X25519-SHA512 responder session from the 6 secret digits
    * and server/client session nonce `sid` (32 bytes), wiping the PRS byte buffer
@@ -131,7 +128,6 @@ export function buildConsoleHandoffContext(params: {
       api.renewLease(kCon, resp.session_id, nextSeq, renewChallenge),
     fetchLeaseRenewChallenge: () => api.fetchLeaseRenewChallenge(resp.session_id),
     endSession: (reason) => api.endSession(kCon, resp.session_id, reason),
-    prepareEnd: (reason) => api.prepareEnd(kCon, resp.session_id, reason),
     async startCPaceHandshake(secretDigits6: string, sid: Uint8Array): Promise<CPaceSession> {
       const normalized = secretDigits6.replace(/\s+/g, '');
       if (!isSecret6(normalized)) {

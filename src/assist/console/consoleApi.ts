@@ -137,11 +137,6 @@ export interface LeaseRenewResponse {
 
 export type ConsoleEndReason = 'rep_end' | 'console_error';
 
-/** A signed end request that can be fired synchronously, for the moment the page unloads. */
-export interface PreparedConsoleEnd {
-  send(): boolean;
-}
-
 export class ConsoleApiError extends Error {
   readonly status: number;
 
@@ -315,44 +310,6 @@ export function createConsoleApiClient(deps: ConsoleApiClientDeps = {}) {
       sessionId: string,
       endReason: ConsoleEndReason,
     ): Promise<{ status: 'ended' }> {
-      return postJson<{ status: 'ended' }>(
-        `/assist/sessions/${encodeURIComponent(sessionId)}/end/console`,
-        await this.signEnd(kCon, sessionId, endReason),
-      );
-    },
-
-    /** Fetches and signs an end request now, so a later page unload can send it without any round trip. */
-    async prepareEnd(
-      kCon: ConsoleKeyHandle,
-      sessionId: string,
-      endReason: ConsoleEndReason,
-    ): Promise<PreparedConsoleEnd> {
-      const body = JSON.stringify(await this.signEnd(kCon, sessionId, endReason));
-      const url = `${baseUrl}/assist/sessions/${encodeURIComponent(sessionId)}/end/console`;
-      return {
-        send() {
-          try {
-            void fetchImpl(url, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              credentials: 'omit',
-              cache: 'no-store',
-              keepalive: true,
-              body,
-            }).catch(() => undefined);
-            return true;
-          } catch {
-            return false;
-          }
-        },
-      };
-    },
-
-    async signEnd(
-      kCon: ConsoleKeyHandle,
-      sessionId: string,
-      endReason: ConsoleEndReason,
-    ): Promise<{ end_reason: ConsoleEndReason; end_challenge: string; console_end_sig: string }> {
       const { end_challenge } = await this.fetchConsoleEndChallenge(sessionId);
       const challengeBytes = base64UrlToBytes(end_challenge, 'end_challenge');
       const sigMsg = buildConsoleEndSigMessage({
@@ -362,7 +319,14 @@ export function createConsoleApiClient(deps: ConsoleApiClientDeps = {}) {
         endChallenge: challengeBytes,
       });
       const consoleEndSig = await kCon.signBase64Url(sigMsg);
-      return { end_reason: endReason, end_challenge, console_end_sig: consoleEndSig };
+      return postJson<{ status: 'ended' }>(
+        `/assist/sessions/${encodeURIComponent(sessionId)}/end/console`,
+        {
+          end_reason: endReason,
+          end_challenge,
+          console_end_sig: consoleEndSig,
+        },
+      );
     },
   };
 }

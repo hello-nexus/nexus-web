@@ -39,7 +39,6 @@ import type { RelayWebSocketFactory } from './supportRelayClient';
 import type { CobrowseTransport } from '../shared/cobrowseTransport';
 import { CobrowseViewer } from '../viewer/CobrowseViewer';
 import { SupportSession, type SupportSessionSnapshot } from './supportSession';
-import { startUnloadEnder, type UnloadEnder } from './unloadEnd';
 import styles from '../rep/RepApp.module.scss';
 
 export interface ConsoleBootstrapConfig {
@@ -126,7 +125,6 @@ export function ConsoleApp({
   const sessionRef = useRef<SupportSession | null>(null);
   const serviceVersionRef = useRef('');
   const endingSessionRef = useRef(false);
-  const unloadEnderRef = useRef<UnloadEnder | null>(null);
   const cancelledRef = useRef(false);
   // The secret digits live only here, in console-origin memory, until the handshake consumes them.
   const pendingSecretRef = useRef('');
@@ -232,15 +230,12 @@ export function ConsoleApp({
       // Best effort: the sealed end frame is sent before teardown, so the customer sees the rep leave.
       const session = sessionRef.current;
       sessionRef.current = null;
-      if (session) {
-        endingSessionRef.current = true;
-        void session.endSession('rep_end').catch(() => undefined).finally(() => {
-          endingSessionRef.current = false;
-          disposeConsoleKey();
-        });
-      }
-      // Only a request signed ahead of time survives the unload; without it the lease runs out instead.
-      unloadEnderRef.current?.fire();
+      if (!session) return;
+      endingSessionRef.current = true;
+      void session.endSession('rep_end').catch(() => undefined).finally(() => {
+        endingSessionRef.current = false;
+        disposeConsoleKey();
+      });
     };
     window.addEventListener('pagehide', handlePageHide);
     return () => {
@@ -251,17 +246,6 @@ export function ConsoleApp({
       disposeConsoleKey();
     };
   }, [disposeConsoleKey]);
-
-  useEffect(() => {
-    if (!handoff?.prepareEnd) return;
-    const prepareEnd = handoff.prepareEnd;
-    const ender = startUnloadEnder({ prepare: () => prepareEnd('rep_end') });
-    unloadEnderRef.current = ender;
-    return () => {
-      ender.stop();
-      if (unloadEnderRef.current === ender) unloadEnderRef.current = null;
-    };
-  }, [handoff]);
 
   // Poll bind status at >= 1s intervals until ready, then redeem and verify.
   useEffect(() => {
