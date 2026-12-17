@@ -115,3 +115,39 @@ describe('rewriteEvent', () => {
     expect(ev).toEqual(copy);
   });
 });
+
+describe('rewrite gaps', () => {
+  it('catches an escaped url( and a bare image-set string', () => {
+    const out = rewriteCss('.a{background:u\\72l(http://cdn.test/a.png)} .b{background:image-set("http://cdn.test/b.png" 1x, "http://cdn.test/c.png" 2x)} @\\69mport "http://evil.test/x.css";', resolve);
+    expect(out).not.toContain('cdn.test');
+    expect(out).not.toContain('evil.test');
+    expect(out).toContain('image-set("data:,pending-');
+  });
+
+  it('leaves a url() inside image-set to resolve exactly once', () => {
+    const out = rewriteCss('.a{background:image-set(url(http://127.0.0.1:9400/img/logo.png) 1x)}', resolve);
+    expect(out).toContain('url("blob:local/1")');
+  });
+
+  it('applies the per-tag rules to attribute mutations using the node tag', () => {
+    const tags = new Map([[7, 'LINK'], [8, 'META'], [9, 'A']]);
+    const event = {
+      type: 3,
+      data: {
+        source: 0,
+        attributes: [
+          { id: 7, attributes: { href: 'http://evil.test/x.css' } },
+          { id: 8, attributes: { 'http-equiv': 'refresh' } },
+          { id: 9, attributes: { href: 'http://cdn.test/page' } },
+          { id: 99, attributes: { href: 'http://evil.test/y' } },
+        ],
+      },
+    };
+    rewriteEvent(event, { resolve, tagOf: (id) => tags.get(id) });
+    const [link, meta, anchor, unknown] = event.data.attributes as Array<{ attributes: Record<string, string> }>;
+    expect(link.attributes.href).toBe(BLANK_URL);
+    expect('http-equiv' in meta.attributes).toBe(false);
+    expect(anchor.attributes.href).toContain('data:,pending-');
+    expect(unknown.attributes.href).toBe(BLANK_URL);
+  });
+});

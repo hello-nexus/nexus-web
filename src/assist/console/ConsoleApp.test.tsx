@@ -552,7 +552,7 @@ describe('ConsoleApp one-code bootstrap, redemption, and failure paths', () => {
     await enterCode('4821907315');
     await waitFor(
       () => {
-        expect(screen.getByRole('alert')).toHaveTextContent(/bind expired/i);
+        expect(screen.getByRole('alert')).toHaveTextContent(/expired/i);
       },
       { timeout: 4000 },
     );
@@ -646,7 +646,7 @@ describe('ConsoleApp one-code bootstrap, redemption, and failure paths', () => {
       </I18nProvider>,
     );
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent(/HTTP 503/);
+      expect(screen.getByRole('alert')).toHaveTextContent(/Console bootstrap failed/i);
     });
   });
 
@@ -725,6 +725,8 @@ describe('ConsoleApp one-code bootstrap, redemption, and failure paths', () => {
         await act(async () => {
           window.dispatchEvent(new Event('pagehide'));
         });
+        // Closing the rep tab asks the session to end, so the customer sees the rep leave.
+        expect(endSpy).toHaveBeenCalledWith('rep_end');
       }
 
       if (scenario !== 'pagehide') {
@@ -758,6 +760,33 @@ describe('ConsoleApp one-code bootstrap, redemption, and failure paths', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/10-digit code/i);
     expect(claimMessages(parentWin)).toHaveLength(0);
   });
+
+  it('keeps a half-typed code when the unused bind restarts underneath it', async () => {
+    const fixture = await buildSignedConsoleFixture();
+    render(
+      <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
+        <ConsoleApp
+          parentWindow={parentWin}
+          config={{
+            directoryUrl: STATIC_DIR_URL,
+            pinnedDirKeys: { 'dir-1': fixture.dirKey.spkiB64 },
+            pinnedMinVersion: 1,
+            repOrigin: REP_ORIGIN,
+            bindRestartDelayMs: 1500,
+          }}
+          watermarkStore={createConsoleDirectoryWatermarkStore(createFakeIndexedDb())}
+          fetchImpl={fixture.fetchMock}
+        />
+      </I18nProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('console-code-field')).toBeInTheDocument());
+    fireEvent.input(screen.getByLabelText(/customer code/i), { target: { value: '4821 90' } });
+    const binds = () => fixture.fetchMock.mock.calls.filter(([url]) => String(url).includes('/console/bind') && !String(url).includes('/poll')).length;
+    const before = binds();
+    await waitFor(() => expect(binds()).toBeGreaterThan(before), { timeout: 4000 });
+    await waitFor(() => expect(screen.getByTestId('console-code-field')).toBeInTheDocument());
+    expect(screen.getByLabelText(/customer code/i)).toHaveValue('4821 90');
+  }, 15000);
 
   it('does nothing when it is not framed, or when no rep origin can be determined', async () => {
     const noFetch = vi.fn<typeof fetch>();

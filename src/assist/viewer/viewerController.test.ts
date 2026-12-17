@@ -1,0 +1,93 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CbSender, type CbMessage } from '../shared/cobrowseCodec';
+import type { CobrowseTransport } from '../shared/cobrowseTransport';
+
+vi.mock('./replayHost', () => ({
+  ReplayHost: class {
+    applySnap() {}
+    applyMut() {}
+    assetArrived() {}
+    setCanvasFrame() {}
+    destroy() {}
+  },
+}));
+
+import { ViewerController } from './viewerController';
+
+function fakeTransport() {
+  let frame: (b: Uint8Array<ArrayBuffer>) => void = () => {};
+  let suspend: () => void = () => {};
+  let resume: () => void = () => {};
+  let sent = 0;
+  const transport: CobrowseTransport = {
+    sessionId: 's', brandId: 'b', brandName: 'Brand',
+    sendFrame: () => { sent += 1; return Promise.resolve(); },
+    onFrame: (l) => { frame = l; return () => {}; },
+    onResume: (l) => { resume = l; return () => {}; },
+    onSuspend: (l) => { suspend = l; return () => {}; },
+    endSession: () => Promise.resolve(),
+  };
+  return {
+    transport,
+    sentCount: () => sent,
+    push: (msg: CbMessage) => { for (const f of new CbSender().encode(msg)) frame(f.slice() as Uint8Array<ArrayBuffer>); },
+    suspend: () => suspend(),
+    resume: () => resume(),
+  };
+}
+
+const file = (id: string, offset: number, size: number, n: number): CbMessage => ({
+  type: 'file', id, name: 'a.zip', mime: 'application/zip', size, offset, bytes: new Uint8Array(n),
+});
+
+describe('ViewerController', () => {
+  let done: Array<{ name: string }>;
+  let reconnecting: boolean[];
+  let controller: ViewerController;
+  let t: ReturnType<typeof fakeTransport>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    done = [];
+    reconnecting = [];
+    t = fakeTransport();
+    controller = new ViewerController(t.transport, {} as HTMLElement, {
+      onViewport: () => {}, onWaiting: () => {}, onFile: (f) => done.push(f), onReconnecting: (r) => reconnecting.push(r),
+    });
+  });
+  afterEach(() => { controller.dispose(); vi.useRealTimers(); });
+
+  it('drops a file nobody asked for, and takes one right after the rep clicked', () => {
+    t.push(file('f1', 0, 4, 4));
+    expect(done).toHaveLength(0);
+    controller.sendInput({ kind: 'click', x: 1, y: 1 });
+    t.push(file('f2', 0, 4, 4));
+    expect(done).toHaveLength(1);
+    t.push(file('f3', 0, 4, 4));
+    expect(done).toHaveLength(1);
+  });
+
+  it('drops a file that arrives long after the click', () => {
+    controller.sendInput({ kind: 'click', x: 1, y: 1 });
+    vi.advanceTimersByTime(11_000);
+    t.push(file('f1', 0, 4, 4));
+    expect(done).toHaveLength(0);
+  });
+
+  it('refuses a file over 64 MB', () => {
+    controller.sendInput({ kind: 'click', x: 1, y: 1 });
+    t.push(file('big', 0, 64 * 1024 * 1024 + 1, 4));
+    expect(done).toHaveLength(0);
+  });
+
+  it('sends nothing while the live leg is down and reports the state both ways', () => {
+    const before = t.sentCount();
+    t.suspend();
+    controller.sendInput({ kind: 'move', x: 1, y: 1 });
+    expect(t.sentCount()).toBe(before);
+    expect(reconnecting).toEqual([true]);
+    t.resume();
+    expect(reconnecting).toEqual([true, false]);
+  });
+});

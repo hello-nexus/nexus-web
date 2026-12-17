@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { endReasonKey, errorKey, UserFacingError } from '../shared/userMessages';
 import { Button } from '../../components/common/Button/Button';
 import { Notice, NoticeHeadline, NoticeSecondary } from '../../components/common/Notice/Notice';
 import { TextInput } from '../../components/common/TextInput/TextInput';
@@ -45,6 +46,8 @@ export interface ConsoleBootstrapConfig {
   pinnedDirKeys: Readonly<Record<string, string | Uint8Array>>;
   pinnedMinVersion: number;
   pollIntervalMs?: number;
+  /** Test seam: restart an unused bind after this long instead of the claim-window math. */
+  bindRestartDelayMs?: number;
   /** Exact origin of the rep page that embeds this console. Derived from this host when unset. */
   repOrigin?: string;
 }
@@ -136,14 +139,14 @@ export function ConsoleApp({
     kConRef.current = null;
   }, []);
 
-  const startBootstrap = useCallback(async () => {
+  const startBootstrap = useCallback(async (options: { keepCode?: boolean } = {}) => {
     cancelledRef.current = false;
     endingSessionRef.current = false;
     setPhase('bootstrapping');
     setError(null);
     setBindInfo(null);
     setClaimSent(false);
-    setCodeInput('');
+    if (!options.keepCode) setCodeInput('');
     pendingSecretRef.current = '';
     setReadyClaim(null);
     setHandoff(null);
@@ -170,7 +173,7 @@ export function ConsoleApp({
 
       // Spec Section 6.1: directory URL is a required build-time setting with no default.
       if (!config.directoryUrl.trim()) {
-        throw new Error(t('assist.console.errorDirectoryUrlMissing'));
+        throw new UserFacingError('assist.console.errorDirectoryUrlMissing');
       }
 
       // Spec Section 6.1: fetch and verify K_dir-signed brand directory before code entry.
@@ -201,7 +204,7 @@ export function ConsoleApp({
     } catch (err) {
       disposeConsoleKey();
       if (cancelledRef.current) return;
-      setError(err instanceof Error ? err.message : t('assist.console.errorGeneric'));
+      setError(t(errorKey(err, 'console')));
       setPhase('error');
     }
   }, [
@@ -217,16 +220,22 @@ export function ConsoleApp({
     t,
   ]);
 
-  // startBootstrap changes with the language, which the mirrored customer UI state can switch mid-session; the session must not restart.
+  // startBootstrap changes with the language; a language change must not restart the session.
   const startBootstrapRef = useRef(startBootstrap);
   startBootstrapRef.current = startBootstrap;
 
   useEffect(() => {
     void startBootstrapRef.current();
     const handlePageHide = () => {
-      sessionRef.current?.teardown('tab_closed');
+      // Best effort: the sealed end frame is sent before teardown, so the customer sees the rep leave.
+      const session = sessionRef.current;
       sessionRef.current = null;
-      disposeConsoleKey();
+      if (!session) return;
+      endingSessionRef.current = true;
+      void session.endSession('rep_end').catch(() => undefined).finally(() => {
+        endingSessionRef.current = false;
+        disposeConsoleKey();
+      });
     };
     window.addEventListener('pagehide', handlePageHide);
     return () => {
@@ -285,7 +294,7 @@ export function ConsoleApp({
           Date.now() / 1000 >= bindInfo.expires_at;
         if (isTerminal) {
           disposeConsoleKey();
-          setError(err instanceof Error ? err.message : t('assist.console.errorGeneric'));
+          setError(t(errorKey(err, 'console')));
           setPhase('error');
           return;
         }
@@ -309,10 +318,10 @@ export function ConsoleApp({
   useEffect(() => {
     if (phase !== 'waiting_claim' || !bindInfo || claimSent) return;
     const elapsed = performance.now() - bindReceivedAtRef.current;
-    const delay = Math.max(MIN_BIND_RESTART_DELAY_MS, BIND_TTL_MS - CLAIM_WINDOW_MS - elapsed);
-    const timer = setTimeout(() => void startBootstrap(), delay);
+    const delay = config.bindRestartDelayMs ?? Math.max(MIN_BIND_RESTART_DELAY_MS, BIND_TTL_MS - CLAIM_WINDOW_MS - elapsed);
+    const timer = setTimeout(() => void startBootstrap({ keepCode: true }), delay);
     return () => clearTimeout(timer);
-  }, [bindInfo, claimSent, phase, startBootstrap]);
+  }, [bindInfo, claimSent, config.bindRestartDelayMs, phase, startBootstrap]);
 
   const postToParent = useCallback(
     (message: ClaimRequestMessage | FrameStateMessage) => {
@@ -382,7 +391,7 @@ export function ConsoleApp({
       } catch (err) {
         if (!active) return;
         disposeConsoleKey();
-        setError(err instanceof Error ? err.message : t('assist.console.errorGeneric'));
+        setError(t(errorKey(err, 'console')));
         setPhase('error');
       }
     };
@@ -412,10 +421,10 @@ export function ConsoleApp({
               serviceVersionRef.current = snap.serviceVersion;
               setSessionSnap(snap);
               if (snap.state === 'AWAITING_RETRY') {
-                setError(snap.lastError);
+                setError(t('assist.console.error.handshake'));
                 setPhase('code_entry');
               } else if (snap.state === 'ENDED') {
-                if (snap.lastError) setError(snap.lastError);
+                if (snap.lastError) setError(t(endReasonKey(snap.endReason)));
                 setActiveTransport(null);
                 if (!endingSessionRef.current) {
                   disposeConsoleKey();
@@ -437,7 +446,7 @@ export function ConsoleApp({
         setPhase('handoff_ready');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('assist.console.errorGeneric'));
+      setError(t(errorKey(err, 'console')));
     } finally {
       setSubmittingCode(false);
     }
@@ -498,7 +507,7 @@ export function ConsoleApp({
       setSessionSnap(null);
       setPhase('ended');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('assist.console.errorGeneric'));
+      setError(t(errorKey(err, 'console')));
     } finally {
       endingSessionRef.current = false;
       disposeConsoleKey();
@@ -578,7 +587,7 @@ export function ConsoleApp({
 
         {phase === 'waiting_claim' && claimSent && (
           <p className={styles.subtitle} role="status" data-testid="console-waiting-passkey">
-            {t('assist.console.waitingPasskey')}
+            {t('assist.console.waitingHandshake')}
           </p>
         )}
 

@@ -387,6 +387,7 @@ describe('Rep pages prefill rejection, tab_code verification, and UI flows', () 
     const api = {
       startAssistSession: vi.fn(async () => ({ kind: 'session', sessionId: 's', expiresAt: '2026-12-31T00:00:00Z' })),
       logoutAssistSession: vi.fn(async () => ({ ok: true })),
+      getMe: vi.fn(async () => ({ accountId: 'acc-1', brandId: 'ibuypower', brandName: 'iBUYPOWER', role: 'specialist', isBrandAdmin: false })),
       getBrand: vi.fn(async () => ({
         id: 'ibuypower',
         displayName: 'iBUYPOWER',
@@ -429,6 +430,11 @@ describe('Rep pages prefill rejection, tab_code verification, and UI flows', () 
       await waitFor(() => {
         expect(screen.getByRole('tab', { name: /Claim/i })).toBeInTheDocument();
       });
+      // A specialist sees no admin tabs.
+      await waitFor(() => expect(api.getMe).toHaveBeenCalled());
+      expect(screen.queryByRole('tab', { name: /Reps/i })).toBeNull();
+      expect(screen.queryByRole('tab', { name: /Devices/i })).toBeNull();
+      expect(screen.queryByRole('tab', { name: /Audit/i })).toBeNull();
 
       fireEvent.click(screen.getByRole('button', { name: /Sign out/i }));
       await waitFor(() => {

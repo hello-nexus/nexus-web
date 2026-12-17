@@ -33,7 +33,7 @@ function hasDisallowedParam(raw: string): boolean {
       return true;
     }
   }
-  // Also reject bare fragment values that look like a 22-char base64url bind_id.
+  // Also reject bare fragment values that look like a base64url bind_id.
   if (!trimmed.includes('=') && /^[A-Za-z0-9_-]{16,32}$/.test(trimmed)) {
     return true;
   }

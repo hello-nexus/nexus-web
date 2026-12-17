@@ -8,19 +8,9 @@ import { ViewerController } from './viewerController';
 import styles from './CobrowseViewer.module.scss';
 
 const MOVE_INTERVAL_MS = 50;
-const EMPTY_FIT: Fit = { scale: 1, width: 0, height: 0, left: 0, top: 0 };
 
-function download(file: { name: string; blob: Blob }): void {
-  const url = URL.createObjectURL(file.blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = file.name;
-  a.rel = 'noopener';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
-}
+const isPasteChord = (e: React.KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'v';
+const EMPTY_FIT: Fit = { scale: 1, width: 0, height: 0, left: 0, top: 0 };
 
 export interface CobrowseViewerProps {
   transport: CobrowseTransport;
@@ -39,6 +29,9 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
   const pressedRef = useRef(false);
   const [fit, setFit] = useState<Fit>(EMPTY_FIT);
   const [waiting, setWaiting] = useState(true);
+  const [reconnecting, setReconnecting] = useState(false);
+  // The blob behind the latest download stays valid until the next download or unmount.
+  const downloadUrlRef = useRef<string | null>(null);
   const [blockedTip, setBlockedTip] = useState<{ x: number; y: number } | null>(null);
 
   const refit = useCallback(() => {
@@ -60,13 +53,27 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
         refit();
       },
       onWaiting: setWaiting,
-      onFile: download,
+      onFile: (file) => {
+        if (downloadUrlRef.current) URL.revokeObjectURL(downloadUrlRef.current);
+        const url = URL.createObjectURL(file.blob);
+        downloadUrlRef.current = url;
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = file.name;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      },
+      onReconnecting: setReconnecting,
     });
     controllerRef.current = controller;
     const observer = new ResizeObserver(refit);
     observer.observe(stage);
     return () => {
       observer.disconnect();
+      if (downloadUrlRef.current) URL.revokeObjectURL(downloadUrlRef.current);
+      downloadUrlRef.current = null;
       controller.dispose();
       controllerRef.current = null;
     };
@@ -122,7 +129,8 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
     pressedRef.current = false;
     if (!controller || !point) return;
     controller.sendInput(pointerInput('up', point, e));
-    if (e.button === 0) controller.sendInput(pointerInput('click', point, e));
+    // A press that began on an allowed control must not click a blocked one it was released over.
+    if (e.button === 0 && !controller.host.isBlockedAt(point.x, point.y)) controller.sendInput(pointerInput('click', point, e));
   };
 
   const onContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -136,6 +144,8 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
   const onKey = (kind: 'keydown' | 'keyup') => (e: React.KeyboardEvent<HTMLDivElement>) => {
     const controller = controllerRef.current;
     if (!controller) return;
+    // Ctrl/Cmd+V must reach the browser so the paste event fires on the stage.
+    if (isPasteChord(e)) return;
     e.preventDefault();
     if (kind === 'keydown' && isPingKey(e)) {
       const point = lastPointRef.current;
@@ -167,12 +177,7 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
   }, [pointOf]);
 
   // A replayed focus event focuses the replay frame and would take the rep's keys with it.
-  const onBlur = () => {
-    window.setTimeout(() => {
-      const frame = controllerRef.current?.host.frameElement;
-      if (frame && document.activeElement === frame) overlayRef.current?.focus({ preventScroll: true });
-    }, 0);
-  };
+  const onHostFocus = () => overlayRef.current?.focus({ preventScroll: true });
 
   const boxStyle = { left: fit.left, top: fit.top, width: fit.width, height: fit.height };
 
@@ -185,7 +190,7 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
         </Button>
       </div>
       <div ref={stageRef} className={styles.stage}>
-        <div ref={hostRef} className={styles.host} style={boxStyle} data-testid="cobrowse-host" />
+        <div ref={hostRef} className={styles.host} style={boxStyle} data-testid="cobrowse-host" onFocus={onHostFocus} />
         <div
           ref={overlayRef}
           className={`${styles.overlay} ${blockedTip ? styles.overlayBlocked : ''}`}
@@ -202,9 +207,13 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
           onKeyDown={onKey('keydown')}
           onKeyUp={onKey('keyup')}
           onPaste={onPaste}
-          onBlur={onBlur}
         />
-        {waiting && (
+        {reconnecting && (
+          <p className={styles.status} role="status" data-testid="cobrowse-reconnecting">
+            {t('assist.console.session.reconnecting')}
+          </p>
+        )}
+        {waiting && !reconnecting && (
           <p className={styles.status} role="status">
             {t('assist.viewer.waiting')}
           </p>

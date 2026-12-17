@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { errorKey, UserFacingError } from '../shared/userMessages';
 import { Button } from '../../components/common/Button/Button';
 import { Notice } from '../../components/common/Notice/Notice';
 import { useTranslation } from '../../lib/i18n';
@@ -85,7 +86,7 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
         // The console computed this code from its own key. A server that
         // answers with another key for this bind id cannot match it.
         if (challenge.tab_code !== req.tabCode) {
-          throw new Error(t('assist.rep.connect.errorVerify'));
+          throw new UserFacingError('assist.rep.connect.errorVerify');
         }
         challengeRef.current = challenge;
         await runVerify();
@@ -94,7 +95,7 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
         challengeRef.current = null;
         claimInFlightRef.current = false;
         setPhase('idle');
-        setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
+        setError(t(errorKey(err, 'rep')));
         setFrameKey((k) => k + 1);
       }
     },
@@ -144,7 +145,7 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
       await api.cancelClaimedSession(cleanId);
       reset();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
+      setError(t(errorKey(err, 'rep')));
     } finally {
       setLoading(false);
     }

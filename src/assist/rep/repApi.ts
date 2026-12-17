@@ -34,6 +34,14 @@ export interface AssistBrand {
   updatedAt: string;
 }
 
+export interface AssistMe {
+  accountId: string;
+  brandId: string;
+  brandName: string;
+  role: AssistRepRole;
+  isBrandAdmin: boolean;
+}
+
 export interface AssistRepMembership {
   id: string;
   accountId: string;
@@ -262,6 +270,10 @@ export function createRepApiClient(deps: RepApiClientDeps = {}) {
     },
 
     // --- Brand & Admin Management ---
+    getMe(): Promise<AssistMe> {
+      return request('GET', '/assist/me');
+    },
+
     getBrand(): Promise<AssistBrand> {
       return request('GET', '/assist/brand');
     },

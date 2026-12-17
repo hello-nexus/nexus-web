@@ -35,7 +35,10 @@ export class ReplayHost {
   // Unresolved customer URL -> fixed-width placeholder written into the replayed document.
   private readonly placeholderByUrl = new Map<string, string>();
   private placeholderSeq = 0;
-  private readonly resolved: Array<{ from: string; to: string; until: number }> = [];
+  // Nodes the replayed document holds a placeholder in, so a late asset touches only those.
+  private readonly placeholderNodes = new Map<string, Set<number>>();
+  private currentNode = -1;
+  private readonly resolved: Array<{ from: string; to: string; ids: Set<number>; until: number }> = [];
   private lastStamp = 0;
   private lastHover = { at: 0, id: -1 };
   private readonly canvasFrames = new Map<number, { seq: number; blobUrl: string }>();
@@ -109,13 +112,18 @@ export class ReplayHost {
       this.placeholderSeq += 1;
       this.placeholderByUrl.set(url, placeholder);
     }
+    if (this.currentNode >= 0) {
+      let ids = this.placeholderNodes.get(placeholder);
+      if (!ids) this.placeholderNodes.set(placeholder, (ids = new Set()));
+      ids.add(this.currentNode);
+    }
     return placeholder;
   };
 
   private feed(events: unknown[]): void {
     for (const raw of events) {
       const event = raw as RrwebEvent;
-      rewriteEvent(event, { resolve: this.resolveUrl });
+      rewriteEvent(event, { resolve: this.resolveUrl, at: (id) => { this.currentNode = id; }, tagOf: (id) => (this.replayer?.getMirror().getNode(id) as Element | null | undefined)?.nodeName });
       this.lastStamp = Math.max(Date.now(), this.lastStamp + 1);
       const stamped = { ...event, timestamp: this.lastStamp } as RrwebEvent;
       if (!this.replayer && event.type !== 4) continue;
@@ -124,6 +132,11 @@ export class ReplayHost {
   }
 
   applySnap(events: unknown[], viewport: Size): void {
+    // Node ids restart with every snapshot, so frames and placeholder spots keyed by them are stale.
+    for (const frame of this.canvasFrames.values()) URL.revokeObjectURL(frame.blobUrl);
+    this.canvasFrames.clear();
+    this.placeholderNodes.clear();
+    this.resolved.length = 0;
     this.setSize(viewport);
     this.feed(events);
   }
@@ -165,36 +178,42 @@ export class ReplayHost {
     for (const [url, placeholder] of this.placeholderByUrl) {
       const blob = this.assets.resolve(url);
       if (!blob) continue;
-      this.resolved.push({ from: placeholder, to: blob, until: now + PLACEHOLDER_GRACE_MS });
+      const ids = this.placeholderNodes.get(placeholder);
+      if (ids) this.resolved.push({ from: placeholder, to: blob, ids, until: now + PLACEHOLDER_GRACE_MS });
+      this.placeholderNodes.delete(placeholder);
       this.placeholderByUrl.delete(url);
     }
-    while (this.resolved.length > 0 && this.resolved[0].until < now) this.resolved.shift();
-    if (this.resolved.length > 0) {
-      const doc = replayer.iframe.contentDocument;
-      if (doc) this.swapPlaceholders(doc);
+    const mirror = replayer.getMirror();
+    for (let i = this.resolved.length - 1; i >= 0; i--) {
+      const entry = this.resolved[i];
+      // The replayer builds nodes a beat after they are fed, so an id may not resolve yet.
+      for (const id of entry.ids) {
+        const node = mirror.getNode(id);
+        if (!node) continue;
+        this.swapIn(node, entry.from, entry.to);
+        entry.ids.delete(id);
+      }
+      if (entry.ids.size === 0 || entry.until < now) this.resolved.splice(i, 1);
     }
     for (const nodeId of this.canvasFrames.keys()) this.paintCanvas(nodeId);
   }
 
-  private swapPlaceholders(doc: Document): void {
-    const swap = (text: string): string => {
-      let out = text;
-      for (const { from, to } of this.resolved) if (out.includes(from)) out = out.split(from).join(to);
-      return out;
-    };
-    for (const el of Array.from(doc.querySelectorAll('*'))) {
-      if (el.localName === 'style') {
-        const css = el.textContent ?? '';
-        const next = swap(css);
-        if (next !== css) el.textContent = next;
-      }
-      for (const attr of Array.from(el.attributes)) {
-        const next = swap(attr.value);
-        if (next !== attr.value) el.setAttribute(attr.name, next);
-      }
-      if (el.localName === 'iframe' && (el as HTMLIFrameElement).contentDocument) {
-        this.swapPlaceholders((el as HTMLIFrameElement).contentDocument as Document);
-      }
+  // Edits in place: replacing a style element's children would orphan the nodes rrweb tracks.
+  private swapIn(node: Node, from: string, to: string): void {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node.nodeValue ?? '';
+      if (text.includes(from)) node.nodeValue = text.split(from).join(to);
+      return;
+    }
+    // The node belongs to the replay iframe, so instanceof against this window's Element would fail.
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const el = node as Element;
+    for (const attr of Array.from(el.attributes)) {
+      if (attr.value.includes(from)) el.setAttribute(attr.name, attr.value.split(from).join(to));
+    }
+    // A stylesheet recorded from a link is rebuilt as a style element holding its text.
+    if (el.nodeName.toLowerCase() === 'style') {
+      for (const child of Array.from(el.childNodes)) if (child.nodeType === Node.TEXT_NODE) this.swapIn(child, from, to);
     }
   }
 
@@ -233,6 +252,7 @@ export class ReplayHost {
     for (const frame of this.canvasFrames.values()) URL.revokeObjectURL(frame.blobUrl);
     this.canvasFrames.clear();
     this.placeholderByUrl.clear();
+    this.placeholderNodes.clear();
     this.resolved.length = 0;
   }
 }

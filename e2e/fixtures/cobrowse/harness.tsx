@@ -32,6 +32,7 @@ const transport: CobrowseTransport = {
     resumeListeners.add(l);
     return () => resumeListeners.delete(l);
   },
+  onSuspend: () => () => {},
   endSession: async () => {
     ended += 1;
   },

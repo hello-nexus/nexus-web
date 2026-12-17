@@ -18,12 +18,20 @@ export class AssetStore {
   /** Returns the normalized URL the asset answers, or null when it was refused. */
   add(msg: { mime: string; url?: string; bytes: Uint8Array }): string | null {
     if (!msg.url || !ALLOWED_MIME_RE.test(msg.mime)) return null;
-    if (msg.bytes.length === 0 || this.total + msg.bytes.length > ASSET_STORE_MAX_BYTES) return null;
+    if (msg.bytes.length === 0 || msg.bytes.length > ASSET_STORE_MAX_BYTES) return null;
     const key = normalizeUrl(msg.url);
     const old = this.byUrl.get(key);
     if (old) {
       URL.revokeObjectURL(old.blobUrl);
       this.total -= old.bytes;
+      this.byUrl.delete(key);
+    }
+    // Map order is recency: evict from the front until the new asset fits.
+    for (const [url, entry] of this.byUrl) {
+      if (this.total + msg.bytes.length <= ASSET_STORE_MAX_BYTES) break;
+      URL.revokeObjectURL(entry.blobUrl);
+      this.total -= entry.bytes;
+      this.byUrl.delete(url);
     }
     const blobUrl = URL.createObjectURL(new Blob([msg.bytes as Uint8Array<ArrayBuffer>], { type: msg.mime }));
     this.byUrl.set(key, { blobUrl, bytes: msg.bytes.length });
@@ -31,7 +39,14 @@ export class AssetStore {
     return key;
   }
 
-  resolve = (normalizedUrl: string): string | null => this.byUrl.get(normalizedUrl)?.blobUrl ?? null;
+  resolve = (normalizedUrl: string): string | null => {
+    const entry = this.byUrl.get(normalizedUrl);
+    if (!entry) return null;
+    // A read makes it the most recently used.
+    this.byUrl.delete(normalizedUrl);
+    this.byUrl.set(normalizedUrl, entry);
+    return entry.blobUrl;
+  };
 
   dispose(): void {
     for (const entry of this.byUrl.values()) URL.revokeObjectURL(entry.blobUrl);

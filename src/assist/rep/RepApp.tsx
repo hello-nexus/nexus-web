@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { errorKey } from '../shared/userMessages';
 import { directApiBackend } from '../../api/directApiBackend';
 import type { AuthAccount, AuthBackend } from '../../api/authBackend';
 import { Button } from '../../components/common/Button/Button';
@@ -10,11 +11,10 @@ import { sanitizeDisplayText } from '../shared/encoding';
 import { isTrustedMessage, resolveConsoleOrigin } from '../shared/embedProtocol';
 import { AuditTab, DevicesAdminTab, RepsAdminTab } from './AdminTabs';
 import { ClaimTab } from './ClaimTab';
+import { visibleTabs, type RepViewTab } from './tabAccess';
 import { installPrefillGuard, type PrefillRejectionSource } from './prefillGuard';
-import { createRepApiClient, type AssistBrand, type RepApiClient } from './repApi';
+import { createRepApiClient, type AssistBrand, type AssistRepRole, type RepApiClient } from './repApi';
 import styles from './RepApp.module.scss';
-
-type RepViewTab = 'claim' | 'reps' | 'devices' | 'audit';
 
 export interface RepAppProps {
   authBackend?: AuthBackend;
@@ -39,6 +39,7 @@ export function RepApp({ authBackend = directApiBackend, apiClient, consoleOrigi
   const [account, setAccount] = useState<AuthAccount | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [brand, setBrand] = useState<AssistBrand | null>(null);
+  const [role, setRole] = useState<AssistRepRole | null>(null);
   const [activeTab, setActiveTab] = useState<RepViewTab>('claim');
   const [prefillRejectedSources, setPrefillRejectedSources] = useState<PrefillRejectionSource[]>([]);
 
@@ -60,8 +61,9 @@ export function RepApp({ authBackend = directApiBackend, apiClient, consoleOrigi
     try {
       await api.startAssistSession();
       setBrand(await api.getBrand());
+      setRole((await api.getMe()).role);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
+      setError(t(errorKey(err, 'rep')));
     }
   }, [api, t]);
 
@@ -89,17 +91,15 @@ export function RepApp({ authBackend = directApiBackend, apiClient, consoleOrigi
       await authBackend.logout();
       setAccount(null);
       setBrand(null);
+      setRole(null);
     } finally {
       setBusy(false);
     }
   };
 
-  const tabs: TabDef[] = [
-    { key: 'claim', label: t('assist.rep.tabs.claim') },
-    { key: 'reps', label: t('assist.rep.tabs.reps') },
-    { key: 'devices', label: t('assist.rep.tabs.devices') },
-    { key: 'audit', label: t('assist.rep.tabs.audit') },
-  ];
+  const allowedTabs = visibleTabs(role);
+  const tabs: TabDef[] = allowedTabs.map((key) => ({ key, label: t(`assist.rep.tabs.${key}`) }));
+  const shownTab = allowedTabs.includes(activeTab) ? activeTab : 'claim';
 
   const prefillBanner =
     prefillRejectedSources.length > 0 ? (
@@ -171,16 +171,16 @@ export function RepApp({ authBackend = directApiBackend, apiClient, consoleOrigi
 
         <Tabs
           tabs={tabs}
-          activeKey={activeTab}
+          activeKey={shownTab}
           ariaLabel={t('assist.rep.tabs.ariaLabel')}
           onChange={(key) => setActiveTab(key as RepViewTab)}
         />
-        {activeTab === 'claim' && (
+        {shownTab === 'claim' && (
           <ClaimTab api={api} consoleOrigin={frameOrigin} frameRef={consoleFrameRef} />
         )}
-        {activeTab === 'reps' && <RepsAdminTab api={api} />}
-        {activeTab === 'devices' && <DevicesAdminTab api={api} />}
-        {activeTab === 'audit' && <AuditTab api={api} />}
+        {shownTab === 'reps' && <RepsAdminTab api={api} />}
+        {shownTab === 'devices' && <DevicesAdminTab api={api} />}
+        {shownTab === 'audit' && <AuditTab api={api} />}
       </div>
     </main>
   );

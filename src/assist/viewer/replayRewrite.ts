@@ -14,6 +14,10 @@ export type UrlResolver = (url: string) => string;
 
 export interface RewriteHooks {
   resolve: UrlResolver;
+  /** Tag name of a node the replayer already holds, for attribute mutations that name only an id. */
+  tagOf?: (id: number) => string | undefined;
+  /** Called with the id of the node whose content is about to be rewritten (-1 for none). */
+  at?: (id: number) => void;
 }
 
 const FONT_PATH_RE = /^\/fonts\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*\.(?:woff2?|ttf|otf)$/i;
@@ -42,14 +46,41 @@ function safeUrl(raw: string, resolve: UrlResolver): string {
   return localFontPath(url) ?? resolve(normalizeUrl(url));
 }
 
-const CSS_URL_RE = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"\s][^)]*?))\s*\)/gi;
-const CSS_IMPORT_RE = /@import\s+(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;]*;?/gi;
+// CSS lets any letter of an identifier be written as a hex escape (u\72l( is url( ), so the
+// patterns below accept each letter either way. Letters a-f cannot take a bare backslash.
+function cssIdent(word: string): string {
+  return Array.from(word).map((ch) => {
+    if (!/[a-z]/i.test(ch)) return ch === '-' ? '(?:-|\\\\2[dD]\\s?)' : ch;
+    const hex = ch.toLowerCase().charCodeAt(0).toString(16) + '|' + ch.toUpperCase().charCodeAt(0).toString(16);
+    const bare = /[a-f]/i.test(ch) ? `[${ch.toLowerCase()}${ch.toUpperCase()}]` : `\\\\?[${ch.toLowerCase()}${ch.toUpperCase()}]`;
+    return `(?:${bare}|\\\\0{0,4}(?:${hex})\\s?)`;
+  }).join('');
+}
+
+const CSS_URL_RE = new RegExp(`${cssIdent('url')}\\(\\s*(?:"([^"]*)"|'([^']*)'|([^)'"\\s][^)]*?))\\s*\\)`, 'gi');
+const CSS_IMPORT_RE = new RegExp(`@${cssIdent('import')}\\s+(?:${cssIdent('url')}\\([^)]*\\)|"[^"]*"|'[^']*')[^;]*;?`, 'gi');
+const CSS_IMAGE_SET_RE = new RegExp(`${cssIdent('image-set')}\\(([^)]*)\\)`, 'gi');
+const CSS_HAS_URLISH_RE = new RegExp(`${cssIdent('url')}\\(|@${cssIdent('import')}|${cssIdent('image-set')}\\(`, 'i');
+
+/** True when the text holds anything rewriteCss would act on. */
+export function mentionsCssUrl(css: string): boolean {
+  return CSS_HAS_URLISH_RE.test(css);
+}
 
 export function rewriteCss(css: string, resolve: UrlResolver): string {
-  return css.replace(CSS_IMPORT_RE, '').replace(CSS_URL_RE, (_m, dq, sq, bare) => {
-    const raw = (dq ?? sq ?? bare ?? '') as string;
-    return `url("${safeUrl(raw, resolve).replace(/"/g, '%22')}")`;
-  });
+  return css
+    .replace(CSS_IMPORT_RE, '')
+    // image-set takes bare strings as well as url(); only a candidate's leading string is a URL.
+    .replace(CSS_IMAGE_SET_RE, (_m, body: string) => {
+      const out = body.replace(/(^|,\s*)(?:"([^"]*)"|'([^']*)')/g, (_s, lead: string, dq?: string, sq?: string) => (
+        `${lead}"${safeUrl((dq ?? sq ?? '') as string, resolve).replace(/"/g, '%22')}"`
+      ));
+      return `image-set(${out})`;
+    })
+    .replace(CSS_URL_RE, (_m, dq, sq, bare) => {
+      const raw = (dq ?? sq ?? bare ?? '') as string;
+      return `url("${safeUrl(raw, resolve).replace(/"/g, '%22')}")`;
+    });
 }
 
 function rewriteSrcset(value: string, resolve: UrlResolver): string {
@@ -70,13 +101,16 @@ export function rewriteAttribute(tag: string, name: string, value: string, resol
   const lower = name.toLowerCase();
   const t = tag.toLowerCase();
   if (lower.startsWith('on') || lower === 'srcdoc' || lower === 'ping') return null;
-  if (t === 'meta' && lower === 'http-equiv') return null;
+  // An attribute mutation names no tag, so an unknown tag is treated as the riskiest one.
+  const unknown = t === '';
+  if ((t === 'meta' || unknown) && lower === 'http-equiv') return null;
+  if (unknown && lower === 'integrity') return null;
   if (t === 'script' && (lower === 'src' || lower === 'integrity')) return null;
   // rrweb carries an inlined stylesheet as the link's _cssText and rebuilds it as a style element.
   if (lower === 'style' || lower === '_csstext') return rewriteCss(value, resolve);
   if (lower === 'srcset' || lower === 'imagesrcset') return rewriteSrcset(value, resolve);
   if (URL_ATTRS.has(lower)) {
-    if (lower === 'href' && (t === 'link' || t === 'base')) return BLANK_URL;
+    if (lower === 'href' && (t === 'link' || t === 'base' || unknown)) return BLANK_URL;
     if (lower === 'action' || lower === 'formaction' || lower === 'data') return BLANK_URL;
     return safeUrl(value, resolve);
   }
@@ -106,14 +140,16 @@ function rewriteAttributeMap(tag: string, attrs: Json, hooks: RewriteHooks): voi
   }
 }
 
-function rewriteNode(node: unknown, hooks: RewriteHooks): void {
+function rewriteNode(node: unknown, hooks: RewriteHooks, tags: Map<number, string>): void {
   if (!isObj(node)) return;
+  hooks.at?.(typeof node.id === 'number' ? node.id : -1);
   if (node.type === 2 && typeof node.tagName === 'string' && isObj(node.attributes)) {
+    if (typeof node.id === 'number') tags.set(node.id, node.tagName);
     rewriteAttributeMap(node.tagName, node.attributes, hooks);
   } else if (node.type === 3 && node.isStyle === true && typeof node.textContent === 'string') {
     node.textContent = rewriteCss(node.textContent, hooks.resolve);
   }
-  if (Array.isArray(node.childNodes)) for (const child of node.childNodes) rewriteNode(child, hooks);
+  if (Array.isArray(node.childNodes)) for (const child of node.childNodes) rewriteNode(child, hooks, tags);
 }
 
 function rewriteRuleList(list: unknown, hooks: RewriteHooks): void {
@@ -128,23 +164,28 @@ export function rewriteEvent<T>(event: T, hooks: RewriteHooks): T {
   const e = event as unknown as Json;
   const data = e.data;
   if (!isObj(data)) return event;
+  const tags = new Map<number, string>();
   if (e.type === 2) {
-    rewriteNode(data.node, hooks);
+    rewriteNode(data.node, hooks, tags);
     return event;
   }
   if (e.type !== 3) return event;
+  hooks.at?.(-1);
   switch (data.source) {
     case 0: {
-      if (Array.isArray(data.adds)) for (const add of data.adds) if (isObj(add)) rewriteNode(add.node, hooks);
+      if (Array.isArray(data.adds)) for (const add of data.adds) if (isObj(add)) rewriteNode(add.node, hooks, tags);
       if (Array.isArray(data.attributes)) {
         for (const change of data.attributes) {
-          // The record does not name the element's tag, so tag-specific rules cannot apply here.
-          if (isObj(change) && isObj(change.attributes)) rewriteAttributeMap('', change.attributes, hooks);
+          if (!isObj(change) || !isObj(change.attributes)) continue;
+          const id = typeof change.id === 'number' ? change.id : -1;
+          hooks.at?.(id);
+          rewriteAttributeMap(tags.get(id) ?? hooks.tagOf?.(id) ?? '', change.attributes, hooks);
         }
       }
       if (Array.isArray(data.texts)) {
         for (const text of data.texts) {
-          if (isObj(text) && typeof text.value === 'string' && /url\(|@import/i.test(text.value)) {
+          if (isObj(text) && typeof text.value === 'string' && mentionsCssUrl(text.value)) {
+            hooks.at?.(typeof text.id === 'number' ? text.id : -1);
             text.value = rewriteCss(text.value, hooks.resolve);
           }
         }

@@ -1,6 +1,6 @@
-// Typed handoff interface between Phase 1 Track 1 (console bootstrap + claim +
-// directory verification + 6-digit secret entry) and Phase 1 Track 2 (CPace
-// tunnel to the PC, 60s lease renewal loop, and versioned assist-mode bundle).
+// Typed handoff between the console bootstrap (claim, directory verification,
+// secret entry) and the session (CPace handshake with the PC and the lease
+// renewal loop).
 //
 // Secrets (6-digit PRS, K_con_priv) stay in tab memory only and are never
 // serialized to URLs, localStorage, sessionStorage, or telemetry.

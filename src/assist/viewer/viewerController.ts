@@ -10,22 +10,31 @@ import { ReplayHost } from './replayHost';
 import { Sequencer } from './sequencer';
 
 const RESYNC_RETRY_MS = 2000;
+/** Largest customer message the rep reassembles; a DOM snapshot is the biggest thing that travels. */
+const MAX_INBOUND_BYTES = 8 * 1024 * 1024;
+/** A customer file is accepted only this soon after the rep's own click. */
+const FILE_AFTER_CLICK_MS = 10_000;
 
 export interface ViewerControllerHooks {
   onViewport(size: Size): void;
   /** True while no usable snapshot has been applied. */
   onWaiting(waiting: boolean): void;
   onFile(file: CompletedFile): void;
+  /** True while the live leg is down and the session is resuming. */
+  onReconnecting(reconnecting: boolean): void;
 }
 
 export class ViewerController {
   readonly host: ReplayHost;
-  private readonly receiver = new CbReceiver();
+  private readonly receiver = new CbReceiver({ maxOpen: 2, maxPayloadBytes: MAX_INBOUND_BYTES });
   private readonly sender = new CbSender();
   private readonly seq = new Sequencer();
   private readonly files = new FileAssembler();
   private readonly offFrame: () => void;
   private readonly offResume: () => void;
+  private readonly offSuspend: () => void;
+  private suspended = false;
+  private lastClickAt = -Infinity;
   private readonly retryTimer: ReturnType<typeof setInterval>;
   private disposed = false;
 
@@ -37,12 +46,20 @@ export class ViewerController {
     this.hooks = hooks;
     this.host = new ReplayHost(root, { onResize: (size) => hooks.onViewport(size) });
     this.offFrame = transport.onFrame((bytes) => this.onFrame(bytes));
+    this.offSuspend = transport.onSuspend(() => {
+      this.suspended = true;
+      this.hooks.onReconnecting(true);
+    });
     this.offResume = transport.onResume(() => {
+      this.suspended = false;
+      this.hooks.onReconnecting(false);
+      this.files.reset();
       this.receiver.reset();
       this.invalidate();
     });
     this.retryTimer = setInterval(() => {
-      if (this.seq.awaitingSnapshot) this.requestSnapshot();
+      this.files.sweep();
+      if (this.seq.awaitingSnapshot && !this.suspended) this.requestSnapshot();
     }, RESYNC_RETRY_MS);
     this.hooks.onWaiting(true);
     this.requestSnapshot();
@@ -59,7 +76,7 @@ export class ViewerController {
   }
 
   send(msg: CbMessage): void {
-    if (this.disposed) return;
+    if (this.disposed || this.suspended) return;
     for (const frame of this.sender.encode(msg)) {
       void this.transport.sendFrame(frame).catch(() => {
         // The session reports its own failures; a dropped input frame is not worth surfacing.
@@ -68,6 +85,7 @@ export class ViewerController {
   }
 
   sendInput(input: CbInput): void {
+    if (input.kind === 'click' && !this.suspended) this.lastClickAt = Date.now();
     this.send({ type: 'input', input });
   }
 
@@ -110,6 +128,11 @@ export class ViewerController {
         this.host.setCanvasFrame(msg.nodeId, msg.seq, 'image/webp', msg.bytes);
         break;
       case 'file': {
+        // A file is the answer to something the rep just clicked; anything else is dropped.
+        if (!this.files.isOpen(msg.id)) {
+          if (Date.now() - this.lastClickAt > FILE_AFTER_CLICK_MS) break;
+          this.lastClickAt = -Infinity;
+        }
         const done = this.files.push(msg);
         if (done) this.hooks.onFile(done);
         break;
@@ -126,6 +149,7 @@ export class ViewerController {
     clearInterval(this.retryTimer);
     this.offFrame();
     this.offResume();
+    this.offSuspend();
     this.host.destroy();
   }
 }

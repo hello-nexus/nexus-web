@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { FileAssembler, FILE_MAX_BYTES, safeFileName } from './fileAssembler';
+import { FileAssembler, FILE_IDLE_MS, FILE_MAX_BYTES, safeFileName } from './fileAssembler';
 
 const chunk = (id: string, offset: number, bytes: number[], size = 6) => ({
   id,
@@ -30,6 +30,27 @@ describe('FileAssembler', () => {
     const a = new FileAssembler();
     expect(a.push(chunk('g', 2, [1]))).toBeNull();
     expect(a.push(chunk('h', 0, [1], FILE_MAX_BYTES + 1))).toBeNull();
+  });
+});
+
+describe('FileAssembler limits', () => {
+  it('holds one file at a time and drops a second one that starts meanwhile', () => {
+    const a = new FileAssembler();
+    a.push(chunk('f', 0, [1, 2, 3]));
+    expect(a.push(chunk('g', 0, [1, 2, 3, 4, 5, 6]))).toBeNull();
+    expect(a.isOpen('f')).toBe(true);
+    expect(a.isOpen('g')).toBe(false);
+  });
+
+  it('caps a file at 64 MB', () => {
+    expect(FILE_MAX_BYTES).toBe(64 * 1024 * 1024);
+  });
+
+  it('forgets a partial file after the idle timeout so the next one can start', () => {
+    const a = new FileAssembler();
+    a.push(chunk('f', 0, [1, 2, 3]), 1000);
+    expect(a.push(chunk('g', 0, [1, 2, 3, 4, 5, 6]), 1000 + FILE_IDLE_MS + 1)).not.toBeNull();
+    expect(a.isOpen('f')).toBe(false);
   });
 });
 

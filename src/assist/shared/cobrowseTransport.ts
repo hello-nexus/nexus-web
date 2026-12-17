@@ -10,5 +10,7 @@ export interface CobrowseTransport {
   onFrame(listener: (bytes: Uint8Array<ArrayBuffer>) => void): () => void;
   /** Fires when the live leg is attached again after a freeze; frames in between were lost. */
   onResume(listener: () => void): () => void;
+  /** Fires when the live leg is lost and the session is trying to resume; input sent now would be dropped. */
+  onSuspend(listener: () => void): () => void;
   endSession(reason?: 'rep_end' | 'console_error'): Promise<void>;
 }

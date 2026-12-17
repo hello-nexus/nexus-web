@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { errorKey } from '../shared/userMessages';
 import { Button } from '../../components/common/Button/Button';
 import { Notice } from '../../components/common/Notice/Notice';
 import { TextInput } from '../../components/common/TextInput/TextInput';
@@ -50,7 +51,7 @@ export function RepsAdminTab({ api }: { api: RepApiClient }) {
       const list = await api.listReps();
       setReps(list);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
+      setError(t(errorKey(err, 'rep')));
     } finally {
       setLoading(false);
     }
@@ -72,7 +73,7 @@ export function RepsAdminTab({ api }: { api: RepApiClient }) {
       setNotice(t('assist.rep.admin.enrollmentTokenIssued', { token: res.enrollmentToken }));
       await loadReps();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
+      setError(t(errorKey(err, 'rep')));
     } finally {
       setLoading(false);
     }
@@ -87,7 +88,7 @@ export function RepsAdminTab({ api }: { api: RepApiClient }) {
       setNotice(t('assist.rep.admin.repApproved'));
       await loadReps();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
+      setError(t(errorKey(err, 'rep')));
     } finally {
       setLoading(false);
     }
@@ -101,7 +102,7 @@ export function RepsAdminTab({ api }: { api: RepApiClient }) {
       const res = await api.issueEnrollmentLink(id);
       setNotice(t('assist.rep.admin.enrollmentTokenIssued', { token: res.enrollmentToken }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
+      setError(t(errorKey(err, 'rep')));
     } finally {
       setLoading(false);
     }
@@ -116,7 +117,7 @@ export function RepsAdminTab({ api }: { api: RepApiClient }) {
       setNotice(t('assist.rep.admin.repSuspended'));
       await loadReps();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
+      setError(t(errorKey(err, 'rep')));
     } finally {
       setLoading(false);
     }
@@ -301,7 +302,7 @@ export function DevicesAdminTab({ api }: { api: RepApiClient }) {
     } catch (err) {
       if (seq !== loadSeqRef.current) return;
       setConflictTargets({});
-      setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
+      setError(t(errorKey(err, 'rep')));
     } finally {
       if (seq === loadSeqRef.current) {
         setLoading(false);
@@ -333,7 +334,7 @@ export function DevicesAdminTab({ api }: { api: RepApiClient }) {
       }
       await loadDevices();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
+      setError(t(errorKey(err, 'rep')));
     } finally {
       setLoading(false);
     }
@@ -514,7 +515,7 @@ export function AuditTab({ api }: { api: RepApiClient }) {
       const list = await api.listAudit();
       setEvents(list);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
+      setError(t(errorKey(err, 'rep')));
     } finally {
       setLoading(false);
     }
@@ -531,7 +532,7 @@ export function AuditTab({ api }: { api: RepApiClient }) {
       const res = await api.verifyAudit();
       setVerification(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
+      setError(t(errorKey(err, 'rep')));
     } finally {
       setLoading(false);
     }

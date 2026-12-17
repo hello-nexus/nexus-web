@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   CB_FRAGMENT_BYTES,
   CB_MAX_FRAME_BYTES,
@@ -157,5 +157,44 @@ describe('fragmentation', () => {
   it('rejects a bare fragment frame passed to decodeCb', () => {
     const frames = new CbSender().encode(big);
     expect(() => decodeCb(frames[0])).toThrow(CbCodecError);
+  });
+});
+
+describe('CbReceiver limits', () => {
+  const big = (seq: number): CbMessage => ({ type: 'snap', seq, viewport: { w: 1, h: 1, dpr: 1 }, events: [{ pad: 'x'.repeat(400_000) }] });
+
+  it('holds only the configured number of partial messages', () => {
+    const rx = new CbReceiver({ maxOpen: 2 });
+    const sender = new CbSender();
+    const first = sender.encode(big(1));
+    const second = sender.encode(big(2));
+    const third = sender.encode(big(3));
+    rx.push(first[0]);
+    rx.push(second[0]);
+    rx.push(third[0]);
+    // The oldest partial was evicted, so its remaining fragments never complete.
+    let out: CbMessage | null = null;
+    for (const f of first.slice(1)) out = rx.push(f);
+    expect(out).toBeNull();
+  });
+
+  it('refuses a message that grows past the byte limit', () => {
+    const rx = new CbReceiver({ maxPayloadBytes: 100_000 });
+    expect(() => { for (const f of new CbSender().encode(big(1))) rx.push(f); }).toThrow(CbCodecError);
+  });
+
+  it('forgets a partial message that went quiet', () => {
+    vi.useFakeTimers();
+    try {
+      const rx = new CbReceiver();
+      const frames = new CbSender().encode(big(1));
+      rx.push(frames[0]);
+      vi.advanceTimersByTime(31_000);
+      let out: CbMessage | null = null;
+      for (const f of frames.slice(1)) out = rx.push(f);
+      expect(out).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

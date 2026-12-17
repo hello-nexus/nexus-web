@@ -276,6 +276,7 @@ export class SupportSession {
   // Application REST & live client.
   private readonly liveListeners = new Set<(plaintext: Uint8Array<ArrayBuffer>) => void>();
   private readonly resumeListeners = new Set<() => void>();
+  private readonly suspendListeners = new Set<() => void>();
   private readonly transport: CobrowseTransport;
   private disposed = false;
 
@@ -349,6 +350,12 @@ export class SupportSession {
         this.resumeListeners.add(listener);
         return () => {
           this.resumeListeners.delete(listener);
+        };
+      },
+      onSuspend: (listener) => {
+        this.suspendListeners.add(listener);
+        return () => {
+          this.suspendListeners.delete(listener);
         };
       },
       endSession: (reason = 'rep_end') => this.endSession(reason),
@@ -471,6 +478,7 @@ export class SupportSession {
 
     this.liveListeners.clear();
     this.resumeListeners.clear();
+    this.suspendListeners.clear();
 
     this.restAead?.freeze();
     this.restAead = null;
@@ -1791,6 +1799,14 @@ export class SupportSession {
     if (!this.epochKeys || !this.tHash) {
       this.teardown('missing_resumption_state', 'Cannot resume without epoch keys');
       return;
+    }
+
+    for (const listener of this.suspendListeners) {
+      try {
+        listener();
+      } catch {
+        // A faulty subscriber must not stall the session.
+      }
     }
 
     // Freeze BOTH legs immediately, cancel in-flight ops, stop liveness watchdog.

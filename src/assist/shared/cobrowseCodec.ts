@@ -8,12 +8,14 @@
 // encodeCb() output.
 
 export const CB_MAX_PAYLOAD_BYTES = 16 * 1024 * 1024;
-/** Largest cb frame the service accepts (a sealed frame holds about 196 KB once base64 wrapped). */
+/** Largest cb frame the service accepts; it must still fit one sealed frame once base64 wrapped. */
 export const CB_MAX_FRAME_BYTES = 190_000;
 /** Message bytes carried per fragment frame; leaves room for the fragment header. */
 export const CB_FRAGMENT_BYTES = 180 * 1024;
 const CB_MAX_FRAGMENTS = Math.ceil((CB_MAX_PAYLOAD_BYTES + 64) / CB_FRAGMENT_BYTES) + 1;
 const CB_MAX_OPEN_ASSEMBLIES = 8;
+/** A fragmented message that stops growing for this long is dropped. */
+const CB_ASSEMBLY_IDLE_MS = 30_000;
 const CB_FRAGMENT_TYPE_BYTE = 10;
 
 export type CbViewport = { w: number; h: number; dpr: number };
@@ -363,14 +365,32 @@ interface Assembly {
   count: number;
   parts: (Uint8Array | undefined)[];
   have: number;
+  bytes: number;
+  touchedAt: number;
+}
+
+export interface CbReceiverLimits {
+  /** Partial messages held at once. */
+  maxOpen?: number;
+  /** Largest reassembled message. */
+  maxPayloadBytes?: number;
 }
 
 /** Decodes session frames; returns null while a fragmented message is still incomplete. */
 export class CbReceiver {
   private readonly open = new Map<number, Assembly>();
+  private readonly maxOpen: number;
+  private readonly maxPayloadBytes: number;
+
+  constructor(limits: CbReceiverLimits = {}) {
+    this.maxOpen = limits.maxOpen ?? CB_MAX_OPEN_ASSEMBLIES;
+    this.maxPayloadBytes = limits.maxPayloadBytes ?? CB_MAX_PAYLOAD_BYTES;
+  }
 
   push(frame: Uint8Array): CbMessage | null {
     if (frame.length < 2 || frame[0] !== CB_FRAGMENT_TYPE_BYTE) return decodeCb(frame);
+    const now = Date.now();
+    for (const [key, held] of this.open) if (now - held.touchedAt > CB_ASSEMBLY_IDLE_MS) this.open.delete(key);
     const { value: length, next } = readVarint(frame, 1);
     if (next + length !== frame.length) throw new CbCodecError('length mismatch');
     const id = readVarint(frame, next);
@@ -381,10 +401,10 @@ export class CbReceiver {
     }
     let asm = this.open.get(id.value);
     if (!asm || asm.count !== count.value) {
-      asm = { count: count.value, parts: new Array<Uint8Array | undefined>(count.value), have: 0 };
+      asm = { count: count.value, parts: new Array<Uint8Array | undefined>(count.value), have: 0, bytes: 0, touchedAt: now };
       this.open.delete(id.value);
       this.open.set(id.value, asm);
-      while (this.open.size > CB_MAX_OPEN_ASSEMBLIES) {
+      while (this.open.size > this.maxOpen) {
         const oldest = this.open.keys().next().value as number;
         this.open.delete(oldest);
       }
@@ -392,11 +412,15 @@ export class CbReceiver {
     if (asm.parts[index.value]) throw new CbCodecError('duplicate fragment');
     asm.parts[index.value] = frame.slice(count.next);
     asm.have += 1;
+    asm.touchedAt = now;
+    asm.bytes += frame.length - count.next;
+    if (asm.bytes > this.maxPayloadBytes + 64) {
+      this.open.delete(id.value);
+      throw new CbCodecError('payload too large');
+    }
     if (asm.have < asm.count) return null;
     this.open.delete(id.value);
-    let total = 0;
-    for (const part of asm.parts) total += part!.length;
-    if (total > CB_MAX_PAYLOAD_BYTES + 64) throw new CbCodecError('payload too large');
+    const total = asm.bytes;
     const whole = new Uint8Array(total);
     let at = 0;
     for (const part of asm.parts) {
