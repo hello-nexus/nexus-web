@@ -61,15 +61,7 @@ vi.mock('../../../panel/editor/PanelWidgetCatalog', () => ({
 vi.mock('../../../panel/editor/PanelThemeSettings', () => ({
   PanelThemeSettings: () => <div data-testid="theme" />,
 }));
-vi.mock('../../../panel/widgets/registry', () => ({
-  lookupApp: (type: string) => ({
-    meta: { type, i18nKey: 'k', sizes: ['2x2', '4x4'], defaultSize: '2x2', icon: () => null },
-    Widget: () => <div data-testid="widget-preview" />,
-    Settings: undefined,
-  }),
-  sizesForSurface: () => ['2x2', '4x4'],
-  appAvailableForSurface: () => true,
-}));
+vi.mock('../../../panel/widgets/registry', async importOriginal => (await import('../../../__tests__/panel/registryStandIn')).registryStandIn(importOriginal));
 
 // Iframe stub: one button that echoes a NOT-conformed layout up (an
 // out-of-bounds widget), like a stale simulator would.
