@@ -249,7 +249,7 @@
   "assist.prompt.eyebrow": "Zdalne wsparcie",
   "assist.prompt.headline": "{rep} z {brand} chce się połączyć",
   "assist.prompt.repFallback": "Konsultant pomocy technicznej",
-  "assist.prompt.scope": "Może wyświetlać tylko Nexus. ID {id}",
+  "assist.prompt.scope": "Może wyświetlać i zmieniać tylko Nexus. ID {id}",
   "assist.rep.audit.actorLabel": "Aktor",
   "assist.rep.audit.empty": "Nie zarejestrowano jeszcze zdarzeń audytu.",
   "assist.rep.audit.heading": "Dziennik audytu marki",

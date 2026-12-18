@@ -249,7 +249,7 @@
   "assist.prompt.eyebrow": "Vzdálená podpora",
   "assist.prompt.headline": "{rep} ze značky {brand} se chce připojit",
   "assist.prompt.repFallback": "Pracovník podpory",
-  "assist.prompt.scope": "Může zobrazit pouze Nexus. ID {id}",
+  "assist.prompt.scope": "Může zobrazit a měnit pouze Nexus. ID {id}",
   "assist.rep.audit.actorLabel": "Aktér",
   "assist.rep.audit.empty": "Zatím nebyly zaznamenány žádné události auditu.",
   "assist.rep.audit.heading": "Auditní protokol značky",

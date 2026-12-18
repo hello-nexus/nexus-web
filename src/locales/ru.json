@@ -249,7 +249,7 @@
   "assist.prompt.eyebrow": "Удалённая поддержка",
   "assist.prompt.headline": "{rep} из {brand} хочет подключиться",
   "assist.prompt.repFallback": "Сотрудник поддержки",
-  "assist.prompt.scope": "Видит только Nexus. ID {id}",
+  "assist.prompt.scope": "Может просматривать и изменять только Nexus. ID {id}",
   "assist.rep.audit.actorLabel": "Инициатор",
   "assist.rep.audit.empty": "События аудита пока отсутствуют.",
   "assist.rep.audit.heading": "Журнал аудита бренда",

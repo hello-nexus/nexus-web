@@ -249,7 +249,7 @@
   "assist.prompt.eyebrow": "Uzaktan destek",
   "assist.prompt.headline": "{brand} markasından {rep} bağlanmak istiyor",
   "assist.prompt.repFallback": "Bir destek temsilcisi",
-  "assist.prompt.scope": "Yalnızca Nexus'u görüntüleyebilir. Kimlik: {id}",
+  "assist.prompt.scope": "Yalnızca Nexus'u görüntüleyebilir ve değiştirebilir. Kimlik: {id}",
   "assist.rep.audit.actorLabel": "Aktör",
   "assist.rep.audit.empty": "Henüz denetim olayı kaydedilmedi.",
   "assist.rep.audit.heading": "Marka denetim günlüğü",

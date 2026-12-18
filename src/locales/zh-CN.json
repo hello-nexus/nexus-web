@@ -249,7 +249,7 @@
   "assist.prompt.eyebrow": "远程支持",
   "assist.prompt.headline": "{brand} 的 {rep} 请求连接",
   "assist.prompt.repFallback": "一位支持人员",
-  "assist.prompt.scope": "只能查看 Nexus。ID {id}",
+  "assist.prompt.scope": "只能查看和更改 Nexus。ID {id}",
   "assist.rep.audit.actorLabel": "操作者",
   "assist.rep.audit.empty": "暂无审计事件记录。",
   "assist.rep.audit.heading": "品牌审计日志",

@@ -249,7 +249,7 @@
   "assist.prompt.eyebrow": "Fernsupport",
   "assist.prompt.headline": "{rep} von {brand} möchte sich verbinden",
   "assist.prompt.repFallback": "Ein Support-Mitarbeiter",
-  "assist.prompt.scope": "Kann nur Nexus ansehen. ID {id}",
+  "assist.prompt.scope": "Kann Nexus nur ansehen und ändern. ID {id}",
   "assist.rep.audit.actorLabel": "Akteur",
   "assist.rep.audit.empty": "Noch keine Audit-Ereignisse aufgezeichnet.",
   "assist.rep.audit.heading": "Audit-Protokoll der Marke",

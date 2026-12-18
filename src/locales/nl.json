@@ -249,7 +249,7 @@
   "assist.prompt.eyebrow": "Ondersteuning op afstand",
   "assist.prompt.headline": "{rep} van {brand} wil verbinding maken",
   "assist.prompt.repFallback": "Een supportmedewerker",
-  "assist.prompt.scope": "Kan alleen Nexus zien. ID {id}",
+  "assist.prompt.scope": "Kan alleen Nexus bekijken en wijzigen. ID {id}",
   "assist.rep.audit.actorLabel": "Actor",
   "assist.rep.audit.empty": "Nog geen auditgebeurtenissen vastgelegd.",
   "assist.rep.audit.heading": "Merkauditlogboek",

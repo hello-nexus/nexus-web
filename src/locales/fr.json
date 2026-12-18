@@ -249,7 +249,7 @@
   "assist.prompt.eyebrow": "Assistance à distance",
   "assist.prompt.headline": "{rep} de {brand} souhaite se connecter",
   "assist.prompt.repFallback": "Un agent d'assistance",
-  "assist.prompt.scope": "Peut voir Nexus uniquement. ID {id}",
+  "assist.prompt.scope": "Peut voir et modifier Nexus uniquement. ID {id}",
   "assist.rep.audit.actorLabel": "Acteur",
   "assist.rep.audit.empty": "Aucun événement d'audit enregistré pour le moment.",
   "assist.rep.audit.heading": "Journal d'audit de la marque",

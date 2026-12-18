@@ -249,7 +249,7 @@
   "assist.prompt.eyebrow": "リモートサポート",
   "assist.prompt.headline": "{brand} の {rep} が接続を求めています",
   "assist.prompt.repFallback": "サポート担当者",
-  "assist.prompt.scope": "Nexus のみ表示できます。ID {id}",
+  "assist.prompt.scope": "Nexus の表示と変更のみ可能。ID {id}",
   "assist.rep.audit.actorLabel": "実行者",
   "assist.rep.audit.empty": "監査イベントはまだ記録されていません。",
   "assist.rep.audit.heading": "ブランド監査ログ",

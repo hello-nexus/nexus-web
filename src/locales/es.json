@@ -249,7 +249,7 @@
   "assist.prompt.eyebrow": "Soporte remoto",
   "assist.prompt.headline": "{rep} de {brand} quiere conectarse",
   "assist.prompt.repFallback": "Un agente de soporte",
-  "assist.prompt.scope": "Solo puede ver Nexus. ID {id}",
+  "assist.prompt.scope": "Solo puede ver y cambiar Nexus. ID {id}",
   "assist.rep.audit.actorLabel": "Actor",
   "assist.rep.audit.empty": "Aún no se han registrado eventos de auditoría.",
   "assist.rep.audit.heading": "Registro de auditoría de la marca",
