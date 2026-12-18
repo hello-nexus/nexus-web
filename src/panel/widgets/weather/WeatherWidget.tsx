@@ -133,12 +133,14 @@ export function WeatherWidget({ widget, surface }: WidgetProps) {
         </div>
         {(showDate || hasHiLo) && (
           <div className={styles.largeTodayRow}>
-            {showDate && <WeatherDate utcOffsetSeconds={snap.utcOffsetSeconds} className={styles.largeDate} />}
-            {hasHiLo && (
-              <span className={styles.largeHiLo}>
-                {t('panel.widget.weather.hiLo', { hi: Math.round(todayMax), lo: Math.round(todayMin) })}
-              </span>
-            )}
+            <div className={styles.largeTodayWrap}>
+              {showDate && <WeatherDate utcOffsetSeconds={snap.utcOffsetSeconds} className={styles.largeDate} />}
+              {hasHiLo && (
+                <span className={styles.largeHiLo}>
+                  {t('panel.widget.weather.hiLo', { hi: Math.round(todayMax), lo: Math.round(todayMin) })}
+                </span>
+              )}
+            </div>
           </div>
         )}
         {showLocation && <span className={styles.largeLocation}>{snap?.locationLabel || ''}</span>}

@@ -196,10 +196,35 @@ describe('WeatherWidget', () => {
       expect(screen.getByText(expected(NOON_UTC + 24 * 3600 * 1000, 'UTC'))).toBeInTheDocument();
     });
 
+    it('is the previous day at a location behind UTC, and rolls over at its midnight', async () => {
+      const nineUtc = NOON_UTC - 3 * 3600 * 1000;
+      vi.setSystemTime(nineUtc);
+      at(-10 * 3600);
+      render(<WeatherWidget widget={weatherWidget('4x2', { showDate: true })} />);
+      expect(await screen.findByText(expected(nineUtc - 24 * 3600 * 1000, 'UTC'))).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(61 * 60 * 1000); });
+      expect(screen.getByText(expected(nineUtc, 'UTC'))).toBeInTheDocument();
+    });
+
     it('falls back to the PC date when the service sends no offset', async () => {
-      at(null);
-      render(<WeatherWidget widget={weatherWidget('2x2', { showDate: true })} />);
-      expect(await screen.findByText(expected(NOON_UTC))).toBeInTheDocument();
+      // A PC at UTC+14, so its date differs from the UTC one the offset path would show.
+      class PcFormat extends Intl.DateTimeFormat {
+        constructor(locale?: string | string[], options?: Intl.DateTimeFormatOptions) {
+          super(locale, { ...options, timeZone: options?.timeZone ?? 'Pacific/Kiritimati' });
+        }
+      }
+      vi.stubGlobal('Intl', { ...Intl, DateTimeFormat: PcFormat });
+      try {
+        const lateUtc = NOON_UTC + 11 * 3600 * 1000;
+        vi.setSystemTime(lateUtc);
+        expect(expected(lateUtc)).not.toBe(expected(lateUtc, 'UTC'));
+        at(null);
+        render(<WeatherWidget widget={weatherWidget('2x2', { showDate: true })} />);
+        expect(await screen.findByText(expected(lateUtc))).toBeInTheDocument();
+        expect(screen.queryByText(expected(lateUtc, 'UTC'))).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
   });
 
