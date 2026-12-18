@@ -29,4 +29,29 @@ describe('CalculatorWidget sizes', () => {
     press('AC');
     expect(display(container)).toBe('0');
   });
+
+  it('offers the same keys at 6x2, in the mockup\'s five-column order', () => {
+    const { rerender } = render(<CalculatorWidget widget={widget('4x4')} />);
+    const square = labels();
+    rerender(<CalculatorWidget widget={widget('6x2')} />);
+    expect(labels()).toEqual(['AC', '7', '8', '9', '÷', 'common.delete', '4', '5', '6', '×', '±', '1', '2', '3', '−', '%', '0', '.', '=', '+']);
+    expect([...labels()].sort()).toEqual([...square].sort());
+  });
+
+  it('shows the last calculation and the one before it at 6x2', () => {
+    const { container } = render(<CalculatorWidget widget={widget('6x2')} />);
+    const tape = () => [styles.history, styles.expression, styles.displayText].map(c => container.querySelector(`.${c}`)?.textContent);
+    press('5', '6', '+', '7', '2', '=');
+    expect(tape()).toEqual(['', '56 + 72', '128']);
+    press('×', '3');
+    expect(tape()).toEqual(['56 + 72 = 128', '128 × 3', '3']);
+    press('=');
+    expect(tape()).toEqual(['56 + 72 = 128', '128 × 3', '384']);
+    press('±');
+    expect(tape()).toEqual(['128 × 3 = 384', '', '-384']);
+    press('9');
+    expect(tape()).toEqual(['128 × 3 = 384', '', '9']);
+    press('AC');
+    expect(tape()).toEqual(['', '', '0']);
+  });
 });

@@ -35,6 +35,16 @@ function FourByTwo(props: IconProps) {
   );
 }
 
+function SixByTwo(props: IconProps) {
+  return (
+    <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" {...props}>
+      <rect x="1.25" y="10" width="29.5" height="12" rx="3.5" stroke="currentColor" strokeWidth="2.5"/>
+      <circle cx="7" cy="14.5" r="2" fill="currentColor"/>
+      <rect x="12" y="13.25" width="13" height="2.5" rx="1.25" fill="currentColor"/>
+    </svg>
+  );
+}
+
 function FourByOne(props: IconProps) {
   return (
     <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" {...props}>
@@ -75,4 +85,5 @@ export const SIZE_ICONS: Record<string, React.FC<IconProps>> = {
   '4x1': FourByOne,
   '4x2': FourByTwo,
   '4x4': FourByFour,
+  '6x2': SixByTwo,
 };

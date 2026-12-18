@@ -1,4 +1,4 @@
-import { useState, useCallback, type ReactNode } from 'react';
+import { useState, useCallback, type CSSProperties, type ReactNode } from 'react';
 import { Delete } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import type { WidgetProps } from '../types';
@@ -9,6 +9,11 @@ const MAX_DIGITS = 9;
 // Key order for the 4x2 layout: functions under the display, keypad beside them.
 const WIDE_FUNCTIONS = ['AC', 'DEL', '+/-', '%'];
 const WIDE_KEYPAD = ['7', '8', '9', '/', '4', '5', '6', 'x', '1', '2', '3', '-', '0', '.', '=', '+'];
+// Key order for the 6x2 layout: five columns beside the display, functions down the left.
+const SIX_KEYPAD = ['AC', '7', '8', '9', '/', 'DEL', '4', '5', '6', 'x', '+/-', '1', '2', '3', '-', '%', '0', '.', '=', '+'];
+const OPERATOR_SYMBOL: Record<string, string> = { '+': '+', '-': '−', x: '×', '/': '÷' };
+
+interface Calculation { expr: string; result: string }
 
 function evaluate(a: string, op: string, b: string): string {
   const n1 = parseFloat(a);
@@ -51,6 +56,11 @@ export function CalculatorWidget({ widget }: WidgetProps) {
   const [operator, setOperator] = useState<string | null>(null);
   const [secondOperand, setSecondOperand] = useState('');
   const [didEvaluate, setDidEvaluate] = useState(false);
+  // The last two finished calculations, oldest first; the 6x2 layout shows them above the value.
+  const [calcs, setCalcs] = useState<Calculation[]>([]);
+  const record = useCallback((a: string, op: string, b: string, result: string) => {
+    setCalcs(prev => [...prev.slice(-1), { expr: `${a} ${OPERATOR_SYMBOL[op] ?? op} ${b}`, result }]);
+  }, []);
 
   const currentDisplay = secondOperand || operand;
 
@@ -86,6 +96,7 @@ export function CalculatorWidget({ widget }: WidgetProps) {
     if (operator && secondOperand) {
       // Chain evaluation
       const result = evaluate(operand, operator, secondOperand);
+      record(operand, operator, secondOperand, result);
       setOperand(result);
       setSecondOperand('');
       setOperator(result === 'Error' ? null : op);
@@ -95,22 +106,24 @@ export function CalculatorWidget({ widget }: WidgetProps) {
     setOperator(op);
     setSecondOperand('');
     setDidEvaluate(false);
-  }, [operator, operand, secondOperand]);
+  }, [operator, operand, secondOperand, record]);
 
   const doEquals = useCallback(() => {
     if (!operator || !secondOperand) return;
     const result = evaluate(operand, operator, secondOperand);
+    record(operand, operator, secondOperand, result);
     setOperand(result);
     setOperator(null);
     setSecondOperand('');
     setDidEvaluate(true);
-  }, [operator, operand, secondOperand]);
+  }, [operator, operand, secondOperand, record]);
 
   const doClear = useCallback(() => {
     setOperand('0');
     setOperator(null);
     setSecondOperand('');
     setDidEvaluate(false);
+    setCalcs([]);
   }, []);
 
   const doNegate = useCallback(() => {
@@ -152,19 +165,19 @@ export function CalculatorWidget({ widget }: WidgetProps) {
     { id: 'AC',  label: 'AC', action: doClear,         cls: styles.btnClear },
     { id: '+/-', label: '±',  action: doNegate,        cls: styles.btnFunc },
     { id: '%',   label: '%',  action: doPercent,       cls: styles.btnFunc },
-    { id: '/',   label: '÷',  action: () => chooseOperator('/'), cls: operator === '/' && !secondOperand ? styles.btnOpActive : styles.btnOp },
+    { id: '/',   label: OPERATOR_SYMBOL['/'], action: () => chooseOperator('/'), cls: operator === '/' && !secondOperand ? styles.btnOpActive : styles.btnOp },
     { id: '7',   label: '7',  action: () => inputDigit('7'),     cls: styles.btnNum },
     { id: '8',   label: '8',  action: () => inputDigit('8'),     cls: styles.btnNum },
     { id: '9',   label: '9',  action: () => inputDigit('9'),     cls: styles.btnNum },
-    { id: 'x',   label: '×',  action: () => chooseOperator('x'), cls: operator === 'x' && !secondOperand ? styles.btnOpActive : styles.btnOp },
+    { id: 'x',   label: OPERATOR_SYMBOL.x, action: () => chooseOperator('x'), cls: operator === 'x' && !secondOperand ? styles.btnOpActive : styles.btnOp },
     { id: '4',   label: '4',  action: () => inputDigit('4'),     cls: styles.btnNum },
     { id: '5',   label: '5',  action: () => inputDigit('5'),     cls: styles.btnNum },
     { id: '6',   label: '6',  action: () => inputDigit('6'),     cls: styles.btnNum },
-    { id: '-',   label: '−',  action: () => chooseOperator('-'), cls: operator === '-' && !secondOperand ? styles.btnOpActive : styles.btnOp },
+    { id: '-',   label: OPERATOR_SYMBOL['-'], action: () => chooseOperator('-'), cls: operator === '-' && !secondOperand ? styles.btnOpActive : styles.btnOp },
     { id: '1',   label: '1',  action: () => inputDigit('1'),     cls: styles.btnNum },
     { id: '2',   label: '2',  action: () => inputDigit('2'),     cls: styles.btnNum },
     { id: '3',   label: '3',  action: () => inputDigit('3'),     cls: styles.btnNum },
-    { id: '+',   label: '+',  action: () => chooseOperator('+'), cls: operator === '+' && !secondOperand ? styles.btnOpActive : styles.btnOp },
+    { id: '+',   label: OPERATOR_SYMBOL['+'], action: () => chooseOperator('+'), cls: operator === '+' && !secondOperand ? styles.btnOpActive : styles.btnOp },
     { id: '0',   label: '0',  action: () => inputDigit('0'),     cls: styles.btnNum },
     { id: '.',   label: '.',  action: inputDot,                  cls: styles.btnNum },
     { id: 'DEL', label: <Delete className={styles.btnIcon} aria-hidden />, ariaLabel: t('common.delete'), action: doDelete, cls: styles.btnFunc },
@@ -191,6 +204,25 @@ export function CalculatorWidget({ widget }: WidgetProps) {
 
   const renderKeys = (ids: readonly string[]) =>
     ids.flatMap(id => buttons.filter(button => button.id === id).map(renderKey));
+
+  if (widget.size === '6x2') {
+    // DEL, ± and % edit a result in place, after which the last calculation moves up to history.
+    const showingResult = !operator && didEvaluate && operand === calcs.at(-1)?.result;
+    const expression = operator
+      ? `${operand} ${OPERATOR_SYMBOL[operator] ?? operator}${secondOperand ? ` ${secondOperand}` : ''}`
+      : showingResult ? calcs.at(-1)?.expr ?? '' : '';
+    const past = showingResult ? calcs.at(-2) : calcs.at(-1);
+    return (
+      <div className={styles.sixWide}>
+        <div className={styles.tape}>
+          <span className={styles.history}>{past ? `${past.expr} = ${past.result}` : ''}</span>
+          <span className={styles.expression}>{expression}</span>
+          <span className={styles.displayText} style={{ '--calc-chars': Math.max(4, displayText.length) } as CSSProperties}>{displayText}</span>
+        </div>
+        <div className={styles.sixKeypad}>{renderKeys(SIX_KEYPAD)}</div>
+      </div>
+    );
+  }
 
   if (widget.size === '4x2') {
     return (

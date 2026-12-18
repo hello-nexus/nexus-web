@@ -299,6 +299,11 @@ export function sizesForSurface(meta: AppManifest['meta'], surface?: PanelSurfac
   return (meta.gridSizes ?? meta.sizes).filter(s => !SINGLE_WIDGET_SIZES.has(s));
 }
 
+/** The sizes no wider than a grid of `cols` columns; a wider freeform size would render clamped to a smaller layout. */
+export function sizesWithinColumns(sizes: PanelWidgetSize[], cols: number): PanelWidgetSize[] {
+  return sizes.filter(s => sizeToSpan(s).cols <= cols);
+}
+
 // A grid with a forced short axis offers only sizes that fit it (columns in portrait,
 // rows in landscape), and the 2x4 strip that other multi-widget grids reserve for
 // single-widget panels.

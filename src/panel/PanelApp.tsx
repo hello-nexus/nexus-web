@@ -90,7 +90,7 @@ import {
   widgetSupportsImmersiveOnLoad,
 } from './engine/immersiveOnLoad';
 import { immersiveTeachesSwipeDown } from './overlays/immersiveSwipeHint';
-import { lookupApp, sizesForSurface, appAvailableForSurface } from './widgets/registry';
+import { lookupApp, sizesForSurface, sizesWithinColumns, appAvailableForSurface } from './widgets/registry';
 import type { DeckEditView } from './widgets/types';
 import { WidgetContextMenu } from './widgets/common/WidgetContextMenu';
 import { useDeckInstance, DeckInstanceProvider } from './widgets/deck/useDeckInstance';
@@ -2973,7 +2973,7 @@ export function PanelContent({
             x={ctxPoint.x}
             y={ctxPoint.y}
             currentSize={ctxWidget.size}
-            sizes={sizesForSurface(def.meta, surface, widgetTouch, forcedGrid, transposedTile)}
+            sizes={sizesWithinColumns(sizesForSurface(def.meta, surface, widgetTouch, forcedGrid, transposedTile), Math.max(1, capacity.gridCols))}
             hasConfig
             title={t(def.meta.i18nKey) || ctxWidget.type}
             surface={surface}

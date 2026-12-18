@@ -7,7 +7,7 @@ export const calculatorApp: AppManifest = {
     type: 'calculator',
     i18nKey: 'panel.widget.calculator',
     icon: Calculator,
-    sizes: ['4x2', '4x4'],
+    sizes: ['4x2', '4x4', '6x2'],
     defaultSize: '4x4',
     pickerSize: '4x4',
     supportsImmersive: { portrait: false, landscape: false },

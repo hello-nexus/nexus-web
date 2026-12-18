@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { isSingleWidgetSurface, surfaceSupportsTouch } from '../types';
 import {
   sizesForSurface,
+  sizesWithinColumns,
   APP_REGISTRY,
   appAvailableForSurface,
   pickerSizeFor,
@@ -458,5 +459,15 @@ describe('widget i18n keys', () => {
       expect(typeof value, `${def.meta.i18nKey} (for widget ${type}) is not a string in en.json`).toBe('string');
       expect(value!.length, `${def.meta.i18nKey} (for widget ${type}) is empty in en.json`).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('sizes offered by grid width', () => {
+  it('offers the 6x2 calculator only on grids with six columns or more', () => {
+    const meta = lookupApp('calculator')!.meta;
+    const offered = sizesForSurface(meta, 'monitor', true);
+    expect(offered).toContain('6x2');
+    expect(sizesWithinColumns(offered, 4)).toEqual(['4x2', '4x4']);
+    expect(sizesWithinColumns(offered, 8)).toEqual(['4x2', '4x4', '6x2']);
   });
 });

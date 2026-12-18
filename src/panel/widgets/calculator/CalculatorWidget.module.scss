@@ -149,3 +149,62 @@
   gap: 6px;
   min-height: 0;
 }
+
+// 6x2: the display takes the left third, the keys five columns beside it.
+.sixWide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 6px;
+  height: 100%;
+  width: 100%;
+  padding: 10px;
+  box-sizing: border-box;
+  color: var(--text);
+
+  button { min-height: 0; }
+}
+
+.tape {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  padding: 4px 8px;
+  container-type: inline-size;
+
+  > span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  // The divisor is a digit's advance in ems with headroom, so --calc-chars characters fit the column.
+  .displayText {
+    font-size: min(3.2em, 100cqi / (var(--calc-chars, 4) * 0.68));
+  }
+}
+
+.history,
+.expression {
+  color: var(--text-dim);
+  min-height: 1.2em;
+}
+
+.history {
+  flex: 1;
+  font-size: 0.85em;
+}
+
+.expression {
+  font-size: 1.3em;
+}
+
+.sixKeypad {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  min-height: 0;
+}

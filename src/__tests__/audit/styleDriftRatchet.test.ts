@@ -20,7 +20,8 @@ const RATCHETS = [
     // panel design-px scale like the other widgets, so their sizes and radii are raw.
     // The reminders tile and immersive view lay out at the panel design-px scale like the calendar's, so their sizes and radii are raw.
     // The performance overlay preview mocks the native overlay, so its type, radii and plate colors are raw em and rgba values.
-    baseline: 808,
+    // The 6x2 calculator's history, expression and value sizes are em-tier type that scales with the tile.
+    baseline: 811,
     hint: 'use the --radius/--shadow/--alpha/--blur/--ease tokens and text mixins instead of raw values (run "npm run audit:styles" for the list)',
   },
   {
@@ -46,7 +47,8 @@ const RATCHETS = [
     // scaled panel tiles, the same idiom as the gauges.
     // The reminders tile and immersive text sits at fixed design-px sizes, the same idiom as the calendar text.
     // The performance overlay preview mocks the native overlay's own type sizes.
-    baseline: 551,
+    // The 6x2 calculator's history, expression and value sizes are em-tier type that scales with the tile.
+    baseline: 554,
     hint: 'use the @include text-* mixins or var(--type-*/--weight-*) tokens from _text.scss (run "npm run audit:text-styles" for the list)',
   },
 ] as const;
