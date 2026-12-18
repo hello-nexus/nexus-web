@@ -180,6 +180,7 @@ export function BackgroundMediaPicker({
             <Button
               className={styles.manageFolderBtn}
               icon={<FolderOpen size={16} aria-hidden />}
+              data-assist-no-rep=""
               onClick={() => {
                 openBackgroundMediaFolder(deviceId)
                   .then(ok => { if (!ok) push({ title: t('common.openFolderFailed') }); })

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Smartphone, LogOut, SatelliteDish, Zap, Lock } from 'lucide-react';
+import { Smartphone, LogOut, SatelliteDish, Shield, Zap, Lock } from 'lucide-react';
 import classNames from 'classnames';
 import { ConfirmModal } from '../ConfirmModal/ConfirmModal';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
+import { Notice } from '../Notice/Notice';
 import { Tabs, type TabDef } from '../Tabs/Tabs';
 import { PairingQrView } from '../PairingQr/PairingQrView';
 import { PairingOffState } from '../PairingQr/PairingOffState';
@@ -28,6 +29,8 @@ import {
   setPanelPairBroadcast,
   fetchPanelRelay,
   setPanelRelay,
+  fetchPanelPublicNetwork,
+  setPanelPublicNetwork,
   type PanelPhonePairQr,
   type PanelPhonePairCodeStart,
   type PanelPhoneSessionsResponse,
@@ -120,6 +123,10 @@ export function PairRemoteContent({
   const togglingRemoteRef = useRef(false);
   const [relayEnabled, setRelayEnabled] = useState(false);
   const togglingRelayRef = useRef(false);
+  const [publicNetworkSupported, setPublicNetworkSupported] = useState(false);
+  const [publicNetworkEnabled, setPublicNetworkEnabled] = useState(true);
+  const [publicNetworkError, setPublicNetworkError] = useState<string | null>(null);
+  const togglingPublicNetworkRef = useRef(false);
   const [now, setNow] = useState(() => Date.now());
   const [pairMode, setPairMode] = useState<'qr' | 'code'>('qr');
   const [pairCode, setPairCode] = useState<PanelPhonePairCodeStart | null>(null);
@@ -273,6 +280,30 @@ export function PairRemoteContent({
     }
   }, []);
 
+  // Windows Public-network firewall toggle. Optimistic flip with rollback +
+  // inline notice if the service cannot update Windows Firewall.
+  const applyPublicNetworkEnabled = useCallback(async (next: boolean) => {
+    if (togglingPublicNetworkRef.current) return;
+    togglingPublicNetworkRef.current = true;
+    const previous = publicNetworkEnabled;
+    setPublicNetworkEnabled(next);
+    setPublicNetworkError(null);
+    try {
+      const result = await setPanelPublicNetwork(next);
+      if (result && result.applied !== false) {
+        if (result.enabled !== next) setPublicNetworkEnabled(result.enabled);
+      } else {
+        setPublicNetworkEnabled(result ? result.enabled : previous);
+        setPublicNetworkError(t('phonePair.publicNetwork.updateError'));
+      }
+    } catch {
+      setPublicNetworkEnabled(previous);
+      setPublicNetworkError(t('phonePair.publicNetwork.updateError'));
+    } finally {
+      togglingPublicNetworkRef.current = false;
+    }
+  }, [publicNetworkEnabled, t]);
+
   useEffect(() => {
     if (!active) return;
     const timer = window.setTimeout(() => {
@@ -405,6 +436,19 @@ export function PairRemoteContent({
     return () => { cancelled = true; };
   }, [active]);
 
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    fetchPanelPublicNetwork().then(next => {
+      if (!cancelled && next && !togglingPublicNetworkRef.current) {
+        setPublicNetworkSupported(Boolean(next.supported));
+        setPublicNetworkEnabled(next.enabled);
+        setPublicNetworkError(null);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [active]);
+
   // Reveal on the manual code box, keyed off the displayed code value. (The QR
   // box runs the equivalent effect internally inside PairingQrView.)
   useEffect(() => {
@@ -496,7 +540,7 @@ export function PairRemoteContent({
                     </div>
                     <div>
                       <span className={appStyles.phonePairCodeFieldLabel}>{t('phonePair.code.codeLabel')}</span>
-                      <span className={appStyles.phonePairCodeDigits}>{pairCode.code}</span>
+                      <span className={appStyles.phonePairCodeDigits} data-assist-mask="">{pairCode.code}</span>
                     </div>
                   </div>
                 ) : (
@@ -550,6 +594,24 @@ export function PairRemoteContent({
         />
       )}
       <PairBroadcastRow value={broadcast} onChange={updateBroadcast} now={now} />
+      {publicNetworkSupported && (
+        <>
+          <SettingToggle
+            label={t('phonePair.publicNetwork.label')}
+            description={publicNetworkEnabled
+              ? t('phonePair.publicNetwork.onHint')
+              : t('phonePair.publicNetwork.offHint')}
+            icon={<Shield size={14} />}
+            checked={publicNetworkEnabled}
+            onChange={applyPublicNetworkEnabled}
+          />
+          {publicNetworkError && (
+            <div data-settings-aside="true">
+              <Notice tone="critical" role="alert">{publicNetworkError}</Notice>
+            </div>
+          )}
+        </>
+      )}
     </SettingsSection>
   );
 
@@ -706,6 +768,7 @@ export function PairRemoteContent({
         open={confirmRemoveAllOpen}
         title={t('phonePair.confirmRemoveAllTitle')}
         message={t('phonePair.confirmRemoveAllMessage')}
+        noRep
         note={t('phonePair.confirmRemoveAllNote')}
         confirmLabel={t('phonePair.removeAll')}
         onConfirm={revokeAllSessions}
@@ -715,6 +778,7 @@ export function PairRemoteContent({
         open={confirmDisableOpen}
         title={t('phonePair.killswitch.confirmTitle')}
         message={t('phonePair.killswitch.confirmMessage')}
+        noRep
         note={t('phonePair.killswitch.confirmNote')}
         confirmLabel={t('phonePair.killswitch.confirmAction')}
         onConfirm={confirmDisableRemote}
@@ -726,7 +790,7 @@ export function PairRemoteContent({
   if (layout === 'stacked') {
     return (
       <>
-        <div className={local.stacked} data-remote-enabled={effRemoteEnabled ? 'true' : 'false'}>
+        <div className={local.stacked} data-assist-no-rep="" data-remote-enabled={effRemoteEnabled ? 'true' : 'false'}>
           <SettingsBlock>{flowSection}</SettingsBlock>
           {connectionSection}
           {sessionsSection}
@@ -740,7 +804,7 @@ export function PairRemoteContent({
 
   return (
     <>
-      <div className={appStyles.phonePairLayout} data-remote-enabled={effRemoteEnabled ? 'true' : 'false'}>
+      <div className={appStyles.phonePairLayout} data-assist-no-rep="" data-remote-enabled={effRemoteEnabled ? 'true' : 'false'}>
         {/* Left column: connection options + authorized device list */}
         <div className={appStyles.phonePairCol}>
           {connectionSection}

@@ -69,13 +69,14 @@ type PairPhase =
 export function PairRedirect() {
   const { t } = useTranslation();
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
-  const host = params.get('host') ?? '';
+  const host = (params.get('host') ?? '').trim();
   const pair = params.get('pair') ?? '';
   // The browser fallback can't trust the service's self-signed LAN cert, so we
   // route the redirect to the plain-HTTP listener instead. New QRs carry
   // `httpPort`; older ones don't, in which case the service-port default is the
-  // only sane guess.
-  const httpPort = params.get('httpPort') ?? '9400';
+  // only sane guess. Validate strictly as an integer in 1..65535 so an untrusted
+  // QR param (e.g. `9400@evil.com`) cannot hijack the redirect URL authority.
+  const httpPort = parseHttpPort(params.get('httpPort'));
   // Regional relay tag (e.g. "ap"): the relay claim + the runtime panel both
   // target the relay the host registered on. Absent ⇒ legacy default.
   const region = params.get('r') ?? '';
@@ -94,7 +95,7 @@ export function PairRedirect() {
   // address, and this stops a crafted hellonexus.com/r/pair link from
   // navigating the phone to an arbitrary public host. The relay path keys off
   // `pair` (not `host`), so a rejected host still can't be abused there either.
-  const valid = Boolean(host && pair && isPrivateLanHost(host));
+  const valid = Boolean(host && pair && httpPort && isPrivateLanHost(host));
 
   const [phase, setPhase] = useState<PairPhase>({ state: 'pairing' });
 
@@ -109,7 +110,7 @@ export function PairRedirect() {
   const approvalAbort = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (!valid) return;
+    if (!valid || !httpPort) return;
     if (started.current) return;
     started.current = true;
 
@@ -123,8 +124,13 @@ export function PairRedirect() {
     // one authorized-device session whether it ends up LAN-direct or relay.
     // The fp param carries the QR's spki forward so that same-origin claim can
     // record it on the paired-PC entry (PanelEntrypoint reads it back).
-    const directUrl = `http://${host}:${httpPort}/panel/phone?pair=${encodeURIComponent(pair)}&deviceId=${encodeURIComponent(getDeviceId())}`
-      + (fp ? `&fp=${encodeURIComponent(fp)}` : '');
+    const directUrlObj = new URL('http://placeholder/panel/phone');
+    directUrlObj.hostname = host;
+    directUrlObj.port = httpPort;
+    directUrlObj.searchParams.set('pair', pair);
+    directUrlObj.searchParams.set('deviceId', getDeviceId());
+    if (fp) directUrlObj.searchParams.set('fp', fp);
+    const directUrl = directUrlObj.toString();
 
     // Settle the relay outcome (shared by both origins' relay paths). The relay
     // session token is stored under this origin, so render the panel over the
@@ -314,6 +320,16 @@ function rejectedCopy(error: string): { headline: string; body: string; showCode
   return { headline: 'panel.gate.fail.expiredHeadline', body: 'panel.gate.fail.expiredBody', showCode: error !== 'expired' };
 }
 
+// Parses `httpPort` from the QR query string. Absent (legacy QR) defaults to
+// '9400'; any present value must be an ASCII decimal integer in 1..65535.
+function parseHttpPort(raw: string | null): string | null {
+  if (raw === null) return '9400';
+  if (!/^\d+$/.test(raw)) return null;
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+  return String(port);
+}
+
 // True only for a private (RFC1918 / link-local) IPv4 LAN address - the only
 // kind of host a Nexus PC advertises in a pairing QR. TIER 1 NAVIGATES the
 // phone to http://<host>:9400, so an untrusted QR `host` must be confined to
@@ -322,7 +338,11 @@ function rejectedCopy(error: string): { headline: string; body: string; showCode
 function isPrivateLanHost(host: string): boolean {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host.trim());
   if (!m) return false;
-  const [a, b, c, d] = m.slice(1).map(Number);
+  const octets = m.slice(1);
+  // Reject leading-zero octets: WHATWG URL's IPv4 parser treats them as octal
+  // (e.g. 010.8.8.8 -> 8.8.8.8), which would escape the RFC1918 check.
+  if (octets.some((o) => o.length > 1 && o.startsWith('0'))) return false;
+  const [a, b, c, d] = octets.map(Number);
   if ([a, b, c, d].some((n) => n > 255)) return false;
   if (a === 10) return true;
   if (a === 172 && b >= 16 && b <= 31) return true;

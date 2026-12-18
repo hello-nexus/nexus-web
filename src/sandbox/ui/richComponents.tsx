@@ -37,6 +37,8 @@ import { HoverTooltip } from '../../components/common/HoverTooltip/HoverTooltip'
 import { postServiceForm } from '../../api/service';
 import { useTranslation } from '../../lib/i18n';
 import { useMediaImportAllowlist } from '../mediaImportContext';
+import { SupportAssistDisallowedAncestorProvider } from '../supportAssistContext';
+import { useAssistDialogOpen } from '../assistDialogLock';
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
@@ -142,6 +144,7 @@ export function Segmented(p: HostProps) {
 // flat `options` array of { value, label } objects; the host fires `change` with
 // the chosen value string.
 export function SelectHost(p: HostProps) {
+  const assistDialogOpen = useAssistDialogOpen();
   const rawOptions = Array.isArray(p.options)
     ? (p.options as Array<{ value?: unknown; label?: unknown }>)
     : [];
@@ -153,7 +156,7 @@ export function SelectHost(p: HostProps) {
       value={str(p.value) ?? ''}
       options={options}
       placeholder={str(p.placeholder)}
-      disabled={!!p.disabled}
+      disabled={!!p.disabled || assistDialogOpen}
       onChange={(v) => p.__events?.change?.(v)}
     />
   );
@@ -213,7 +216,9 @@ export function CardHost(p: HostProps) {
         interactive={interactive}
         onClick={interactive ? lp.onClick : undefined}
       >
-        {p.children}
+        {interactive
+          ? <SupportAssistDisallowedAncestorProvider>{p.children}</SupportAssistDisallowedAncestorProvider>
+          : p.children}
       </Card>
     </div>
   );
@@ -249,6 +254,7 @@ export function Section(p: HostProps) {
 // uses postServiceForm, which fails closed over the relay tunnel (LAN/desktop only).
 export function MediaImportHost(p: HostProps) {
   const { t } = useTranslation();
+  const assistDialogOpen = useAssistDialogOpen();
   const allowlist = useMediaImportAllowlist();
   const uploadPath = str(p.uploadPath);
   const allowed = !!uploadPath && allowlist.includes(uploadPath);
@@ -257,6 +263,7 @@ export function MediaImportHost(p: HostProps) {
   const [cropState, setCropState] = useState<{ src: string; file: File } | null>(null);
   const [busy, setBusy] = useState(false);
   const [phase, setPhase] = useState<'idle' | 'cropping' | 'uploading'>('idle');
+  const disabled = busy || !allowed || assistDialogOpen;
 
   const label = str(p.label) ?? t('sdk.mediaimport.choose');
   const accept = str(p.accept) ?? 'video/*';
@@ -337,8 +344,8 @@ export function MediaImportHost(p: HostProps) {
     border: '1px solid var(--border, rgba(255,255,255,0.12))',
     background: 'var(--surface, rgba(255,255,255,0.06))',
     color: allowed ? 'var(--text, currentColor)' : 'var(--text-faded, rgba(255,255,255,0.35))',
-    opacity: (busy || !allowed) ? 0.5 : 1,
-    cursor: (busy || !allowed) ? 'default' : 'pointer',
+    opacity: disabled ? 0.5 : 1,
+    cursor: disabled ? 'default' : 'pointer',
     font: 'inherit', fontWeight: 600, lineHeight: 1,
   };
 
@@ -348,7 +355,7 @@ export function MediaImportHost(p: HostProps) {
 
   return (
     <>
-      {cropState && aspect !== undefined && (
+      {!assistDialogOpen && cropState && aspect !== undefined && (
         <MediaCropper
           src={cropState.src}
           kind={cropState.file.type.startsWith('video/') ? 'video' : 'image'}
@@ -362,9 +369,9 @@ export function MediaImportHost(p: HostProps) {
         <button
           type="button"
           style={buttonStyle}
-          disabled={busy || !allowed}
+          disabled={disabled}
           aria-busy={busy}
-          onClick={allowed && !busy ? () => fileRef.current?.click() : undefined}
+          onClick={!disabled ? () => fileRef.current?.click() : undefined}
         >
           {statusText ?? label}
         </button>
@@ -432,9 +439,10 @@ export function MediaGridHost(p: HostProps) {
 // The native themed confirm dialog. The worker owns the open flag + the pending
 // target; the host fires confirm/cancel.
 export function ConfirmHost(p: HostProps) {
+  const assistDialogOpen = useAssistDialogOpen();
   return (
     <ConfirmModal
-      open={!!p.open}
+      open={!!p.open && !assistDialogOpen}
       title={str(p.title) ?? ''}
       message={str(p.message) ?? ''}
       note={str(p.note)}
@@ -467,10 +475,11 @@ export function CollapsibleHost(p: HostProps) {
 // child element, so wrap the worker's subtree in one inline-flex span (a real box
 // for positioning) rather than passing a possibly-multi-node fragment.
 export function TooltipHost(p: HostProps) {
+  const assistDialogOpen = useAssistDialogOpen();
   const rawSide = str(p.side);
   const side = rawSide === 'top' || rawSide === 'bottom' || rawSide === 'left' || rawSide === 'right' ? rawSide : undefined;
   return (
-    <HoverTooltip title={str(p.title)} body={str(p.body) ?? ''} side={side}>
+    <HoverTooltip title={assistDialogOpen ? undefined : str(p.title)} body={assistDialogOpen ? '' : (str(p.body) ?? '')} side={side}>
       <span style={{ display: 'inline-flex', minWidth: 0 }}>{p.children}</span>
     </HoverTooltip>
   );

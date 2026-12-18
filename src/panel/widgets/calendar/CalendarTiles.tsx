@@ -33,7 +33,7 @@ function EventItem({ ev, ctx }: { ev: CalEvent; ctx: TileContext }) {
     <div className={styles.item} style={colorVar(ctx.lookFor(ev.calendarId))}>
       <span className={styles.bar} />
       <div className={styles.itemText}>
-        <div className={styles.title}>{ev.title}</div>
+        <div className={styles.title} data-assist-mask="">{ev.title}</div>
         <WhenLine ev={ev} ctx={ctx} />
       </div>
     </div>
@@ -47,7 +47,7 @@ function TomorrowItem({ ev, ctx }: { ev: CalEvent; ctx: TileContext }) {
       <span className={styles.bar} />
       <div className={styles.itemText}>
         <div className={styles.dayLabel}>{t('panel.widget.calendar.tomorrow')}</div>
-        <div className={styles.title}>{ev.title}</div>
+        <div className={styles.title} data-assist-mask="">{ev.title}</div>
         <div className={styles.when}>{ev.allDay ? t('panel.widget.calendar.allDay') : ctx.fmt.time(ev.start)}</div>
       </div>
     </div>
@@ -119,7 +119,7 @@ export function NextEventTile({ size, ctx }: { size: PanelWidgetSize; ctx: TileC
         <div className={styles.roundEvent} style={look ? colorVar(look) : undefined}>
           {lead ? (
             <>
-              <div className={styles.roundTitle}><span className={styles.dot} /><span>{lead.title}</span></div>
+              <div className={styles.roundTitle}><span className={styles.dot} /><span data-assist-mask="">{lead.title}</span></div>
               <WhenLine ev={lead} ctx={ctx} />
             </>
           ) : (
@@ -127,7 +127,7 @@ export function NextEventTile({ size, ctx }: { size: PanelWidgetSize; ctx: TileC
               <EmptyLine ctx={ctx} />
               {next.tomorrow && !ctx.noCalendars && (
                 <>
-                  <div className={styles.roundTitle}><span className={styles.dot} /><span>{next.tomorrow.title}</span></div>
+                  <div className={styles.roundTitle}><span className={styles.dot} /><span data-assist-mask="">{next.tomorrow.title}</span></div>
                   <div className={styles.when}>
                     {t('panel.widget.calendar.tomorrow')}
                     {next.tomorrow.allDay ? '' : `, ${fmt.time(next.tomorrow.start)}`}
@@ -168,7 +168,7 @@ function TimeRow({ ev, ctx, sub }: { ev: CalEvent; ctx: TileContext; sub: 'range
           : current ? <span className={styles.timeColNow}>{t('panel.widget.calendar.now')}</span> : ctx.fmt.time(ev.start)}
       </div>
       <span className={styles.bar} />
-      <div className={styles.rowMid}>
+      <div className={styles.rowMid} data-assist-mask="">
         <div className={styles.title}>{ev.title}</div>
         <div className={styles.when}>{when}</div>
       </div>
@@ -228,7 +228,7 @@ export function UpNextTile({ ctx }: { ctx: TileContext }) {
           {up.tomorrowAllDay.map(ev => (
             <div key={ev.id} className={styles.allDayRow} style={colorVar(ctx.lookFor(ev.calendarId))}>
               <div className={styles.allDayLabel}>{t('panel.widget.calendar.allDay')}</div>
-              <div className={styles.pill}>
+              <div className={styles.pill} data-assist-mask="">
                 <span>{ev.title}</span>
                 {ev.location && <span>{ev.location}</span>}
               </div>

@@ -50,3 +50,9 @@
   margin-top: 0.6rem;
 }
 
+
+.headline {
+  margin: 0.25rem 0 0;
+  @include text-heading;
+  color: var(--text);
+}

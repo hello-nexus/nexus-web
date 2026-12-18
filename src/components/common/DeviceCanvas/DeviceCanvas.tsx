@@ -24,6 +24,8 @@ import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 interface DeviceCanvasProps {
   /** Drawn over the canvas stream and under the shader canvas and frames; it must not take pointer events. */
   backdrop?: React.ReactNode;
+  /** The background shows the screen capture, which must not reach a Remote Assist rep. */
+  maskBackground?: boolean;
   devices: LightingDevice[];
   /** Draw only the preview: no frames, names or frame gestures. */
   hideFrames?: boolean;
@@ -322,7 +324,7 @@ function layoutLabels(
 }
 
 // Paints from ledFrameStore: a pixels prop would re-render the lighting page per frame.
-export const CanvasBackground = memo(function CanvasBackground() {
+export const CanvasBackground = memo(function CanvasBackground({ masked }: { masked?: boolean }) {
   const bgRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => subscribeLedFrame(f => {
@@ -330,7 +332,7 @@ export const CanvasBackground = memo(function CanvasBackground() {
     if (el) paintLedFrame(el, f.pixels, f.w, f.h);
   }), []);
 
-  return <canvas ref={bgRef} className={styles.bgCanvas} />;
+  return <canvas ref={bgRef} className={styles.bgCanvas} data-assist-mask={masked ? '' : undefined} />;
 });
 
 const DeviceOverlays = memo(function DeviceOverlays({ devices, hiddenIds, foreignFrames, selectedIds, primaryDeviceId, onSelectDevice, onSetSelection, containerRef, selectedDeviceLeds, onOpenSettings, onOpenKeyReactions, keyReactiveIds, onDragActiveChange, onBeforeLayoutSave, onLayoutCommit, onSetDevicesPower, stacks, stackActionsFor }: {
@@ -1127,7 +1129,7 @@ const DeviceOverlays = memo(function DeviceOverlays({ devices, hiddenIds, foreig
   );
 });
 
-export function DeviceCanvas({ backdrop, devices, hideFrames, selectedIds, primaryDeviceId, onSelectDevice, onSetSelection, shaderEffect, shaderState, shaderPaused, audioRef, hiddenFrameIds, foreignFrames, selectedDeviceLeds, onOpenSettings, onOpenKeyReactions, keyReactiveIds, onDragActiveChange, onBeforeLayoutSave, onLayoutCommit, onSetDevicesPower, gpuAvailable, gpuState, onPickRenderGpu, stacks, stackActionsFor }: DeviceCanvasProps) {
+export function DeviceCanvas({ backdrop, maskBackground, devices, hideFrames, selectedIds, primaryDeviceId, onSelectDevice, onSetSelection, shaderEffect, shaderState, shaderPaused, audioRef, hiddenFrameIds, foreignFrames, selectedDeviceLeds, onOpenSettings, onOpenKeyReactions, keyReactiveIds, onDragActiveChange, onBeforeLayoutSave, onLayoutCommit, onSetDevicesPower, gpuAvailable, gpuState, onPickRenderGpu, stacks, stackActionsFor }: DeviceCanvasProps) {
   const notice = gpuNotice(gpuState, gpuAvailable);
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1142,7 +1144,7 @@ export function DeviceCanvas({ backdrop, devices, hideFrames, selectedIds, prima
   const hiddenIds = hiddenFrameIds ?? new Set<string>();
   return (
     <div ref={containerRef} className={styles.canvas}>
-      <CanvasBackground />
+      <CanvasBackground masked={maskBackground} />
       {backdrop}
       <canvas ref={glCanvasRef} className={`${styles.glCanvas} ${ready ? styles.glCanvasReady : ''}`} />
       {!hideFrames && <DeviceOverlays devices={devices} hiddenIds={hiddenIds} foreignFrames={foreignFrames} selectedIds={selectedIds} primaryDeviceId={primaryDeviceId} onSelectDevice={onSelectDevice} onSetSelection={onSetSelection} containerRef={containerRef} selectedDeviceLeds={selectedDeviceLeds} onOpenSettings={onOpenSettings} onOpenKeyReactions={onOpenKeyReactions} keyReactiveIds={keyReactiveIds} onDragActiveChange={onDragActiveChange} onBeforeLayoutSave={onBeforeLayoutSave} onLayoutCommit={onLayoutCommit} onSetDevicesPower={onSetDevicesPower} stacks={stacks} stackActionsFor={stackActionsFor} />}

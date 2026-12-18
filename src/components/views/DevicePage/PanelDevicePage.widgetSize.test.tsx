@@ -78,16 +78,13 @@ vi.mock('../../../panel/editor/PanelThemeSettings', () => ({
     </div>
   ),
 }));
-vi.mock('../../../panel/widgets/registry', () => ({
-  lookupApp: (type: string) => ({
-    meta: { type, i18nKey: `name.${type}`, sizes: ['2x2', '2x4', '4x4'], defaultSize: '2x2', icon: () => null, touch: type === 'calculator' },
-    Widget: () => <div data-testid="widget-preview" />,
-    Settings: undefined,
-  }),
-  sizesForSurface: (_meta: unknown, surface: string, _touch?: boolean, slots?: number) => (
+vi.mock('../../../panel/widgets/registry', async importOriginal => (await import('../../../__tests__/panel/registryStandIn')).registryStandIn(importOriginal, {
+  sizes: ['2x2', '2x4', '4x4'],
+  meta: type => ({ i18nKey: `name.${type}`, touch: type === 'calculator' }),
+  sizesForSurface: (_meta, surface, _touch, slots) => (
     slots !== undefined ? ['2x2', '2x4'] : surface === 'q60' ? ['2x4'] : ['2x2', '4x4']
   ),
-  appAvailableForSurface: (meta: { touch?: boolean }, _surface: string, opts?: { deviceTouch?: boolean }) => !(meta.touch && opts?.deviceTouch !== true),
+  appAvailableForSurface: (meta, _surface, opts) => !(meta.touch && opts?.deviceTouch !== true),
 }));
 vi.mock('./PanelEmbedFrame', () => ({
   PanelEmbedFrame: (props: { layout: PanelLayout; surface: string }) => (

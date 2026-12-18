@@ -1,0 +1,44 @@
+@use '../../styles/flexGap' as *;
+@use '../../../styles/text' as *;
+
+.container {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  overflow: hidden;
+  color: var(--text);
+  @include vgap(6px);
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  // Every row gets an equal share of the height, so the row cap fills the tile with no scroll or cut row.
+  display: grid;
+  grid-template-rows: repeat(var(--clipboard-rows), minmax(0, 1fr));
+}
+
+.empty {
+  @include text-body;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: var(--text-dim);
+  @include vgap(8px);
+}
+
+.emptyIcon {
+  width: 28px;
+  height: 28px;
+  opacity: 0.7;
+}

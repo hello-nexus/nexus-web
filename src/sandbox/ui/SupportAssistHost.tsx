@@ -1,0 +1,719 @@
+// Host-owned renderer for the `<ui-support-assist />` SDK element.
+//
+// Security boundaries:
+// - The app worker passes zero props and receives only coarse lifecycle events
+//   ('idle' | 'code_shown' | 'connected' | 'ended') via `statechange`.
+// - The worker never sees the 10-digit code, rep identity, past sessions, or any
+//   approval/offer control.
+// - Approvals (identity and session extension) happen in Nexus's own in-app
+//   Allow or Deny prompt: this element only shows that approval is waiting
+//   and never renders an approve button.
+// - Get code / New code act only on a trusted click; the rep's incoming connection
+//   is decided in the in-app Allow or Deny prompt.
+
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type SyntheticEvent,
+} from 'react';
+import { LifeBuoy, RefreshCw, Shield, XCircle } from 'lucide-react';
+import type { HostProps } from './components';
+import { SdkAppIdContext } from '../appIdContext';
+import {
+  useIsInDisallowedSupportAssistAncestor,
+  useSupportAssistContext,
+} from '../supportAssistContext';
+import {
+  ASSIST_UNAVAILABLE_ERROR,
+  approveSupportAssistApp,
+  cancelSupportAssistOffer,
+  endSupportAssistSession,
+  extendSupportAssistSession,
+  fetchSupportAssistEligibility,
+  fetchSupportAssistHistory,
+  fetchSupportAssistStatus,
+  startSupportAssistOffer,
+  type AssistAppEligibility,
+  type AssistExportActivity,
+  type AssistPastSession,
+  type AssistSessionState,
+  type AssistStatus,
+} from '../supportAssistClient';
+import { isForceLanMode, isRemotePaired, isTunnelActive } from '../../api/service';
+import { useTranslation } from '../../lib/i18n';
+import { useUnitPrefs } from '../../hooks/useUiSettings';
+import { formatDateTime, hour12OptionFor } from '../../lib/units';
+import { Card } from '../../components/common/Card/Card';
+import { Button } from '../../components/common/Button/Button';
+import { Badge } from '../../components/common/Badge/Badge';
+import { Notice, NoticeSecondary } from '../../components/common/Notice/Notice';
+import styles from './SupportAssistHost.module.scss';
+
+type CoarseWorkerState = 'idle' | 'code_shown' | 'connected' | 'ended';
+
+const STATUS_POLL_MS = 2000;
+
+function toCoarseState(state: AssistSessionState): CoarseWorkerState {
+  switch (state) {
+    case 'offer_open':
+    case 'awaiting_identity_approval':
+      return 'code_shown';
+    case 'active_connected':
+    case 'frozen_for_resumption':
+      return 'connected';
+    case 'ended':
+      return 'ended';
+    case 'off':
+    default:
+      return 'idle';
+  }
+}
+
+function isEligibilityRenderable(e: AssistAppEligibility): boolean {
+  if (!e.marketplaceVerified || !e.declaresSupportAssist) return false;
+  if (e.availability === 'not_offered' || e.pcEligible === false) return false;
+  return true;
+}
+
+function formatDuration(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(clamped / 3600);
+  const mins = Math.floor((clamped % 3600) / 60);
+  const secs = clamped % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (hours > 0) return `${hours}:${pad(mins)}:${pad(secs)}`;
+  return `${mins}:${pad(secs)}`;
+}
+
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+function formatByteSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${Math.round(kb)} KB`;
+  return `${(kb / 1024).toFixed(1)} MB`;
+}
+
+function exportKindLabel(kind: string, t: Translate): string {
+  if (kind === 'support_bundle') return t('assist.host.export.supportBundle');
+  if (kind === 'diagnostics_report') return t('assist.host.export.diagnosticsReport');
+  return t('assist.host.export.generic');
+}
+
+type TrustedEventVerifier = (e: ReactMouseEvent<HTMLElement>) => boolean;
+const defaultTrustedEventVerifier: TrustedEventVerifier = (e) => e.isTrusted === true;
+let trustedEventVerifier: TrustedEventVerifier = defaultTrustedEventVerifier;
+
+/** Test-only seam for jsdom where MouseEvent.isTrusted is non-configurable.
+ *  No-op outside Vitest (`import.meta.env.MODE === 'test'`). */
+export function setTrustedEventVerifierForTest(fn: TrustedEventVerifier | null): void {
+  if (import.meta.env.MODE !== 'test') return;
+  trustedEventVerifier = fn ?? defaultTrustedEventVerifier;
+}
+
+function isTrustedClick(e: ReactMouseEvent<HTMLElement> | undefined): boolean {
+  return !!e && trustedEventVerifier(e);
+}
+
+function stopHostEvent(e: SyntheticEvent): void {
+  e.stopPropagation();
+}
+
+export function SupportAssistHost(p: HostProps) {
+  const { t, language } = useTranslation();
+  const { dateFormat, timeFormat } = useUnitPrefs();
+  const appId = useContext(SdkAppIdContext);
+  const { declared, surface, preview } = useSupportAssistContext();
+  const inDisallowedAncestor = useIsInDisallowedSupportAssistAncestor();
+
+  const canAttempt = !!appId
+    && declared
+    && !preview
+    && surface === 'page'
+    && !inDisallowedAncestor
+    && !(isRemotePaired && !isForceLanMode())
+    && !isTunnelActive();
+
+  const [eligibility, setEligibility] = useState<AssistAppEligibility | null>(null);
+  const [status, setStatus] = useState<AssistStatus | null>(null);
+  const [pastSessions, setPastSessions] = useState<AssistPastSession[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [extensionPendingLocal, setExtensionPendingLocal] = useState(false);
+
+  // Local 1-second counters synced from server snapshots.
+  const [offerRemaining, setOfferRemaining] = useState(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [remainingSeconds, setRemainingSeconds] = useState(0);
+
+  const emitRef = useRef(p.__events?.statechange);
+  emitRef.current = p.__events?.statechange;
+  const lastEmittedRef = useRef<CoarseWorkerState | null>(null);
+  const offerSeqRef = useRef(0);
+
+  const emitCoarseTransition = useCallback((nextState: AssistSessionState) => {
+    const coarse = toCoarseState(nextState);
+    // Never emit 'idle' before a session has ever started, and never emit duplicates.
+    if (lastEmittedRef.current === null && coarse === 'idle') return;
+    if (lastEmittedRef.current === coarse) return;
+    lastEmittedRef.current = coarse;
+    emitRef.current?.(coarse);
+  }, []);
+
+  const syncStatus = useCallback((next: AssistStatus | null) => {
+    setStatus(next);
+    if (!next) return;
+    setOfferRemaining(Math.max(0, Math.floor(next.offerRemainingSeconds)));
+    setElapsedSeconds(Math.max(0, Math.floor(next.elapsedSeconds)));
+    setRemainingSeconds(Math.max(0, Math.floor(next.remainingSessionSeconds)));
+    if (next.extended || next.state === 'ended' || next.state === 'off') {
+      setExtensionPendingLocal(false);
+    } else if (next.extensionPending) {
+      setExtensionPendingLocal(true);
+    }
+    emitCoarseTransition(next.state);
+  }, [emitCoarseTransition]);
+
+  const loadReceipts = useCallback(async (signal?: AbortSignal) => {
+    const list = await fetchSupportAssistHistory(signal);
+    if (list) setPastSessions(list);
+  }, []);
+
+  // Local only until the user approves the app.
+  useEffect(() => {
+    if (!canAttempt || !appId) {
+      setEligibility(null);
+      return;
+    }
+    const controller = new AbortController();
+    void fetchSupportAssistEligibility(appId, controller.signal).then((res) => {
+      if (controller.signal.aborted) return;
+      setEligibility(res);
+    });
+    return () => controller.abort();
+  }, [canAttempt, appId]);
+
+  const approved = eligibility?.approved === true;
+  const renderable = canAttempt && eligibility !== null && isEligibilityRenderable(eligibility);
+
+  // When already approved, load initial status and past sessions.
+  useEffect(() => {
+    if (!renderable || !approved) return;
+    const controller = new AbortController();
+    const seq = offerSeqRef.current;
+    void fetchSupportAssistStatus(controller.signal).then((s) => {
+      if (controller.signal.aborted || seq !== offerSeqRef.current) return;
+      // The service keeps the last session 'ended' until the next offer; the ended screen is only for an end seen while the card is open.
+      if (s) syncStatus(s.state === 'ended' ? { ...s, state: 'off' } : s);
+    });
+    void loadReceipts(controller.signal);
+    return () => controller.abort();
+  }, [renderable, approved, syncStatus, loadReceipts]);
+
+  const currentState: AssistSessionState = status?.state ?? 'off';
+  const shouldPoll = renderable && approved && (
+    currentState === 'offer_open'
+    || currentState === 'awaiting_identity_approval'
+    || currentState === 'active_connected'
+    || currentState === 'frozen_for_resumption'
+  );
+
+  // Poll /assist/status while an offer or session is active.
+  useEffect(() => {
+    if (!shouldPoll) return;
+    const controller = new AbortController();
+    const id = window.setInterval(() => {
+      const seq = offerSeqRef.current;
+      void fetchSupportAssistStatus(controller.signal).then((s) => {
+        if (controller.signal.aborted || !s || seq !== offerSeqRef.current) return;
+        syncStatus(s);
+        if (s.state === 'ended' || s.state === 'off') {
+          void loadReceipts(controller.signal);
+        }
+      });
+    }, STATUS_POLL_MS);
+    return () => {
+      controller.abort();
+      window.clearInterval(id);
+    };
+  }, [shouldPoll, currentState, syncStatus, loadReceipts]);
+
+  // 1-second local countdown / elapsed timer tick.
+  useEffect(() => {
+    if (!renderable || !approved) return;
+    if (currentState === 'offer_open') {
+      const id = window.setInterval(() => {
+        setOfferRemaining((prev) => (prev > 0 ? prev - 1 : 0));
+      }, 1000);
+      return () => window.clearInterval(id);
+    }
+    if (currentState === 'active_connected' || currentState === 'frozen_for_resumption') {
+      const id = window.setInterval(() => {
+        setElapsedSeconds((prev) => prev + 1);
+        setRemainingSeconds((prev) => (prev > 0 ? prev - 1 : 0));
+      }, 1000);
+      return () => window.clearInterval(id);
+    }
+    return undefined;
+  }, [renderable, approved, currentState]);
+
+  // The click is the consent; the in-app Allow or Deny prompt decides.
+  const handleGetCode = useCallback(async (mode: 'get_code' | 'new_code', e: ReactMouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (!isTrustedClick(e)) return;
+    if (!appId || !eligibility || busy) return;
+    offerSeqRef.current += 1;
+    setBusy(true);
+    setError(null);
+    try {
+      if (mode === 'new_code') {
+        await cancelSupportAssistOffer();
+      } else if (!eligibility.approved) {
+        const approval = await approveSupportAssistApp(appId);
+        if (!approval.ok) {
+          setError(approval.error ?? t('assist.host.error.approveFailed'));
+          return;
+        }
+        setEligibility((prev) => (prev ? { ...prev, approved: true } : prev));
+      }
+
+      const offer = await startSupportAssistOffer(appId);
+      if (!offer.ok || !offer.displayCode) {
+        setError(offer.error === ASSIST_UNAVAILABLE_ERROR
+          ? t('assist.error.unavailable')
+          : offer.error ?? t('assist.host.error.offerFailed'));
+        return;
+      }
+
+      offerSeqRef.current += 1;
+      setEligibility((prev) => (prev ? {
+        ...prev,
+        approved: true,
+        availability: 'available',
+        brandId: offer.brandId ?? prev.brandId,
+        brandName: offer.brandName ?? prev.brandName,
+      } : prev));
+
+      syncStatus({
+        state: 'offer_open',
+        localSessionId: offer.localSessionId ?? null,
+        sessionId: offer.sessionId ?? null,
+        brandId: offer.brandId ?? eligibility.brandId ?? null,
+        brandName: offer.brandName ?? eligibility.brandName ?? null,
+        displayCode: offer.displayCode,
+        offerRemainingSeconds: offer.offerRemainingSeconds ?? offer.offerTtlSeconds ?? 600,
+        repDisplayName: null,
+        repId: null,
+        elapsedSeconds: 0,
+        remainingSessionSeconds: 0,
+        mode: 'view_only',
+        canExtend: false,
+        extended: false,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }, [appId, eligibility, busy, syncStatus, t]);
+
+  const handleCancelOffer = useCallback(async (e: ReactMouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (!isTrustedClick(e) || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await cancelSupportAssistOffer();
+      if (!res.ok) {
+        setError(res.error ?? t('assist.host.error.cancelFailed'));
+        return;
+      }
+      syncStatus({
+        state: 'off',
+        offerRemainingSeconds: 0,
+        elapsedSeconds: 0,
+        remainingSessionSeconds: 0,
+        mode: 'view_only',
+        canExtend: false,
+        extended: false,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, syncStatus, t]);
+
+  const handleEndSession = useCallback(async (e: ReactMouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (!isTrustedClick(e) || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await endSupportAssistSession();
+      if (!res.ok) {
+        setError(res.error ?? t('assist.host.error.endFailed'));
+        return;
+      }
+      syncStatus({
+        state: 'ended',
+        offerRemainingSeconds: 0,
+        elapsedSeconds,
+        remainingSessionSeconds: 0,
+        mode: 'view_only',
+        canExtend: false,
+        extended: status?.extended ?? false,
+      });
+      void loadReceipts();
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, elapsedSeconds, loadReceipts, status?.extended, syncStatus, t]);
+
+  const handleExtend = useCallback(async (e: ReactMouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (!isTrustedClick(e) || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await extendSupportAssistSession();
+      if (!res.ok) {
+        setError(res.error ?? t('assist.host.error.extendFailed'));
+        return;
+      }
+      if (res.pending) {
+        setExtensionPendingLocal(true);
+      } else {
+        setExtensionPendingLocal(false);
+        if (typeof res.remainingSessionSeconds === 'number') {
+          setRemainingSeconds(Math.max(0, Math.floor(res.remainingSessionSeconds)));
+        }
+        setStatus((prev) => (prev ? { ...prev, extended: true, canExtend: false } : prev));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, t]);
+
+  const handleDismissEnded = useCallback((e: ReactMouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (!isTrustedClick(e)) return;
+    setError(null);
+    syncStatus({
+      state: 'off',
+      offerRemainingSeconds: 0,
+      elapsedSeconds: 0,
+      remainingSessionSeconds: 0,
+      mode: 'view_only',
+      canExtend: false,
+      extended: false,
+    });
+  }, [syncStatus]);
+
+  if (!renderable) return null;
+
+  const brandName = status?.brandName ?? eligibility.brandName ?? null;
+  const heading = brandName
+    ? t('assist.host.titleWithBrand', { brand: brandName })
+    : t('assist.host.title');
+
+  const formatTimestamp = (utcMs: number): string => {
+    if (!utcMs) return '';
+    return formatDateTime(
+      new Date(utcMs),
+      dateFormat,
+      {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: hour12OptionFor(timeFormat),
+      },
+      { variant: 'year', locale: language },
+    );
+  };
+
+  const renderExportNotice = (exp: AssistExportActivity) => {
+    const kind = exportKindLabel(exp.kind, t);
+    const rep = status?.repDisplayName ?? brandName ?? t('assist.host.specialistFallback');
+    return (
+      <Notice tone="info" key={exp.exportId}>
+        {t('assist.host.export.inProgress', { rep, kind })}
+      </Notice>
+    );
+  };
+
+  const isOfferExpired = currentState === 'offer_open' && offerRemaining <= 0;
+  const isActive = currentState === 'active_connected' || currentState === 'frozen_for_resumption';
+  const extensionPending = extensionPendingLocal || status?.extensionPending === true;
+
+  return (
+    <div
+      className={styles.root}
+      data-testid="support-assist-host"
+      data-assist-no-rep=""
+      onClick={stopHostEvent}
+      onPointerDown={stopHostEvent}
+      onPointerUp={stopHostEvent}
+      onMouseDown={stopHostEvent}
+      onMouseUp={stopHostEvent}
+      onKeyDown={stopHostEvent}
+      onTouchStart={stopHostEvent}
+      onTouchEnd={stopHostEvent}
+    >
+      <Card>
+        <div className={styles.cardBody}>
+          <div className={styles.headerRow}>
+            <div className={styles.titleGroup}>
+              <LifeBuoy size={18} className={styles.titleIcon} aria-hidden="true" />
+              <h2 className={styles.title}>{heading}</h2>
+            </div>
+            {isActive && (
+              <div className={styles.badges}>
+                <Badge
+                  label={currentState === 'frozen_for_resumption'
+                    ? t('assist.host.status.reconnecting')
+                    : t('assist.host.status.connected')}
+                  color={currentState === 'frozen_for_resumption' ? 'var(--warn)' : 'var(--good)'}
+                />
+              </div>
+            )}
+          </div>
+
+          {error && <Notice tone="critical">{error}</Notice>}
+
+          {/* Consent / idle screen */}
+          {(!approved || currentState === 'off') && (
+            <>
+              <p className={styles.intro}>
+                {brandName
+                  ? t('assist.host.introWithBrand', { brand: brandName })
+                  : t('assist.host.intro')}
+              </p>
+
+              <div className={styles.actions}>
+                <div className={styles.primaryActions}>
+                  <Button
+                    type="button"
+                    tone="accent"
+                    disabled={busy}
+                    onClick={(e) => { void handleGetCode('get_code', e); }}
+                  >
+                    {t('assist.host.action.getCode')}
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* Offer open: 10-digit code + countdown */}
+          {approved && currentState === 'offer_open' && (
+            <>
+              {isOfferExpired ? (
+                <Notice tone="warning">
+                  {t('assist.host.code.expired')}
+                </Notice>
+              ) : (
+                <div className={styles.codeBox}>
+                  <span className={`${styles.codeValue} selectable`} data-testid="support-assist-code">
+                    {status?.displayCode ?? ''}
+                  </span>
+                  <span className={styles.countdown} data-testid="support-assist-countdown">
+                    {t('assist.host.code.expiresIn', { time: formatDuration(offerRemaining) })}
+                  </span>
+                </div>
+              )}
+
+              <p className={styles.hint}>{t('assist.host.consent.hint')}</p>
+              <Notice tone="info">
+                {t('assist.host.code.shareWarning')}
+              </Notice>
+
+              <div className={styles.actions}>
+                <div className={styles.primaryActions}>
+                  <Button
+                    type="button"
+                    tone={isOfferExpired ? 'accent' : 'neutral'}
+                    icon={<RefreshCw size={14} aria-hidden="true" />}
+                    disabled={busy}
+                    onClick={(e) => { void handleGetCode('new_code', e); }}
+                  >
+                    {t('assist.host.action.newCode')}
+                  </Button>
+                  <Button
+                    type="button"
+                    tone="ghost"
+                    disabled={busy}
+                    onClick={(e) => { void handleCancelOffer(e); }}
+                  >
+                    {t('confirm.cancel')}
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* Waiting for in-app identity approval (never shows an approve button or rep identity) */}
+          {approved && currentState === 'awaiting_identity_approval' && (
+            <>
+              <div data-testid="support-assist-native-approval-wait">
+                <Notice tone="info">
+                  {t('assist.host.approval.waitingIdentity')}
+                  <NoticeSecondary>{t('assist.host.approval.waitingIdentityHint')}</NoticeSecondary>
+                </Notice>
+              </div>
+
+              <div className={styles.actions}>
+                <div className={styles.primaryActions}>
+                  <Button
+                    type="button"
+                    tone="ghost"
+                    disabled={busy}
+                    onClick={(e) => { void handleCancelOffer(e); }}
+                  >
+                    {t('confirm.cancel')}
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* Active connected / reconnecting session */}
+          {approved && isActive && (
+            <>
+              <dl className={styles.statusGrid}>
+                {status?.repDisplayName && (
+                  <div className={styles.statusCell}>
+                    <dt className={styles.statusLabel}>{t('assist.host.status.specialist')}</dt>
+                    <dd className={`${styles.statusValue} selectable`} data-testid="support-assist-rep">
+                      {brandName
+                        ? t('assist.host.status.repWithBrand', { rep: status.repDisplayName, brand: brandName })
+                        : status.repDisplayName}
+                    </dd>
+                  </div>
+                )}
+                <div className={styles.statusCell}>
+                  <dt className={styles.statusLabel}>{t('assist.host.status.elapsed')}</dt>
+                  <dd className={styles.statusNumeric} data-testid="support-assist-elapsed">
+                    {formatDuration(elapsedSeconds)}
+                  </dd>
+                </div>
+                <div className={styles.statusCell}>
+                  <dt className={styles.statusLabel}>{t('assist.host.status.remaining')}</dt>
+                  <dd className={styles.statusNumeric}>
+                    {formatDuration(remainingSeconds)}
+                  </dd>
+                </div>
+              </dl>
+
+              {status?.activeExport && status.activeExport.status === 'in_progress' && (
+                renderExportNotice(status.activeExport)
+              )}
+
+              {status?.completedExports && status.completedExports.length > 0 && (
+                <div className={styles.exportList}>
+                  <h3 className={styles.sectionHeading}>{t('assist.host.export.completedHeading')}</h3>
+                  {status.completedExports.map((exp) => {
+                    const timestamp = formatTimestamp(exp.completedAtUtcMs ?? exp.startedAtUtcMs);
+                    const meta = [timestamp, formatByteSize(exp.totalBytes)].filter(Boolean).join(', ');
+                    return (
+                      <div key={exp.exportId} className={styles.exportRow} data-testid="support-assist-completed-export">
+                        <span>{exportKindLabel(exp.kind, t)}</span>
+                        <span className={styles.exportMeta}>{meta}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {extensionPending && (
+                <div data-testid="support-assist-native-extend-wait">
+                  <Notice tone="info">
+                    {t('assist.host.approval.waitingExtension')}
+                  </Notice>
+                </div>
+              )}
+
+              <div className={styles.actions}>
+                <div className={styles.primaryActions}>
+                  <Button
+                    type="button"
+                    tone="danger"
+                    icon={<XCircle size={14} aria-hidden="true" />}
+                    disabled={busy}
+                    onClick={(e) => { void handleEndSession(e); }}
+                  >
+                    {t('assist.host.action.endSession')}
+                  </Button>
+                  {!extensionPending && status?.canExtend && !status?.extended && (
+                    <Button
+                      type="button"
+                      tone="neutral"
+                      disabled={busy}
+                      onClick={(e) => { void handleExtend(e); }}
+                    >
+                      {t('assist.host.action.extend')}
+                    </Button>
+                  )}
+                  {status?.extended && (
+                    <Badge label={t('assist.host.status.extended')} color="var(--text-dim)" />
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* Session ended */}
+          {approved && currentState === 'ended' && (
+            <>
+              <div data-testid="support-assist-ended">
+                <Notice tone="info">
+                  {t('assist.host.status.ended')}
+                </Notice>
+              </div>
+              <div className={styles.actions}>
+                <div className={styles.primaryActions}>
+                  <Button
+                    type="button"
+                    tone="neutral"
+                    onClick={handleDismissEnded}
+                  >
+                    {t('assist.host.action.done')}
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+
+        </div>
+      </Card>
+
+      {/* Past sessions: date, length and the rep who helped; masked, so the rep sees an empty box */}
+      {approved && pastSessions && pastSessions.length > 0 && (
+        <Card>
+          <div className={styles.cardBody} data-assist-mask="">
+            <div className={styles.titleGroup}>
+              <Shield size={16} className={styles.titleIcon} aria-hidden="true" />
+              <h3 className={styles.sectionHeading}>{t('assist.host.receipts.heading')}</h3>
+            </div>
+            <div className={styles.receiptList}>
+              {pastSessions.map((s) => (
+                <div key={s.startedAtUtcMs} className={styles.receiptRow} data-testid="support-assist-receipt">
+                  <div className={styles.receiptInfo}>
+                    <span className={`${styles.receiptPrimary} selectable`}>{formatTimestamp(s.startedAtUtcMs)}</span>
+                    <span className={`${styles.receiptMeta} selectable`}>
+                      {t('assist.host.receipts.minutes', { n: Math.max(1, Math.round(s.durationSeconds / 60)) })}
+                    </span>
+                    <span className={`${styles.receiptMeta} selectable`}>{s.repDisplayName}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </Card>
+      )}
+
+    </div>
+  );
+}

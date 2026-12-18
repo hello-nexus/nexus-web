@@ -14,6 +14,12 @@ vi.mock('@remote-dom/core', () => ({ RemoteReceiver: class {} }));
 vi.mock('@remote-dom/core/receivers', () => ({ RemoteReceiver: class {} }));
 vi.mock('../../lib/monitoringStore', () => ({ subscribe: vi.fn(), unsubscribe: vi.fn(), getMonitoringFrame: () => null }));
 vi.mock('../RemoteTree', () => ({ RemoteTree: () => null }));
+let workerFactory: () => unknown = () => new SilentWorker();
+vi.mock('../opaqueWorker', () => ({
+  createSandboxWorker: () => workerFactory(),
+  getRegisteredBlob: () => new Blob(['']),
+  resolveModuleBlob: () => Promise.resolve(new Blob([''])),
+}));
 
 const workers: Array<{ terminated: boolean }> = [];
 class SilentWorker {
@@ -29,7 +35,7 @@ beforeEach(() => {
   vi.resetModules();
   workers.length = 0;
   reportAppError.mockReset();
-  vi.stubGlobal('Worker', SilentWorker);
+  workerFactory = () => new SilentWorker();
   vi.stubGlobal('MessageChannel', class { port1 = { start() {}, close() {} }; port2 = {}; });
   URL.createObjectURL = vi.fn(() => 'blob:x');
   URL.revokeObjectURL = vi.fn();
@@ -70,7 +76,7 @@ describe('silent worker, real watchdog and widget', () => {
   });
 
   it('keeps a respawned worker that answers pings, so the dead worker leaves no watchdog behind', async () => {
-    vi.stubGlobal('Worker', FirstSilentWorker);
+    workerFactory = () => new FirstSilentWorker();
     const { SandboxedWidget } = await import('../SandboxedWidget');
     render(<SandboxedWidget runtimeUrl="blob:rt" entryUrl="blob:e" widgetId="app-b" instanceId="i-b" />);
 

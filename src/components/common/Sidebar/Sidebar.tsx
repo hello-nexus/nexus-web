@@ -321,6 +321,7 @@ export function Sidebar({
               <a
                 key={item.key}
                 href={item.href}
+                data-assist-no-rep=""
                 target="_blank"
                 rel="noopener noreferrer"
                 className={classNames(styles.item, { [styles.itemCompact]: compact })}

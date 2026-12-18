@@ -6,6 +6,7 @@ import { effectiveBinding, sensorSweep, smoothSensor, type SensorSignal, type Se
 import type { EffectState } from '../types/lighting';
 import type { AudioSnapshot } from './useAudioState';
 import { SensorSignalContext } from './SensorSignalContext';
+import { notifyCanvasDrawn } from '../lib/canvasDrawnHook';
 
 const specLScratch = new Float32Array(64);
 const specRScratch = new Float32Array(64);
@@ -386,6 +387,7 @@ export function useShaderRenderer(
 
         g.bindVertexArray(vaoRef.current);
         g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+        notifyCanvasDrawn(c);
         drawnFrameTs.set(c, ts);
 
         if (firstFrame) { firstFrame = false; setReady(true); }

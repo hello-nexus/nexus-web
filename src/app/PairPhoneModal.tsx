@@ -45,7 +45,7 @@ export function PairPhoneButton({ connectedCount, remoteEnabled, disabled, compa
   // Only the compact (icon-only) form needs a tooltip; the expanded form
   // already shows the title + state inline.
   return (
-    <div className={styles.phonePairWrap}>
+    <div className={styles.phonePairWrap} data-assist-no-rep="">
       {compact
         ? <HoverTooltip body={`${t('phonePair.title')} - ${countLabel}`}>{btn}</HoverTooltip>
         : btn}
@@ -63,7 +63,7 @@ export function PairPhoneModal({ open, connectedCount, remoteEnabled, onRemoteEn
   const { t } = useTranslation();
   if (!open) return null;
   return (
-    <DeviceModal open={open} onClose={onClose} title={t('phonePair.title')} icon={<Smartphone size={18} />} wide>
+    <DeviceModal open={open} onClose={onClose} title={t('phonePair.title')} icon={<Smartphone size={18} />} wide noRep>
       <PairRemoteContent
         active={open}
         layout="grid"

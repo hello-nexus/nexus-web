@@ -21,6 +21,7 @@ interface SceneViewportProps {
   shaderEffect: string | null;
   shaderState: EffectState | null;
   shaderPaused?: boolean;
+  maskBackground?: boolean;
   audioRef?: RefObject<AudioSnapshot | null>;
   onPick: (pick: ScenePick | null, stack: ScenePick[]) => void;
   onCamera: (camera: SceneCamera, final: boolean) => void;
@@ -45,7 +46,7 @@ function cssColor(el: Element, name: string, fallback: string): string {
 
 export function SceneViewport({
   scene, model, caseScene, leds, selectedDeviceId, backdrop,
-  shaderEffect, shaderState, shaderPaused, audioRef,
+  shaderEffect, shaderState, shaderPaused, maskBackground, audioRef,
   onPick, onCamera, hoverLabel, publishPoints, rendererRef, className, children,
 }: SceneViewportProps) {
   const { t } = useTranslation();
@@ -135,7 +136,7 @@ export function SceneViewport({
   return (
     <div ref={containerRef} className={`${styles.viewport} ${className ?? ''}`}>
       <div className={styles.backdrop} data-backdrop={backdrop}>
-        <CanvasBackground />
+        <CanvasBackground masked={maskBackground} />
         <canvas ref={glCanvasRef} className={`${styles.glBackdrop} ${ready ? styles.glBackdropReady : ''}`} />
       </div>
       <div ref={threeHostRef} className={styles.three} />

@@ -5,6 +5,7 @@ import { CommandPaletteProvider } from './CommandPaletteProvider';
 import { fetchAssistantStatus, runAssistantQuery, type AiAssistantStatus, type AiAssistantQueryResponse } from '../api/aiIntegration';
 import { buildEntries } from './providers';
 import { emitRadialBloomFromElement } from '../lib/backgroundEffects';
+import { markRepInput, startAttribution } from '../app/cobrowse/attribution';
 import type { SearchEntry } from './types';
 import styles from './TopSearch.module.scss';
 
@@ -337,6 +338,27 @@ describe('TopSearch - radial bloom', () => {
 
     expect(run).toHaveBeenCalledTimes(1);
     expect(emitRadialBloomFromElement).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not run a no-rep entry on Enter while a Remote Assist rep is acting, but does for the customer', async () => {
+    const run = vi.fn();
+    vi.mocked(buildEntries).mockReturnValue([
+      { id: 'action:lock', title: 'Lock PC', kind: 'action', run, noRep: true },
+    ]);
+    renderSearch();
+    const input = openPalette();
+    fireEvent.change(input, { target: { value: 'lock pc' } });
+    await screen.findByText('Lock PC');
+    const stop = startAttribution();
+    try {
+      markRepInput();
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(run).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(run).toHaveBeenCalledTimes(1);
   });
 
   it('does not bloom when a navigate entry is selected - opening commits nothing', async () => {

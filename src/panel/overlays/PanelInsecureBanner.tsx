@@ -22,7 +22,7 @@ export function PanelInsecureBanner({ installHref }: { installHref?: string }) {
         <ShieldAlert size={14} />
       </span>
       <span className={styles.message}>{t('panel.insecure.message')}</span>
-      <a className={styles.cta} href={href} target="_blank" rel="noreferrer">
+      <a className={styles.cta} href={href} target="_blank" rel="noreferrer" data-assist-no-rep="">
         {t('panel.insecure.installCta')}
       </a>
     </div>

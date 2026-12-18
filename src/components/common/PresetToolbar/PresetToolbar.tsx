@@ -63,6 +63,8 @@ interface PresetToolbarProps {
   onImportPresetFile?: (file: File) => void;
   /** File accept filter for onImportPresetFile (defaults to ".nexus-preset"). */
   importFileAccept?: string;
+  /** Marks the import options as off limits to a Remote Assist rep. */
+  importNoRep?: boolean;
   /** i18n key shown when a create fails below the cap with no message from
    *  the caller (a refused write that is not the limit). Omit to fall back to
    *  the cap message. */
@@ -118,7 +120,7 @@ interface PresetToolbarProps {
 export function PresetToolbar({
   presets, activeId, presetCount, cap = PRESET_CAP,
   onLoad, onCreate, onRename, onDelete, onImport, importLabelKey, importDisabled, onImportStarters, onManageApps,
-  onExport, onImportFile, onImportPresetFile, importFileAccept = '.nexus-preset', createFailedKey,
+  onExport, onImportFile, onImportPresetFile, importFileAccept = '.nexus-preset', importNoRep, createFailedKey,
   showHistory = true, canUndo = false, canRedo = false, onReset, onUndo, onRedo,
   translationPrefix = 'lighting.layoutPresets',
   resetLabelKey, resetConfirmKey,
@@ -164,9 +166,9 @@ export function PresetToolbar({
   ].filter(g => g.length > 0);
   const actionOptions = [
     ...(allowCreateRename ? [{ value: '__create__', label: t(key('newOption')), className: styles.createOption, disabled: atCap, icon: <Plus size={14} /> }] : []),
-    ...(onImport ? [{ value: '__import__', label: t(importKey), className: styles.createOption, disabled: atCap || !!importDisabled, icon: <Import size={14} /> }] : []),
-    ...(onImportStarters ? [{ value: '__importStarters__', label: t(key('importStartersOption')), className: styles.createOption, disabled: atCap, icon: <Sparkles size={14} /> }] : []),
-    ...(hasImportFile ? [{ value: '__importFile__', label: t(key('importFileOption')), className: styles.createOption, disabled: atCap, icon: <Upload size={14} /> }] : []),
+    ...(onImport ? [{ value: '__import__', label: t(importKey), className: styles.createOption, disabled: atCap || !!importDisabled, noRep: importNoRep, icon: <Import size={14} /> }] : []),
+    ...(onImportStarters ? [{ value: '__importStarters__', label: t(key('importStartersOption')), className: styles.createOption, disabled: atCap, noRep: importNoRep, icon: <Sparkles size={14} /> }] : []),
+    ...(hasImportFile ? [{ value: '__importFile__', label: t(key('importFileOption')), className: styles.createOption, disabled: atCap, noRep: importNoRep, icon: <Upload size={14} /> }] : []),
   ];
 
   const selectOptions = [

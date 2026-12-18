@@ -1022,7 +1022,10 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const [case3dFailed, setCase3dFailed] = useState(false);
   const view3d = settings.coolingView3d && !case3dFailed;
   useEffect(() => { if (view3d) setAirflowWanted(true); }, [view3d]);
-  const setView3d = useCallback((next: boolean) => { setCase3dFailed(false); updateUi({ coolingView3d: next }); }, [updateUi]);
+  const setView3d = useCallback((next: boolean) => {
+    setCase3dFailed(false);
+    updateUi({ coolingView3d: next });
+  }, [updateUi]);
 
   // A device page's jump to one of its fans: select it once it is listed, which opens its curve.
   const fanIntentRef = useRef<string | null>(null);

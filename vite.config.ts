@@ -1,7 +1,10 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import hoverGuard from './scripts/hover-guard-postcss'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { createHash } from 'crypto'
+import { execFileSync } from 'child_process'
+import { buildInfoJson, resolveWebCommit } from './scripts/web-build-info'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { dirname, resolve, sep } from 'path'
 
 const appVersion = (() => {
@@ -72,8 +75,242 @@ function moveSourcemapsOutOfDist(): Plugin {
   }
 }
 
+function parseExactHttpsOrigin(raw: string | undefined): string | null {
+  const trimmed = (raw ?? '').trim()
+  if (!trimmed) return null
+  try {
+    const u = new URL(trimmed)
+    if (u.protocol !== 'https:' || !u.hostname || u.username || u.password) return null
+    return u.origin
+  } catch {
+    return null
+  }
+}
+
+// https, or http only on an explicit localhost host (matches server.js and the rep page).
+function parseFrameOrigin(raw: string | undefined): string | null {
+  try {
+    const u = new URL((raw ?? '').trim())
+    if (!u.hostname || u.username || u.password) return null
+    const local = u.hostname === 'localhost' || u.hostname.endsWith('.localhost')
+    return u.protocol === 'https:' || (u.protocol === 'http:' && local) ? u.origin : null
+  } catch {
+    return null
+  }
+}
+
+function parseExactWssOrigins(raw: string | undefined): string[] {
+  const items = (raw ?? 'wss://relay-assist.hellonexus.com')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const out: string[] = []
+  for (const item of items) {
+    try {
+      const u = new URL(item)
+      const host = u.hostname.toLowerCase()
+      if (
+        u.protocol !== 'wss:' ||
+        !host ||
+        host === 'localhost' ||
+        host.endsWith('.localhost') ||
+        host.includes(':') ||
+        /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ||
+        u.username ||
+        u.password
+      ) {
+        continue
+      }
+      const origin = `wss://${host}${u.port ? `:${u.port}` : ''}`
+      if (!out.includes(origin)) out.push(origin)
+    } catch {
+      // Ignore malformed origin entries.
+    }
+  }
+  return out
+}
+
+function assistSriAndManifestPlugin(): Plugin {
+  const apiOrigin = parseExactHttpsOrigin(process.env.VITE_API_URL) ?? 'https://api.hellonexus.com'
+  const relayOrigins = parseExactWssOrigins(process.env.VITE_ASSIST_RELAY_ORIGINS)
+  const consoleFrameOrigin = parseFrameOrigin(process.env.VITE_ASSIST_CONSOLE_ORIGIN)
+
+  return {
+    name: 'nexus-assist-sri-and-manifest',
+    apply: 'build',
+    transformIndexHtml(html, ctx) {
+      const normalizedPath = ctx.filename.replace(/\\/g, '/')
+      if (normalizedPath.endsWith('src/assist/rep/index.html')) {
+        const connectSources = ["'self'", apiOrigin]
+        const withConnect = html.replace(
+          /connect-src\s+[^;]+;/,
+          `connect-src ${connectSources.join(' ')};`,
+        )
+        return consoleFrameOrigin
+          ? withConnect.replace(/frame-src\s+[^;]+;/, `frame-src ${consoleFrameOrigin};`)
+          : withConnect
+      }
+      if (!normalizedPath.endsWith('src/assist/console/index.html')) {
+        return html
+      }
+      const connectSources = ["'self'", apiOrigin]
+      for (const ro of relayOrigins) {
+        if (!connectSources.includes(ro)) connectSources.push(ro)
+      }
+      return html.replace(
+        /connect-src\s+[^;]+;/,
+        `connect-src ${connectSources.join(' ')};`,
+      )
+    },
+    writeBundle(options, bundle) {
+      const distDir = options.dir ?? resolve(__dirname, 'dist')
+      const entries = [
+        { key: 'rep', relHtml: 'src/assist/rep/index.html' },
+        { key: 'console', relHtml: 'src/assist/console/index.html' },
+      ] as const
+
+      const manifest: {
+        rep: string[]
+        console: string[]
+        apiOrigin: string
+        relayOrigins: string[]
+      } = {
+        rep: [],
+        console: [],
+        apiOrigin,
+        relayOrigins,
+      }
+
+      const collectTransitiveAssets = (initialFiles: string[]): string[] => {
+        const assetSet = new Set<string>()
+        const visitedChunks = new Set<string>()
+        const queue: string[] = []
+
+        const addFile = (file: string) => {
+          const normalized = file.startsWith('/') ? file : `/${file}`
+          if (normalized.startsWith('/assets/')) {
+            assetSet.add(normalized)
+          }
+          const bundleKey = normalized.slice(1)
+          if (!visitedChunks.has(bundleKey) && bundle[bundleKey]?.type === 'chunk') {
+            visitedChunks.add(bundleKey)
+            queue.push(bundleKey)
+          }
+        }
+
+        for (const f of initialFiles) addFile(f)
+
+        while (queue.length > 0) {
+          const key = queue.shift()!
+          const item = bundle[key]
+          if (!item || item.type !== 'chunk') continue
+          for (const imp of item.imports) addFile(imp)
+          for (const dyn of item.dynamicImports) addFile(dyn)
+          const meta = (
+            item as unknown as {
+              viteMetadata?: { importedCss?: Set<string>; importedAssets?: Set<string> }
+            }
+          ).viteMetadata
+          if (meta?.importedCss) {
+            for (const css of meta.importedCss) addFile(css)
+          }
+          if (meta?.importedAssets) {
+            for (const asset of meta.importedAssets) addFile(asset)
+          }
+        }
+
+        return Array.from(assetSet).sort()
+      }
+
+      for (const entry of entries) {
+        const htmlPath = resolve(distDir, entry.relHtml)
+        if (!existsSync(htmlPath)) continue
+        let html = readFileSync(htmlPath, 'utf8')
+        const referenced: string[] = []
+
+        const injectIntegrity = (tag: string, attrName: 'src' | 'href'): string => {
+          const match = tag.match(new RegExp(`${attrName}="(\\/assets\\/[^"]+)"`))
+          if (!match) return tag
+          const assetUrl = match[1]
+          referenced.push(assetUrl)
+          const assetFile = resolve(distDir, assetUrl.slice(1))
+          if (!existsSync(assetFile)) {
+            this.error(`Assist SRI asset not found: ${assetUrl}`)
+          }
+          const digest = createHash('sha384').update(readFileSync(assetFile)).digest('base64')
+          const integrityAttr = `integrity="sha384-${digest}"`
+          let updated = tag
+          if (/\bintegrity="/.test(updated)) {
+            updated = updated.replace(/\bintegrity="[^"]*"/, integrityAttr)
+          } else {
+            updated = updated.replace(/(\s*\/?>)$/, ` ${integrityAttr}$1`)
+          }
+          if (!/\bcrossorigin\b/.test(updated)) {
+            updated = updated.replace(/(\s*\/?>)$/, ' crossorigin="anonymous"$1')
+          }
+          return updated
+        }
+
+        html = html.replace(/<script\b[^>]*\bsrc="\/assets\/[^"]+"[^>]*>/g, (tag) =>
+          injectIntegrity(tag, 'src'),
+        )
+        html = html.replace(/<link\b[^>]*\bhref="\/assets\/[^"]+"[^>]*>/g, (tag) =>
+          injectIntegrity(tag, 'href'),
+        )
+
+        writeFileSync(htmlPath, html, 'utf8')
+        manifest[entry.key] = collectTransitiveAssets(referenced)
+      }
+
+      writeFileSync(
+        resolve(distDir, 'assist-asset-manifest.json'),
+        JSON.stringify(manifest, null, 2) + '\n',
+        'utf8',
+      )
+    },
+  }
+}
+
+// Writes build-info.json into the web root with this build's git commit.
+function webBuildInfoPlugin(): Plugin {
+  return {
+    name: 'nexus-web-build-info',
+    apply: 'build',
+    generateBundle() {
+      const commit = resolveWebCommit({
+        env: process.env.NEXUS_WEB_COMMIT,
+        git: (args) => {
+          try {
+            return execFileSync('git', args, { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+          } catch {
+            return null
+          }
+        },
+        samePath: (a, b) => {
+          try {
+            return realpathSync(a) === realpathSync(b)
+          } catch {
+            return false
+          }
+        },
+        dir: __dirname,
+      })
+      if (!commit) {
+        this.warn('build-info.json not written: set NEXUS_WEB_COMMIT or build from the nexus-web git checkout. Remote Assist stays unavailable for this bundle.')
+        return
+      }
+      this.emitFile({ type: 'asset', fileName: 'build-info.json', source: buildInfoJson(commit) })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: releaseSourcemaps ? [react(), moveSourcemapsOutOfDist()] : [react()],
+  plugins: [
+    react(),
+    webBuildInfoPlugin(),
+    ...(!isServiceBuild ? [assistSriAndManifestPlugin()] : []),
+    ...(releaseSourcemaps ? [moveSourcemapsOutOfDist()] : []),
+  ],
   // Runs after the sass preprocessor, so it sees resolved selectors rather
   // than the `&:hover` most of them are authored as. Pairs with
   // src/lib/hoverGuard.ts.
@@ -110,6 +347,8 @@ export default defineConfig({
         : {
             app: resolve(__dirname, 'index.html'),
             site: resolve(__dirname, 'site/index.html'),
+            assistRep: resolve(__dirname, 'src/assist/rep/index.html'),
+            assistConsole: resolve(__dirname, 'src/assist/console/index.html'),
           },
     },
   },

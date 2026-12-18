@@ -138,6 +138,7 @@ export function ProfileDropdown({
       aria-label={`${t('profile.label')}: ${displayName}`}
       aria-haspopup="menu"
       aria-expanded={open}
+      data-assist-no-rep=""
     >
       {accountAvatarUrl ? (
         <img className={styles.accountAvatarImg} src={accountAvatarUrl} alt="" />
@@ -183,7 +184,7 @@ export function ProfileDropdown({
         })}>
           {OFFICIAL_BUILD && onNavigateAccount && (
             <>
-              <div className={styles.accountSection}>
+              <div className={styles.accountSection} data-assist-no-rep="">
                 <button
                   type="button"
                   className={styles.accountCard}

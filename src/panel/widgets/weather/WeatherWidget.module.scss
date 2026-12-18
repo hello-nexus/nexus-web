@@ -149,7 +149,8 @@ $row-seam: calc(
   max-width: 100%;
 }
 
-.compactLocation {
+.compactLocation,
+.compactDate {
   @include label-secondary;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -192,6 +193,7 @@ $row-seam: calc(
   min-height: 0;
   padding: $base-pad;
   box-sizing: border-box;
+  container-type: size;
 }
 
 // The current block and the hourly strip form one region, spaced apart within
@@ -287,8 +289,28 @@ $row-seam: calc(
   white-space: nowrap;
 }
 
+.largeTodayRow {
+  min-width: 0;
+  max-width: 100%;
+}
+
+// The date sits beside the high and low where both fit and wraps above them where they do not.
+.largeTodayWrap {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  @include wrapgap(10px, 4px);
+}
+
+// The wrapped date needs a 4x2 box of 178px; a shorter one (wide cooler glass) keeps one line and the date gives way first.
+@container (max-height: #{178px - 2 * $region-pad-y - 1px}) {
+  .largeTodayWrap { flex-wrap: nowrap; }
+  .largeHiLo { flex-shrink: 0; }
+}
+
 .largeHiLo,
-.largeLocation {
+.largeLocation,
+.largeDate {
   @include label-secondary;
   max-width: 100%;
   overflow: hidden;

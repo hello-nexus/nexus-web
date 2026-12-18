@@ -111,7 +111,9 @@ import { UpdateModal } from '../components/common/UpdateModal/UpdateModal';
 import { ChannelSwitchModal } from '../components/common/ChannelSwitchModal/ChannelSwitchModal';
 import { useChannelSwitchRequests } from '../lib/channelSwitch';
 import { getUpdateStatus, type UpdateChannel, type UpdateStatus } from '../api/update';
-import { IncomingPairModal } from './IncomingPairModal';
+import { IncomingAssistModal, IncomingPairModal } from './IncomingPairModal';
+import { AssistSessionChip } from './AssistSessionChip';
+import { useAssistHostStatus } from './assistHostStatus';
 import { ToastProvider } from '../components/common/Toast/Toast';
 import { TransferToasts } from './TransferToasts';
 import { LibraryRestoreNotice } from './LibraryRestoreNotice';
@@ -793,6 +795,21 @@ export function Dashboard() {
     const meta = getSidebarAppMeta(activeView);
     return meta ? t(meta.i18nKey) : t('sidebar.section.apps');
   })();
+  const assistHost = useAssistHostStatus();
+  const hostActive = assistHost?.state === 'active_connected';
+  // Customer: while a rep is connected, mirror this page to them and replay their input.
+  const refusalMessageRef = useRef('');
+  refusalMessageRef.current = t('assist.cobrowse.repRefused');
+  useEffect(() => {
+    if (!hostActive) return;
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void import('./cobrowse/session').then(({ startCustomerCobrowse }) => {
+      if (cancelled) return;
+      stop = startCustomerCobrowse({ refusalMessage: () => refusalMessageRef.current });
+    });
+    return () => { cancelled = true; stop?.(); };
+  }, [hostActive]);
   // null = auto (follow viewport), true = user-collapsed; false acts as null.
   // Seeded from the local settings cache so a reload doesn't flash expanded
   // before SidebarCollapsedSync restores the server value.
@@ -1164,9 +1181,14 @@ export function Dashboard() {
             (never on 'unknown') and only when neither onboarding gate is open -
             hidden entirely, not just covered, so nothing behind the gates
             can ever show through their backgrounds in any theme/glass mode. */}
+        {/* The TopBar carries the chip; while an onboarding gate hides it, the chip floats so the customer can always end the session. */}
+        {!showDashboard && hostActive && (
+          <div className={styles.assistChipFloating}><AssistSessionChip /></div>
+        )}
         {showDashboard && (
           <>
             <TopBar
+              assistChip={<AssistSessionChip />}
               hasSidebar={hasSidebar}
               compact={compact}
               compactLocked={viewportNarrow}
@@ -1222,7 +1244,7 @@ export function Dashboard() {
               )}
 
               <div className={styles.mainColumn}>
-                <div className={styles.content}>
+                <div className={styles.content} data-testid="dashboard-view-content">
                   {/*
                     resetKey (not key) so the boundary instance is stable across
                     navigations - a key change would hard-unmount the Suspense
@@ -1344,6 +1366,7 @@ export function Dashboard() {
         {/* Global incoming-pair prompt, at the layout root so it lands on top
             of any section. Pair Remote stays in its own modal below. */}
         <IncomingPairModal />
+        <IncomingAssistModal />
         {/* Incoming phone→PC transfer toasts, active regardless of view. */}
         <TransferToasts />
         {/* Community-layout auto-apply announcements with Undo, active regardless of view. */}

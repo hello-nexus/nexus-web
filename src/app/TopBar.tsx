@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import classNames from 'classnames';
 import {
   ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftDashed, PanelLeftOpen,
@@ -31,6 +31,8 @@ import type { Preferences } from '../api/profiles';
 import styles from './TopBar.module.scss';
 
 interface TopBarProps {
+  // Customer-side Remote Assist pill, rendered after the focus chip.
+  assistChip?: ReactNode;
   // Sidebar collapse toggle. Hidden when the current section renders no
   // sidebar (the collapse button has nothing to act on).
   hasSidebar: boolean;
@@ -122,7 +124,7 @@ function TopBarMenu({ onNavigateSettings, onNavigateTools, onOpenAbout, onOpenUp
             <Settings size={14} /> {t('nav.settings')}
           </button>
           {OFFICIAL_BUILD && (
-            <button type="button" className={styles.menuItem} role="menuitem"
+            <button type="button" className={styles.menuItem} role="menuitem" data-assist-no-rep=""
               onClick={() => { close(); onOpenUpdate(); }}>
               <RefreshCw size={14} /> {t('update.menu.check')}
             </button>
@@ -133,7 +135,7 @@ function TopBarMenu({ onNavigateSettings, onNavigateTools, onOpenAbout, onOpenUp
               <FlaskConical size={14} /> {t('settings.tab.tools')}
             </button>
           )}
-          <a className={styles.menuItem} role="menuitem"
+          <a className={styles.menuItem} role="menuitem" data-assist-no-rep=""
             href={DISCORD_INVITE_URL} target="_blank" rel="noopener noreferrer"
             onClick={close}>
             <DiscordGlyph size={14} /> {t('nav.discord')}
@@ -149,6 +151,7 @@ function TopBarMenu({ onNavigateSettings, onNavigateTools, onOpenAbout, onOpenUp
 }
 
 export function TopBar({
+  assistChip,
   hasSidebar,
   compact,
   compactLocked = false,
@@ -264,6 +267,7 @@ export function TopBar({
             <FocusChip online={online} />
           </ErrorBoundary>
         )}
+        {assistChip && <ErrorBoundary>{assistChip}</ErrorBoundary>}
         {/* Page tabs move up here in fullscreen. Inside leftCluster so they
             inherit the macOS traffic-light inset, and every tab is a <button>,
             which the drag region already excludes - so the bar still drags

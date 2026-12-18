@@ -214,7 +214,7 @@ export function HotkeysTab({ serviceOnline, onOpenDeckEditor }: HotkeysTabProps)
   };
 
   return (
-    <div className={pageStyles.tabPanel}>
+    <div className={pageStyles.tabPanel} data-assist-no-rep="">
       <SettingsSection
         title={t('hotkeys.group.nexus')}
         description={t('hotkeys.description')}

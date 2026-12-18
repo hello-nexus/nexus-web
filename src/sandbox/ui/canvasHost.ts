@@ -11,7 +11,8 @@ import type {
 } from '../../../sdk/runtime/rendererCore';
 import { pageFrameCap, panelDisplayHz, subscribePanelFpsCap } from '../../lib/framePacer';
 import { liveContactButtons } from '../../panel/engine/touchViaPointer';
-import { composeRendererWorkerSource } from '../sandboxBoot';
+import { rendererBootScript } from '../workerBoot';
+import { createSandboxWorker, type SandboxWorker } from '../opaqueWorker';
 import { fetchBundleFile } from '../../panel/widgets/marketplace/useSdkBundle';
 import { fetchServiceBlob } from '../../api/service';
 import { proxyFetch } from '../proxyClient';
@@ -111,9 +112,7 @@ export class CanvasSession {
   private readonly claims = new Map<HTMLElement, CanvasClaim>();
   private holder: HTMLElement | null = null;
   private canvas: HTMLCanvasElement;
-  private worker: Worker | null = null;
-  private rendererUrl: string | null = null;
-  private bootUrl: string | null = null;
+  private worker: SandboxWorker | null = null;
   private stopResolutionWatch: (() => void) | null = null;
   /** Forwarded pointers still down, with their last canvas position. */
   private readonly forwarded = new Map<number, { pointerType: string; x: number; y: number }>();
@@ -310,13 +309,14 @@ export class CanvasSession {
     try { blob = await fetchBundleFile(this.spec.appId, ref.path, this.spec.version); } catch { blob = null; }
     if (this.disposed || generation !== this.generation) return;
     if (!blob) { this.fail('renderer module could not be fetched'); return; }
-    this.rendererUrl = URL.createObjectURL(new Blob([blob], { type: 'text/javascript' }));
-    const source = composeRendererWorkerSource(this.rendererUrl);
-    const bootUrl = URL.createObjectURL(new Blob([source], { type: 'application/javascript' }));
-    this.bootUrl = bootUrl;
-    let worker: Worker;
+    let worker: SandboxWorker;
     try {
-      worker = new Worker(bootUrl, { type: 'module', name: `canvas:${this.spec.appId}` });
+      worker = createSandboxWorker({
+        name: `canvas:${this.spec.appId}`,
+        bootPrefix: rendererBootScript(),
+        modules: [blob],
+        errorMsgType: 'error',
+      });
     } catch (e) {
       this.fail(e);
       return;
@@ -339,13 +339,12 @@ export class CanvasSession {
     }, BOOT_TIMEOUT_MS);
   }
 
-  private onWorkerMessage(worker: Worker, m: RendererToHost): void {
+  private onWorkerMessage(worker: SandboxWorker, m: RendererToHost): void {
     if (worker !== this.worker || !m || typeof m !== 'object') return;
     switch (m.type) {
       case 'booted': {
         if (this.booted) return;
         this.booted = true;
-        this.revokeUrls();
         if (this.bootTimer) { clearTimeout(this.bootTimer); this.bootTimer = null; }
         this.init(worker);
         return;
@@ -377,7 +376,7 @@ export class CanvasSession {
     }
   }
 
-  private init(worker: Worker): void {
+  private init(worker: SandboxWorker): void {
     let offscreen: OffscreenCanvas;
     try {
       offscreen = this.canvas.transferControlToOffscreen();
@@ -397,7 +396,7 @@ export class CanvasSession {
     worker.postMessage(init, [offscreen]);
   }
 
-  private async serveAsset(worker: Worker, id: number, path: string): Promise<void> {
+  private async serveAsset(worker: SandboxWorker, id: number, path: string): Promise<void> {
     const reply = (m: HostToRenderer, transfer?: Transferable[]) => {
       if (worker === this.worker) worker.postMessage(m, transfer ?? []);
     };
@@ -417,7 +416,7 @@ export class CanvasSession {
   }
 
   /** Relays a renderer's https GET through the service proxy, which enforces the manifest's net.fetch hosts. */
-  private async serveNetFetch(worker: Worker, id: number, url: unknown): Promise<void> {
+  private async serveNetFetch(worker: SandboxWorker, id: number, url: unknown): Promise<void> {
     let result: unknown = null;
     const abort = new AbortController();
     this.netAborts.set(id, abort);
@@ -440,13 +439,6 @@ export class CanvasSession {
     this.forwarded.clear();
     this.withheld.clear();
     try { worker?.terminate(); } catch { /* already gone */ }
-    this.revokeUrls();
-  }
-
-  /** Both blob URLs are spent once the worker has run its boot script and imported the module. */
-  private revokeUrls(): void {
-    if (this.rendererUrl) { URL.revokeObjectURL(this.rendererUrl); this.rendererUrl = null; }
-    if (this.bootUrl) { URL.revokeObjectURL(this.bootUrl); this.bootUrl = null; }
   }
 
   /** One respawn on a worker fault, then the error state. */

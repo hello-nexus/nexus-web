@@ -2,6 +2,7 @@ import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { initPointerKind, resetPointerKindForTests } from '../../../lib/pointerKind';
 import { Select } from './Select';
+import { markRepInput, startAttribution } from '../../../app/cobrowse/attribution';
 
 const OPTIONS = [
   { value: 'a', label: 'Apple' },
@@ -749,5 +750,25 @@ describe('Select menuAlign', () => {
     const { left, width } = menuLeft('end');
     expect(width).toBeGreaterThan(100);
     expect(left).toBe(600 - width);
+  });
+});
+
+describe('Select no-rep options', () => {
+  it('lets Enter pick a no-rep option for the customer but not while a Remote Assist rep acts', () => {
+    const onChange = vi.fn();
+    const options = [{ value: 'a', label: 'Apple' }, { value: 'import', label: 'Import', noRep: true }];
+    render(<Select value="a" onChange={onChange} options={options} ariaLabel="fruit" />);
+    const listbox = open();
+    fireEvent.keyDown(listbox, { key: 'ArrowDown' });
+    const stop = startAttribution();
+    try {
+      markRepInput();
+      fireEvent.keyDown(listbox, { key: 'Enter' });
+      expect(onChange).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith('import');
   });
 });

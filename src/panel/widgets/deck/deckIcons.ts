@@ -9,6 +9,7 @@ import {
   ArrowUp, ArrowDown, Command, MousePointer, Clipboard, Save, Copy, Eye,
   Sparkles, Flame, Snowflake, Wind, Battery, Plug, Rocket, Coffee, Briefcase,
   Activity, CloudSun, List, ShoppingCart, Bookmark, Gift, Images, LayoutGrid, ArrowLeftRight,
+  Gauge, Calculator,
   type LucideIcon,
 } from 'lucide-react';
 import type { DeckAction, DeckIcon, DeckSlot } from './types';
@@ -25,6 +26,7 @@ export const DECK_ICONS: Record<string, LucideIcon> = {
   ArrowUp, ArrowDown, Command, MousePointer, Clipboard, Save, Copy, Eye,
   Sparkles, Flame, Snowflake, Wind, Battery, Plug, Rocket, Coffee, Briefcase,
   Activity, CloudSun, List, ShoppingCart, Bookmark, Gift, Images, LayoutGrid, ArrowLeftRight,
+  Gauge, Calculator,
 };
 
 export const DECK_ICON_NAMES: string[] = Object.keys(DECK_ICONS);
@@ -63,7 +65,7 @@ export function slotSiteUrl(action: DeckAction | undefined): string | undefined 
 export type DeckCategory =
   | 'launch' | 'open' | 'volume' | 'media' | 'brightness' | 'keyboard' | 'text'
   | 'power' | 'audio' | 'nexus' | 'monitoring' | 'weather' | 'sequence' | 'toggle' | 'folder' | 'navigation'
-  | 'streamdeck' | 'empty';
+  | 'panelPage' | 'streamdeck' | 'empty';
 
 /** Maps an action to a visual category (drives the auto icon + color). */
 export function deckCategory(action: DeckAction | undefined): DeckCategory {
@@ -93,6 +95,7 @@ export function deckCategory(action: DeckAction | undefined): DeckCategory {
     case 'toggle': return 'toggle';
     case 'page':
     case 'pageIndicator': return 'navigation';
+    case 'panelPage': return 'panelPage';
     case 'deckBrightness':
     case 'deckSleep': return 'streamdeck';
     default: return 'empty';
@@ -118,9 +121,12 @@ const CATEGORY_COLOR: Record<DeckCategory, string> = {
   toggle: '#14b8a6',     // teal
   folder: '#94a3b8',     // neutral
   navigation: '#6366f1', // indigo
+  panelPage: '#8b5cf6',  // violet
   streamdeck: '#f43f5e', // rose
   empty: '#475569',
 };
+
+export const PANEL_PAGE_ACCENT = CATEGORY_COLOR.panelPage;
 
 export function categoryColor(category: DeckCategory): string {
   return CATEGORY_COLOR[category];
@@ -218,6 +224,12 @@ export function autoIconName(action: DeckAction | undefined, isFolder = false): 
         default: return 'Layers';
       }
     case 'pageIndicator': return 'Layers';
+    case 'panelPage':
+      switch (action.op) {
+        case 'prev': return 'ChevronLeft';
+        case 'next': return 'ChevronRight';
+        default: return 'Layers';
+      }
     case 'deckBrightness':
       return action.op === 'down' ? 'SunDim' : 'Sun';
     case 'deckSleep': return 'Moon';
