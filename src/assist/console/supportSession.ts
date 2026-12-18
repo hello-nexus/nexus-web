@@ -230,6 +230,7 @@ export class SupportSession {
   private nextRenewChallenge: string;
   private leaseDeadlineMonoSec: number;
   private maxSessionDeadlineMonoSec: number;
+  private activeStartedMonoSec: number | null = null;
 
   // Handshake & crypto state.
   private serviceVersion = '';
@@ -348,6 +349,14 @@ export class SupportSession {
         };
       },
       endSession: (reason = 'rep_end') => this.endSession(reason),
+      clock: () => {
+        if (this.activeStartedMonoSec === null) return null;
+        const now = this.nowMonoSec();
+        return {
+          elapsedSeconds: Math.max(0, now - this.activeStartedMonoSec),
+          remainingSeconds: Math.max(0, this.maxSessionDeadlineMonoSec - now),
+        };
+      },
     };
   }
 
@@ -1585,6 +1594,7 @@ export class SupportSession {
     this.openLiveRelay();
 
     if (isInitial) {
+      this.activeStartedMonoSec = this.nowMonoSec();
       this.startLeaseRenewalLoop();
       this.deps.onActive?.(this.transport);
     } else {

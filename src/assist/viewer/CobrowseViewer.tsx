@@ -1,16 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../components/common/Button/Button';
+import { placeAtPoint } from '../../components/common/HoverTooltip/placement';
+import { formatClock } from '../../lib/formatClock';
 import { useTranslation } from '../../lib/i18n';
-import type { CobrowseTransport } from '../shared/cobrowseTransport';
+import type { CobrowseTransport, SessionClock } from '../shared/cobrowseTransport';
 import { fitViewport, toCustomerPoint, type Fit, type Size } from './geometry';
 import { isPingKey, keyInputs, pasteInputs, pointerInput, wheelInput } from './inputMap';
 import { ViewerController } from './viewerController';
 import styles from './CobrowseViewer.module.scss';
 
 const MOVE_INTERVAL_MS = 50;
+const TIP_GAP = 14;
 
 const isPasteChord = (e: React.KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'v';
 const EMPTY_FIT: Fit = { scale: 1, width: 0, height: 0, left: 0, top: 0 };
+const wholeSeconds = (c: SessionClock | null): SessionClock | null =>
+  c && { elapsedSeconds: Math.floor(c.elapsedSeconds), remainingSeconds: Math.floor(c.remainingSeconds) };
 
 export interface CobrowseViewerProps {
   transport: CobrowseTransport;
@@ -35,6 +40,25 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
   // The blob behind the latest download stays valid until the next download or unmount.
   const downloadUrlRef = useRef<string | null>(null);
   const [blockedTip, setBlockedTip] = useState<{ x: number; y: number } | null>(null);
+  const tipRef = useRef<HTMLDivElement | null>(null);
+  const [clock, setClock] = useState<SessionClock | null>(() => wholeSeconds(transport.clock()));
+
+  // Polled faster than once a second so a displayed second is never skipped; renders only when a shown value changes.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const next = wholeSeconds(transport.clock());
+      setClock((prev) => (prev?.elapsedSeconds === next?.elapsedSeconds && prev?.remainingSeconds === next?.remainingSeconds ? prev : next));
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [transport]);
+
+  useLayoutEffect(() => {
+    const tip = tipRef.current;
+    if (!tip || !blockedTip) return;
+    const p = placeAtPoint(blockedTip.x, blockedTip.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, TIP_GAP);
+    tip.style.left = `${p.left}px`;
+    tip.style.top = `${p.top}px`;
+  }, [blockedTip]);
 
   const refit = useCallback(() => {
     const stage = stageRef.current;
@@ -189,7 +213,17 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
   return (
     <div className={styles.root} data-testid="cobrowse-viewer">
       <div className={styles.toolbar}>
-        <span className={styles.brand}>{transport.brandName}</span>
+        <div className={styles.session}>
+          <span className={styles.brand}>{transport.brandName}</span>
+          {clock && (
+            <span className={styles.clock} data-testid="cobrowse-clock">
+              <span className={styles.clockLabel}>{t('assist.host.status.elapsed')}</span>
+              <span className={styles.clockValue} data-testid="cobrowse-elapsed">{formatClock(clock.elapsedSeconds)}</span>
+              <span className={styles.clockLabel}>{t('assist.host.status.remaining')}</span>
+              <span className={styles.clockValue} data-testid="cobrowse-remaining">{formatClock(clock.remainingSeconds)}</span>
+            </span>
+          )}
+        </div>
         <Button type="button" tone="danger" size="sm" loading={ending} onClick={onEnd}>
           {t('assist.console.endSessionButton')}
         </Button>
@@ -230,9 +264,9 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
         )}
         {blockedTip && (
           <div
+            ref={tipRef}
             className={styles.tip}
             role="tooltip"
-            style={{ left: blockedTip.x + 14, top: blockedTip.y + 14 }}
             data-testid="cobrowse-blocked-tip"
           >
             {t('assist.viewer.notAvailable')}
