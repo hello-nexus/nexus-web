@@ -150,10 +150,10 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
         const targetIdx = pageId ? panelPages.pages.findIndex(p => p.id === pageId) : -1;
         if (targetIdx < 0) {
           outStates.push('page-missing');
-          outLabels.push(t('panel.settings.deck.panelPage.deleted'));
+          outLabels.push(t('panel.settings.deck.panelPage.choosePage'));
           return {
             ...decorated,
-            label: t('panel.settings.deck.panelPage.deletedShort'),
+            label: t('panel.settings.deck.panelPage.choosePage'),
             title: { ...decorated.title, show: true },
           };
         }

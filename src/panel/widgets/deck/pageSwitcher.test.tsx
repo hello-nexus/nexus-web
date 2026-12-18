@@ -265,7 +265,7 @@ describe('DeckWidget custom panelPage action', () => {
     mockUseDeckInstance.mockReset();
   });
 
-  it('keeps stable page identity after reordering, tracks selected state on swipe, and flags deleted pages', () => {
+  it('keeps stable page identity after reordering, tracks selected state on swipe, and shows Choose a page on keys of a deleted page', () => {
     mockCustomDeck([{
       slots: [
         { action: { type: 'panelPage', op: 'goto', pageId: 'page-perf' } },
@@ -306,7 +306,7 @@ describe('DeckWidget custom panelPage action', () => {
     fireEvent.click(cells()[3]);
     expect(ctx.stepPage).toHaveBeenCalledWith(1);
 
-    // Delete page-calc -> slot 1 clearly shows page-missing and does nothing on tap.
+    // Delete page-calc -> slot 1 shows Choose a page and does nothing on tap.
     (ctx.goToPageId as ReturnType<typeof vi.fn>).mockClear();
     rerender(
       <PanelPagesProvider value={{ ...ctx, pages: [ctx.pages[0], ctx.pages[1]], activePageId: 'page-perf' }}>
@@ -314,6 +314,7 @@ describe('DeckWidget custom panelPage action', () => {
       </PanelPagesProvider>,
     );
     expect(cells()[1].getAttribute('data-slot-state')).toBe('page-missing');
+    expect(cells()[1].textContent).toContain('panel.settings.deck.panelPage.choosePage');
     fireEvent.click(cells()[1]);
     expect(ctx.goToPageId).not.toHaveBeenCalled();
     expect(executeDeckAction).not.toHaveBeenCalled();
