@@ -18,7 +18,7 @@
 
 .current {
   color: var(--text);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   animation: lyricIn var(--ease-slow) ease;
 }
 
