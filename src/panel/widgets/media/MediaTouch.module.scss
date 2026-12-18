@@ -185,6 +185,17 @@
   white-space: nowrap;
 }
 
+.lyrics {
+  width: 100%;
+  text-align: center;
+  flex-shrink: 0;
+  gap: 4px;
+
+  > div {
+    @include text-body;
+  }
+}
+
 // Elapsed and total flank the bar, so the row carries the track's width cap.
 .seekRow {
   display: flex;

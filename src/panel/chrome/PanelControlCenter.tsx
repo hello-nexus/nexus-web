@@ -33,6 +33,8 @@ import { fetchRadios, setRadio, type RadioKind, type RadiosState } from '../../a
 import type { PanelSurface } from '../types';
 import { RestrictedIndicator } from './RestrictedIndicator';
 import { ControlCenterMixerView } from './ControlCenterMixerView';
+import { useMediaLyrics } from '../widgets/media/mediaLyrics';
+import { MediaLyricsLines } from '../widgets/media/MediaLyricsLines';
 import styles from './PanelControlCenter.module.scss';
 
 const RADIOS_POLL_MS = 2000;
@@ -316,6 +318,15 @@ function ControlCenterBody({
 
   const media = useMedia(active);
   const session = activeMediaSession(media.sessions);
+  const sessionKey = session ? Object.keys(media.sessions).find(k => media.sessions[k] === session) ?? '' : '';
+  const lyrics = useMediaLyrics(
+    active && !!session,
+    sessionKey,
+    session?.song.title ?? '',
+    session?.song.artist ?? '',
+    session?.playback.durationMs ?? 0,
+  );
+  const lyricLines = lyrics && !lyrics.instrumental && lyrics.lines.length > 0 ? lyrics.lines : null;
 
   // Fit rule: nothing is cut off. The faders give up height first; if the content
   // still overflows, the media card is hidden, then the clock card. A resize, an
@@ -340,7 +351,7 @@ function ControlCenterBody({
     const el = contentRef.current;
     if (!el || view !== 'main' || fitLevel >= 2) return;
     if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) setFitLevel(l => l + 1);
-  }, [view, fitLevel, fitEpoch, timeText, radios, session, volume.state.supported, brightness.available, mic.state.supported, brightness.linkDown]);
+  }, [view, fitLevel, fitEpoch, timeText, radios, session, lyricLines, volume.state.supported, brightness.available, mic.state.supported, brightness.linkDown]);
 
   if (view === 'mixer') {
     return (
@@ -529,6 +540,15 @@ function ControlCenterBody({
               />
             </div>
           </div>
+          {lyricLines && session && (
+            <MediaLyricsLines
+              lines={lyricLines}
+              positionMs={session.playback.positionMs}
+              playing={session.playback.playing && !session.playback.stopped}
+              rows={1}
+              className={styles.mediaLyrics}
+            />
+          )}
         </div>
       )}
     </div>

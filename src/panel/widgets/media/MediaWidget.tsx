@@ -21,6 +21,8 @@ import { mediaShowsVolume, mediaVolumeTarget } from './mediaVolumeTarget';
 import { MediaLiveBackground } from './MediaLiveBackground';
 import { normalizeVisualizerEffect } from './mediaVisualizers';
 import { MEDIA_PREVIEW } from './mediaPreviewData';
+import { useMediaLyrics } from './mediaLyrics';
+import { MediaLyricsLines } from './MediaLyricsLines';
 import styles from './MediaWidget.module.scss';
 
 interface MediaArtAsset {
@@ -65,6 +67,16 @@ export function MediaWidget({ widget, surface, deviceTouch }: WidgetProps) {
     active?.session.playback.durationMs ?? 0,
     !preview && !!active?.session.playback.playing && !active.session.playback.stopped,
   );
+  // 2x2 and round tiles have no room for a lyric row.
+  const lyricsRows = compact ? 0 : tall || square ? 2 : 1;
+  const lyrics = useMediaLyrics(
+    !preview && lyricsRows > 0,
+    activeKey,
+    active?.session.song.title ?? '',
+    active?.session.song.artist ?? '',
+    active?.session.playback.durationMs ?? 0,
+  );
+  const syncedLines = lyrics && !lyrics.instrumental && lyrics.lines.length > 0 ? lyrics.lines : null;
   const artSignature = mediaArtSignature(active?.session);
   const artVersion = active?.session.song.artVersion ?? 0;
   const showVolume = volumeAllowed && volume.supported;
@@ -223,7 +235,15 @@ export function MediaWidget({ widget, surface, deviceTouch }: WidgetProps) {
               <div className={styles.metadata}>
                 <div className={styles.title}>{s.song.title || '-'}</div>
                 <div className={styles.artist}>{s.song.artist}</div>
-                {s.song.album && <div className={styles.album}>{s.song.album}</div>}
+                {syncedLines ? (
+                  <MediaLyricsLines
+                    lines={syncedLines}
+                    positionMs={s.playback.positionMs}
+                    playing={playing && !s.playback.stopped}
+                    rows={lyricsRows === 2 ? 2 : 1}
+                    className={styles.lyrics}
+                  />
+                ) : s.song.album && <div className={styles.album}>{s.song.album}</div>}
                 {!barOnTransport && progressBar}
               </div>
             </div>

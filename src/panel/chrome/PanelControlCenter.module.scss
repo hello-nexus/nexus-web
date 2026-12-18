@@ -281,7 +281,11 @@
   > *:not(:last-child) { margin-right: 0; margin-bottom: 8px; }
 }
 
-.sheet[data-landscape='true'] .mediaButtons {
+.sheet[data-landscape='true'] .mediaLyrics {
+  margin-top: 8px;
+}
+
+.mediaButtons {
   justify-content: center;
 }
 

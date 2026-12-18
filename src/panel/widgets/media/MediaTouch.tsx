@@ -21,6 +21,8 @@ import { MediaVisualizer } from './MediaVisualizer';
 import { MediaLiveBackground } from './MediaLiveBackground';
 import { nextVisualizerEffect, normalizeVisualizerEffect, prevVisualizerEffect, visualizerLabelKey } from './mediaVisualizers';
 import { PanelArrowButton } from '../../chrome/PanelArrowButton';
+import { useMediaLyrics } from './mediaLyrics';
+import { MediaLyricsLines } from './MediaLyricsLines';
 import styles from './MediaTouch.module.scss';
 
 interface MediaArtAsset {
@@ -392,6 +394,8 @@ function MediaPlayerCell({
 
   const volumeBridge = useSystemVolume(showVolume, volumeTarget);
   const { state: volume, previewVolume, commitVolume, setMuted } = volumeBridge;
+  const lyrics = useMediaLyrics(true, sourceKey, session.song.title, session.song.artist, session.playback.durationMs);
+  const syncedLines = lyrics && !lyrics.instrumental && lyrics.lines.length > 0 ? lyrics.lines : null;
 
   return (
     <div className={styles.player}>
@@ -403,6 +407,15 @@ function MediaPlayerCell({
         <div className={styles.artist}>{session.song.artist || ''}</div>
         {session.song.album && <div className={styles.album}>{session.song.album}</div>}
       </div>
+      {syncedLines && (
+        <MediaLyricsLines
+          lines={syncedLines}
+          positionMs={session.playback.positionMs}
+          playing={playing}
+          rows={3}
+          className={styles.lyrics}
+        />
+      )}
       <div
         className={styles.fadeGroup}
         // Only the visualizer fades these; off it, the group is a plain

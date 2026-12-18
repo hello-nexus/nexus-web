@@ -1,0 +1,131 @@
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { render, cleanup, act, renderHook, screen, waitFor } from '@testing-library/react';
+import type { MediaSession } from '../../../hooks/useMedia';
+
+const fetchService = vi.fn();
+vi.mock('../../../api/service', () => ({
+  fetchService: (path: string) => fetchService(path),
+  postService: vi.fn(async () => ({ enabled: true })),
+  fetchServiceBlob: async () => null,
+}));
+
+let current: MediaSession;
+vi.mock('../../../hooks/useMedia', () => ({
+  useMedia: () => ({ sessions: { Spotify: current } }),
+  controlMedia: vi.fn(),
+}));
+vi.mock('../../../hooks/useSystemVolume', () => ({
+  useSystemVolume: () => ({
+    state: { supported: false, volume: 0, muted: false },
+    previewVolume: vi.fn(), commitVolume: vi.fn(), setMuted: vi.fn(),
+  }),
+}));
+
+const { lyricLineIndex, useLyricLine, resetLyricsEnabledForTests } = await import('./mediaLyrics');
+const { MediaWidget } = await import('./MediaWidget');
+
+const LINES = [
+  { timeMs: 1_000, text: 'One' },
+  { timeMs: 3_000, text: '' },
+  { timeMs: 5_000, text: 'Three' },
+];
+
+function session(positionMs = 0, playing = true): MediaSession {
+  return {
+    sourceAppName: 'Spotify',
+    song: { title: 'Song', artist: 'Artist', album: 'Album' },
+    playback: { playing, stopped: false, positionMs, durationMs: 200_000 },
+    controls: { isPlayEnabled: true, isPauseEnabled: true, isNextEnabled: true, isPrevEnabled: true },
+  } as MediaSession;
+}
+
+function renderTile(size: string) {
+  const widget = { id: 'm', type: 'media', size, col: 0, row: 0, config: {} };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return render(<MediaWidget widget={widget as any} surface="y70" />);
+}
+
+beforeEach(() => {
+  current = session();
+  fetchService.mockReset();
+  resetLyricsEnabledForTests();
+});
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+describe('lyricLineIndex', () => {
+  it('is the last line already reached', () => {
+    expect(lyricLineIndex(LINES, 0)).toBe(-1);
+    expect(lyricLineIndex(LINES, 1_000)).toBe(0);
+    expect(lyricLineIndex(LINES, 4_999)).toBe(1);
+    expect(lyricLineIndex(LINES, 60_000)).toBe(2);
+    expect(lyricLineIndex([], 5)).toBe(-1);
+  });
+});
+
+describe('useLyricLine', () => {
+  it('advances on one timer per line and stops when paused', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const { result, rerender } = renderHook(({ pos, playing }) => useLyricLine(LINES, pos, playing), {
+      initialProps: { pos: 0, playing: true },
+    });
+    expect(result.current).toBe(-1);
+    act(() => { vi.advanceTimersByTime(1_000); });
+    expect(result.current).toBe(0);
+    act(() => { vi.advanceTimersByTime(2_000); });
+    expect(result.current).toBe(1);
+    rerender({ pos: 3_500, playing: false });
+    act(() => { vi.advanceTimersByTime(10_000); });
+    expect(result.current).toBe(1);
+  });
+
+  it('updates at most ten times a second however dense the lines are', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const dense = Array.from({ length: 1_000 }, (_, i) => ({ timeMs: i * 5, text: `l${i}` }));
+    let renders = 0;
+    renderHook(() => { renders += 1; return useLyricLine(dense, 0, true); });
+    const before = renders;
+    act(() => { vi.advanceTimersByTime(1_000); });
+    expect(renders - before).toBeLessThanOrEqual(11);
+  });
+});
+
+describe('media tile lyrics', () => {
+  it('keeps the album line and shows no lyric row while the service has none (opt-in off)', async () => {
+    fetchService.mockResolvedValue(null);
+    const { container } = renderTile('4x2');
+    await waitFor(() => expect(fetchService).toHaveBeenCalledWith('/api/media/Spotify/lyrics'));
+    expect(screen.getByText('Album')).toBeTruthy();
+    expect(container.querySelector('[data-testid="media-lyrics"]')).toBeNull();
+  });
+
+  it('replaces the album line with the current synced line', async () => {
+    current = session(1_500);
+    fetchService.mockResolvedValue({ instrumental: false, lines: LINES, plain: '' });
+    renderTile('4x2');
+    await screen.findByText('One');
+    expect(screen.queryByText('Album')).toBeNull();
+  });
+
+  it('shows current and next line on 2x4', async () => {
+    current = session(1_500);
+    fetchService.mockResolvedValue({ instrumental: false, lines: LINES, plain: '' });
+    renderTile('2x4');
+    await screen.findByText('One');
+    expect(screen.getByText('♪')).toBeTruthy();
+  });
+
+  it('never asks for lyrics on 2x2', async () => {
+    fetchService.mockResolvedValue({ instrumental: false, lines: LINES, plain: '' });
+    renderTile('2x2');
+    await act(async () => { await Promise.resolve(); });
+    expect(fetchService).not.toHaveBeenCalled();
+  });
+
+  it('ignores a non-lyrics answer such as an older service SPA fallback', async () => {
+    fetchService.mockRejectedValue(new SyntaxError('Unexpected token <'));
+    const { container } = renderTile('4x4');
+    await waitFor(() => expect(fetchService).toHaveBeenCalled());
+    expect(screen.getByText('Album')).toBeTruthy();
+    expect(container.querySelector('[data-testid="media-lyrics"]')).toBeNull();
+  });
+});
