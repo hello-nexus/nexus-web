@@ -141,7 +141,7 @@ function fakeTarget(): DeckTarget {
   return {
     kind: 'physical', cols: 3, rows: 2, keyCount: 6, config: { pages: [{ slots: [] }] },
     dialCount: 0, updateDial: vi.fn(), swapDials: vi.fn(),
-    updateSlot: vi.fn(), swapSlots: vi.fn(), addPage: vi.fn(), removePage: vi.fn(), removePageKeyCount: vi.fn(), setTitleDefault: vi.fn(),
+    updateSlot: vi.fn(), swapPanelPage: vi.fn(), swapSlots: vi.fn(), addPage: vi.fn(), removePage: vi.fn(), removePageKeyCount: vi.fn(), setTitleDefault: vi.fn(),
     authoredPageCount: 1,
   };
 }

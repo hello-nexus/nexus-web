@@ -554,7 +554,7 @@ describe('DeckKeyInspector - synthesized page-nav key (auto)', () => {
     const target = {
       kind: 'physical' as const, cols: 2, rows: 2, keyCount: 4,
       config: { pages: [{ slots: [{ action: { type: 'page' as const, op: 'next' as const }, auto: true }] }] },
-      updateSlot: vi.fn(), swapSlots: vi.fn(), addPage: vi.fn(), removePage: vi.fn(), removePageKeyCount: vi.fn(), setTitleDefault: vi.fn(),
+      updateSlot: vi.fn(), swapPanelPage: vi.fn(), swapSlots: vi.fn(), addPage: vi.fn(), removePage: vi.fn(), removePageKeyCount: vi.fn(), setTitleDefault: vi.fn(),
       authoredPageCount: 1,
     };
     render(
@@ -1711,5 +1711,92 @@ describe('Panel page target on a physical Stream Deck', () => {
     fireEvent.click(screen.getByLabelText('panel.settings.deck.panelPage.op'));
     fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.panelPage.next' }));
     expect(onChange).toHaveBeenLastCalledWith({ type: 'panelPage', op: 'next', deviceId: 'touch-monitor' });
+  });
+});
+
+describe('One key per panel page within a Deck', () => {
+  const panelPages = {
+    deviceId: 'this-panel',
+    pages: [{ id: 'p1', label: 'First', widgets: [] }, { id: 'p2', label: 'Second', widgets: [] }, { id: 'p3', label: 'Third', widgets: [] }],
+    activePageId: 'p1', goToPageId: vi.fn(), stepPage: vi.fn(), setPageIcon: vi.fn(), reorderPages: vi.fn(),
+  } as never;
+  const goto = (pageId?: string): DeckAction => ({ type: 'panelPage', op: 'goto', ...(pageId === undefined ? {} : { pageId }) });
+  const pageOf = (s: DeckSlot | undefined) => (s?.action as { pageId?: string } | undefined)?.pageId;
+
+  function mount(slots: DeckSlot[]) {
+    const latest: { config: DeckConfig } = { config: { pages: [{ slots }] } };
+    function Host() {
+      const [config, setConfig] = useState<DeckConfig>(latest.config);
+      latest.config = config;
+      const target = makePresetDeckTarget(testPreset(config, 3, 1), { cols: 3, rows: 1 }, 'physical', setConfig);
+      return (
+        <PanelPagesProvider value={panelPages}>
+          <DeckKeyInspector target={target} page={0} folderPath={[]} onFolderPathChange={() => {}} selectedSlot={0} onSelectedSlotChange={() => {}} />
+        </PanelPagesProvider>
+      );
+    }
+    render(<Host />);
+    return latest;
+  }
+  const pick = (name: string) => {
+    fireEvent.click(screen.getByLabelText('panel.settings.deck.targetPage'));
+    fireEvent.click(screen.getByRole('option', { name }));
+  };
+
+  it('picking a page another key goes to asks first, and Swap pages trades the two pages', () => {
+    const deck = mount([{ action: goto('p1') }, { label: 'Stats', action: goto('p2') }, {}]);
+    pick('Second');
+    expect(screen.getByText('panel.settings.deck.panelPage.inUse.body')).toBeTruthy();
+    expect(pageOf(deck.config.pages[0].slots[0])).toBe('p1');
+    fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.panelPage.inUse.swap' }));
+    expect(deck.config.pages[0].slots.map(pageOf)).toEqual(['p2', 'p1', undefined]);
+  });
+
+  it('a key naming the panel showing the Deck counts as going to the same page', () => {
+    const deck = mount([{ action: goto('p1') }, { action: { type: 'panelPage', op: 'goto', deviceId: 'this-panel', pageId: 'p2' } }, {}]);
+    pick('Second');
+    fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.panelPage.inUse.swap' }));
+    expect(deck.config.pages[0].slots.map(pageOf)).toEqual(['p2', 'p1', undefined]);
+  });
+
+  it('Cancel leaves both keys as they were', () => {
+    const deck = mount([{ action: goto('p1') }, { action: goto('p2') }, {}]);
+    pick('Second');
+    fireEvent.click(screen.getByRole('button', { name: 'confirm.cancel' }));
+    expect(screen.queryByText('panel.settings.deck.panelPage.inUse.body')).toBeNull();
+    expect(deck.config.pages[0].slots.map(pageOf)).toEqual(['p1', 'p2', undefined]);
+  });
+
+  it('a swap from a key with no page leaves the other key on Choose a page', () => {
+    const deck = mount([{ action: goto('') }, { action: goto('p2') }, {}]);
+    pick('Second');
+    fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.panelPage.inUse.swap' }));
+    expect(deck.config.pages[0].slots.map(pageOf)).toEqual(['p2', '', undefined]);
+  });
+
+  it('picking a free page writes it without asking', () => {
+    const deck = mount([{ action: goto('p1') }, { action: goto('p2') }, {}]);
+    pick('Third');
+    expect(screen.queryByText('panel.settings.deck.panelPage.inUse.body')).toBeNull();
+    expect(deck.config.pages[0].slots.map(pageOf)).toEqual(['p3', 'p2', undefined]);
+  });
+
+  it.each([
+    ['no page chosen', ''],
+    ['a deleted page', 'gone'],
+  ])('a key on %s shows Choose a page and is not re-pointed', (_, pageId) => {
+    const deck = mount([{ action: goto(pageId) }, { action: goto('p1') }, {}]);
+    expect(screen.getByLabelText('panel.settings.deck.targetPage').textContent).toContain('panel.settings.deck.panelPage.choosePage');
+    expect(pageOf(deck.config.pages[0].slots[0])).toBe(pageId);
+  });
+
+  it('a fresh key starts on the first page no other key goes to', async () => {
+    const deck = mount([{ action: goto() }, { action: goto('p1') }, { action: goto('p2') }]);
+    await waitFor(() => expect(pageOf(deck.config.pages[0].slots[0])).toBe('p3'));
+  });
+
+  it('a fresh key starts on Choose a page when every page is taken', async () => {
+    const deck = mount([{ action: goto() }, { action: goto('p1') }, { folder: { slots: [{ action: goto('p2') }, { action: goto('p3') }] } }]);
+    await waitFor(() => expect(pageOf(deck.config.pages[0].slots[0])).toBe(''));
   });
 });
