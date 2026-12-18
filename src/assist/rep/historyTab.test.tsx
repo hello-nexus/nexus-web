@@ -58,6 +58,31 @@ function renderWithI18n(node: React.ReactElement) {
 }
 
 describe('HistoryTab and session history client', () => {
+  it('labels declined and lost-connection sessions from endDetail and falls back to endReason', async () => {
+    const rows: Array<[Partial<AssistSessionHistoryItem> & Record<string, unknown>, string]> = [
+      [{ endReason: 'customer_ended', endDetail: 'declined' }, 'Customer declined'],
+      [{ endReason: 'customer_ended', endDetail: 'connection_lost' }, 'Connection lost'],
+      [{ endReason: 'rep_ended', endDetail: 'connection_lost' }, 'Connection lost'],
+      [{ endReason: 'rep_ended', endDetail: 'something_new' }, 'Rep ended'],
+      [{ endReason: 'customer_ended' }, 'Customer ended'],
+    ];
+    const items = rows.map(([fields], i) =>
+      makeHistoryItem({ sessionId: `550e8400-e29b-41d4-a716-44665544030${i}`, ...fields } as Partial<AssistSessionHistoryItem>),
+    );
+    const api = {
+      listSessionHistory: vi.fn().mockResolvedValue({ items, limit: 20, offset: 0, total: items.length, hasMore: false }),
+      listSessionAudit: vi.fn(),
+    } as unknown as RepApiClient;
+
+    renderWithI18n(<HistoryTab api={api} />);
+    await waitFor(() => {
+      expect(screen.getByTestId(`history-row-${items[0].sessionId}`)).toBeInTheDocument();
+    });
+    rows.forEach(([, label], i) => {
+      expect(within(screen.getByTestId(`history-row-${items[i].sessionId}`)).getByText(label)).toBeInTheDocument();
+    });
+  });
+
   it('calls /assist/sessions/history and /assist/sessions/:id/audit with credentials and safe path checks', async () => {
     const sid = '550e8400-e29b-41d4-a716-446655440010';
     const historyPage: AssistSessionHistoryPage = {
