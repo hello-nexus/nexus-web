@@ -102,6 +102,33 @@ describe('LoadProblemToasts', () => {
     expect(screen.getByText('t:loadProblems.sectionsNoCopy file=settings.json sections=theme')).toBeTruthy();
   });
 
+  it('names an app whose save was moved aside, says it started over and where the original is kept', async () => {
+    getLoadProblems.mockResolvedValue({
+      error: false, msg: 'Ok',
+      problems: [
+        { id: 'e5', file: 'save.json', sections: [], keptPath: '/data/.kept/p1/com.acme.fish/save.json.corrupt-1', at: 5, appId: 'com.acme.fish', appName: 'Aquarium' },
+        { id: 'f6', file: 'save.json', sections: [], keptPath: '/data/.kept/p1/com.acme.gone/save.json.corrupt-2', at: 6, appId: 'com.acme.gone', appName: null },
+      ],
+    });
+    renderWithMultiplex();
+
+    expect(await screen.findByText('t:loadProblems.appTitle app=Aquarium')).toBeTruthy();
+    expect(screen.getByText('t:loadProblems.app path=/data/.kept/p1/com.acme.fish/save.json.corrupt-1')).toBeTruthy();
+    expect(screen.getByText('t:loadProblems.appTitle app=com.acme.gone')).toBeTruthy();
+    expect(screen.queryByText('t:loadProblems.title')).toBeNull();
+  });
+
+  it('says an app save with no copy was left in place', async () => {
+    getLoadProblems.mockResolvedValue({
+      error: false, msg: 'Ok',
+      problems: [{ id: 'g7', file: 'save.json', sections: [], keptPath: null, at: 7, appId: 'com.acme.fish', appName: 'Aquarium' }],
+    });
+    renderWithMultiplex();
+
+    expect(await screen.findByText('t:loadProblems.appNoCopyTitle app=Aquarium')).toBeTruthy();
+    expect(screen.getByText('t:loadProblems.appNoCopy')).toBeTruthy();
+  });
+
   it('shows a problem once even when a refetch lists it again', async () => {
     getLoadProblems.mockResolvedValue({ error: false, msg: 'Ok', problems: [sectionsProblem] });
     const { emit } = renderWithMultiplex();

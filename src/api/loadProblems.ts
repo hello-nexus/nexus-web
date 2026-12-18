@@ -14,6 +14,10 @@ export interface LoadProblem {
   /** Where the original was kept, null when no copy could be made. */
   keptPath: string | null;
   at: number;
+  /** Set when the file is an app's save, which was moved aside so the app started over; absent from older services. */
+  appId?: string | null;
+  /** The installed app's manifest name, null when the app is not installed. */
+  appName?: string | null;
 }
 
 export interface LoadProblemsResponse {
