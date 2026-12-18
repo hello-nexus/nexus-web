@@ -1,22 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, waitFor } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 import { I18nProvider } from '../../../lib/i18n';
 import { PairRemoteContent } from './PairRemoteContent';
 
-const fetchBroadcast = vi.fn();
-const disarm = vi.fn();
+const fetchQr = vi.fn();
+const release = vi.fn();
 
 vi.mock('../../../api/panel', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/panel')>();
   return {
     ...actual,
-    fetchPanelPhonePairQr: vi.fn().mockResolvedValue({
-      url: 'https://hellonexus.com/r/pair?host=192.168.1.10&port=9443&pair=tok',
-      qrDataUrl: 'data:image/svg+xml,<svg/>',
-      machineName: 'TestPC',
-      ttlSeconds: 60,
-      expiresAt: Date.now() + 60_000,
-    }),
+    fetchPanelPhonePairQr: (holdId?: string) => fetchQr(holdId),
     fetchPanelPhoneSessions: vi.fn().mockResolvedValue({
       connectedCount: 0,
       authorizedCount: 0,
@@ -25,8 +19,8 @@ vi.mock('../../../api/panel', async (importOriginal) => {
       sessions: [],
     }),
     fetchPanelRemoteControlState: vi.fn().mockResolvedValue({ enabled: true }),
-    fetchPanelPairBroadcast: () => fetchBroadcast(),
-    disarmPanelPhonePairing: () => disarm(),
+    fetchPanelPairBroadcast: vi.fn().mockResolvedValue({ mode: 'always', untilUnixSeconds: 0 }),
+    releasePanelPhonePairingHold: (holdId: string) => release(holdId),
     fetchPanelRelay: vi.fn().mockResolvedValue({ enabled: false }),
     fetchPanelPublicNetwork: vi.fn().mockResolvedValue({ enabled: true, supported: false, applied: true }),
   };
@@ -48,55 +42,52 @@ function content(active: boolean) {
   );
 }
 
-describe('PairRemoteContent pairing disarm', () => {
+describe('PairRemoteContent Wi-Fi pairing hold', () => {
   beforeEach(() => {
-    fetchBroadcast.mockReset();
-    disarm.mockReset();
-    disarm.mockResolvedValue({ armed: false, expiresAt: 0 });
+    fetchQr.mockReset();
+    fetchQr.mockResolvedValue({
+      url: 'https://hellonexus.com/r/pair?host=192.168.1.10&port=9443&pair=tok',
+      qrDataUrl: 'data:image/svg+xml,<svg/>',
+      machineName: 'TestPC',
+      ttlSeconds: 60,
+      expiresAt: Date.now() + 60_000,
+    });
+    release.mockReset();
+    release.mockResolvedValue({ armed: false, expiresAt: 0 });
   });
 
-  it('disarms Wi-Fi pairing when the dialog closes', async () => {
-    fetchBroadcast.mockResolvedValue({ mode: 'always', untilUnixSeconds: 0 });
+  it('arms under a hold id and releases that same id when the dialog closes', async () => {
     const view = render(content(true));
-    expect(disarm).not.toHaveBeenCalled();
+    await waitFor(() => expect(fetchQr).toHaveBeenCalled());
+    const hold = fetchQr.mock.calls[0][0] as string;
+    expect(hold).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+    expect(release).not.toHaveBeenCalled();
 
     view.rerender(content(false));
-    await waitFor(() => expect(disarm).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(release).toHaveBeenCalledWith(hold));
   });
 
-  it('disarms when the dialog unmounts while open', async () => {
-    fetchBroadcast.mockResolvedValue({ mode: 'never', untilUnixSeconds: 0 });
+  it('releases its hold when the dialog unmounts while open', async () => {
     const view = render(content(true));
+    await waitFor(() => expect(fetchQr).toHaveBeenCalled());
+    const hold = fetchQr.mock.calls[0][0] as string;
 
     view.unmount();
-    await waitFor(() => expect(disarm).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(release).toHaveBeenCalledWith(hold));
   });
 
-  it('keeps a timed broadcast the user chose armed after the dialog closes', async () => {
-    fetchBroadcast.mockResolvedValue({ mode: 'until', untilUnixSeconds: Math.floor(Date.now() / 1000) + 300 });
+  it('arms a reopened dialog under a new id, so the earlier release cannot end it', async () => {
     const view = render(content(true));
-
-    view.rerender(content(false));
-    await waitFor(() => expect(fetchBroadcast).toHaveBeenCalledTimes(2));
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
-    expect(disarm).not.toHaveBeenCalled();
-  });
-
-  it('keeps pairing armed when the dialog reopens before the close finishes', async () => {
-    let resolveBroadcast: (value: unknown) => void = () => {};
-    fetchBroadcast
-      .mockResolvedValueOnce({ mode: 'always', untilUnixSeconds: 0 })
-      .mockImplementationOnce(() => new Promise(resolve => { resolveBroadcast = resolve; }))
-      .mockResolvedValue({ mode: 'always', untilUnixSeconds: 0 });
-    const view = render(content(true));
+    await waitFor(() => expect(fetchQr).toHaveBeenCalledTimes(1));
+    const first = fetchQr.mock.calls[0][0] as string;
 
     view.rerender(content(false));
     view.rerender(content(true));
-    resolveBroadcast({ mode: 'always', untilUnixSeconds: 0 });
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
-    expect(disarm).not.toHaveBeenCalled();
+    await waitFor(() => expect(fetchQr).toHaveBeenCalledTimes(2));
+    const second = fetchQr.mock.calls[1][0] as string;
 
-    view.unmount();
-    await waitFor(() => expect(disarm).toHaveBeenCalledTimes(1));
+    expect(second).not.toBe(first);
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledWith(first);
   });
 });

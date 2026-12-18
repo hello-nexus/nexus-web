@@ -619,8 +619,10 @@ export interface PanelPhoneSessionsResponse {
 export const fetchPanelStatus = () =>
   fetchService<PanelStatus>('/panel/status');
 
-export const fetchPanelPhonePairQr = () =>
-  fetchService<PanelPhonePairQr>('/panel/phone/pair-qr');
+const pairHoldQuery = (holdId?: string) => (holdId ? `?hold=${encodeURIComponent(holdId)}` : '');
+
+export const fetchPanelPhonePairQr = (holdId?: string) =>
+  fetchService<PanelPhonePairQr>(`/panel/phone/pair-qr${pairHoldQuery(holdId)}`);
 
 export const fetchPanelPhoneSessions = () =>
   fetchService<PanelPhoneSessionsResponse>('/panel/phone/sessions');
@@ -719,8 +721,9 @@ export const fetchPanelPairBroadcast = () =>
 export const setPanelPairBroadcast = (mode: PairBroadcastState['mode'], untilUnixSeconds = 0) =>
   postService<PairBroadcastState>('/panel/phone/pair-broadcast', { mode, untilUnixSeconds });
 
-export const disarmPanelPhonePairing = () =>
-  deleteService<{ armed: boolean; expiresAt: number }>('/panel/phone/pair-arm');
+/** Ends only this surface's Wi-Fi pairing hold; pairing stays armed while another surface or a timed broadcast holds it. */
+export const releasePanelPhonePairingHold = (holdId: string) =>
+  deleteService<{ armed: boolean; expiresAt: number }>(`/panel/phone/pair-arm${pairHoldQuery(holdId)}`);
 
 export interface PanelHostNameResponse {
   machineName: string;
@@ -766,8 +769,8 @@ export interface PanelPhonePairCodeHostDecisionResponse {
   status: PanelPhonePairCodeHostDecisionStatus;
 }
 
-export const startPanelPhonePairCode = () =>
-  postService<PanelPhonePairCodeStart>('/panel/phone/pair-code/start', {});
+export const startPanelPhonePairCode = (holdId?: string) =>
+  postService<PanelPhonePairCodeStart>(`/panel/phone/pair-code/start${pairHoldQuery(holdId)}`, {});
 
 export const decidePanelPhonePairCode = (requestId: string, approved: boolean) =>
   postService<PanelPhonePairCodeHostDecisionResponse>(

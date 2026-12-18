@@ -16,7 +16,6 @@ import { APP_STORE_URL, PLAY_STORE_URL } from '../../../lib/appStore';
 import { AndroidIcon, AppleIcon } from '../../icons/PlatformIcons';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import {
-  disarmPanelPhonePairing,
   fetchPanelPhonePairQr,
   fetchPanelPhoneSessions,
   fetchPanelRemoteControlState,
@@ -25,6 +24,7 @@ import {
   revokeAllPanelPhoneSessions,
   revokePanelPhoneSession,
   setPanelRemoteControlEnabled,
+  releasePanelPhonePairingHold,
   startPanelPhonePairCode,
   fetchPanelPairBroadcast,
   setPanelPairBroadcast,
@@ -43,8 +43,8 @@ import { formatDateTime as formatDateTimeIn, hour12OptionFor, type DateFormat, t
 import appStyles from '../../../App.module.scss';
 import local from './PairRemoteContent.module.scss';
 
-// Pairing surfaces open in this window; a closing one disarms only when none remains.
-let openPairSurfaces = 0;
+// Letters and digits only: the service accepts [A-Za-z0-9_-] hold ids.
+const newPairHoldId = () => Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
 
 type TranslateFn = (key: string, params?: Record<string, string | number>) => string;
 
@@ -138,6 +138,7 @@ export function PairRemoteContent({
   const [pairCodeError, setPairCodeError] = useState<string | null>(null);
   const [broadcast, setBroadcast] = useState<PairBroadcastState>({ mode: 'always', untilUnixSeconds: 0 });
   const refreshInFlightRef = useRef(false);
+  const pairHoldRef = useRef('');
   const sessionsInFlightRef = useRef(false);
   // Incrementing key that remounts the fade-from-white reveal overlay on the
   // manual-code box whenever the displayed token re-mints. A bumped key forces
@@ -152,6 +153,15 @@ export function PairRemoteContent({
   // to detect when a NEW device pairs so we can re-mint the single-use QR/code.
   // null until the first poll resolves so the initial load never counts as new.
   const prevSessionIdsRef = useRef<ReadonlySet<string> | null>(null);
+
+  // Each opening arms Wi-Fi pairing under its own hold id and its close releases only that id, so a
+  // late release never ends a reopened or other surface's hold. Declared first so the id exists before any arm.
+  useEffect(() => {
+    if (!active) return;
+    const hold = newPairHoldId();
+    pairHoldRef.current = hold;
+    return () => { void releasePanelPhonePairingHold(hold); };
+  }, [active]);
 
   // Seed the killswitch state when self-managing (panel sheet). Controlled
   // parents (desktop) supply it as a prop, so skip the fetch there.
@@ -168,7 +178,7 @@ export function PairRemoteContent({
     if (refreshInFlightRef.current) return;
     refreshInFlightRef.current = true;
     setLoading(true);
-    fetchPanelPhonePairQr().then(next => {
+    fetchPanelPhonePairQr(pairHoldRef.current).then(next => {
       setQr(next);
       setNow(Date.now());
     }).finally(() => {
@@ -358,7 +368,7 @@ export function PairRemoteContent({
     setPairCodeBusy(true);
     setPairCodeError(null);
     try {
-      const next = await startPanelPhonePairCode();
+      const next = await startPanelPhonePairCode(pairHoldRef.current);
       if (next) setPairCode(next);
       else setPairCodeError(t('phonePair.code.errorStart'));
     } finally {
@@ -421,21 +431,6 @@ export function PairRemoteContent({
       void handleStartCode();
     }
   });
-
-  // Showing the QR or code arms Wi-Fi pairing for a while; closing ends it, unless a timed broadcast the user chose
-  // or a surface (re)opened before the disarm resolved still needs it.
-  useEffect(() => {
-    if (!active) return;
-    openPairSurfaces += 1;
-    return () => {
-      openPairSurfaces -= 1;
-      void fetchPanelPairBroadcast().then(current => {
-        if (openPairSurfaces > 0) return;
-        if (current?.mode === 'until' && current.untilUnixSeconds * 1000 > Date.now()) return;
-        return disarmPanelPhonePairing();
-      });
-    };
-  }, [active]);
 
   useEffect(() => {
     if (!active) return;
