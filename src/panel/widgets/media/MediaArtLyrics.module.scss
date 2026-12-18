@@ -2,9 +2,12 @@
 @use '../../styles/flexGap' as *;
 
 // The host's art box is the positioning frame; the art stays under the lines, faded.
+.art > :first-child {
+  transition: opacity var(--ease-slow) ease;
+}
+
 .lyricsOn > :first-child {
   opacity: 0.18;
-  transition: opacity var(--ease-slow) ease;
 }
 
 .scroll {
@@ -23,8 +26,9 @@
   flex-direction: column;
   padding: 0 6%;
   text-align: center;
-  transition: transform var(--ease-slow) ease;
   @include vgap(0.6em);
+
+  &[data-placed='true'] { transition: transform var(--ease-slow) ease; }
 }
 
 .line,
@@ -49,9 +53,6 @@
   right: 6px;
   width: 30px;
   height: 30px;
-  min-width: 0;
-  min-height: 0;
-  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -67,7 +68,23 @@
   }
 }
 
+// The pressable variant themes IconLabelButton through its tokens; a tap leaves :hover set on a touch panel.
+:global(.panel-root) button.toggle {
+  --icon-label-button-height: 30px;
+  --icon-label-button-min-width: 30px;
+  --icon-label-button-padding-x: 0;
+  --icon-label-button-padding-y: 0;
+  --icon-label-button-radius: 50%;
+  --icon-label-button-bg: rgb(0 0 0 / 45%);
+  --icon-label-button-bg-hover: rgb(0 0 0 / 45%);
+  --icon-label-button-text: #fff;
+  --icon-label-button-text-hover: #fff;
+  --icon-label-button-active-bg: var(--accent);
+  --icon-label-button-active-bg-hover: var(--accent);
+  --icon-label-button-active-text: var(--accent-text);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .list,
-  .lyricsOn > :first-child { transition: none; }
+  .art > :first-child { transition: none; }
 }

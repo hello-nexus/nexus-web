@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { MicVocal } from 'lucide-react';
 import { IconLabelButton } from '../../../components/common/IconLabelButton/IconLabelButton';
 import type { MediaLyricLine } from './mediaLyrics';
@@ -21,7 +21,7 @@ interface Props {
 export function MediaArtLyrics({ lines, showLyrics, onToggle, positionMs, playing, label, className, children }: Props) {
   const lyricsOn = showLyrics && !!lines;
   return (
-    <div className={[className, lyricsOn && styles.lyricsOn].filter(Boolean).join(' ')} aria-hidden={lines && onToggle ? undefined : 'true'}>
+    <div className={[className, styles.art, lyricsOn && styles.lyricsOn].filter(Boolean).join(' ')} aria-hidden={lines && onToggle ? undefined : 'true'}>
       {children}
       {lyricsOn && lines && <LyricsScroll lines={lines} positionMs={positionMs} playing={playing} />}
       {lines && (onToggle ? (
@@ -48,21 +48,27 @@ function LyricsScroll({ lines, positionMs, playing }: { lines: MediaLyricLine[];
   const boxRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
-  // Centres the current line; rows wrap, so the offset comes from layout, not a row height.
-  const place = () => {
+  const indexRef = useRef(index);
+  indexRef.current = index;
+
+  // Centers the current line; rows wrap, so the offset comes from layout, not a row height.
+  // The first placement lands without the slide transition.
+  const place = useCallback(() => {
     const box = boxRef.current;
-    const row = listRef.current?.children[Math.max(0, index)] as HTMLElement | undefined;
-    if (!box || !row || !listRef.current) return;
-    listRef.current.style.transform = `translateY(${Math.round(box.clientHeight / 2 - row.offsetTop - row.offsetHeight / 2)}px)`;
-  };
-  useLayoutEffect(place);
+    const list = listRef.current;
+    const row = list?.children[Math.max(0, indexRef.current)] as HTMLElement | undefined;
+    if (!box || !list || !row) return;
+    list.style.transform = `translateY(${Math.round(box.clientHeight / 2 - row.offsetTop - row.offsetHeight / 2)}px)`;
+    if (list.dataset.placed !== 'true') requestAnimationFrame(() => { list.dataset.placed = 'true'; });
+  }, []);
+  useLayoutEffect(place, [place, index, lines]);
   useEffect(() => {
     const box = boxRef.current;
     if (!box || typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(() => place());
+    const observer = new ResizeObserver(place);
     observer.observe(box);
     return () => observer.disconnect();
-  });
+  }, [place]);
 
   return (
     <div ref={boxRef} className={styles.scroll} data-testid="media-lyrics">

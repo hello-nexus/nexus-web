@@ -114,7 +114,7 @@ export function MediaSettings({ widget, onUpdate }: WidgetSettingsProps) {
           onChange={value => { void setLyricsEnabled(value); }}
         />
         <SettingsHint>{t('panel.media.lyrics.hint')}</SettingsHint>
-        {lyricsEnabled && (
+        {lyricsEnabled && (widget.size === '2x4' || widget.size === '4x4') && (
           <SettingsToggle
             label={t('panel.media.lyrics.view')}
             checked={widget.config?.lyricsView === true}
