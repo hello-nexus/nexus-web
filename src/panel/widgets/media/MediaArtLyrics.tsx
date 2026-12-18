@@ -59,7 +59,11 @@ function LyricsScroll({ lines, positionMs, playing }: { lines: MediaLyricLine[];
     const row = list?.children[Math.max(0, indexRef.current)] as HTMLElement | undefined;
     if (!box || !list || !row) return;
     list.style.transform = `translateY(${Math.round(box.clientHeight / 2 - row.offsetTop - row.offsetHeight / 2)}px)`;
-    if (list.dataset.placed !== 'true') requestAnimationFrame(() => { list.dataset.placed = 'true'; });
+    if (list.dataset.placed !== 'true') {
+      // Flushes the untransitioned transform before the transition turns on.
+      void list.offsetHeight;
+      list.dataset.placed = 'true';
+    }
   }, []);
   useLayoutEffect(place, [place, index, lines]);
   useEffect(() => {

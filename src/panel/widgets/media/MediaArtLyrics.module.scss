@@ -68,7 +68,7 @@
   }
 }
 
-// The pressable variant themes IconLabelButton through its tokens; a tap leaves :hover set on a touch panel.
+// The pressable variant themes IconLabelButton through its tokens, so mouse hover and CSS load order keep the scrim and accent.
 :global(.panel-root) button.toggle {
   --icon-label-button-height: 30px;
   --icon-label-button-min-width: 30px;
@@ -85,6 +85,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .list,
+  .list[data-placed='true'],
   .art > :first-child { transition: none; }
 }
