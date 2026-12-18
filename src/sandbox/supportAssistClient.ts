@@ -33,6 +33,10 @@ function notifyStatusChanged(): void {
 
 /** `error` of a refused offer when nexus-api cannot be reached or has Remote Assist switched off. */
 export const ASSIST_UNAVAILABLE_ERROR = 'assist_unavailable';
+/** `error` of a refused offer when nexus-api still holds an older code of this PC or refuses more codes for now. */
+export const ASSIST_TRY_LATER_ERROR = 'assist_try_later';
+/** `error` of a refused offer when nexus-api has no Remote Assist brand for the app. */
+export const ASSIST_NOT_OFFERED_ERROR = 'assist_not_offered';
 
 export interface AssistActionResult {
   ok: boolean;
