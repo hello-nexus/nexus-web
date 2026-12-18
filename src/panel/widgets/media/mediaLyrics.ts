@@ -82,8 +82,8 @@ export function useMediaLyrics(active: boolean, sourceKey: string, title: string
   const songKey = active && sourceKey && title ? `${sourceKey}\u001f${title}\u001f${artist}` : '';
   // The service matches on the length, and players often report it a beat after
   // the title: an unknown length waits out a grace period before asking without one.
-  // Sub-second jitter around the length already asked for, and a drop back to 0,
-  // keep it; a change of a second or more is a corrected length and refetches.
+  // Jitter below LENGTH_JITTER_MS around the length already asked for, and a drop
+  // back to 0, keep it; a larger change is a corrected length and refetches.
   const [anchor, setAnchor] = useState({ song: '', ms: 0 });
   const anchored = anchor.song === songKey && anchor.ms > 0
     && (durationMs <= 0 || Math.abs(durationMs - anchor.ms) < LENGTH_JITTER_MS);
