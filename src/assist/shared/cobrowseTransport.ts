@@ -13,4 +13,11 @@ export interface CobrowseTransport {
   /** Fires when the live leg is lost and the session is trying to resume; input sent now would be dropped. */
   onSuspend(listener: () => void): () => void;
   endSession(reason?: 'rep_end' | 'console_error'): Promise<void>;
+  /** Seconds since the customer allowed the session and seconds left before its signed limit; null before that. */
+  clock(): SessionClock | null;
+}
+
+export interface SessionClock {
+  readonly elapsedSeconds: number;
+  readonly remainingSeconds: number;
 }

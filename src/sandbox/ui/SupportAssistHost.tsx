@@ -53,6 +53,7 @@ import { Card } from '../../components/common/Card/Card';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
 import { Notice, NoticeSecondary } from '../../components/common/Notice/Notice';
+import { formatClock } from '../../lib/formatClock';
 import styles from './SupportAssistHost.module.scss';
 
 type CoarseWorkerState = 'idle' | 'code_shown' | 'connected' | 'ended';
@@ -79,16 +80,6 @@ function isEligibilityRenderable(e: AssistAppEligibility): boolean {
   if (!e.marketplaceVerified || !e.declaresSupportAssist) return false;
   if (e.availability === 'not_offered' || e.pcEligible === false) return false;
   return true;
-}
-
-function formatDuration(totalSeconds: number): string {
-  const clamped = Math.max(0, Math.floor(totalSeconds));
-  const hours = Math.floor(clamped / 3600);
-  const mins = Math.floor((clamped % 3600) / 60);
-  const secs = clamped % 60;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  if (hours > 0) return `${hours}:${pad(mins)}:${pad(secs)}`;
-  return `${mins}:${pad(secs)}`;
 }
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -528,7 +519,7 @@ export function SupportAssistHost(p: HostProps) {
                     {status?.displayCode ?? ''}
                   </span>
                   <span className={styles.countdown} data-testid="support-assist-countdown">
-                    {t('assist.host.code.expiresIn', { time: formatDuration(offerRemaining) })}
+                    {t('assist.host.code.expiresIn', { time: formatClock(offerRemaining) })}
                   </span>
                 </div>
               )}
@@ -604,13 +595,13 @@ export function SupportAssistHost(p: HostProps) {
                 <div className={styles.statusCell}>
                   <dt className={styles.statusLabel}>{t('assist.host.status.elapsed')}</dt>
                   <dd className={styles.statusNumeric} data-testid="support-assist-elapsed">
-                    {formatDuration(elapsedSeconds)}
+                    {formatClock(elapsedSeconds)}
                   </dd>
                 </div>
                 <div className={styles.statusCell}>
                   <dt className={styles.statusLabel}>{t('assist.host.status.remaining')}</dt>
                   <dd className={styles.statusNumeric}>
-                    {formatDuration(remainingSeconds)}
+                    {formatClock(remainingSeconds)}
                   </dd>
                 </div>
               </dl>

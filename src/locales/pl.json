@@ -478,6 +478,7 @@
   "conflicts.modal.autostartTargetService": "Usługa Windows: {name}",
   "conflicts.modal.autostartTargetStartup": "Wpis autostartu Windows: {name}",
   "conflicts.modal.autostartTargetTask": "Zaplanowane zadanie: {name}",
+  "conflicts.modal.backgroundServiceHint": "Usługa w tle {app} nadal działa i blokuje urządzenie, nawet gdy okno aplikacji nie jest otwarte. Zatrzymaj ją tutaj, aby Nexus mógł sterować urządzeniem.",
   "conflicts.modal.disableAutostart": "Wyłącz autostart",
   "conflicts.modal.empty": "Żadne aplikacje powodujące konflikty nie są obecnie uruchomione.",
   "conflicts.modal.endTask": "Zakończ zadanie",

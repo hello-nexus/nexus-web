@@ -1220,6 +1220,27 @@ describe('SupportSession Handshake, Interop Vectors, Liveness & Arrival Orders',
     }
   });
 
+  it('reports the session clock from the moment the customer allows it, against the signed session limit', async () => {
+    const fixture = await createTestFixture();
+    const session = new SupportSession(fixture.handoff, {
+      webSocketFactory: (url, protos) => {
+        const ws = new FakeWebSocket(url, protos);
+        fixture.sockets.push(ws);
+        return ws;
+      },
+      nowMonoSec: () => fixture.monoSec,
+    });
+    expect(session.getTransport().clock()).toBeNull();
+    await driveFullInitialHandshake(fixture, session, '907315');
+    const start = session.getTransport().clock()!;
+    expect(start.elapsedSeconds).toBe(0);
+    fixture.monoSec += 75;
+    const later = session.getTransport().clock()!;
+    expect(later.elapsedSeconds).toBe(75);
+    expect(later.remainingSeconds).toBe(start.remainingSeconds - 75);
+    session.teardown('done');
+  });
+
   it('rejects bad server_init_sig before CPace/KC_B and closes silently (no HandshakeAbort) on bad ServerFinish', async () => {
     const fixture = await createTestFixture();
     const cpaceSpy = vi.spyOn(fixture.handoff, 'startCPaceHandshake');

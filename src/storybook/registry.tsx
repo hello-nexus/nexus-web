@@ -93,6 +93,7 @@ import { InlineError } from '../components/common/InlineError/InlineError';
 import { EndTaskButton } from '../components/common/EndTaskButton/EndTaskButton';
 import { ConflictAllClear } from '../components/common/ConflictAllClear/ConflictAllClear';
 import { ConflictAppCard } from '../components/common/ConflictAppCard/ConflictAppCard';
+import { ConflictServiceHint } from '../components/common/ConflictServiceHint/ConflictServiceHint';
 import { OnboardingNote } from '../components/common/OnboardingNote/OnboardingNote';
 import { SkipOnboardingButton } from '../components/common/SkipOnboardingButton/SkipOnboardingButton';
 import { OnboardingHeader } from '../components/common/OnboardingHeader/OnboardingHeader';
@@ -3419,6 +3420,12 @@ export const REGISTRY: StorybookEntry[] = [
     filePath: 'src/components/common/ConflictAppCard/ConflictAppCard.tsx',
     description: 'Detected-conflict row: app name, executable / PID meta line, and an EndTaskButton. With `devices` (from useConflictDevices) it also lists the hardware Nexus recognizes that the app drives too, each tagged with who drives it now and an ExperimentalBadge after the name of any device whose support is experimental, under an all-or-none "Nexus controls these / <app> controls these" switch; choosing Nexus flips every device on and then ends the app, spinning the End task button while it runs. `terminated` keeps the row of an ended app listed with its devices, swapping the button for a green Terminated marker and dropping the switch. With `autostart` (from useConflictAutostart) a "Disable auto start" button sits under End task, over a line naming each Windows startup entry or service it will turn off - only for the apps the service holds a hand-verified recipe for, and only while one is still armed; ending the task does not stop the next boot, so a terminated row keeps it. A partial or failed disable leaves the button up under a warning. Used by the device-page NexusControlOff gate and NexusControlConflictModal; the conflict warning and onboarding screens use ConflictOutcomePanel.',
     Preview: PreviewConflictAppCard,
+  },
+  {
+    name: 'ConflictServiceHint', category: 'cards',
+    filePath: 'src/components/common/ConflictServiceHint/ConflictServiceHint.tsx',
+    description: 'Dim hint under a conflict whose only match is a background service: says the app background service still holds the device with no window open, and to stop it from that row. Used by ConflictAppCard and ConflictOutcomePanel.',
+    Preview: () => <ConflictServiceHint appName="L-Connect" />,
   },
 
   // ── Modals ────────────────────────────────────────────────────────────

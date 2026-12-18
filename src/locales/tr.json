@@ -478,6 +478,7 @@
   "conflicts.modal.autostartTargetService": "Windows hizmeti: {name}",
   "conflicts.modal.autostartTargetStartup": "Windows başlangıç girdisi: {name}",
   "conflicts.modal.autostartTargetTask": "Zamanlanmış görev: {name}",
+  "conflicts.modal.backgroundServiceHint": "Uygulama penceresi açık olmasa bile {app} arka plan hizmeti hâlâ çalışıyor ve aygıtınızı meşgul ediyor. Nexus'un aygıtınızı yönetebilmesi için hizmeti buradan durdurun.",
   "conflicts.modal.disableAutostart": "Otomatik başlatmayı kapat",
   "conflicts.modal.empty": "Şu anda çakışan uygulama çalışmıyor.",
   "conflicts.modal.endTask": "Görevi sonlandır",

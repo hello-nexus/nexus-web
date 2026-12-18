@@ -478,6 +478,7 @@
   "conflicts.modal.autostartTargetService": "Servizio Windows: {name}",
   "conflicts.modal.autostartTargetStartup": "Voce di avvio di Windows: {name}",
   "conflicts.modal.autostartTargetTask": "Attività pianificata: {name}",
+  "conflicts.modal.backgroundServiceHint": "Il servizio in background di {app} è ancora in esecuzione e occupa il dispositivo anche senza alcuna finestra dell'app aperta. Arrestalo qui così Nexus potrà controllare il dispositivo.",
   "conflicts.modal.disableAutostart": "Disattiva avvio automatico",
   "conflicts.modal.empty": "Nessuna app in conflitto è in esecuzione.",
   "conflicts.modal.endTask": "Termina processo",

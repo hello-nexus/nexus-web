@@ -478,6 +478,7 @@
   "conflicts.modal.autostartTargetService": "Serviço do Windows: {name}",
   "conflicts.modal.autostartTargetStartup": "Entrada de arranque do Windows: {name}",
   "conflicts.modal.autostartTargetTask": "Tarefa agendada: {name}",
+  "conflicts.modal.backgroundServiceHint": "O serviço em segundo plano do {app} ainda está em execução e a ocupar o seu dispositivo mesmo sem nenhuma janela da aplicação aberta. Pare-o aqui para que o Nexus possa controlar o seu dispositivo.",
   "conflicts.modal.disableAutostart": "Desativar arranque automático",
   "conflicts.modal.empty": "Nenhuma aplicação em conflito está em execução.",
   "conflicts.modal.endTask": "Terminar tarefa",

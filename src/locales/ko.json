@@ -478,6 +478,7 @@
   "conflicts.modal.autostartTargetService": "Windows 서비스: {name}",
   "conflicts.modal.autostartTargetStartup": "Windows 시작 프로그램 항목: {name}",
   "conflicts.modal.autostartTargetTask": "예약된 작업: {name}",
+  "conflicts.modal.backgroundServiceHint": "앱 창이 열려 있지 않아도 {app} 백그라운드 서비스가 계속 실행되며 장치를 점유하고 있습니다. 여기에서 중지하면 Nexus가 장치를 제어할 수 있습니다.",
   "conflicts.modal.disableAutostart": "자동 시작 끄기",
   "conflicts.modal.empty": "현재 충돌 중인 앱이 없습니다.",
   "conflicts.modal.endTask": "작업 끝내기",

@@ -478,6 +478,7 @@
   "conflicts.modal.autostartTargetService": "Windows-Dienst: {name}",
   "conflicts.modal.autostartTargetStartup": "Windows-Autostarteintrag: {name}",
   "conflicts.modal.autostartTargetTask": "Geplante Aufgabe: {name}",
+  "conflicts.modal.backgroundServiceHint": "Der Hintergrunddienst von {app} läuft noch und blockiert dein Gerät, auch wenn kein App-Fenster geöffnet ist. Beende ihn hier, damit Nexus dein Gerät steuern kann.",
   "conflicts.modal.disableAutostart": "Autostart deaktivieren",
   "conflicts.modal.empty": "Es laufen derzeit keine konfliktverursachenden Apps.",
   "conflicts.modal.endTask": "Task beenden",

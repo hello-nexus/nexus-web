@@ -19,6 +19,8 @@ export interface DetectedConflict {
   claimsAllRgb?: boolean;
   /** True for an OS setting rather than a process (Windows Dynamic Lighting): it has no pid, and is turned off instead of ended. */
   isSetting?: boolean;
+  /** True when only a background service process matched (no app window running), holding a device Nexus drives. */
+  serviceProcessOnly?: boolean;
 }
 
 // Catalog id of Windows Dynamic Lighting, listed as a conflict while it is on
