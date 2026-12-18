@@ -152,7 +152,7 @@ describe('useMediaLyrics', () => {
     fetchService.mockResolvedValue(null);
     const { rerender } = renderHook(({ d }) => useMediaLyrics(true, 'Spotify', 'Song', 'Artist', d), { initialProps: { d: 200_499 } });
     await waitFor(() => expect(fetchService).toHaveBeenCalledTimes(1));
-    for (const d of [200_501, 199_600, 0, 201_400]) {
+    for (const d of [200_501, 199_600, 0, 200_900]) {
       rerender({ d });
       await act(async () => { await new Promise(r => setTimeout(r, 0)); });
     }
@@ -183,6 +183,14 @@ describe('useMediaLyrics', () => {
     const { rerender } = renderHook(({ d }) => useMediaLyrics(true, 'Spotify', 'Song', 'Artist', d), { initialProps: { d: 200_000 } });
     await waitFor(() => expect(fetchService).toHaveBeenCalledTimes(1));
     rerender({ d: 202_000 });
+    await waitFor(() => expect(fetchService).toHaveBeenCalledTimes(2));
+  });
+
+  it('refetches when a stale length is corrected by one second', async () => {
+    fetchService.mockResolvedValue(null);
+    const { rerender } = renderHook(({ d }) => useMediaLyrics(true, 'Spotify', 'Song', 'Artist', d), { initialProps: { d: 200_000 } });
+    await waitFor(() => expect(fetchService).toHaveBeenCalledTimes(1));
+    rerender({ d: 201_000 });
     await waitFor(() => expect(fetchService).toHaveBeenCalledTimes(2));
   });
 

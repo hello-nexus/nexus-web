@@ -50,7 +50,7 @@ export async function setLyricsEnabled(enabled: boolean): Promise<void> {
   const seq = ++toggleSeq;
   emit(enabled, false);
   const res = await postService<{ enabled?: boolean }>('/api/media/lyrics-settings', { enabled }).catch(() => null);
-  if (res) emit(enabledState === true, true);
+  if (res) emit(seq === toggleSeq ? enabled : enabledState === true, true);
   if (seq !== toggleSeq) return;
   if (!res) emit(!enabled, false);
   loadEnabled();
@@ -64,8 +64,7 @@ export function resetLyricsEnabledForTests() {
 }
 
 const DURATION_GRACE_MS = 1_500;
-// Below the service's LRCLIB match tolerance, so a stale length this close still matches.
-const LENGTH_SLACK_S = 1;
+const LENGTH_JITTER_MS = 1_000;
 
 function isLyrics(value: unknown): value is MediaLyrics {
   if (!value || typeof value !== 'object') return false;
@@ -83,16 +82,16 @@ export function useMediaLyrics(active: boolean, sourceKey: string, title: string
   const songKey = active && sourceKey && title ? `${sourceKey}\u001f${title}\u001f${artist}` : '';
   // The service matches on the length, and players often report it a beat after
   // the title: an unknown length waits out a grace period before asking without one.
-  // Rounding jitter stays within a second of the length already asked for, and a
-  // drop back to 0 keeps it; a larger change is a corrected length and refetches.
-  const rawSeconds = Math.round(durationMs / 1000);
-  const [anchor, setAnchor] = useState({ song: '', seconds: 0 });
-  const anchored = anchor.song === songKey && anchor.seconds > 0
-    && (rawSeconds === 0 || Math.abs(rawSeconds - anchor.seconds) <= LENGTH_SLACK_S);
-  const seconds = anchored ? anchor.seconds : rawSeconds;
+  // Sub-second jitter around the length already asked for, and a drop back to 0,
+  // keep it; a change of a second or more is a corrected length and refetches.
+  const [anchor, setAnchor] = useState({ song: '', ms: 0 });
+  const anchored = anchor.song === songKey && anchor.ms > 0
+    && (durationMs <= 0 || Math.abs(durationMs - anchor.ms) < LENGTH_JITTER_MS);
+  const effectiveMs = anchored ? anchor.ms : Math.max(0, durationMs);
+  const seconds = Math.round(effectiveMs / 1000);
   useEffect(() => {
-    if (songKey && seconds > 0 && !(anchor.song === songKey && anchor.seconds === seconds)) setAnchor({ song: songKey, seconds });
-  }, [songKey, seconds, anchor]);
+    if (songKey && effectiveMs > 0 && !(anchor.song === songKey && anchor.ms === effectiveMs)) setAnchor({ song: songKey, ms: effectiveMs });
+  }, [songKey, effectiveMs, anchor]);
   const [waitedFor, setWaitedFor] = useState('');
   useEffect(() => {
     if (!songKey || seconds > 0) return undefined;
