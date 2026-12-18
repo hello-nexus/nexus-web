@@ -4,10 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const postServiceForm = vi.fn();
 const postService = vi.fn();
 const pingService = vi.fn();
+const fetchPanelServiceInfo = vi.fn();
 vi.mock('../../../api/service', () => ({
   postServiceForm: (...a: unknown[]) => postServiceForm(...a),
   postService: (...a: unknown[]) => postService(...a),
   pingService: (...a: unknown[]) => pingService(...a),
+}));
+vi.mock('../../../api/panel', () => ({
+  fetchPanelServiceInfo: (...a: unknown[]) => fetchPanelServiceInfo(...a),
 }));
 
 import { TransferWidget } from './TransferWidget';
@@ -31,6 +35,7 @@ describe('TransferWidget', () => {
     postServiceForm.mockReset().mockResolvedValue({ saved: [{ name: 'a.jpg', size: 1 }], inbox: 'X' });
     postService.mockReset().mockResolvedValue({ error: false, msg: '' });
     pingService.mockReset().mockResolvedValue({ machineName: 'Test-PC' });
+    fetchPanelServiceInfo.mockReset().mockResolvedValue({ machineName: 'Fallback-PC' });
   });
 
   afterEach(() => {
@@ -44,6 +49,13 @@ describe('TransferWidget', () => {
     expect(screen.getByText('transfer.clipboard')).toBeTruthy();
     // Default i18n context returns the key; the machine name only feeds the
     // {name} param, so the resolved ping surfaces as the sendTo key.
+    await waitFor(() => expect(screen.getByText('transfer.sendTo')).toBeTruthy());
+  });
+
+  it('falls back to fetchPanelServiceInfo when non-loopback /ping omits machineName', async () => {
+    pingService.mockResolvedValueOnce({ service: 'nexus-service', initialized: true, platform: 'windows' });
+    render(<TransferWidget widget={widget} />);
+    await waitFor(() => expect(fetchPanelServiceInfo).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByText('transfer.sendTo')).toBeTruthy());
   });
 

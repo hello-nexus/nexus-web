@@ -53,15 +53,15 @@ import styles from './TopSearch.module.scss';
 // filled in. `go` opens a page (commits nothing); `act` applies immediately.
 function go(id: string, e: {
   title: string; to: () => void;
-  icon?: ReactNode; subtitle?: string; keywords?: string[]; suggest?: boolean;
+  icon?: ReactNode; subtitle?: string; keywords?: string[]; suggest?: boolean; noRep?: boolean;
 }): SearchEntry {
-  return { id, kind: 'navigate', title: e.title, run: e.to, icon: e.icon, subtitle: e.subtitle, keywords: e.keywords, suggest: e.suggest };
+  return { id, kind: 'navigate', title: e.title, run: e.to, icon: e.icon, subtitle: e.subtitle, keywords: e.keywords, suggest: e.suggest, noRep: e.noRep };
 }
 function act(id: string, e: {
   title: string; run: () => void;
-  icon?: ReactNode; subtitle?: string; keywords?: string[]; aliases?: string[]; hint?: string;
+  icon?: ReactNode; subtitle?: string; keywords?: string[]; aliases?: string[]; hint?: string; noRep?: boolean;
 }): SearchEntry {
-  return { id, kind: 'action', title: e.title, run: e.run, icon: e.icon, subtitle: e.subtitle, keywords: e.keywords, aliases: e.aliases, hint: e.hint };
+  return { id, kind: 'action', title: e.title, run: e.run, icon: e.icon, subtitle: e.subtitle, keywords: e.keywords, aliases: e.aliases, hint: e.hint, noRep: e.noRep };
 }
 
 // A boolean on/off control as ONE entry: the row renders a switch in the
@@ -69,10 +69,10 @@ function act(id: string, e: {
 // (remote/relay/Wi-Fi, settings toggles) - never a separate On + Off pair. Also
 // matches the opposite verb ("relay off" finds it while it's on).
 function toggleEntry(id: string, e: {
-  label: string; icon: ReactNode; keywords: string[]; isOn: boolean; set: (next: boolean) => void;
+  label: string; icon: ReactNode; keywords: string[]; isOn: boolean; set: (next: boolean) => void; noRep?: boolean;
 }): SearchEntry {
   return {
-    id, kind: 'action', title: e.label, icon: e.icon,
+    id, kind: 'action', title: e.label, icon: e.icon, noRep: e.noRep,
     keywords: [...e.keywords, 'toggle', e.isOn ? 'off' : 'on', e.isOn ? 'disable' : 'enable'],
     toggle: e.isOn,
     setToggle: e.set,
@@ -318,6 +318,7 @@ const standalonePages: SearchSource = (ctx) => [
     to: () => ctx.host.goView('tools'),
   })] : []),
   ...(OFFICIAL_BUILD ? [go('page:account', {
+    noRep: true,
     title: ctx.t('account.title'), icon: <UserRound size={18} />,
     keywords: ['account', 'sign in', 'login', 'log in', 'register', 'cloud', 'sync', 'password', 'sign out', 'log out'],
     to: () => ctx.host.goView('account'),
@@ -505,6 +506,7 @@ const appearance: SearchSource = (ctx) => {
 // those controls - so it carries their keywords too.
 const actions: SearchSource = (ctx) => [
   go('open:pairing', {
+    noRep: true,
     title: ctx.t('phonePair.title'), icon: <Smartphone size={18} />,
     keywords: ['phone', 'pair', 'pairing', 'qr', 'code', 'mobile', 'remote', 'relay', 'cloud', 'wifi', 'wi-fi', 'connect'],
     to: () => ctx.host.pairPhone(),
@@ -517,16 +519,19 @@ const remoteAccess: SearchSource = (ctx) => {
   if (!ctx.online) return [];
   return [
     toggleEntry('toggle:remote', {
+      noRep: true,
       label: ctx.t('phonePair.killswitch.label'), icon: <RadioTower size={18} />,
       keywords: ['remote', 'control', 'relay', 'pair', 'access'],
       isOn: ctx.panel.remoteEnabled, set: (en) => { void setPanelRemoteControlEnabled(en).catch(() => {}); },
     }),
     ...(OFFICIAL_BUILD ? [toggleEntry('toggle:relay', {
+      noRep: true,
       label: ctx.t('phonePair.relay.label'), icon: <Cloud size={18} />,
       keywords: ['relay', 'cloud', 'internet', 'remote'],
       isOn: ctx.panel.relayEnabled, set: (en) => { void setPanelRelay(en).catch(() => {}); },
     })] : []),
     toggleEntry('toggle:wifi', {
+      noRep: true,
       label: ctx.t('search.wifi.label'), icon: <Wifi size={18} />,
       keywords: ['wifi', 'wi-fi', 'discover', 'find', 'airdrop', 'network', 'pair'],
       isOn: ctx.panel.wifiEnabled, set: (en) => { void setPanelPairBroadcast(en ? 'always' : 'never').catch(() => {}); },
@@ -598,6 +603,7 @@ const quickOpens: SearchSource = (ctx) => [
     to: () => fireSearchSignal('about'),
   }),
   go('open:discord-invite', {
+    noRep: true,
     title: ctx.t('nav.discord'), icon: <MessageCircle size={18} />,
     keywords: ['discord', 'community', 'chat', 'help', 'support', 'invite', 'bug', 'report', 'feedback', 'issue', 'problem', 'hardware', 'request'],
     to: () => { window.open(DISCORD_INVITE_URL, '_blank', 'noopener,noreferrer'); },
@@ -627,6 +633,7 @@ const updatePrefs: SearchSource = (ctx) => {
   const active = ctx.t('search.hint.active');
   return [
     ...UPDATE_MODES.map((mode) => act(`update-mode:${mode}`, {
+      noRep: true,
       title: `${ctx.t('settings.updates.mode.label')} - ${ctx.t(`settings.updates.mode.${mode}`)}`,
       icon: <Download size={18} />,
       keywords: ['update', 'updates', 'automatic', 'mode', mode],
@@ -634,6 +641,7 @@ const updatePrefs: SearchSource = (ctx) => {
       run: () => ctx.updateSettings({ updateMode: mode }),
     })),
     ...(canSwitchChannel() ? UPDATE_CHANNELS : []).map((ch) => act(`update-channel:${ch}`, {
+      noRep: true,
       title: `${ctx.t('settings.updates.channel.label')} - ${ctx.t(`settings.updates.channel.${ch}`)}`,
       icon: <Download size={18} />,
       keywords: ['update', 'updates', 'channel', ch],
@@ -808,11 +816,13 @@ const systemMedia: SearchSource = (ctx) => {
   if (ctx.platform === 'windows') {
     out.push(
       act('system:lock', {
+        noRep: true,
         title: ctx.t('panel.settings.deck.power.lock'), icon: <Lock size={18} />,
         keywords: ['lock', 'lock screen', 'lock pc', 'away'],
         run: () => { void systemPower('lock').catch(() => {}); },
       }),
       act('system:sleep', {
+        noRep: true,
         title: ctx.t('panel.settings.deck.power.sleep'), icon: <Moon size={18} />,
         keywords: ['sleep', 'suspend', 'standby'],
         run: () => { void systemPower('sleep').catch(() => {}); },
@@ -837,12 +847,14 @@ const accountExtra: SearchSource = (ctx) => {
   if (!OFFICIAL_BUILD || !ctx.live.cloud?.activeAccountId) return [];
   return [
     act('account:sync-now', {
+      noRep: true,
       title: ctx.t('account.sync.syncNow'), subtitle: ctx.t('account.title'),
       icon: <RefreshCw size={18} />,
       keywords: ['sync', 'cloud', 'account', 'profiles', 'upload'],
       run: () => { void syncCloudNow().catch(() => {}); },
     }),
     ...ACCOUNT_ITEMS.map((a) => go(a.id, {
+      noRep: true,
       title: ctx.t(a.labelKey), subtitle: ctx.t('account.title'),
       icon: <UserRound size={18} />, keywords: a.keywords,
       to: () => { ctx.host.goView('account'); requestSearchScroll(a.anchor); },
@@ -852,7 +864,7 @@ const accountExtra: SearchSource = (ctx) => {
 
 const diagnostics: SearchSource = (ctx) => [
   // "/logs" is the shortcut support hands out, so the bundle owns "logs"
-  // outright and the folder entry answers to folder/data/files only.
+  // outright and must outrank the folder entry, which is named after logs on Windows.
   ...(ctx.online ? [
     act('diag:support-bundle', {
       title: ctx.t('settings.diagnostics.supportBundleButton'),
@@ -864,7 +876,8 @@ const diagnostics: SearchSource = (ctx) => [
     }),
   ] : []),
   act('diag:open-data-folder', {
-    title: ctx.t('settings.diagnostics.openDataFolderButton'),
+    noRep: true,
+    title: ctx.t(ctx.platform === 'windows' ? 'settings.diagnostics.openLogsFolderButton' : 'settings.diagnostics.openDataFolderButton'),
     subtitle: ctx.t('settings.diagnostics.title'),
     icon: <FolderOpen size={18} />,
     keywords: ['folder', 'data', 'files', 'programdata', 'app data', 'settings.json', 'diagnostics'],
@@ -885,6 +898,7 @@ const diagnostics: SearchSource = (ctx) => [
   ] : []),
   ...(ctx.online && ctx.platform === 'windows' ? [
     act('diag:event-viewer', {
+      noRep: true,
       title: ctx.t('diagnostics.incidents.openEventViewer'),
       subtitle: ctx.t('diagnostics.title'),
       icon: <ScrollText size={18} />,
@@ -892,6 +906,7 @@ const diagnostics: SearchSource = (ctx) => [
       run: () => { void openDiagnosticsEventViewer().catch(() => {}); },
     }),
     act('diag:device-manager', {
+      noRep: true,
       title: ctx.t('diagnostics.system.openDeviceManager'),
       subtitle: ctx.t('diagnostics.title'),
       icon: <Wrench size={18} />,

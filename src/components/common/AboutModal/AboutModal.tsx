@@ -40,7 +40,7 @@ export function AboutModal({ open, onClose, onCheckUpdate }: AboutModalProps) {
 
   return (
     <Overlay open={open} onClose={onClose} variant="alert" onEnter={onClose}
-      className={styles.modal} ariaLabel={t('nav.about')}>
+      className={styles.modal} ariaLabel={t('nav.about')} noRep>
       <div className={styles.hero}>
         <img className={styles.logo} src="/nexus-mark-color.png" alt="" width={84} height={84} />
         <NexusWordmark height={26} />
@@ -77,7 +77,7 @@ export function AboutModal({ open, onClose, onCheckUpdate }: AboutModalProps) {
       </div>
 
       <div className={styles.actions}>
-        <Button tone="accent" onClick={onClose}>
+        <Button tone="accent" onClick={onClose} data-assist-rep-dismiss="">
           {t('confirm.ok')}
         </Button>
       </div>

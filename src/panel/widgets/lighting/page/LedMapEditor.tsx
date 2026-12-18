@@ -2987,6 +2987,7 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
             <a
               className={styles.hintLink}
               href={LED_MAP_DOCS_URL}
+              data-assist-no-rep=""
               target="_blank"
               rel="noreferrer noopener"
             >

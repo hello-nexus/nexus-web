@@ -68,15 +68,9 @@ vi.mock('../../../panel/editor/PanelThemeSettings', () => ({
 }));
 // Stub the widget registry so the inline settings preview + normalize use a
 // lightweight app def (the real CoolingWidget needs UiSettingsProvider).
-vi.mock('../../../panel/widgets/registry', () => ({
-  lookupApp: (type: string) => ({
-    meta: { type, i18nKey: 'k', sizes: ['2x2', '4x4'], defaultSize: '2x2', icon: () => null },
-    Widget: () => <div data-testid="widget-preview" />,
-    Settings: undefined,
-  }),
-  sizesForSurface: () => ['2x2', '4x4'],
+vi.mock('../../../panel/widgets/registry', async importOriginal => (await import('../../../__tests__/panel/registryStandIn')).registryStandIn(importOriginal, {
   // 'hidden' stands in for a widget the panel filters out on this surface.
-  appAvailableForSurface: (meta: { type: string }) => meta.type !== 'hidden',
+  appAvailableForSurface: meta => meta.type !== 'hidden',
 }));
 
 // Stub the preview: a click target for the widget, the background menu and the covered signal.

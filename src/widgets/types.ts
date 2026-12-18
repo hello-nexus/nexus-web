@@ -42,6 +42,11 @@ export interface AppManifestCapabilities {
    *  false) in preview, on a streamed/headless panel render, or where the
    *  host document has no WebAudio support. */
   audio?: boolean;
+  /** Allows the host-owned `ui-support-assist` element in this app's page to
+   *  open view-only Remote Assist sessions for the brand mapped to this app id
+   *  in the signed brand directory. Requires a verified Marketplace install
+   *  and explicit user approval on first use. Default false. */
+  'support.assist'?: boolean;
 }
 
 export type AppManifestSettingType =

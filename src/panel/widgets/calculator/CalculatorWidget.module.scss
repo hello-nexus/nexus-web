@@ -80,6 +80,12 @@
 .btnOpActive,
 .btnEquals {
   @extend %btn-base;
+}
+
+.btnOp,
+.btnOpActive,
+.btnEquals,
+.wide .displayText {
   font-size: 1.75em;
 }
 
@@ -95,4 +101,51 @@
 .btnIcon {
   width: 1.15em;
   height: 1.15em;
+}
+
+// 4x2: two equal halves, so every key keeps the keypad's row height.
+.wide {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  height: 100%;
+  width: 100%;
+  padding: 10px;
+  box-sizing: border-box;
+  color: var(--text);
+
+  button { min-height: 0; }
+
+  .display {
+    align-items: center;
+    padding: 0 8px;
+    min-height: 0;
+  }
+
+  .displayText {
+    white-space: nowrap;
+  }
+}
+
+.side {
+  display: grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  min-height: 0;
+}
+
+.functions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  min-height: 0;
+}
+
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  min-height: 0;
 }

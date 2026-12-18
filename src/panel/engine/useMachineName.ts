@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { PanelSurface } from '../types';
 import { pingService } from '../../api/service';
-import { setPanelHostName } from '../../api/panel';
+import { fetchPanelServiceInfo, setPanelHostName } from '../../api/panel';
 
-// Host PC display name in the tray. The service status poll keeps it fresh;
-// a phone seeds it with one ping on mount, before that poll has answered.
+// Host PC display name in the tray. The service status poll keeps it fresh on
+// loopback; non-loopback /ping omits machineName, so paired phones fall back to
+// the authenticated /panel/phone/service-info endpoint.
 export function useMachineName(
   kioskBehavior: boolean,
   surface: PanelSurface,
@@ -15,8 +16,14 @@ export function useMachineName(
   useEffect(() => {
     if (!phoneSeed) return;
     let cancelled = false;
-    pingService().then(res => {
-      if (!cancelled && res?.machineName) setMachineName(res.machineName);
+    pingService().then(async res => {
+      if (cancelled || !res) return;
+      if (res.machineName) {
+        setMachineName(res.machineName);
+        return;
+      }
+      const info = await fetchPanelServiceInfo();
+      if (!cancelled && info?.machineName) setMachineName(info.machineName);
     }).catch(() => {});
     return () => { cancelled = true; };
   }, [phoneSeed]);
@@ -25,8 +32,8 @@ export function useMachineName(
     if (next) setMachineName(next);
   }, [serviceStatusPingMachineName]);
   const onMachineNameCommit = useCallback((next: string) => {
-    // Optimistic; the next ping overwrites with the server's normalised value
-    // (trim, dedup whitespace, OS-name fallback if cleared).
+    // Optimistic; the next ping or response overwrites with the server's
+    // normalised value (trim, dedup whitespace, OS-name fallback if cleared).
     setMachineName(next);
     setPanelHostName(next).then(res => {
       if (res?.machineName) setMachineName(res.machineName);

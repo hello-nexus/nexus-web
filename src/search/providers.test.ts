@@ -325,11 +325,11 @@ describe('buildEntries', () => {
     expect(kind('settings:general')).toBe('navigate');
   });
 
-  it('ranks the support bundle first for "logs" and keeps the data folder off that query', () => {
+  it.each(['windows', 'macos'])('ranks the support bundle first for "logs" on %s', (platform) => {
     // The support ask is "type /logs, press Enter": with real English titles
     // and keywords, nothing may outrank the bundle for that query.
     const en = enLocale as Record<string, string>;
-    const entries = buildEntries(ctx(true, { t: (k) => en[k] ?? k }));
+    const entries = buildEntries(ctx(true, { platform, t: (k) => en[k] ?? k }));
     const ranked = entries
       .map((e) => ({ e, s: scoreEntry('logs', e) }))
       .filter((x): x is { e: (typeof entries)[number]; s: number } => x.s != null)
@@ -337,7 +337,8 @@ describe('buildEntries', () => {
     expect(ranked[0]?.e.id).toBe('diag:support-bundle');
     const bundle = entries.find((e) => e.id === 'diag:support-bundle')!;
     expect(scoreEntry('/logs', bundle)).toBe(scoreEntry('logs', bundle));
-    expect(ranked.some((x) => x.e.id === 'diag:open-data-folder')).toBe(false);
+    // Only Windows opens a logs copy, so only there is the folder entry named after logs.
+    expect(ranked.some((x) => x.e.id === 'diag:open-data-folder')).toBe(platform === 'windows');
     expect(scoreEntry('folder', entries.find((e) => e.id === 'diag:open-data-folder')!)).not.toBeNull();
   });
 

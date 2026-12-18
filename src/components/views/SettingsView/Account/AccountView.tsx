@@ -89,7 +89,7 @@ export function AccountView({ serviceOnline, connectionState, accounts, tab, onT
   const signedInTab: AccountSignedInTab = tab === PURCHASES_TAB ? PURCHASES_TAB : 'account';
 
   return (
-    <div className={styles.settings}>
+    <div className={styles.settings} data-assist-no-rep="">
       {/* The signed-out flows own the same route segment, so the tab strip
           only exists once there is an account to show. */}
       {accounts.activeAccount && (

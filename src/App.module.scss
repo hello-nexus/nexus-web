@@ -1078,3 +1078,10 @@
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
+
+.assistChipFloating {
+  position: fixed;
+  top: 0.6rem;
+  left: 0.75rem;
+  z-index: var(--z-modal);
+}

@@ -88,12 +88,13 @@ class GuardedPointerSensor extends PointerSensor {
   ];
 }
 
-function SortableRow({ id, renderRow, registerNode }: {
+function SortableRow({ id, renderRow, registerNode, disabled }: {
   id: string;
   renderRow: SortableListProps['renderRow'];
   registerNode: (id: string, el: HTMLElement | null) => void;
+  disabled?: boolean;
 }) {
-  const { setNodeRef, transform, transition, attributes, listeners, isDragging } = useSortable({ id });
+  const { setNodeRef, transform, transition, attributes, listeners, isDragging } = useSortable({ id, disabled });
   const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -104,7 +105,7 @@ function SortableRow({ id, renderRow, registerNode }: {
         ref: (el) => { setNodeRef(el); registerNode(id, el); },
         style,
         attributes: attributes as unknown as Record<string, unknown>,
-        listeners: listeners as unknown as Record<string, unknown> | undefined,
+        listeners: disabled ? undefined : (listeners as unknown as Record<string, unknown> | undefined),
         isDragging,
         placeholderClassName: styles.placeholder,
       })}
@@ -126,7 +127,9 @@ export function SortableList({ ids, onReorder, renderRow, renderOverlay, opaqueO
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  const onDragStart = (e: DragStartEvent) => setActiveId(String(e.active.id));
+  const onDragStart = (e: DragStartEvent) => {
+    setActiveId(String(e.active.id));
+  };
   const onDragEnd = (e: DragEndEvent) => {
     setActiveId(null);
     const { active, over } = e;

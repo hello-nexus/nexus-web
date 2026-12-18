@@ -23,7 +23,7 @@ export function TroubleshootLink({ label, href, onClick, icon, className }: Trou
   );
   if (href) {
     return (
-      <a className={classNames(styles.link, className)} href={href} target="_blank" rel="noopener noreferrer">
+      <a className={classNames(styles.link, className)} href={href} target="_blank" rel="noopener noreferrer" data-assist-no-rep="">
         {body}
       </a>
     );

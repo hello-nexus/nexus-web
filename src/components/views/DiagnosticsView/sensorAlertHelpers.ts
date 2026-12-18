@@ -420,10 +420,14 @@ function pickerSensorLabel(sensor: SensorRef): string {
   }
 }
 
+/** Categories that group sensors from distinct hardware devices, so parentName identifies the device instead of the generic category label. */
+const PARENT_TITLED_CATEGORIES: ReadonlySet<string> = new Set(['cooler', 'fanSensors', 'psu']);
+
 /**
- * A row's title and subtitle. A built-in reads device name then source; a custom sensor reads exactly as the
- * editor's picker did: the picker's device label, then its sensor label. `pickerLabel` supplies the live option
- * label where the picker's text needs live data (a drive's name), else it is rebuilt from the stored sensor.
+ * A row's title and subtitle. A built-in reads device name then source; a custom sensor reads as the
+ * editor's picker did (the picker's device label, or parentName for multi-device hub/cooler/PSU categories,
+ * then its sensor label). `pickerLabel` supplies the live option label where the picker's text needs live
+ * data (a drive's name), else it is rebuilt from the stored sensor.
  */
 export function rowTitles(
   rule: SensorAlertRule,
@@ -442,5 +446,6 @@ export function rowTitles(
   const { category, name, parentName } = rule.sensor;
   const deviceKey = CATEGORY_LABEL_KEYS[category as DeviceKey];
   if (!deviceKey) return parentName ? { title: parentName, subtitle: name } : { title: name, subtitle: undefined };
-  return { title: t(deviceKey), subtitle: pickerLabel?.(rule.sensor) ?? pickerSensorLabel(rule.sensor) };
+  const title = parentName && PARENT_TITLED_CATEGORIES.has(category) ? parentName : t(deviceKey);
+  return { title, subtitle: pickerLabel?.(rule.sensor) ?? pickerSensorLabel(rule.sensor) };
 }

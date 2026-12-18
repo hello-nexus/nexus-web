@@ -55,7 +55,7 @@ export function CalendarEventPopover({ event, anchor, fmt, look, boundsRef, onCl
   }
 
   return (
-    <Popover open onClose={onClose} anchorRef={anchorRef} portal placement="bottom-start" boundsRef={boundsRef} ariaLabel={event.title} className={styles.popover}>
+    <Popover open onClose={onClose} anchorRef={anchorRef} portal placement="bottom-start" boundsRef={boundsRef} ariaLabel={event.title} assistMask className={styles.popover}>
       <div className={styles.shell} style={{ maxHeight: maxHeightFor(boundsRef) }}>
         <div className={styles.fixed}>
           <div className={styles.head} style={{ ['--cal-color' as string]: look.color }}>
@@ -82,8 +82,8 @@ export function CalendarEventPopover({ event, anchor, fmt, look, boundsRef, onCl
             <span className={styles.notes}>
               {linkify(collapseBlankLines(event.notes)).map((part, i) => (part.href
                 ? (
-                  <HoverTooltip key={i} body={part.href}>
-                    <a className={styles.link} href={part.href} target="_blank" rel="noopener noreferrer">{shortenUrl(part.href)}</a>
+                  <HoverTooltip key={i} body={<span data-assist-mask="">{part.href}</span>}>
+                    <a className={styles.link} href={part.href} target="_blank" rel="noopener noreferrer" data-assist-no-rep="">{shortenUrl(part.href)}</a>
                   </HoverTooltip>
                 )
                 : <span key={i}>{part.text}</span>))}
@@ -134,7 +134,7 @@ export function CalendarMorePopover({ day, anchor, events, now, fmt, lookFor, on
         >
           <span className={styles.rowBar} />
           <span className={styles.rowTime}>{ev.allDay ? t('panel.widget.calendar.allDay') : fmt.time(ev.start)}</span>
-          <span className={styles.rowTitle}>{ev.title}</span>
+          <span className={styles.rowTitle} data-assist-mask="">{ev.title}</span>
         </button>
       ))}
         </div>

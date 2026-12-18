@@ -24,6 +24,7 @@ function fakeTarget(pageCount: number, authoredPageCount = pageCount): DeckTarge
     keyCount: 4,
     config: { pages: Array.from({ length: pageCount }, () => ({ slots: [] })) },
     updateSlot: vi.fn(),
+    swapPanelPage: vi.fn(),
     swapSlots: vi.fn(),
     addPage: vi.fn(),
     removePage: vi.fn().mockReturnValue(0),

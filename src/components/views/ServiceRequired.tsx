@@ -40,7 +40,7 @@ export function ServiceRequired({ page, state = 'offline' }: ServiceRequiredProp
   const primaryOS = useMemo(() => primaryDownloadOS(), []);
   const safariBlocked = useSafariLaunchBlocked();
   // 'offline-installed' means a previous visit saw Nexus, possibly on another machine.
-  const showDownload = state === 'offline' || state === 'offline-installed';
+  const showDownload = (state === 'offline' || state === 'offline-installed');
   const downloadLabelKey = state === 'offline-installed'
     ? 'service.required.needReinstall'
     : 'service.required.dontHaveIt';
@@ -65,7 +65,7 @@ export function ServiceRequired({ page, state = 'offline' }: ServiceRequiredProp
             {showDownload && (
               <p className={styles.reinstall}>
                 {t(downloadLabelKey)}
-                <a className={styles.reinstallLink} href={DOWNLOAD_URLS[primaryOS]} download rel="noopener">
+                <a className={styles.reinstallLink} href={DOWNLOAD_URLS[primaryOS]} download rel="noopener" data-assist-no-rep="">
                   <PlatformIcon platform={primaryOS} size={12} />
                   {t('service.required.downloadFor', { os: t(`service.required.os.${primaryOS}`) })}
                 </a>

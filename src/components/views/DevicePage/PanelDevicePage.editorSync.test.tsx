@@ -1,6 +1,7 @@
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PanelLayout, PanelWidget } from '../../../panel/types';
+import { ACTOR_HEADER, markRepInput, startAttribution } from '../../../app/cobrowse/attribution';
 
 // NEX-58: the widget edit pane must read the widget out of the live layout,
 // not a snapshot taken when it was opened. Resizing the widget ON THE DEVICE
@@ -68,18 +69,10 @@ vi.mock('../../../panel/editor/PanelWidgetCatalog', () => ({
 vi.mock('../../../panel/editor/PanelThemeSettings', () => ({
   PanelThemeSettings: () => <div data-testid="theme" />,
 }));
-vi.mock('../../../panel/widgets/registry', () => ({
-  lookupApp: (type: string) => ({
-    meta: { type, i18nKey: 'k', sizes: ['2x2', '4x4'], defaultSize: '2x2', icon: () => null },
-    Widget: () => <div data-testid="widget-preview" />,
-    // Renders a config value so the config axis is observable: this change
-    // deletes the manual config mirror as well as the size one.
-    Settings: (props: { widget: PanelWidget }) => (
-      <div data-testid="settings-label">{String(props.widget.config?.label ?? '')}</div>
-    ),
-  }),
-  sizesForSurface: () => ['2x2', '4x4'],
-  appAvailableForSurface: () => true,
+vi.mock('../../../panel/widgets/registry', async importOriginal => (await import('../../../__tests__/panel/registryStandIn')).registryStandIn(importOriginal, {
+  // Renders a config value so the config axis is observable: this change
+  // deletes the manual config mirror as well as the size one.
+  Settings: props => <div data-testid="settings-label">{String(props.widget.config?.label ?? '')}</div>,
 }));
 
 // Iframe stub: a button that opens the widget's edit pane, exactly as clicking
@@ -244,6 +237,24 @@ describe('PanelDevicePage widget edit pane', () => {
     expect(sizeButton('4x4')).toHaveAttribute('aria-pressed', 'true');
     await act(async () => { resolvePatch(); });
     await waitFor(() => expect(sizeButton('4x4')).toHaveAttribute('aria-pressed', 'true'));
+  });
+
+  it('reads the record back when the service refuses a rep edit, so the next save cannot carry it', async () => {
+    fetchPanelDeviceMock.mockResolvedValue({ id: 'dev1', capabilities: { surface: 'y70', touch: true }, layout: layoutWith('2x2') });
+    patchPanelDeviceMock.mockResolvedValue(null);
+    const stop = startAttribution();
+    try {
+      render(<PanelDevicePage device={DEVICE} />);
+      await waitFor(() => screen.getByTestId('embed'));
+      await act(async () => { fireEvent.click(screen.getByTestId('click-widget')); });
+      markRepInput();
+      await act(async () => { fireEvent.click(sizeButton('4x4')); });
+      expect(patchPanelDeviceMock.mock.calls[0][2]).toEqual({ [ACTOR_HEADER]: 'rep' });
+      await waitFor(() => expect(sizeButton('2x2')).toHaveAttribute('aria-pressed', 'true'));
+      expect(fetchPanelDeviceMock).toHaveBeenCalled();
+    } finally {
+      stop();
+    }
   });
 
   it('closes when the widget is removed from the pane itself', async () => {

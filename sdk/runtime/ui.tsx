@@ -369,6 +369,14 @@ export interface TooltipProps extends WithChildren {
 export interface CopyButtonProps {
   value: string; size?: 'sm' | 'md';
 }
+/** Coarse session lifecycle state emitted by SupportAssist to the app worker.
+ *  Never carries the code, rep identity, receipts, or any control handle. */
+export type SupportAssistState = 'idle' | 'code_shown' | 'connected' | 'ended';
+/** Host-owned Remote Assist surface. Requires `capabilities["support.assist"]`
+ *  in manifest.json and renders nothing unless the app and PC are eligible. */
+export interface SupportAssistProps {
+  onStateChange?: (state: SupportAssistState) => void;
+}
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const Stack = createRemoteComponent('ui-stack' as any, ELEMENT_CTORS['ui-stack']) as unknown as React.FC<StackProps>;
@@ -416,4 +424,5 @@ export const ConfirmDialog = eventComponent<ConfirmDialogProps>('ui-confirm', EL
 export const Collapsible = eventComponent<CollapsibleProps>('ui-collapsible', ELEMENT_CTORS['ui-collapsible'], [['onToggle', 'toggle']]);
 export const Tooltip = createRemoteComponent('ui-tooltip' as any, ELEMENT_CTORS['ui-tooltip']) as unknown as React.FC<TooltipProps>;
 export const CopyButton = createRemoteComponent('ui-copybutton' as any, ELEMENT_CTORS['ui-copybutton']) as unknown as React.FC<CopyButtonProps>;
+export const SupportAssist = eventComponent<SupportAssistProps>('ui-support-assist', ELEMENT_CTORS['ui-support-assist'], [['onStateChange', 'statechange']]);
 /* eslint-enable @typescript-eslint/no-explicit-any */

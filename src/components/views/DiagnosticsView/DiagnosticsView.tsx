@@ -7,8 +7,8 @@ import { useDiagnosticsResource } from '../../../hooks/useDiagnosticsResource';
 import { useDiagnosticsTemperatures } from '../../../hooks/useDiagnosticsTemperatures';
 import { useMetricHistory } from '../../../hooks/useMetricHistory';
 import {
-  downloadDiagnosticsReport,
-  downloadSupportBundle,
+  downloadDiagnosticsReportResult,
+  downloadSupportBundleResult,
   fetchDiagnosticsIncidents,
   fetchDiagnosticsMemory,
   fetchDiagnosticsSmart,
@@ -162,17 +162,21 @@ export function DiagnosticsView({ serviceOnline, connectionState, platform, tab:
   const [downloading, setDownloading] = useState(false);
   const handleDownload = useCallback(async () => {
     setDownloading(true);
-    const ok = await downloadSupportBundle();
+    const res = await downloadSupportBundleResult();
     setDownloading(false);
-    if (!ok) push({ title: t('settings.diagnostics.supportBundleFailed') });
+    if (!res.ok) {
+      push({ title: t('settings.diagnostics.supportBundleFailed') });
+    }
   }, [push, t]);
 
   const [downloadingReport, setDownloadingReport] = useState(false);
   const handleDownloadReport = useCallback(async () => {
     setDownloadingReport(true);
-    const ok = await downloadDiagnosticsReport();
+    const res = await downloadDiagnosticsReportResult();
     setDownloadingReport(false);
-    if (!ok) push({ title: t('diagnostics.header.downloadReportFailed') });
+    if (!res.ok) {
+      push({ title: t('diagnostics.header.downloadReportFailed') });
+    }
   }, [push, t]);
 
   if (!serviceOnline) {

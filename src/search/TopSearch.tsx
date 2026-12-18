@@ -20,6 +20,7 @@ import { tryCalc } from './calc';
 import { useAssistantQuery } from './useAssistantQuery';
 import { DEV_TOOLS } from '../lib/devTools';
 import { emitRadialBloomFromElement } from '../lib/backgroundEffects';
+import { getInputSource } from '../app/cobrowse/attribution';
 import { HelloGreeting } from './HelloGreeting';
 import { dismissHelloGreeting, useHelloGreetingPending } from './helloGreetingStore';
 import { Spinner } from '../components/common/Spinner/Spinner';
@@ -203,6 +204,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
   // Select a result (row click outside the switch, or Enter). Actions flash the
   // row briefly so the change registers, then close; navigations close at once.
   const runEntry = useCallback((entry: SearchEntry) => {
+    if (entry.noRep && getInputSource() === 'rep') return;
     // The ask entry submits a query and streams the answer in place - it must
     // not flash/close like a normal action.
     if (entry.id === ASK_ENTRY_ID) {
@@ -225,6 +227,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
 
   // Mouse directly on the switch: flip in place, no flash, search stays open.
   const switchToggle = useCallback((entry: SearchEntry) => {
+    if (entry.noRep && getInputSource() === 'rep') return;
     recordUse(entry.id);
     applyToggle(entry);
   }, [applyToggle]);
@@ -345,6 +348,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
                     data-idx={idx}
                     role="option"
                     aria-selected={idx === active}
+                    data-assist-no-rep={entry.noRep ? '' : undefined}
                     className={classNames(styles.row, {
                       [styles.rowActive]: idx === active,
                       [styles.rowFlash]: triggered === entry.id,

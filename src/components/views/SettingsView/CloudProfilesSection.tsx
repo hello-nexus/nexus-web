@@ -103,7 +103,7 @@ export function CloudProfilesSection(
             { icon: <Monitor />, text: t('profile.cloud.signedOut.pointOtherComputers') },
           ]}
           action={(
-            <Button type="button" tone="accent" onClick={() => setSignInOpen(true)}>
+            <Button type="button" tone="accent" data-assist-no-rep="" onClick={() => setSignInOpen(true)}>
               {t('profile.cloud.signedOut.signIn')}
             </Button>
           )}

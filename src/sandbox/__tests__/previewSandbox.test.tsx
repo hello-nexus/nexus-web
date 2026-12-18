@@ -12,6 +12,11 @@ import { proxyFetch } from '../proxyClient';
 vi.mock('../proxyClient', () => ({
   proxyFetch: vi.fn(() => Promise.resolve({ status: 200, body: '{}', contentType: 'application/json', base64: false })),
 }));
+vi.mock('../opaqueWorker', () => ({
+  createSandboxWorker: () => new FakeWorker(),
+  getRegisteredBlob: () => new Blob(['']),
+  resolveModuleBlob: () => Promise.resolve(new Blob([''])),
+}));
 
 type Listener = (e: { data: unknown }) => void;
 

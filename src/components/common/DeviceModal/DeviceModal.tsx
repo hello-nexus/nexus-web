@@ -36,10 +36,12 @@ interface DeviceModalProps {
   /** Disables the left button, e.g. while an async submit is in flight. */
   cancelDisabled?: boolean;
   headerRight?: ReactNode;
+  /** Marks the whole dialog as off limits to a Remote Assist rep. */
+  noRep?: boolean;
   children: ReactNode;
 }
 
-export function DeviceModal({ open, onClose, title, subtitle, icon, large, xlarge, wide, fullscreen, fit, medium, roomy, closable = true, footer, cancelLabel, cancelDisabled, headerRight, children }: DeviceModalProps) {
+export function DeviceModal({ open, onClose, title, subtitle, icon, large, xlarge, wide, fullscreen, fit, medium, roomy, closable = true, footer, cancelLabel, cancelDisabled, headerRight, noRep, children }: DeviceModalProps) {
   const { t } = useTranslation();
   const footerMode = footer != null || cancelLabel != null;
   const variantClass = fullscreen ? styles.modalFullscreen
@@ -57,7 +59,7 @@ export function DeviceModal({ open, onClose, title, subtitle, icon, large, xlarg
   // would otherwise cover or swallow clicks on the header controls.
   return (
     <Overlay open={open} onClose={onClose} variant="dialog" className={surfaceClass} ariaLabel={title}
-      noEscDismiss={!closable} noBackdropDismiss={!closable}>
+      noEscDismiss={!closable} noBackdropDismiss={!closable} noRep={noRep}>
       <div className={styles.header}>
         <div className={styles.titleRow}>
           {icon && <span className={styles.icon}>{icon}</span>}
@@ -69,7 +71,7 @@ export function DeviceModal({ open, onClose, title, subtitle, icon, large, xlarg
         <div className={styles.headerRight}>
           {headerRight}
           {closable && !footerMode && (
-            <button type="button" className={styles.closeBtn} onClick={onClose} aria-label={t('app.window.close')}>
+            <button type="button" className={styles.closeBtn} onClick={onClose} aria-label={t('app.window.close')} data-assist-rep-dismiss="">
               <X size={18} />
             </button>
           )}
@@ -80,7 +82,7 @@ export function DeviceModal({ open, onClose, title, subtitle, icon, large, xlarg
       </div>
       {closable && footerMode && (
         <div className={styles.footer}>
-          <Button tone="neutral" size="md" onClick={onClose} disabled={cancelDisabled}>
+          <Button tone="neutral" size="md" onClick={onClose} disabled={cancelDisabled} data-assist-rep-dismiss="">
             {cancelLabel ?? t('confirm.cancel')}
           </Button>
           {footer && <div className={styles.footerEnd}>{footer}</div>}

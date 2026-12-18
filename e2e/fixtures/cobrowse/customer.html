@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Customer Nexus fixture</title>
+    <link rel="stylesheet" href="/customer.css" />
+    <style>.inline { color: #ffb86c; font-weight: 600; }</style>
+  </head>
+  <body>
+    <div id="bar"><span class="inline">Nexus</span></div>
+    <main>
+      <h1 class="title">Monitoring</h1>
+      <button id="hoverBtn" class="btn" type="button">Hover me</button>
+      <button id="blocked" class="btn" type="button" data-assist-no-rep>Pair remote</button>
+      <input id="name" value="hello" />
+      <img id="logo" src="/logo.png" width="64" height="64" alt="" />
+      <div id="bgimg"></div>
+      <canvas id="cv" width="200" height="100"></canvas>
+      <button id="add" class="btn" type="button">Add row</button>
+      <ul id="list"></ul>
+    </main>
+    <script src="/rrweb.js"></script>
+    <script>
+      document.getElementById('add').addEventListener('click', () => {
+        const li = document.createElement('li');
+        li.textContent = 'Row ' + (document.querySelectorAll('#list li').length + 1);
+        document.getElementById('list').appendChild(li);
+      });
+      window.__events = [];
+      window.__stop = rrweb.record({ emit: (e) => window.__events.push(e), maskInputOptions: { password: true } });
+    </script>
+  </body>
+</html>

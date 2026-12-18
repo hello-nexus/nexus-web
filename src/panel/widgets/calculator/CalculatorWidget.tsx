@@ -6,6 +6,10 @@ import styles from './CalculatorWidget.module.scss';
 
 const MAX_DIGITS = 9;
 
+// Key order for the 4x2 layout: functions under the display, keypad beside them.
+const WIDE_FUNCTIONS = ['AC', 'DEL', '+/-', '%'];
+const WIDE_KEYPAD = ['7', '8', '9', '/', '4', '5', '6', 'x', '1', '2', '3', '-', '0', '.', '=', '+'];
+
 function evaluate(a: string, op: string, b: string): string {
   const n1 = parseFloat(a);
   const n2 = parseFloat(b);
@@ -33,9 +37,15 @@ function formatResult(n: number): string {
   return exp.length <= MAX_DIGITS ? exp : exp.slice(0, MAX_DIGITS);
 }
 
-// Calculator is 4x4 only, so no size variants needed.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- signature must match WidgetProps for the registry
-export function CalculatorWidget(_props: WidgetProps) {
+interface CalculatorKey {
+  id: string;
+  label: ReactNode;
+  ariaLabel?: string;
+  action: () => void;
+  cls: string;
+}
+
+export function CalculatorWidget({ widget }: WidgetProps) {
   const { t } = useTranslation();
   const [operand, setOperand] = useState('0');
   const [operator, setOperator] = useState<string | null>(null);
@@ -138,7 +148,7 @@ export function CalculatorWidget(_props: WidgetProps) {
     ? currentDisplay.slice(0, MAX_DIGITS)
     : currentDisplay || '0';
 
-  const buttons: Array<{ id: string; label: ReactNode; ariaLabel?: string; action: () => void; cls: string }> = [
+  const buttons: CalculatorKey[] = [
     { id: 'AC',  label: 'AC', action: doClear,         cls: styles.btnClear },
     { id: '+/-', label: '±',  action: doNegate,        cls: styles.btnFunc },
     { id: '%',   label: '%',  action: doPercent,       cls: styles.btnFunc },
@@ -161,24 +171,43 @@ export function CalculatorWidget(_props: WidgetProps) {
     { id: '=',   label: '=',  action: doEquals,                  cls: styles.btnEquals },
   ];
 
+  const display = (
+    <div className={styles.display}>
+      <span className={styles.displayText}>{displayText}</span>
+    </div>
+  );
+
+  const renderKey = ({ id, label, ariaLabel, action, cls }: CalculatorKey) => (
+    <button
+      key={id}
+      type="button"
+      className={cls}
+      aria-label={ariaLabel}
+      onClick={action}
+    >
+      {label}
+    </button>
+  );
+
+  const renderKeys = (ids: readonly string[]) =>
+    ids.flatMap(id => buttons.filter(button => button.id === id).map(renderKey));
+
+  if (widget.size === '4x2') {
+    return (
+      <div className={styles.wide}>
+        <div className={styles.side}>
+          {display}
+          <div className={styles.functions}>{renderKeys(WIDE_FUNCTIONS)}</div>
+        </div>
+        <div className={styles.keypad}>{renderKeys(WIDE_KEYPAD)}</div>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.calculator}>
-      <div className={styles.display}>
-        <span className={styles.displayText}>{displayText}</span>
-      </div>
-      <div className={styles.grid}>
-        {buttons.map(({ id, label, ariaLabel, action, cls }) => (
-          <button
-            key={id}
-            type="button"
-            className={cls}
-            aria-label={ariaLabel}
-            onClick={action}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {display}
+      <div className={styles.grid}>{buttons.map(renderKey)}</div>
     </div>
   );
 }

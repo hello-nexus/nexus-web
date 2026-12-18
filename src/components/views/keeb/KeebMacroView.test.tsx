@@ -9,6 +9,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import { KeebMacroView } from './KeebMacroView';
+import { markRepInput, startAttribution } from '../../../app/cobrowse/attribution';
 import type { KeebMacro, MacroKey, SetMacroResponse } from '../../../api/keeb';
 
 vi.mock('../../../lib/i18n', () => ({
@@ -102,6 +103,24 @@ describe('KeebMacroView - recorder', () => {
     const keys = lastSavedKeys();
     expect(keys.map(k => `${k.key}:${k.type}`)).toEqual(['KeyA:Make', 'KeyA:Break']);
     keys.forEach(k => expect(k.duration).toBeGreaterThanOrEqual(10));
+  });
+
+  it('does not record keys a Remote Assist rep types while the customer records', async () => {
+    renderView();
+    fireEvent.click(screen.getByRole('button', { name: 'keeb.macro.start' }));
+    await tick();
+    const stop = startAttribution();
+    try {
+      markRepInput();
+      fireEvent.keyDown(window, { code: 'KeyR' });
+      fireEvent.keyUp(window, { code: 'KeyR' });
+    } finally {
+      stop();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'keeb.macro.stop' }));
+    await tick();
+    await tick();
+    expect(saveMacro).toHaveBeenCalledWith(0, []);
   });
 
   it('records measured gaps as the previous action durations', async () => {

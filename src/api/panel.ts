@@ -380,8 +380,11 @@ export const fetchPanelDevices = () =>
   fetchService<{ devices: PanelDeviceRecord[] }>('/panel/devices')
     .then(list => (list ? { ...list, devices: list.devices.map(canonicalPanelRecord) } : list));
 
-export const patchPanelDevice = (id: string, patch: PanelDevicePatch) =>
-  postService<PanelDeviceRecord>(`/panel/devices/${encodeURIComponent(id)}`, patch).then(canonicalPanelRecord);
+export const patchPanelDevice = (id: string, patch: PanelDevicePatch, headers?: Record<string, string>) =>
+  postService<PanelDeviceRecord>(`/panel/devices/${encodeURIComponent(id)}`, patch, undefined, headers).then(canonicalPanelRecord);
+
+export const switchPanelPage = (id: string, op: 'goto' | 'next' | 'prev', pageId?: string) =>
+  postService<{ error: boolean; msg: string }>(`/panel/devices/${encodeURIComponent(id)}/page`, pageId ? { op, pageId } : { op });
 
 // Personalization reset: clears the record's layout/theme/widget state
 // (defaults reseed on the next read) and deletes its uploaded media.
@@ -519,7 +522,7 @@ async function readErrorMsg(response: Response | null): Promise<string | undefin
   }
 }
 
-export async function patchPanelDeviceWithStatus(id: string, patch: PanelDevicePatch): Promise<PanelDevicePatchResult> {
+export async function patchPanelDeviceWithStatus(id: string, patch: PanelDevicePatch, extraHeaders?: Record<string, string>): Promise<PanelDevicePatchResult> {
   if (isTunnelActive()) {
     const { response, status } = await relayRequestWithStatus(
       'POST', `/panel/devices/${encodeURIComponent(id)}`, patch, { timeoutMs: RELAY_BOOT_TIMEOUT_MS });
@@ -531,7 +534,7 @@ export async function patchPanelDeviceWithStatus(id: string, patch: PanelDeviceP
     let token = await getToken();
     const url = resolveHttp(`/panel/devices/${encodeURIComponent(id)}`);
     const buildInit = (): RequestInit => {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const headers: Record<string, string> = { ...extraHeaders, 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
       return { ...directFetchInit(), method: 'POST', headers, body: JSON.stringify(patch) };
     };
@@ -616,8 +619,10 @@ export interface PanelPhoneSessionsResponse {
 export const fetchPanelStatus = () =>
   fetchService<PanelStatus>('/panel/status');
 
-export const fetchPanelPhonePairQr = () =>
-  fetchService<PanelPhonePairQr>('/panel/phone/pair-qr');
+const pairHoldQuery = (holdId?: string) => (holdId ? `?hold=${encodeURIComponent(holdId)}` : '');
+
+export const fetchPanelPhonePairQr = (holdId?: string) =>
+  fetchService<PanelPhonePairQr>(`/panel/phone/pair-qr${pairHoldQuery(holdId)}`);
 
 export const fetchPanelPhoneSessions = () =>
   fetchService<PanelPhoneSessionsResponse>('/panel/phone/sessions');
@@ -676,6 +681,32 @@ export const fetchPanelRelay = () =>
 export const setPanelRelay = (enabled: boolean) =>
   postService<RelayState>('/panel/phone/relay', { enabled });
 
+export interface PublicNetworkState {
+  enabled: boolean;
+  supported: boolean;
+  applied?: boolean;
+  error?: string | null;
+}
+
+// Windows Public-network firewall toggle. On (default): reachable from the
+// local subnet only on networks Windows marks as Public. Off: blocked on
+// Public networks. Private and Domain networks remain unrestricted either way.
+export const fetchPanelPublicNetwork = () =>
+  fetchService<PublicNetworkState>('/panel/phone/public-network');
+
+export const setPanelPublicNetwork = async (enabled: boolean): Promise<PublicNetworkState | null> => {
+  const { response } = await authFetchWithStatus('/panel/phone/public-network', {
+    method: 'POST',
+    body: { enabled },
+  });
+  if (!response) return null;
+  try {
+    return (await response.json()) as PublicNetworkState;
+  } catch {
+    return null;
+  }
+};
+
 // Wi-Fi (mDNS) discoverability preference. AirDrop-style three-state. QR + manual
 // pair-code flows are unaffected; this only gates the iOS app's "find device on
 // Wi-Fi" capability.
@@ -690,6 +721,10 @@ export const fetchPanelPairBroadcast = () =>
 export const setPanelPairBroadcast = (mode: PairBroadcastState['mode'], untilUnixSeconds = 0) =>
   postService<PairBroadcastState>('/panel/phone/pair-broadcast', { mode, untilUnixSeconds });
 
+/** Ends only this surface's Wi-Fi pairing hold; pairing stays armed while another surface or a timed broadcast holds it. */
+export const releasePanelPhonePairingHold = (holdId: string) =>
+  deleteService<{ armed: boolean; expiresAt: number }>(`/panel/phone/pair-arm${pairHoldQuery(holdId)}`);
+
 export interface PanelHostNameResponse {
   machineName: string;
 }
@@ -701,6 +736,13 @@ export interface PanelHostNameResponse {
  */
 export const setPanelHostName = (name: string) =>
   postService<PanelHostNameResponse>('/panel/host-name', { name });
+
+/**
+ * Authenticated host display name for paired phone panels (LAN and relay).
+ * Non-loopback /ping omits machineName, so paired panels read it here.
+ */
+export const fetchPanelServiceInfo = () =>
+  fetchService<PanelHostNameResponse>('/panel/phone/service-info');
 
 // Manual pair-code flow (BT-SSP Numeric Comparison), alongside the QR flow.
 // The dashboard generates a 6-digit code the user types into a phone (no
@@ -727,8 +769,8 @@ export interface PanelPhonePairCodeHostDecisionResponse {
   status: PanelPhonePairCodeHostDecisionStatus;
 }
 
-export const startPanelPhonePairCode = () =>
-  postService<PanelPhonePairCodeStart>('/panel/phone/pair-code/start', {});
+export const startPanelPhonePairCode = (holdId?: string) =>
+  postService<PanelPhonePairCodeStart>(`/panel/phone/pair-code/start${pairHoldQuery(holdId)}`, {});
 
 export const decidePanelPhonePairCode = (requestId: string, approved: boolean) =>
   postService<PanelPhonePairCodeHostDecisionResponse>(

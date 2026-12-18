@@ -61,6 +61,7 @@ export function SystemSection({ data, loading, error, onRefresh }: SystemSection
             <SectionHeader>{t('diagnostics.system.pnpProblems')}</SectionHeader>
             <Button
               tone="ghost" size="sm" icon={<ExternalLink size={13} />} loading={opening}
+              data-assist-no-rep=""
               onClick={() => void handleOpenDeviceManager()}
             >
               {t('diagnostics.system.openDeviceManager')}

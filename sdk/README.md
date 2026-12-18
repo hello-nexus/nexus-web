@@ -95,6 +95,19 @@ The same widget as declarative JSON was ~120 lines plus a binding mini-language
   LAN/desktop only (fails closed over the relay tunnel). Props: `uploadPath`, `accept`,
   `aspectRatio`, `minWidth`/`minHeight`/`maxWidth`/`maxHeight`, `targetWidth`/`targetHeight`,
   `label`, `onProgress`, `onComplete`, `onError`.
+- **`SupportAssist`** (`<ui-support-assist />`): a host-owned composite for Nexus Remote Assist
+  (view-only support sessions). Requires `capabilities["support.assist"]: true` in
+  `manifest.json`, a verified Marketplace install, and an entry in the signed brand directory.
+  The host draws everything inside it (consent screen, 10-digit support code and countdown,
+  live status, End session, past session receipts, and a control to turn remote support off for
+  the app). Approval is host-owned on first use inside the element: until the user explicitly
+  accepts on the host-rendered consent screen (which calls `POST /assist/apps/{appId}/approve`
+  once before opening the offer), the capability does nothing (no offer and no directory fetch),
+  so updates adding `support.assist` need no update-time prompt. Turning remote support off calls
+  `DELETE /assist/apps/{appId}/approve`. The worker passes no props, cannot start or approve a
+  session, and receives only coarse `onStateChange` events (`'idle' | 'code_shown' | 'connected' | 'ended'`)
+  with no code, rep identity, or receipt data. Renders nothing for ineligible apps or on
+  non-desktop surfaces.
 - **`useAppData(key, initial)`**: a persistent per-app JSON document per key, shared by
   every running instance of the app on the install (the save-file primitive), synced into
   profile export/import and the cloud account. Requires `capabilities.appData`. Returns

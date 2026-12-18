@@ -340,6 +340,15 @@ describe('IncidentsSection log actions', () => {
     expect(screen.getByText('diagnostics.incidents.clearLogsNote')).toBeInTheDocument();
   });
 
+  it('marks the log clearing button and its confirm as off limits to a rep', () => {
+    renderIncidents({ data: response });
+
+    const button = screen.getByRole('button', { name: 'diagnostics.incidents.clearLogs' });
+    expect(button).toHaveAttribute('data-assist-no-rep');
+    fireEvent.click(button);
+    expect(screen.getByRole('alertdialog')).toHaveAttribute('data-assist-no-rep');
+  });
+
   it('clears the logs, force-refreshes incidents, and notifies the parent on confirm', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, { cleared: true, systemError: '', applicationError: '' })));
     const onRefresh = vi.fn();
