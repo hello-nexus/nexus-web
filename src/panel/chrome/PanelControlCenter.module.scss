@@ -281,12 +281,12 @@
   > *:not(:last-child) { margin-right: 0; margin-bottom: 8px; }
 }
 
-.sheet[data-landscape='true'] .mediaLyrics {
-  margin-top: 8px;
+.sheet[data-landscape='true'] .mediaButtons {
+  justify-content: center;
 }
 
-.mediaButtons {
-  justify-content: center;
+.mediaLyrics {
+  margin-top: 8px;
 }
 
 .mediaText {

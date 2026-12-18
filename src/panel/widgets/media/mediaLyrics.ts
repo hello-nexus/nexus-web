@@ -44,10 +44,12 @@ export function useLyricsEnabled(): boolean {
   return useSyncExternalStore(subscribe, () => enabledState === true, () => false);
 }
 
+// Widgets refetch only after the service stored the choice, so their request never reads the old one.
 export async function setLyricsEnabled(enabled: boolean): Promise<void> {
-  emit(enabled, true);
+  emit(enabled, false);
   const res = await postService<{ enabled?: boolean }>('/api/media/lyrics-settings', { enabled }).catch(() => null);
-  if (!res) emit(!enabled, true);
+  if (res) emit(enabled, true);
+  else emit(!enabled, false);
 }
 
 /** Test seam: forget the mirrored setting. */
@@ -56,6 +58,8 @@ export function resetLyricsEnabledForTests() {
   version = 0;
   loading = null;
 }
+
+const DURATION_GRACE_MS = 1_500;
 
 function isLyrics(value: unknown): value is MediaLyrics {
   if (!value || typeof value !== 'object') return false;
@@ -70,9 +74,20 @@ function isLyrics(value: unknown): value is MediaLyrics {
  */
 export function useMediaLyrics(active: boolean, sourceKey: string, title: string, artist: string, durationMs: number): MediaLyrics | null {
   const localVersion = useSyncExternalStore(subscribe, () => version, () => 0);
-  const trackKey = active && sourceKey && title
-    ? `${sourceKey}\u001f${title}\u001f${artist}\u001f${Math.round(durationMs / 1000)}\u001f${localVersion}`
-    : '';
+  const songKey = active && sourceKey && title ? `${sourceKey}\u001f${title}\u001f${artist}` : '';
+  // Players often report the length a beat after the title; the service matches on it,
+  // so the request waits for it (or the grace period), and a later length never refetches.
+  const hasDuration = durationMs > 0;
+  const [waitedFor, setWaitedFor] = useState('');
+  useEffect(() => {
+    if (!songKey || hasDuration) return undefined;
+    const id = window.setTimeout(() => setWaitedFor(songKey), DURATION_GRACE_MS);
+    return () => window.clearTimeout(id);
+  }, [songKey, hasDuration]);
+  const [readyFor, setReadyFor] = useState('');
+  const ready = !!songKey && (readyFor === songKey || hasDuration || waitedFor === songKey);
+  useEffect(() => { if (ready && songKey) setReadyFor(songKey); }, [ready, songKey]);
+  const trackKey = ready ? `${songKey}\u001f${localVersion}` : '';
   const [result, setResult] = useState<{ key: string; lyrics: MediaLyrics | null }>({ key: '', lyrics: null });
 
   useEffect(() => {
@@ -91,7 +106,7 @@ export function useMediaLyrics(active: boolean, sourceKey: string, title: string
   return trackKey && result.key === trackKey ? result.lyrics : null;
 }
 
-// Floor between two line changes, so a dense LRC still updates at most 10 times a second.
+// Floor between two line changes, keeping a dense LRC far below the panel's frame-rate cap.
 const MIN_LINE_STEP_MS = 100;
 
 /** Index of the line at positionMs: the last line whose time has passed, -1 before the first. */

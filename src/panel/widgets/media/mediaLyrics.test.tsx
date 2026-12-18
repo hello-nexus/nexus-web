@@ -3,9 +3,10 @@ import { render, cleanup, act, renderHook, screen, waitFor } from '@testing-libr
 import type { MediaSession } from '../../../hooks/useMedia';
 
 const fetchService = vi.fn();
+const postService = vi.fn();
 vi.mock('../../../api/service', () => ({
   fetchService: (path: string) => fetchService(path),
-  postService: vi.fn(async () => ({ enabled: true })),
+  postService: (path: string, body: unknown) => postService(path, body),
   fetchServiceBlob: async () => null,
 }));
 
@@ -21,7 +22,7 @@ vi.mock('../../../hooks/useSystemVolume', () => ({
   }),
 }));
 
-const { lyricLineIndex, useLyricLine, resetLyricsEnabledForTests } = await import('./mediaLyrics');
+const { lyricLineIndex, useLyricLine, useMediaLyrics, setLyricsEnabled, resetLyricsEnabledForTests } = await import('./mediaLyrics');
 const { MediaWidget } = await import('./MediaWidget');
 
 const LINES = [
@@ -48,6 +49,7 @@ function renderTile(size: string) {
 beforeEach(() => {
   current = session();
   fetchService.mockReset();
+  postService.mockReset();
   resetLyricsEnabledForTests();
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -127,5 +129,43 @@ describe('media tile lyrics', () => {
     await waitFor(() => expect(fetchService).toHaveBeenCalled());
     expect(screen.getByText('Album')).toBeTruthy();
     expect(container.querySelector('[data-testid="media-lyrics"]')).toBeNull();
+  });
+});
+
+describe('useMediaLyrics', () => {
+  it('waits for the track length, then asks once even when the length changes', async () => {
+    fetchService.mockResolvedValue(null);
+    const { rerender } = renderHook(({ d }) => useMediaLyrics(true, 'Spotify', 'Song', 'Artist', d), { initialProps: { d: 0 } });
+    await act(async () => { await Promise.resolve(); });
+    expect(fetchService).not.toHaveBeenCalled();
+    rerender({ d: 200_000 });
+    await waitFor(() => expect(fetchService).toHaveBeenCalledTimes(1));
+    rerender({ d: 201_000 });
+    await act(async () => { await Promise.resolve(); });
+    expect(fetchService).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks without a length after the grace period', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fetchService.mockResolvedValue(null);
+    renderHook(() => useMediaLyrics(true, 'Spotify', 'Song', 'Artist', 0));
+    await act(async () => { vi.advanceTimersByTime(2_000); await Promise.resolve(); await Promise.resolve(); });
+    expect(fetchService).toHaveBeenCalledTimes(1);
+  });
+
+  it('refetches the current track only after the service stored the toggle', async () => {
+    fetchService.mockResolvedValue(null);
+    let resolvePost: (v: unknown) => void = () => {};
+    postService.mockReturnValue(new Promise(r => { resolvePost = r; }));
+    renderHook(() => useMediaLyrics(true, 'Spotify', 'Song', 'Artist', 200_000));
+    await waitFor(() => expect(fetchService).toHaveBeenCalledTimes(1));
+
+    let toggled: Promise<void> = Promise.resolve();
+    act(() => { toggled = setLyricsEnabled(true); });
+    await act(async () => { await Promise.resolve(); });
+    expect(fetchService).toHaveBeenCalledTimes(1);
+
+    await act(async () => { resolvePost({ enabled: true }); await toggled; });
+    await waitFor(() => expect(fetchService).toHaveBeenCalledTimes(2));
   });
 });
