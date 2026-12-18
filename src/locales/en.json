@@ -181,6 +181,7 @@
   "assist.console.codeEntry.secretDigitsPlaceholder": "Enter 6 digits",
   "assist.console.connecting": "Connecting to the customer's PC...",
   "assist.console.endSessionButton": "End session",
+  "assist.console.ended.accessRemoved": "Access to this session was removed.",
   "assist.console.ended.byCustomer": "The customer ended the session.",
   "assist.console.ended.connectionLost": "The connection was lost and could not be restored.",
   "assist.console.ended.declined": "The customer declined the connection.",

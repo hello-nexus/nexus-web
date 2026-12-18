@@ -181,6 +181,7 @@
   "assist.console.codeEntry.secretDigitsPlaceholder": "6 hane girin",
   "assist.console.connecting": "Müşterinin bilgisayarına bağlanılıyor...",
   "assist.console.endSessionButton": "Oturumu sonlandır",
+  "assist.console.ended.accessRemoved": "Bu oturuma erişim kaldırıldı.",
   "assist.console.ended.byCustomer": "Müşteri oturumu sonlandırdı.",
   "assist.console.ended.connectionLost": "Bağlantı kesildi ve yeniden kurulamadı.",
   "assist.console.ended.declined": "Müşteri bağlantıyı reddetti.",

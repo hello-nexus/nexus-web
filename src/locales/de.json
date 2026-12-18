@@ -181,6 +181,7 @@
   "assist.console.codeEntry.secretDigitsPlaceholder": "6 Ziffern eingeben",
   "assist.console.connecting": "Verbindung zum PC des Kunden wird hergestellt...",
   "assist.console.endSessionButton": "Sitzung beenden",
+  "assist.console.ended.accessRemoved": "Der Zugriff auf diese Sitzung wurde entzogen.",
   "assist.console.ended.byCustomer": "Der Kunde hat die Sitzung beendet.",
   "assist.console.ended.connectionLost": "Die Verbindung wurde unterbrochen und konnte nicht wiederhergestellt werden.",
   "assist.console.ended.declined": "Der Kunde hat die Verbindung abgelehnt.",

@@ -181,6 +181,7 @@
   "assist.console.codeEntry.secretDigitsPlaceholder": "Введите 6 цифр",
   "assist.console.connecting": "Подключение к ПК клиента...",
   "assist.console.endSessionButton": "Завершить сеанс",
+  "assist.console.ended.accessRemoved": "Доступ к этому сеансу был отозван.",
   "assist.console.ended.byCustomer": "Клиент завершил сеанс.",
   "assist.console.ended.connectionLost": "Соединение потеряно, восстановить его не удалось.",
   "assist.console.ended.declined": "Клиент отклонил подключение.",

@@ -25,6 +25,8 @@ const END_REASON_KEYS: Record<string, string> = {
   identity_declined: 'assist.console.ended.declined',
   lease_expired: 'assist.console.ended.expired',
   relay_lease_expired_or_revoked: 'assist.console.ended.expired',
+  relay_revoked: 'assist.console.ended.accessRemoved',
+  relay_refused: 'assist.console.ended.connectionLost',
   max_reconnects_exhausted: 'assist.console.ended.connectionLost',
   reconnect_deadline_expired: 'assist.console.ended.connectionLost',
   resumption_post_discard_loss: 'assist.console.ended.connectionLost',

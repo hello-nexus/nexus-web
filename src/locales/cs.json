@@ -181,6 +181,7 @@
   "assist.console.codeEntry.secretDigitsPlaceholder": "Zadejte 6 číslic",
   "assist.console.connecting": "Připojování k počítači zákazníka...",
   "assist.console.endSessionButton": "Ukončit relaci",
+  "assist.console.ended.accessRemoved": "Přístup k této relaci byl odebrán.",
   "assist.console.ended.byCustomer": "Zákazník relaci ukončil.",
   "assist.console.ended.connectionLost": "Spojení bylo ztraceno a nepodařilo se ho obnovit.",
   "assist.console.ended.declined": "Zákazník připojení odmítl.",

@@ -1513,10 +1513,27 @@ describe('Group 3: Resumption Failures, Stale Async Guards (H1) & Bounded Pre-Pe
       await waitForCondition(() => session.getSnapshot().state === 'FROZEN_FOR_RESUMPTION', 'frozen');
       const rWs = fixture.sockets[fixture.sockets.length - 1];
       const countBefore = fixture.sockets.length;
-      rWs.serverClose(4403, 'lease_revoked');
+      rWs.serverClose(4403, 'lease expired');
       await waitForCondition(() => session.getSnapshot().state === 'ENDED', '4403 ended');
       expect(session.getSnapshot().endReason).toBe('relay_lease_expired_or_revoked');
       expect(fixture.sockets.length).toBe(countBefore);
+    }
+
+    // 1b. The relay's other 4403 reasons: a revoked session, and a refusal such as a restarted relay that lost the session.
+    for (const [closeReason, endReason] of [['revoked', 'relay_revoked'], ['session not active', 'relay_refused']]) {
+      const fixture = await createFixture();
+      const session = new SupportSession(fixture.handoff, {
+        webSocketFactory: (u, p) => {
+          const s = new FakeWebSocket(u, p);
+          fixture.sockets.push(s);
+          return s;
+        },
+        nowMonoSec: () => fixture.monoSec,
+      });
+      const { restWs } = await driveToActive(fixture, session);
+      restWs.serverClose(4403, closeReason);
+      await waitForCondition(() => session.getSnapshot().state === 'ENDED', '4403 ended');
+      expect(session.getSnapshot().endReason).toBe(endReason);
     }
 
     // 2. Repeated pre-peer-up close 1006 uses backoff and terminates after MAX_PRE_PEER_UP_RECONNECT_ATTEMPTS.

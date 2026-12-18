@@ -181,6 +181,7 @@
   "assist.console.codeEntry.secretDigitsPlaceholder": "6자리 입력",
   "assist.console.connecting": "고객의 PC에 연결하는 중...",
   "assist.console.endSessionButton": "세션 종료",
+  "assist.console.ended.accessRemoved": "이 세션에 대한 액세스 권한이 제거되었습니다.",
   "assist.console.ended.byCustomer": "고객이 세션을 종료했습니다.",
   "assist.console.ended.connectionLost": "연결이 끊겼으며 복구할 수 없습니다.",
   "assist.console.ended.declined": "고객이 연결을 거부했습니다.",

@@ -183,6 +183,13 @@ function toActiveEpochSecrets(derived: EpochSessionKeys): ActiveEpochSecrets {
   };
 }
 
+/** The relay closes with 4403 for a revoked session, an expired lease, and any other refusal, such as a restarted relay that lost the session. */
+export function relayForbiddenEndReason(closeReason: string): string {
+  if (closeReason === 'revoked' || closeReason === 'session revoked') return 'relay_revoked';
+  if (closeReason === 'lease expired') return 'relay_lease_expired_or_revoked';
+  return 'relay_refused';
+}
+
 export class SupportSession {
   private readonly handoff: AssistConsoleHandoffContext;
   private readonly deps: SupportSessionDeps;
@@ -650,7 +657,7 @@ export class SupportSession {
       onClose: (code, reason) => {
         if (this.restRelay !== relay) return;
         if (code === WS_CLOSE_LEASE_EXPIRED_OR_REVOKED) {
-          this.teardown('relay_lease_expired_or_revoked', `Relay closed with 4403 (${reason})`);
+          this.teardown(relayForbiddenEndReason(reason), `Relay closed with 4403 (${reason})`);
           return;
         }
         this.handleRestDisconnect(`ws_close_${code}:${reason}`);
@@ -1630,7 +1637,7 @@ export class SupportSession {
       onClose: (code, reason) => {
         if (this.liveRelay !== relay) return;
         if (code === WS_CLOSE_LEASE_EXPIRED_OR_REVOKED) {
-          this.teardown('relay_lease_expired_or_revoked', `Live relay closed with 4403 (${reason})`);
+          this.teardown(relayForbiddenEndReason(reason), `Live relay closed with 4403 (${reason})`);
           return;
         }
         if (this.state === 'ACTIVE_CONNECTED') {
@@ -1927,7 +1934,7 @@ export class SupportSession {
       onClose: (code, reason) => {
         if (this.restRelay !== relay) return;
         if (code === WS_CLOSE_LEASE_EXPIRED_OR_REVOKED) {
-          this.teardown('relay_lease_expired_or_revoked', `Relay closed with 4403 (${reason})`);
+          this.teardown(relayForbiddenEndReason(reason), `Relay closed with 4403 (${reason})`);
           return;
         }
         this.handleRestDisconnect(`ws_close_${code}:${reason}`);

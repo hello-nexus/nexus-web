@@ -181,6 +181,7 @@
   "assist.console.codeEntry.secretDigitsPlaceholder": "Inserìs 6 cifris",
   "assist.console.connecting": "Daûr a conetisi al PC dal client...",
   "assist.console.endSessionButton": "Finìs la session",
+  "assist.console.ended.accessRemoved": "L'acès a cheste session al è stât gjavât.",
   "assist.console.ended.byCustomer": "Il client al à finît la session.",
   "assist.console.ended.connectionLost": "La conession si è pierdude e no si à podût ripristinâle.",
   "assist.console.ended.declined": "Il client al à refudât la conession.",

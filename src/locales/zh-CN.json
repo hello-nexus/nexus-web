@@ -181,6 +181,7 @@
   "assist.console.codeEntry.secretDigitsPlaceholder": "输入 6 位数字",
   "assist.console.connecting": "正在连接客户的电脑...",
   "assist.console.endSessionButton": "结束会话",
+  "assist.console.ended.accessRemoved": "此会话的访问权限已被移除。",
   "assist.console.ended.byCustomer": "客户已结束会话。",
   "assist.console.ended.connectionLost": "连接已断开，且无法恢复。",
   "assist.console.ended.declined": "客户拒绝了连接。",

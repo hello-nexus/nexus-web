@@ -181,6 +181,7 @@
   "assist.console.codeEntry.secretDigitsPlaceholder": "Saisissez 6 chiffres",
   "assist.console.connecting": "Connexion au PC du client...",
   "assist.console.endSessionButton": "Terminer la session",
+  "assist.console.ended.accessRemoved": "L'accès à cette session a été retiré.",
   "assist.console.ended.byCustomer": "Le client a mis fin à la session.",
   "assist.console.ended.connectionLost": "La connexion a été perdue et n'a pas pu être rétablie.",
   "assist.console.ended.declined": "Le client a refusé la connexion.",

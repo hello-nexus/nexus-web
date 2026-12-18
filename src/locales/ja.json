@@ -181,6 +181,7 @@
   "assist.console.codeEntry.secretDigitsPlaceholder": "6桁を入力",
   "assist.console.connecting": "お客様のPCに接続しています...",
   "assist.console.endSessionButton": "セッションを終了",
+  "assist.console.ended.accessRemoved": "このセッションへのアクセスは取り消されました。",
   "assist.console.ended.byCustomer": "お客様がセッションを終了しました。",
   "assist.console.ended.connectionLost": "接続が切断され、復旧できませんでした。",
   "assist.console.ended.declined": "お客様が接続を拒否しました。",

@@ -181,6 +181,7 @@
   "assist.console.codeEntry.secretDigitsPlaceholder": "輸入 6 位數字",
   "assist.console.connecting": "正在連線至客戶的電腦...",
   "assist.console.endSessionButton": "結束工作階段",
+  "assist.console.ended.accessRemoved": "此工作階段的存取權已被移除。",
   "assist.console.ended.byCustomer": "客戶已結束工作階段。",
   "assist.console.ended.connectionLost": "連線已中斷，且無法恢復。",
   "assist.console.ended.declined": "客戶拒絕了連線。",

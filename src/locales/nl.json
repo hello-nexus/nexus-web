@@ -181,6 +181,7 @@
   "assist.console.codeEntry.secretDigitsPlaceholder": "Voer 6 cijfers in",
   "assist.console.connecting": "Verbinden met de pc van de klant...",
   "assist.console.endSessionButton": "Sessie beëindigen",
+  "assist.console.ended.accessRemoved": "De toegang tot deze sessie is ingetrokken.",
   "assist.console.ended.byCustomer": "De klant heeft de sessie beëindigd.",
   "assist.console.ended.connectionLost": "De verbinding is verbroken en kon niet worden hersteld.",
   "assist.console.ended.declined": "De klant heeft de verbinding geweigerd.",
