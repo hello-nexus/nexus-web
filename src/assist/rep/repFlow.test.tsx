@@ -128,12 +128,23 @@ describe('one-code claim through the embedded console frame', () => {
     const claim = vi.fn().mockRejectedValueOnce(new RepApiError(404, 'offer not found')).mockResolvedValue(GRANT);
     const { container, frame } = renderClaim(makeApi({ claim }));
     post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not be found/i);
+    expect(await screen.findByRole('alert')).toHaveTextContent('This code was not found or has expired. Ask the customer for a new code.');
 
     const reloaded = container.querySelector('iframe') as HTMLIFrameElement;
     expect(reloaded).not.toBe(frame);
     post(CONSOLE_ORIGIN, reloaded.contentWindow, claimRequest);
     await waitFor(() => expect(claim).toHaveBeenCalledTimes(2));
+  });
+
+  it('gives the frame the height its forms need, and the whole window during a session', () => {
+    const { frame } = renderClaim(makeApi());
+    const height = (value: number) => ({ type: 'nexus-assist/frame-height', height: value });
+    post('https://evil.example', frame.contentWindow, height(900));
+    expect(frame.style.height).toBe('');
+    post(CONSOLE_ORIGIN, frame.contentWindow, height(143));
+    expect(frame.style.height).toBe('143px');
+    post(CONSOLE_ORIGIN, frame.contentWindow, { type: 'nexus-assist/frame-state', state: 'active' });
+    expect(frame.style.height).toBe('');
   });
 
   it('releases the claim when the frame reports idle after a claim, even if it never went active', async () => {

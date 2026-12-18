@@ -31,7 +31,7 @@ vi.mock('../../../hooks/useFlashStatus', () => ({
 }));
 
 const settings = { general: {} } as unknown as NexusSettings;
-const openButton = () => screen.getByRole('button', { name: 'settings.diagnostics.openDataFolderButton' });
+const openButton = () => screen.getByRole('button', { name: 'settings.diagnostics.openLogsFolderButton' });
 
 describe('GeneralTab open data folder', () => {
   beforeEach(() => {
@@ -56,5 +56,16 @@ describe('GeneralTab open data folder', () => {
     await settled;
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(toast.push).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['windows', 'logsFolderLabel', 'logsFolderDescription', 'openLogsFolderButton'],
+    ['macos', 'dataFolderLabel', 'dataFolderDescription', 'openDataFolderButton'],
+    ['linux', 'dataFolderLabel', 'dataFolderDescription', 'openDataFolderButton'],
+  ])('names what the button opens on %s', (platform, label, description, button) => {
+    render(<GeneralTab settings={settings} updateGeneral={vi.fn()} serviceOnline platform={platform} />);
+    expect(screen.getByText(`settings.diagnostics.${label}`)).toBeInTheDocument();
+    expect(screen.getByText(`settings.diagnostics.${description}`)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `settings.diagnostics.${button}` })).toBeInTheDocument();
   });
 });

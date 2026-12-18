@@ -348,9 +348,13 @@ export function HistoryTab({ api }: { api: RepApiClient }) {
                   ? t('assist.rep.history.statusActive')
                   : item.status === 'claimed'
                     ? t('assist.rep.history.statusClaimed')
-                    : item.endReason
-                      ? endReasonLabel(item.endReason, t)
-                      : t('assist.rep.history.endReason.expired');
+                    : item.endDetail === 'declined'
+                      ? t('assist.rep.history.endReason.declined')
+                      : item.endDetail === 'connection_lost'
+                        ? t('assist.rep.history.endReason.connection_lost')
+                        : item.endReason
+                          ? endReasonLabel(item.endReason, t)
+                          : t('assist.rep.history.endReason.expired');
 
               return (
                 <div

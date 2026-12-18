@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { patchPanelDeviceWithStatus } from '../../api/panel';
+import { actorHeaders, holdRepSave, saveActor, type InputSource } from '../../app/cobrowse/attribution';
 import {
   isSingleWidgetSurface,
   normalizePanelWidgetSizeForSurface,
@@ -264,6 +265,7 @@ export function usePanelLayout(
   const [hydrated, setHydrated] = useState(false);
   const [saveForbidden, setSaveForbidden] = useState(false);
   const writeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingActor = useRef<InputSource | null>(null);
   // Writes are allowed only against a layout we actually read back.
   const storedLayout = record?.layout ?? null;
   const storedRef = useRef(storedLayout);
@@ -296,6 +298,7 @@ export function usePanelLayout(
       && incoming !== pendingBaseRef.current && at < 0) {
       clearTimeout(writeTimer.current);
       writeTimer.current = null;
+      pendingActor.current = null;
       ownWritesRef.current = [];
     } else if (at >= 0) {
       // Echo seen: older writes are superseded. The newest entry is kept
@@ -313,23 +316,26 @@ export function usePanelLayout(
     if (writeTimer.current) clearTimeout(writeTimer.current);
     else pendingBaseRef.current = canonKey(storedRef.current);
     ownWritesRef.current = [...ownWritesRef.current, canonicalJson(normalized)].slice(-8);
+    pendingActor.current = saveActor(pendingActor.current);
     writeTimer.current = setTimeout(() => {
       writeTimer.current = null;
-      void patchPanelDeviceWithStatus(deviceId, { layout: normalized }).then(result => {
+      const actor = saveActor(pendingActor.current);
+      pendingActor.current = null;
+      const write = patchPanelDeviceWithStatus(deviceId, { layout: normalized }, actorHeaders(actor)).then(result => {
         if (result.ok) {
           setSaveForbidden(false);
           broadcastLayoutChanged();
         } else if (result.status === 404) {
           writableRef.current = false;
           refetch();
-        } else if (result.status === 403 && result.msg === DECK_ACTION_REQUIRES_DESKTOP_MSG) {
-          // The desktop app owns privileged deck actions; snap back to the
-          // stored copy so the refused edit stops re-patching.
-          setSaveForbidden(true);
+        } else if (result.status === 403 && (actor === 'rep' || result.msg === DECK_ACTION_REQUIRES_DESKTOP_MSG)) {
+          // Snap back to the stored copy so a refused edit never rides along with the next save.
+          if (result.msg === DECK_ACTION_REQUIRES_DESKTOP_MSG) setSaveForbidden(true);
           setLayoutState(normalizePanelLayout(
             storedRef.current ?? defaultLayoutForSurface(surface, family), surface, deviceTouch, forcedGrid, displayBound, transposedTile));
         }
       });
+      if (actor === 'rep') holdRepSave(write);
     }, 250);
   }, [deviceId, surface, family, deviceTouch, forcedGrid, displayBound, transposedTile, refetch, canonKey]);
 

@@ -45,6 +45,8 @@ export function WebViewSettings({ widget, surface, desktopEditor, onUpdate }: Wi
             // eslint-disable-next-line i18next/no-literal-string -- URL format hint
             placeholder="https://example.com"
             aria-invalid={invalid}
+            // The service refuses a rep's address change; the customer's next click would otherwise save it unmarked.
+            data-assist-no-rep=""
             onChange={e => setDraft(e.target.value)}
             onBlur={commit}
             onKeyDown={e => { if (e.key === 'Enter') commit(); }}
@@ -66,12 +68,14 @@ export function WebViewSettings({ widget, surface, desktopEditor, onUpdate }: Wi
         checked={resolveInteractive(widget.config?.interactive)}
         onChange={value => onUpdate({ interactive: value })}
       />
-      <SettingsToggle
-        label={t('panel.widget.web-view.settings.media')}
-        description={t('panel.widget.web-view.settings.mediaHint')}
-        checked={resolveAllowMedia(widget.config?.allowMedia)}
-        onChange={value => onUpdate({ allowMedia: value })}
-      />
+      <div data-assist-no-rep="">
+        <SettingsToggle
+          label={t('panel.widget.web-view.settings.media')}
+          description={t('panel.widget.web-view.settings.mediaHint')}
+          checked={resolveAllowMedia(widget.config?.allowMedia)}
+          onChange={value => onUpdate({ allowMedia: value })}
+        />
+      </div>
       <Slider
         label={t('panel.widget.web-view.settings.zoom')}
         value={dragZoom ?? savedZoom}
