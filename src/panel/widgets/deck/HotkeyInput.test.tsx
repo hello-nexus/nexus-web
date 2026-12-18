@@ -1,6 +1,9 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { HotkeyInput } from './HotkeyInput';
+import { HOTKEY_PRESET_CATEGORIES } from './hotkeyPresets';
+import { I18nProvider } from '../../../lib/i18n';
+import en from '../../../locales/en.json';
 
 describe('HotkeyInput capture', () => {
   it('shows the set-hotkey placeholder, then the capture prompt once clicked', () => {
@@ -140,6 +143,58 @@ describe('HotkeyInput preset dropdown', () => {
     fireEvent.click(screen.getByText('panel.settings.deck.hotkeyPreset.copy'));
     expect(onChange).toHaveBeenCalledWith('ctrl+c');
     expect(screen.getByRole('button', { name: 'panel.settings.deck.hotkeyPreset.placeholder' })).toBeInTheDocument();
+  });
+
+  it('picking a function key or numpad preset fills the field with the same token recording that key emits', () => {
+    const onChange = vi.fn();
+    render(<HotkeyInput value="" onChange={onChange} />);
+    openPresets();
+    fireEvent.click(screen.getAllByText('panel.settings.deck.hotkeyPreset.functionKey')[12]);
+    expect(onChange).toHaveBeenLastCalledWith('f13');
+    openPresets();
+    fireEvent.click(screen.getAllByText('panel.settings.deck.hotkeyPreset.numpadKey')[7]);
+    expect(onChange).toHaveBeenLastCalledWith('numpad7');
+
+    const field = screen.getByText('panel.settings.deck.hotkeySet');
+    for (const [code, token] of [['F13', 'f13'], ['Numpad7', 'numpad7']]) {
+      fireEvent.click(field);
+      fireEvent.keyDown(field, { code });
+      expect(onChange).toHaveBeenLastCalledWith(token);
+    }
+  });
+
+  it('labels function key and numpad presets with their interpolated key names', () => {
+    const onChange = vi.fn();
+    render(
+      <I18nProvider initialLanguage="en" initialTranslations={en}>
+        <HotkeyInput value="" onChange={onChange} />
+      </I18nProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Preset actions' }));
+    expect(screen.getByText('Numpad 7')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('F13'));
+    expect(onChange).toHaveBeenLastCalledWith('f13');
+  });
+
+  it('every key preset matches the token its physical key records', () => {
+    const codeFor: Record<string, string> = {
+      numpadadd: 'NumpadAdd', numpadsubtract: 'NumpadSubtract', numpadmultiply: 'NumpadMultiply',
+      numpaddivide: 'NumpadDivide', numpaddecimal: 'NumpadDecimal', numpadequal: 'NumpadEqual',
+      numpadenter: 'NumpadEnter', numlock: 'NumLock', escape: 'Escape', tab: 'Tab', enter: 'Enter',
+      insert: 'Insert', delete: 'Delete', home: 'Home', end: 'End', pageup: 'PageUp', pagedown: 'PageDown',
+      up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight',
+    };
+    const toCode = (token: string) => codeFor[token]
+      ?? (/^f\d+$/.test(token) ? token.toUpperCase() : `Numpad${token.slice(6)}`);
+    const onChange = vi.fn();
+    render(<HotkeyInput value="" onChange={onChange} />);
+    const field = screen.getByText('panel.settings.deck.hotkeySet');
+    const keyCategories = HOTKEY_PRESET_CATEGORIES.filter(c => ['functionKeys', 'numpad', 'otherKeys'].includes(c.key));
+    for (const preset of keyCategories.flatMap(c => c.presets)) {
+      fireEvent.click(field);
+      fireEvent.keyDown(field, { code: toCode(preset.keys) });
+      expect(onChange).toHaveBeenLastCalledWith(preset.keys);
+    }
   });
 
   it('does not select the category header row itself', () => {

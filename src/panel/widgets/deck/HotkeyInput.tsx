@@ -107,9 +107,9 @@ export function HotkeyInput({ value, onChange, disabled = false, display, hidePr
     const opts: SelectOption[] = [];
     HOTKEY_PRESET_CATEGORIES.forEach((category, categoryIndex) => {
       if (categoryIndex > 0) opts.push({ value: `sep-${category.key}`, label: '', divider: true });
-      opts.push({ value: `header-${category.key}`, label: t(category.labelKey), disabled: true });
+      opts.push({ value: `header-${category.key}`, label: t(category.labelKey), header: true });
       category.presets.forEach((preset, presetIndex) => {
-        opts.push({ value: hotkeyPresetId(category.key, presetIndex), label: t(preset.labelKey) });
+        opts.push({ value: hotkeyPresetId(category.key, presetIndex), label: t(preset.labelKey, preset.labelVars) });
       });
     });
     return opts;
