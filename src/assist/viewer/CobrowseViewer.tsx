@@ -31,6 +31,7 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
   const [waiting, setWaiting] = useState(true);
   const [reconnecting, setReconnecting] = useState(false);
   const [tooLarge, setTooLarge] = useState(false);
+  const [fileRefused, setFileRefused] = useState(false);
   // The blob behind the latest download stays valid until the next download or unmount.
   const downloadUrlRef = useRef<string | null>(null);
   const [blockedTip, setBlockedTip] = useState<{ x: number; y: number } | null>(null);
@@ -66,6 +67,7 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
         a.click();
         a.remove();
       },
+      onFileRefused: () => setFileRefused(true),
       onReconnecting: setReconnecting,
       onTooLarge: setTooLarge,
     });
@@ -111,6 +113,7 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const controller = controllerRef.current;
     const point = pointOf(e);
+    setFileRefused(false);
     overlayRef.current?.focus({ preventScroll: true });
     if (!controller || !point) return;
     if (e.altKey) {
@@ -218,6 +221,11 @@ export function CobrowseViewer({ transport, onEnd, ending = false }: CobrowseVie
         {waiting && !reconnecting && (
           <p className={styles.status} role="status">
             {tooLarge ? t('assist.viewer.tooLarge') : t('assist.viewer.waiting')}
+          </p>
+        )}
+        {fileRefused && (
+          <p className={`${styles.tip} ${styles.notice}`} role="alert">
+            {t('assist.viewer.fileRefused')}
           </p>
         )}
         {blockedTip && (

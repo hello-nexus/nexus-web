@@ -40,6 +40,7 @@ vi.mock('./useDeckInstance', () => ({
       error: false,
       retry: vi.fn(),
       setMode: vi.fn(),
+      setShowPageNumbers: vi.fn(),
       activate: vi.fn(),
       createPreset: vi.fn(),
       renamePreset: vi.fn(),

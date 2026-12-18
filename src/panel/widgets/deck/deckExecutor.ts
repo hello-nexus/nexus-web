@@ -1,7 +1,7 @@
 import { fetchService, postService } from '../../../api/service';
 import { startAnimate, startScreenMirror, setGlobalBrightness, fetchGlobalBrightness, activateLayoutPreset, fetchLightingDevices, setLightingDevicePower } from '../../../api/lighting';
 import { applyProfile, activateCoolingPreset } from '../../../api/cooling';
-import { activatePanelPreset } from '../../../api/panel';
+import { activatePanelPreset, switchPanelPage } from '../../../api/panel';
 import { mediaIdle, playCurrentOrFirstMedia } from '../../../api/mediaLibrary';
 import { controlMedia } from '../../../hooks/useMedia';
 import type { MediaSession } from '../../../hooks/useMedia';
@@ -28,6 +28,16 @@ interface DisplayInfo { id: string; brightness?: number; }
 export const PRIVILEGED_DECK_ACTION_TYPES: ReadonlySet<DeckActionType> = new Set([
   'openFile', 'openFolder', 'hotkey', 'hotkeySwitch', 'text', 'playAudio',
 ]);
+
+/** `action` with every "Panel page" step that names no panel aimed at `deviceId`. */
+export function withOwnPanel(action: DeckAction, deviceId: string): DeckAction {
+  if (action.type === 'panelPage') return action.deviceId ? action : { ...action, deviceId };
+  if (action.type === 'sequence') {
+    return { ...action, steps: action.steps.map(step => ({ ...step, action: withOwnPanel(step.action, deviceId) })) };
+  }
+  if (action.type === 'toggle') return { ...action, on: withOwnPanel(action.on, deviceId), off: withOwnPanel(action.off, deviceId) };
+  return action;
+}
 
 /** True when `action` is, or contains, a launchApp with a direct-shaped id. */
 export function hasDirectLaunchApp(action: DeckAction): boolean {
@@ -171,6 +181,9 @@ export async function executeDeckAction(action: DeckAction, location?: DeckDispa
       // Page navigation is client-local widget state (DeckWidget.onCell), not a
       // REST call; a physical deck's page nav is service-side. No-op here so a
       // 'page' step buried in a sequence/toggle branch never REST-errors.
+      return;
+    case 'panelPage':
+      if (action.deviceId) await switchPanelPage(action.deviceId, action.op, action.pageId);
       return;
     case 'deckBrightness':
     case 'deckSleep':

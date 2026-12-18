@@ -8,6 +8,7 @@ import { probeX25519Support } from '../crypto';
 import { isSecret6 } from '../shared/encoding';
 import {
   CLAIM_REQUEST_TYPE,
+  FRAME_HEIGHT_TYPE,
   FRAME_STATE_TYPE,
   formatCustomerCode,
   isTrustedMessage,
@@ -15,6 +16,7 @@ import {
   resolveRepOrigin,
   splitCustomerCode,
   type ClaimRequestMessage,
+  type FrameHeightMessage,
   type FrameState,
   type FrameStateMessage,
 } from '../shared/embedProtocol';
@@ -87,6 +89,7 @@ export function ConsoleApp({
   const sessionRef = useRef<SupportSession | null>(null);
   const serviceVersionRef = useRef('');
   const endingSessionRef = useRef(false);
+  const mainRef = useRef<HTMLElement | null>(null);
   const cancelledRef = useRef(false);
   // The secret digits live only here, in console-origin memory, until the handshake consumes them.
   const pendingSecretRef = useRef('');
@@ -171,7 +174,7 @@ export function ConsoleApp({
   }, [disposeConsoleKey]);
 
   const postToParent = useCallback(
-    (message: ClaimRequestMessage | FrameStateMessage) => {
+    (message: ClaimRequestMessage | FrameStateMessage | FrameHeightMessage) => {
       if (!parentWindow || !repOrigin) return;
       parentWindow.postMessage(message, repOrigin);
     },
@@ -309,8 +312,23 @@ export function ConsoleApp({
 
   useEffect(() => {
     if (!parentWindow) return;
+    // Both carry the app background; the rep page's card shows through only when neither paints.
+    document.documentElement.style.background = 'transparent';
     document.body.style.background = 'transparent';
   }, [parentWindow]);
+
+  // The rep page gives the frame this height until the live view takes the whole window.
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main) return undefined;
+    const observer = new ResizeObserver(() => {
+      const height = Math.ceil(main.getBoundingClientRect().height);
+      // Zero while the live view hides the forms.
+      if (height > 0) postToParent({ type: FRAME_HEIGHT_TYPE, height });
+    });
+    observer.observe(main);
+    return () => observer.disconnect();
+  }, [postToParent]);
 
   const handleEndSession = useCallback(async () => {
     if (!handoff) return;
@@ -349,7 +367,7 @@ export function ConsoleApp({
       {activeTransport && (
         <CobrowseViewer transport={activeTransport} onEnd={() => void handleEndSession()} ending={submittingCode} />
       )}
-      <main className={parentWindow ? styles.shellEmbedded : styles.shell} hidden={activeTransport !== null}>
+      <main ref={mainRef} className={parentWindow ? styles.shellEmbedded : styles.shell} hidden={activeTransport !== null}>
         {error && (
           <Notice tone="critical" role="alert">
             {error}

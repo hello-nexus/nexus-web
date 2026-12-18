@@ -104,6 +104,19 @@ describe('server.js console origin', () => {
     expect((await httpGet(port, 'assist-console.hellonexus.com', '/assets/devices/y70.svg')).status).toBe(404);
   });
 
+  it.each([
+    '/%73rc/assist/rep/index.html', '/src/%61ssist/console/index.html', '/src%2Fassist%2Frep%2Findex.html',
+    '//src/assist/rep/index.html', '/src//assist/rep/index.html', '/x/../src/assist/rep/index.html',
+    '/%2e/src/assist/rep/index.html', '/x/%2e%2e/src/assist/console/index.html', '/SRC/Assist/rep/index.html',
+    '/%73rc/assist', '/%73rc/assist/rep/',
+  ])('answers 404 for the spelling %s on every ordinary host', async (path) => {
+    for (const host of ['my.hellonexus.com', 'hellonexus.com', 'localhost']) {
+      const res = await httpGet(port, host, path);
+      expect(res.status, host).toBe(404);
+      expect(res.body).not.toMatch(/<html>(?:rep|console)/);
+    }
+  });
+
   it('keeps built assist sources unreachable on ordinary hosts', async () => {
     expect((await httpGet(port, 'hellonexus.com', '/src/assist/console/index.html')).status).toBe(404);
   });

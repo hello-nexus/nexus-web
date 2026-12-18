@@ -60,6 +60,7 @@ vi.mock('../../../hooks/useSensors', async (importOriginal) => {
 
 import { ActionEditor, DeckKeyInspector, defaultActionFor, defaultNexusAction, pickerKindIcon } from './DeckKeyInspector';
 import { ANIMATE_EFFECTS } from '../../../types/lighting';
+import { PanelPagesProvider } from '../../engine/PanelPagesContext';
 
 describe('defaultNexusAction - every op is armed the moment it is picked', () => {
   // The executor's nexus branches all guard on their own field, so an op whose
@@ -1659,5 +1660,56 @@ describe('DeckKeyInspector - goto key on a re-chunked deck (NEX-629)', () => {
     const options = screen.getAllByRole('option');
     expect(options).toHaveLength(2);
     expect(options[1]).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+describe('Panel page target on a physical Stream Deck', () => {
+  const pages = (...ids: string[]) => ({ layoutSchemaVersion: 2, surface: 'y70', pages: ids.map(id => ({ id, widgets: [] })) });
+  const panels = [
+    { id: 'one-page', displayName: 'One page', capabilities: { surface: 'y70' }, layout: pages('a') },
+    { id: 'mouse-monitor', displayName: 'Mouse monitor', displayId: 'd1', capabilities: { surface: 'monitor' }, layout: pages('b', 'c') },
+    { id: 'curated-monitor', displayName: 'Curated monitor', displayId: 'd2', capabilities: { surface: 'monitor', family: 'horizon' }, layout: pages('d', 'e') },
+    { id: 'touch-monitor', displayName: 'Touch monitor', displayId: 'd3', capabilities: { surface: 'monitor', touch: true }, layout: pages('f', 'g') },
+  ];
+  const mountWith = (action: DeckAction) => {
+    vi.mocked(fetchService).mockImplementation((path: string) => Promise.resolve(path === '/panel/devices' ? { devices: panels } : null) as never);
+    const onChange = vi.fn();
+    render(<ActionEditor action={action} onChange={onChange} showType={false} allowed={[]} />);
+    return onChange;
+  };
+  afterEach(() => { vi.mocked(fetchService).mockResolvedValue(null); });
+
+  it('seeds a fresh key with the first panel that shows several pages, promoted monitors included', async () => {
+    const onChange = mountWith({ type: 'panelPage', op: 'goto' });
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ type: 'panelPage', op: 'goto', deviceId: 'curated-monitor', pageId: 'd' }));
+  });
+
+  it.each([
+    { type: 'panelPage', op: 'goto', pageId: 'page-3' },
+    { type: 'panelPage', op: 'next' },
+  ] as DeckAction[])('viewing a key set up on a panel leaves it as it is (%o)', async action => {
+    const onChange = mountWith(action);
+    await waitFor(() => expect(fetchService).toHaveBeenCalledWith('/panel/devices'));
+    await act(async () => { await Promise.resolve(); });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps the target panel when the key is edited on that panel', () => {
+    const onChange = vi.fn();
+    const value = {
+      deviceId: 'touch-monitor', pages: [{ id: 'f', label: 'First', widgets: [] }, { id: 'g', label: 'Second', widgets: [] }], activePageId: 'f',
+      goToPageId: vi.fn(), stepPage: vi.fn(), setPageIcon: vi.fn(), reorderPages: vi.fn(),
+    };
+    render(
+      <PanelPagesProvider value={value}>
+        <ActionEditor action={{ type: 'panelPage', op: 'goto', deviceId: 'touch-monitor', pageId: 'f' }} onChange={onChange} showType={false} allowed={[]} />
+      </PanelPagesProvider>,
+    );
+    fireEvent.click(screen.getByLabelText('panel.settings.deck.targetPage'));
+    fireEvent.click(screen.getByRole('option', { name: 'Second' }));
+    expect(onChange).toHaveBeenLastCalledWith({ type: 'panelPage', op: 'goto', deviceId: 'touch-monitor', pageId: 'g' });
+    fireEvent.click(screen.getByLabelText('panel.settings.deck.panelPage.op'));
+    fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.panelPage.next' }));
+    expect(onChange).toHaveBeenLastCalledWith({ type: 'panelPage', op: 'next', deviceId: 'touch-monitor' });
   });
 });

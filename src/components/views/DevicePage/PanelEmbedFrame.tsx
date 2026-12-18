@@ -19,6 +19,7 @@ import {
 import { panelPreviewCornerRadius, type ChromeGrid, type PanelLayout, type PanelSurface, type PanelWidget } from '../../../panel/types';
 import { simulatedPanelCssViewport } from '../../../panel/embed/simulatedPanelViewport';
 import { playlistTypeOfWidgetId, playlistWidget } from '../../../panel/engine/widgetPlaylist';
+import { findWidgetById } from '../../../panel/engine/panelLayoutHelpers';
 import { useTranslation } from '../../../lib/i18n';
 import { rasterizeToBlob } from './rasterizeToBlob';
 import styles from './PanelEmbedFrame.module.scss';
@@ -211,14 +212,6 @@ function unpadVideosForCapture(doc: Document): () => void {
   return () => undo.forEach(fn => fn());
 }
 
-function findWidget(layout: PanelLayout, id: string): PanelWidget | undefined {
-  for (const page of layout.pages) {
-    const w = page.widgets.find(w => w.id === id);
-    if (w) return w;
-  }
-  return undefined;
-}
-
 export function PanelEmbedFrame({
   surface,
   captureRef,
@@ -361,7 +354,7 @@ export function PanelEmbedFrame({
         case 'simulator/widget-clicked': {
           // A playlist stand-in is not in the layout; its type is enough for the editor.
           const playlistType = playlistTypeOfWidgetId(data.widgetId);
-          const widget = findWidget(layout, data.widgetId)
+          const widget = findWidgetById(layout, data.widgetId)
             ?? (playlistType ? playlistWidget(layout, playlistType, surface, '', transposedTile) : undefined);
           if (widget) onWidgetClicked(widget);
           break;
