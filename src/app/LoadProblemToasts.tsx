@@ -22,6 +22,11 @@ export function LoadProblemToasts() {
   const translated = t(TITLE_KEY) !== TITLE_KEY;
 
   const describe = useCallback((problem: LoadProblem) => {
+    if (problem.restored && problem.keptPath) {
+      return problem.appId
+        ? { title: t('loadProblems.appRestoredTitle', { app: problem.appName || problem.appId }), body: t('loadProblems.appRestored', { path: problem.keptPath }) }
+        : { title: t('loadProblems.restoredTitle'), body: t('loadProblems.restored', { file: problem.file, path: problem.keptPath }) };
+    }
     if (problem.appId) {
       const app = problem.appName || problem.appId;
       return problem.keptPath

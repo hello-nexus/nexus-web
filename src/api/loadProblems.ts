@@ -18,6 +18,8 @@ export interface LoadProblem {
   appId?: string | null;
   /** The installed app's manifest name, null when the app is not installed. */
   appName?: string | null;
+  /** Set when the file did not read and its last good copy was put back, so nothing started over; absent from older services. */
+  restored?: boolean;
 }
 
 export interface LoadProblemsResponse {

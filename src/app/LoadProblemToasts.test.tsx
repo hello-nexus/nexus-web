@@ -68,6 +68,27 @@ describe('LoadProblemToasts', () => {
     state.translated = true;
   });
 
+  it('says a damaged file went back to its last good copy, naming where the damaged one is kept', async () => {
+    getLoadProblems.mockResolvedValue({ error: false, msg: 'Ok', problems: [
+      { id: 'r1', file: 'profiles.json', sections: [], keptPath: '/data/profiles.json.corrupt-1', at: 1, restored: true },
+    ] });
+    renderWithMultiplex();
+
+    expect(await screen.findByText('t:loadProblems.restoredTitle')).toBeTruthy();
+    expect(screen.getByText('t:loadProblems.restored file=profiles.json path=/data/profiles.json.corrupt-1')).toBeTruthy();
+  });
+
+  it('says an app went back to its last good save rather than starting over', async () => {
+    getLoadProblems.mockResolvedValue({ error: false, msg: 'Ok', problems: [
+      { id: 'r2', file: 'save.json', sections: [], keptPath: '/data/.kept/save.json.corrupt-1', at: 1, appId: 'com.test.app', appName: 'Aquarium', restored: true },
+    ] });
+    renderWithMultiplex();
+
+    expect(await screen.findByText('t:loadProblems.appRestoredTitle app=Aquarium')).toBeTruthy();
+    expect(screen.getByText('t:loadProblems.appRestored path=/data/.kept/save.json.corrupt-1')).toBeTruthy();
+    expect(screen.queryByText(/appTitle/)).toBeNull();
+  });
+
   it('names the file, the reset sections and where the original is kept, then dismisses the problem', async () => {
     getLoadProblems.mockResolvedValue({ error: false, msg: 'Ok', problems: [sectionsProblem] });
     renderWithMultiplex();
