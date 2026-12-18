@@ -1520,7 +1520,13 @@ describe('Group 3: Resumption Failures, Stale Async Guards (H1) & Bounded Pre-Pe
     }
 
     // 1b. The relay's other 4403 reasons: a revoked session, and a refusal such as a restarted relay that lost the session.
-    for (const [closeReason, endReason] of [['revoked', 'relay_revoked'], ['session not active', 'relay_refused']]) {
+    for (const [closeReason, endReason] of [
+      ['revoked', 'relay_revoked'],
+      ['session not active', 'relay_refused'],
+      ['lease expired, revoked, or quota exceeded', 'relay_lease_expired_or_revoked'],
+      ['renewal lease already expired', 'relay_lease_expired_or_revoked'],
+      ['session expired', 'relay_lease_expired_or_revoked'],
+    ]) {
       const fixture = await createFixture();
       const session = new SupportSession(fixture.handoff, {
         webSocketFactory: (u, p) => {

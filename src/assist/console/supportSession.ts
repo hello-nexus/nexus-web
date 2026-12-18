@@ -183,10 +183,17 @@ function toActiveEpochSecrets(derived: EpochSessionKeys): ActiveEpochSecrets {
   };
 }
 
+const RELAY_LEASE_END_REASONS = new Set([
+  'lease expired',
+  'lease expired, revoked, or quota exceeded',
+  'renewal lease already expired',
+  'session expired',
+]);
+
 /** The relay closes with 4403 for a revoked session, an expired lease, and any other refusal, such as a restarted relay that lost the session. */
 export function relayForbiddenEndReason(closeReason: string): string {
   if (closeReason === 'revoked' || closeReason === 'session revoked') return 'relay_revoked';
-  if (closeReason === 'lease expired') return 'relay_lease_expired_or_revoked';
+  if (RELAY_LEASE_END_REASONS.has(closeReason)) return 'relay_lease_expired_or_revoked';
   return 'relay_refused';
 }
 
