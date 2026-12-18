@@ -28,6 +28,8 @@ import {
   useSupportAssistContext,
 } from '../supportAssistContext';
 import {
+  ASSIST_NOT_OFFERED_ERROR,
+  ASSIST_TRY_LATER_ERROR,
   ASSIST_UNAVAILABLE_ERROR,
   approveSupportAssistApp,
   cancelSupportAssistOffer,
@@ -102,6 +104,14 @@ function exportKindLabel(kind: string, t: Translate): string {
   if (kind === 'support_bundle') return t('assist.host.export.supportBundle');
   if (kind === 'diagnostics_report') return t('assist.host.export.diagnosticsReport');
   return t('assist.host.export.generic');
+}
+
+/** The service's other offer errors are untranslated developer text, so they read as the generic failure. */
+function offerErrorText(error: string | undefined, t: Translate): string {
+  if (error === ASSIST_UNAVAILABLE_ERROR) return t('assist.error.unavailable');
+  if (error === ASSIST_TRY_LATER_ERROR) return t('assist.host.error.tryLater');
+  if (error === ASSIST_NOT_OFFERED_ERROR) return t('assist.host.error.notOffered');
+  return t('assist.host.error.offerFailed');
 }
 
 type TrustedEventVerifier = (e: ReactMouseEvent<HTMLElement>) => boolean;
@@ -283,9 +293,7 @@ export function SupportAssistHost(p: HostProps) {
 
       const offer = await startSupportAssistOffer(appId);
       if (!offer.ok || !offer.displayCode) {
-        setError(offer.error === ASSIST_UNAVAILABLE_ERROR
-          ? t('assist.error.unavailable')
-          : offer.error ?? t('assist.host.error.offerFailed'));
+        setError(offerErrorText(offer.error, t));
         return;
       }
 

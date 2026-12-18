@@ -755,6 +755,37 @@ describe('ui-support-assist contract and host renderer', () => {
     r3.unmount();
   });
 
+  it('shows plain words for refused offers, never the raw error code or the app id', async () => {
+    vi.useFakeTimers();
+    const cases: Array<[string, string]> = [
+      ['assist_try_later', 'Could not create a new code right now. Try again in a few minutes.'],
+      ['assist_not_offered', 'Remote Assist is not offered for this PC right now.'],
+      ['offer_failed', 'Could not generate a support code.'],
+      [`App '${APP_ID}' does not offer Remote Assist.`, 'Could not generate a support code.'],
+    ];
+    for (const [error, text] of cases) {
+      authFetchSpy.mockImplementation(async (path, opts) => {
+        if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
+          return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: true, availability: 'available', brandName: 'iBUYPOWER' }), status: 200 };
+        }
+        if (path === '/assist/status') {
+          return { response: jsonResponse({ state: 'off', offerRemainingSeconds: 0, elapsedSeconds: 0, remainingSessionSeconds: 0, mode: 'view_only', canExtend: false, extended: false }), status: 200 };
+        }
+        if (path === '/assist/offers' && opts?.method === 'POST') {
+          return { response: jsonResponse({ ok: false, error }, 403), status: 403 };
+        }
+        return { response: jsonResponse({ sessions: [] }), status: 200 };
+      });
+      const r = renderHost();
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      await clickCodeButton();
+      expect(screen.getByText(text)).toBeTruthy();
+      expect(document.body.textContent).not.toContain(error);
+      expect(document.body.textContent).not.toContain(APP_ID);
+      r.unmount();
+    }
+  });
+
   it('RemoteTree round-trip wires coarse statechange, strips forged props, blocks ui-layer ancestors, and does not mint gestures', async () => {
     vi.useFakeTimers();
     const receivedEvents: unknown[] = [];
