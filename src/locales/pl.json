@@ -187,6 +187,7 @@
   "assist.console.ended.declined": "Klient odrzucił połączenie.",
   "assist.console.ended.expired": "Czas sesji upłynął.",
   "assist.console.ended.generic": "Sesja zakończyła się.",
+  "assist.console.ended.superseded": "Ta sesja zakończyła się, ponieważ przejęto inny kod.",
   "assist.console.error.handshake": "Nie udało się zweryfikować bezpiecznego połączenia. Sprawdź tajne cyfry i spróbuj ponownie.",
   "assist.console.errorGeneric": "Uruchomienie konsoli nie powiodło się.",
   "assist.console.handoffReady": "Sesja zweryfikowana i gotowa do przekazania bezpiecznego tunelu.",

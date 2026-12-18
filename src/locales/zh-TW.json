@@ -187,6 +187,7 @@
   "assist.console.ended.declined": "客戶拒絕了連線。",
   "assist.console.ended.expired": "工作階段時間已用完。",
   "assist.console.ended.generic": "工作階段已結束。",
+  "assist.console.ended.superseded": "由於你認領了另一個代碼，此工作階段已結束。",
   "assist.console.error.handshake": "無法驗證安全連線。請檢查安全數字後再試一次。",
   "assist.console.errorGeneric": "主控台初始化失敗。",
   "assist.console.handoffReady": "工作階段已驗證，準備移交至安全通道。",

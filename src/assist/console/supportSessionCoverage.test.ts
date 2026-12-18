@@ -1519,9 +1519,13 @@ describe('Group 3: Resumption Failures, Stale Async Guards (H1) & Bounded Pre-Pe
       expect(fixture.sockets.length).toBe(countBefore);
     }
 
-    // 1b. The relay's other 4403 reasons: a revoked session, and a refusal such as a restarted relay that lost the session.
+    // 1b. The relay's other 4403 reasons: a revoke by category, and a refusal such as a restarted relay that lost the session.
     for (const [closeReason, endReason] of [
-      ['revoked', 'relay_revoked'],
+      ['revoked: removed', 'relay_revoked'],
+      ['revoked: superseded', 'relay_superseded'],
+      ['revoked: ended', 'relay_ended'],
+      ['revoked', 'relay_ended'],
+      ['session revoked', 'relay_ended'],
       ['session not active', 'relay_refused'],
       ['lease expired, revoked, or quota exceeded', 'relay_lease_expired_or_revoked'],
       ['renewal lease already expired', 'relay_lease_expired_or_revoked'],

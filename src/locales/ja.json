@@ -187,6 +187,7 @@
   "assist.console.ended.declined": "お客様が接続を拒否しました。",
   "assist.console.ended.expired": "セッションの時間が終了しました。",
   "assist.console.ended.generic": "セッションが終了しました。",
+  "assist.console.ended.superseded": "別のコードを引き受けたため、このセッションは終了しました。",
   "assist.console.error.handshake": "安全な接続を検証できませんでした。シークレットコードを確認して、もう一度お試しください。",
   "assist.console.errorGeneric": "コンソールの初期化に失敗しました。",
   "assist.console.handoffReady": "セッションが検証され、安全なトンネル引き継ぎの準備が整いました。",

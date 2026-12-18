@@ -187,6 +187,7 @@
   "assist.console.ended.declined": "客户拒绝了连接。",
   "assist.console.ended.expired": "会话时间已用完。",
   "assist.console.ended.generic": "会话已结束。",
+  "assist.console.ended.superseded": "由于你认领了另一个代码，此会话已结束。",
   "assist.console.error.handshake": "无法验证安全连接。请检查安全数字后重试。",
   "assist.console.errorGeneric": "控制台初始化失败。",
   "assist.console.handoffReady": "会话已验证，准备移交至安全隧道。",

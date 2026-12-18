@@ -187,6 +187,7 @@
   "assist.console.ended.declined": "Der Kunde hat die Verbindung abgelehnt.",
   "assist.console.ended.expired": "Die Sitzungszeit ist abgelaufen.",
   "assist.console.ended.generic": "Die Sitzung wurde beendet.",
+  "assist.console.ended.superseded": "Diese Sitzung wurde beendet, weil Sie einen anderen Code übernommen haben.",
   "assist.console.error.handshake": "Die sichere Verbindung konnte nicht verifiziert werden. Prüfen Sie die geheimen Ziffern und versuchen Sie es erneut.",
   "assist.console.errorGeneric": "Konsolenstart fehlgeschlagen.",
   "assist.console.handoffReady": "Sitzung verifiziert und bereit für die Übergabe an den sicheren Tunnel.",

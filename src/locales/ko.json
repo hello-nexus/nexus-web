@@ -187,6 +187,7 @@
   "assist.console.ended.declined": "고객이 연결을 거부했습니다.",
   "assist.console.ended.expired": "세션 시간이 만료되었습니다.",
   "assist.console.ended.generic": "세션이 종료되었습니다.",
+  "assist.console.ended.superseded": "다른 코드를 받았기 때문에 이 세션이 종료되었습니다.",
   "assist.console.error.handshake": "보안 연결을 확인할 수 없습니다. 비밀 숫자를 확인한 후 다시 시도하세요.",
   "assist.console.errorGeneric": "콘솔 초기화에 실패했습니다.",
   "assist.console.handoffReady": "세션이 검증되었으며 보안 터널 인계 준비가 완료되었습니다.",

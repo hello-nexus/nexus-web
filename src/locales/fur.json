@@ -187,6 +187,7 @@
   "assist.console.ended.declined": "Il client al à refudât la conession.",
   "assist.console.ended.expired": "Il timp de session al è finît.",
   "assist.console.ended.generic": "La session e je finide.",
+  "assist.console.ended.superseded": "Cheste session e je finide parcè che tu âs cjapât un altri codiç.",
   "assist.console.error.handshake": "No si à podût verificâ la conession sigure. Controle lis cifris segretis e prove di gnûf.",
   "assist.console.errorGeneric": "Inviament de console falit.",
   "assist.console.handoffReady": "Session verificade e pronte pe consegne al tunel sigûr.",

@@ -187,6 +187,7 @@
   "assist.console.ended.declined": "Zákazník připojení odmítl.",
   "assist.console.ended.expired": "Čas relace vypršel.",
   "assist.console.ended.generic": "Relace skončila.",
+  "assist.console.ended.superseded": "Tato relace skončila, protože jste převzali jiný kód.",
   "assist.console.error.handshake": "Zabezpečené spojení se nepodařilo ověřit. Zkontrolujte tajné číslice a zkuste to znovu.",
   "assist.console.errorGeneric": "Spuštění konzole selhalo.",
   "assist.console.handoffReady": "Relace je ověřena a připravena k předání zabezpečeného tunelu.",

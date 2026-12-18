@@ -187,6 +187,7 @@
   "assist.console.ended.declined": "The customer declined the connection.",
   "assist.console.ended.expired": "The session time ran out.",
   "assist.console.ended.generic": "The session ended.",
+  "assist.console.ended.superseded": "This session ended because you claimed another code.",
   "assist.console.error.handshake": "The secure connection could not be verified. Check the secret digits and try again.",
   "assist.console.errorGeneric": "Console bootstrap failed.",
   "assist.console.handoffReady": "Session verified and ready for secure tunnel handoff.",

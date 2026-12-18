@@ -187,6 +187,7 @@
   "assist.console.ended.declined": "Le client a refusé la connexion.",
   "assist.console.ended.expired": "La durée de la session est écoulée.",
   "assist.console.ended.generic": "La session est terminée.",
+  "assist.console.ended.superseded": "Cette session est terminée, car vous avez pris en charge un autre code.",
   "assist.console.error.handshake": "La connexion sécurisée n'a pas pu être vérifiée. Vérifiez les chiffres secrets et réessayez.",
   "assist.console.errorGeneric": "Le démarrage de la console a échoué.",
   "assist.console.handoffReady": "Session vérifiée et prête pour le transfert vers le tunnel sécurisé.",

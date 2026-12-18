@@ -187,6 +187,7 @@
   "assist.console.ended.declined": "El cliente rechazó la conexión.",
   "assist.console.ended.expired": "Se agotó el tiempo de la sesión.",
   "assist.console.ended.generic": "La sesión ha finalizado.",
+  "assist.console.ended.superseded": "Esta sesión ha finalizado porque ha reclamado otro código.",
   "assist.console.error.handshake": "No se pudo verificar la conexión segura. Compruebe los dígitos secretos e inténtelo de nuevo.",
   "assist.console.errorGeneric": "Falló el inicio de la consola.",
   "assist.console.handoffReady": "Sesión verificada y lista para el traspaso al túnel seguro.",

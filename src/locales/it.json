@@ -187,6 +187,7 @@
   "assist.console.ended.declined": "Il cliente ha rifiutato la connessione.",
   "assist.console.ended.expired": "Il tempo della sessione è scaduto.",
   "assist.console.ended.generic": "La sessione è terminata.",
+  "assist.console.ended.superseded": "Questa sessione è terminata perché hai preso in carico un altro codice.",
   "assist.console.error.handshake": "Non è stato possibile verificare la connessione sicura. Controlla le cifre segrete e riprova.",
   "assist.console.errorGeneric": "Avvio della console non riuscito.",
   "assist.console.handoffReady": "Sessione verificata e pronta per il passaggio al tunnel sicuro.",

@@ -187,6 +187,7 @@
   "assist.console.ended.declined": "De klant heeft de verbinding geweigerd.",
   "assist.console.ended.expired": "De sessietijd is verstreken.",
   "assist.console.ended.generic": "De sessie is beëindigd.",
+  "assist.console.ended.superseded": "Deze sessie is beëindigd omdat u een andere code hebt geclaimd.",
   "assist.console.error.handshake": "De beveiligde verbinding kon niet worden geverifieerd. Controleer de geheime cijfers en probeer het opnieuw.",
   "assist.console.errorGeneric": "Opstarten van console mislukt.",
   "assist.console.handoffReady": "Sessie geverifieerd en gereed voor overdracht naar beveiligde tunnel.",

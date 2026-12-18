@@ -187,6 +187,7 @@
   "assist.console.ended.declined": "Müşteri bağlantıyı reddetti.",
   "assist.console.ended.expired": "Oturum süresi doldu.",
   "assist.console.ended.generic": "Oturum sona erdi.",
+  "assist.console.ended.superseded": "Başka bir kod aldığınız için bu oturum sona erdi.",
   "assist.console.error.handshake": "Güvenli bağlantı doğrulanamadı. Gizli haneleri kontrol edip tekrar deneyin.",
   "assist.console.errorGeneric": "Konsol başlatılamadı.",
   "assist.console.handoffReady": "Oturum doğrulandı ve güvenli tünel devrine hazır.",

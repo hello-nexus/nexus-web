@@ -187,6 +187,7 @@
   "assist.console.ended.declined": "Клиент отклонил подключение.",
   "assist.console.ended.expired": "Время сеанса истекло.",
   "assist.console.ended.generic": "Сеанс завершён.",
+  "assist.console.ended.superseded": "Этот сеанс завершён, так как вы приняли другой код.",
   "assist.console.error.handshake": "Не удалось проверить защищённое соединение. Проверьте секретные цифры и повторите попытку.",
   "assist.console.errorGeneric": "Ошибка инициализации консоли.",
   "assist.console.handoffReady": "Сеанс проверен и готов к передаче в защищенный туннель.",
