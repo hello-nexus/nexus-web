@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, waitFor } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { I18nProvider } from '../../../lib/i18n';
 import { PairRemoteContent } from './PairRemoteContent';
 
@@ -78,7 +78,25 @@ describe('PairRemoteContent pairing disarm', () => {
 
     view.rerender(content(false));
     await waitFor(() => expect(fetchBroadcast).toHaveBeenCalledTimes(2));
-    await Promise.resolve();
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
     expect(disarm).not.toHaveBeenCalled();
+  });
+
+  it('keeps pairing armed when the dialog reopens before the close finishes', async () => {
+    let resolveBroadcast: (value: unknown) => void = () => {};
+    fetchBroadcast
+      .mockResolvedValueOnce({ mode: 'always', untilUnixSeconds: 0 })
+      .mockImplementationOnce(() => new Promise(resolve => { resolveBroadcast = resolve; }))
+      .mockResolvedValue({ mode: 'always', untilUnixSeconds: 0 });
+    const view = render(content(true));
+
+    view.rerender(content(false));
+    view.rerender(content(true));
+    resolveBroadcast({ mode: 'always', untilUnixSeconds: 0 });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(disarm).not.toHaveBeenCalled();
+
+    view.unmount();
+    await waitFor(() => expect(disarm).toHaveBeenCalledTimes(1));
   });
 });

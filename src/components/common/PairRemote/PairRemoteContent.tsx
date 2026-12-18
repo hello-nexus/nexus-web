@@ -43,6 +43,9 @@ import { formatDateTime as formatDateTimeIn, hour12OptionFor, type DateFormat, t
 import appStyles from '../../../App.module.scss';
 import local from './PairRemoteContent.module.scss';
 
+// Pairing surfaces open in this window; a closing one disarms only when none remains.
+let openPairSurfaces = 0;
+
 type TranslateFn = (key: string, params?: Record<string, string | number>) => string;
 
 export function formatConnectedDevices(count: number, t: TranslateFn) {
@@ -419,11 +422,15 @@ export function PairRemoteContent({
     }
   });
 
-  // Showing the QR or code arms Wi-Fi pairing for a while; closing ends it, unless a timed broadcast the user chose keeps it open.
+  // Showing the QR or code arms Wi-Fi pairing for a while; closing ends it, unless a timed broadcast the user chose
+  // or a surface (re)opened before the disarm resolved still needs it.
   useEffect(() => {
     if (!active) return;
+    openPairSurfaces += 1;
     return () => {
+      openPairSurfaces -= 1;
       void fetchPanelPairBroadcast().then(current => {
+        if (openPairSurfaces > 0) return;
         if (current?.mode === 'until' && current.untilUnixSeconds * 1000 > Date.now()) return;
         return disarmPanelPhonePairing();
       });
