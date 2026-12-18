@@ -44,15 +44,17 @@ export function useLyricsEnabled(): boolean {
   return useSyncExternalStore(subscribe, () => enabledState === true, () => false);
 }
 
-// Widgets refetch only after the service stored the choice, so their request never reads the old one.
+// Widgets refetch after every stored toggle, never before, so a request never reads the old choice.
+// Once the newest toggle settles, the switch re-reads the service: quick toggles can land in any order.
 let toggleSeq = 0;
 export async function setLyricsEnabled(enabled: boolean): Promise<void> {
   const seq = ++toggleSeq;
   emit(enabled, false);
   const res = await postService<{ enabled?: boolean }>('/api/media/lyrics-settings', { enabled }).catch(() => null);
+  if (res) emit(enabledState === true, true);
   if (seq !== toggleSeq) return;
-  if (res) emit(enabled, true);
-  else emit(!enabled, false);
+  if (!res) emit(!enabled, false);
+  loadEnabled();
 }
 
 /** Test seam: forget the mirrored setting. */
@@ -63,6 +65,8 @@ export function resetLyricsEnabledForTests() {
 }
 
 const DURATION_GRACE_MS = 1_500;
+// Matches the service's duration tolerance for an LRCLIB match.
+const LENGTH_SLACK_S = 2;
 
 function isLyrics(value: unknown): value is MediaLyrics {
   if (!value || typeof value !== 'object') return false;
@@ -71,7 +75,7 @@ function isLyrics(value: unknown): value is MediaLyrics {
 }
 
 /**
- * Lyrics for the active track, fetched once per track; null while loading, on
+ * Lyrics for the active track, fetched once per song and length; null while loading, on
  * a miss, offline, against an older service, or while the opt-in is off (the
  * service answers 404 without contacting the lyrics source).
  */
@@ -80,7 +84,16 @@ export function useMediaLyrics(active: boolean, sourceKey: string, title: string
   const songKey = active && sourceKey && title ? `${sourceKey}\u001f${title}\u001f${artist}` : '';
   // The service matches on the length, and players often report it a beat after
   // the title: an unknown length waits out a grace period before asking without one.
-  const seconds = Math.round(durationMs / 1000);
+  // A length within the match tolerance of the one already asked for, or a drop
+  // back to 0, keeps that one, so jitter and pauses never refetch.
+  const rawSeconds = Math.round(durationMs / 1000);
+  const [anchor, setAnchor] = useState({ song: '', seconds: 0 });
+  const anchored = anchor.song === songKey && anchor.seconds > 0
+    && (rawSeconds === 0 || Math.abs(rawSeconds - anchor.seconds) <= LENGTH_SLACK_S);
+  const seconds = anchored ? anchor.seconds : rawSeconds;
+  useEffect(() => {
+    if (songKey && seconds > 0 && !(anchor.song === songKey && anchor.seconds === seconds)) setAnchor({ song: songKey, seconds });
+  }, [songKey, seconds, anchor]);
   const [waitedFor, setWaitedFor] = useState('');
   useEffect(() => {
     if (!songKey || seconds > 0) return undefined;

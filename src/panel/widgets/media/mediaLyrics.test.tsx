@@ -148,6 +148,36 @@ describe('useMediaLyrics', () => {
     await waitFor(() => expect(fetchService).toHaveBeenCalledTimes(2));
   });
 
+  it('keeps the asked length through jitter and a drop to 0', async () => {
+    fetchService.mockResolvedValue(null);
+    const { rerender } = renderHook(({ d }) => useMediaLyrics(true, 'Spotify', 'Song', 'Artist', d), { initialProps: { d: 200_499 } });
+    await waitFor(() => expect(fetchService).toHaveBeenCalledTimes(1));
+    for (const d of [200_501, 199_400, 0, 201_900]) {
+      rerender({ d });
+      await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    }
+    expect(fetchService).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed newest toggle still refetches for an older toggle the service stored', async () => {
+    fetchService.mockImplementation(async (path: string) => (path === '/api/media/lyrics-settings' ? { enabled: true } : null));
+    let resolveA: (v: unknown) => void = () => {};
+    let rejectB: (e: unknown) => void = () => {};
+    postService
+      .mockReturnValueOnce(new Promise(r => { resolveA = r; }))
+      .mockReturnValueOnce(new Promise((_, j) => { rejectB = j; }));
+    renderHook(() => useMediaLyrics(true, 'Spotify', 'Song', 'Artist', 200_000));
+    await waitFor(() => expect(fetchService).toHaveBeenCalledTimes(1));
+
+    let a: Promise<void> = Promise.resolve();
+    let b: Promise<void> = Promise.resolve();
+    act(() => { a = setLyricsEnabled(true); b = setLyricsEnabled(false); });
+    await act(async () => { resolveA({ enabled: true }); await a; rejectB(new Error('offline')); await b; });
+
+    await waitFor(() => expect(fetchService.mock.calls.filter(([p]) => p === '/api/media/Spotify/lyrics')).toHaveLength(2));
+    await waitFor(() => expect(fetchService).toHaveBeenCalledWith('/api/media/lyrics-settings'));
+  });
+
   it('asks without a length after the grace period', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     fetchService.mockResolvedValue(null);
@@ -169,6 +199,6 @@ describe('useMediaLyrics', () => {
     expect(fetchService).toHaveBeenCalledTimes(1);
 
     await act(async () => { resolvePost({ enabled: true }); await toggled; });
-    await waitFor(() => expect(fetchService).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fetchService.mock.calls.filter(([p]) => p === '/api/media/Spotify/lyrics')).toHaveLength(2));
   });
 });
