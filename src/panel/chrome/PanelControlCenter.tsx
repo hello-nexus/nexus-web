@@ -515,6 +515,15 @@ function ControlCenterBody({
             <div className={styles.mediaText}>
               <div className={styles.mediaTitle}>{session.song.title}</div>
               <div className={styles.mediaArtist}>{session.song.artist}</div>
+              {lyricLines && session && (
+                <MediaLyricsLines
+                  lines={lyricLines}
+                  positionMs={session.playback.positionMs}
+                  playing={session.playback.playing && !session.playback.stopped}
+                  rows={1}
+                  className={styles.mediaLyrics}
+                />
+              )}
             </div>
             <div className={styles.mediaButtons}>
               <IconLabelButton
@@ -540,15 +549,6 @@ function ControlCenterBody({
               />
             </div>
           </div>
-          {lyricLines && session && (
-            <MediaLyricsLines
-              lines={lyricLines}
-              positionMs={session.playback.positionMs}
-              playing={session.playback.playing && !session.playback.stopped}
-              rows={1}
-              className={styles.mediaLyrics}
-            />
-          )}
         </div>
       )}
     </div>
