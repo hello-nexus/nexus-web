@@ -94,6 +94,13 @@
   cursor: default;
 }
 
+.blank {
+  border-color: transparent;
+  background: transparent;
+  pointer-events: none;
+  cursor: default;
+}
+
 // Ring/drop-indicator shadow layers, composed via custom properties on
 // .cell's own box (never a ::after descendant) so both can render at once -
 // a selected key that is also a drag drop target. .cell's own
@@ -120,6 +127,33 @@
 
 .dropOver {
   --deck-drop-shadow: inset 0 0 0 2px var(--panel-accent, var(--accent));
+}
+
+.cell[data-slot-state='page-active'] {
+  background: var(--deck-accent, #8b5cf6);
+  color: #ffffff;
+}
+
+.cell[data-slot-state='page-inactive'] {
+  background: color-mix(in srgb, var(--deck-accent, #8b5cf6) 45%, transparent);
+  color: #ffffff;
+
+  .customImage,
+  .appIconFull {
+    opacity: 0.55;
+  }
+}
+
+.cell[data-slot-state='page-missing'] {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--bad) 65%, transparent);
+  background: color-mix(in srgb, var(--bad) 16%, transparent);
+  color: var(--bad);
+  cursor: default;
+
+  &:active {
+    transform: none;
+  }
 }
 
 // Icon fills the full button regardless of whether a label is present - the

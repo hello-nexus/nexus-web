@@ -2,6 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PanelLayout } from '../types';
 import { BLANK_PAGE_ID } from './panelLayoutOps';
 
+/** Whether `next` holds the same pages as `prev` in another order. */
+function isReorder(prev: readonly string[], next: readonly string[]): boolean {
+  return prev.length === next.length && prev.some((id, i) => id !== next[i]) && prev.every(id => next.includes(id));
+}
+
 // Owns the active page index and keeps it in sync with layout.activePageId so
 // the device-page preview, the on-device panel, and sibling tabs track the same
 // page. Also exposes refs the dnd handlers + collision detector read without
@@ -51,10 +56,16 @@ export function usePageSync(params: {
   // writes the layout from it.
   const pageBootRef = useRef(false);
   const lastSeenPageIdRef = useRef<string | undefined>(undefined);
+  const lastPageIdsRef = useRef<readonly string[]>([]);
+  const shownPageIdRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!loaded || pageDragging) return;
     const pages = paginatedLayout.pages;
     if (pages.length === 0) return;
+    const ids = shownPageIds ?? pages.map(p => p.id);
+    const shownBefore = isReorder(lastPageIdsRef.current, ids) ? shownPageIdRef.current : undefined;
+    lastPageIdsRef.current = ids;
+    shownPageIdRef.current = ids[activePageIndex];
     // A stored blank page resolves to the last rendered page: the blank page
     // itself, or the last page where none renders.
     const indexOf = (id: string) => (id === BLANK_PAGE_ID
@@ -77,20 +88,19 @@ export function usePageSync(params: {
       }
       return;
     }
-    // Post-boot: honor a page change pushed from another client only. Skipped
-    // during a drag so edge-advance owns the page.
-    const target = layout.activePageId;
-    if (!target || target === lastSeenPageIdRef.current) return;
-    lastSeenPageIdRef.current = target;
+    // Post-boot: honor a page change pushed from another client. After a pure
+    // reorder keep the page on screen; activePageId lags behind it after a drag.
+    const pushed = layout.activePageId !== lastSeenPageIdRef.current ? layout.activePageId : undefined;
+    if (pushed) lastSeenPageIdRef.current = pushed;
+    const target = pushed ?? shownBefore;
+    if (!target) return;
     const idx = indexOf(target);
     if (idx >= 0 && idx !== activePageIndex) setActivePageIndex(idx);
   }, [loaded, kioskBehavior, paginatedLayout, layout, pageDragging, activePageIndex, setLayout, blankPageIndex, shownPageIds]);
 
-  // Persist a user-driven page change (swipe) into the layout so other clients
-  // follow. Carries the new index from the pager so it never reads a stale
-  // render value, and marks it seen so the honor effect won't echo it back.
-  const handlePageChange = useCallback((idx: number) => {
-    setActivePageIndex(idx);
+  // Persist a user-driven page change into the layout so other clients follow,
+  // and mark it seen so the honor effect won't echo it back.
+  const storePage = useCallback((idx: number) => {
     const pages = shownPageIds ? shownPageIds.map(id => ({ id })) : paginatedLayout.pages;
     if (pages.length <= 1 && blankPageIndex < 0) return;
     const id = idx === blankPageIndex ? BLANK_PAGE_ID : pages[Math.min(Math.max(idx, 0), pages.length - 1)]?.id;
@@ -98,6 +108,24 @@ export function usePageSync(params: {
     lastSeenPageIdRef.current = id;
     if (layout.activePageId !== id) setLayout({ ...layout, activePageId: id });
   }, [paginatedLayout, layout, setLayout, blankPageIndex, shownPageIds]);
+
+  // A swipe carries the new index from the pager so it never reads a stale render value.
+  const handlePageChange = useCallback((idx: number) => {
+    setActivePageIndex(idx);
+    storePage(idx);
+  }, [storePage]);
+
+  // Edge-advance moves only the local index; a drag that ends without a drop stores the page it left on screen.
+  const dragStartIndexRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (pageDragging) {
+      dragStartIndexRef.current ??= activePageIndex;
+      return;
+    }
+    const start = dragStartIndexRef.current;
+    dragStartIndexRef.current = null;
+    if (loaded && start !== null && start !== activePageIndex) storePage(activePageIndex);
+  }, [pageDragging, activePageIndex, loaded, storePage]);
 
   return { activePageIndex, setActivePageIndex, activePageIndexRef, pageCountRef, handlePageChange };
 }

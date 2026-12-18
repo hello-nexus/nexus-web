@@ -5,8 +5,10 @@ import { Button } from '../../../components/common/Button/Button';
 import { Notice } from '../../../components/common/Notice/Notice';
 import { fitPageCount } from './deckLayout';
 import { DeckEditor } from './DeckEditor';
+import { DeckPageSwitcherSection } from './DeckPageSwitcherSection';
 import { DeckRecentAppsSection } from './DeckRecentAppsSection';
 import { DeckPresetToolbar, modeOnPick } from './DeckPresetToolbar';
+import { usePanelPagesSafe } from '../../engine/PanelPagesContext';
 import { ElgatoImportModal } from '../../../components/views/DevicePage/ElgatoImportModal';
 import { StarterPresetsModal } from '../../../components/views/DevicePage/StarterPresetsModal';
 import type { UseDeckInstanceResult } from './useDeckInstance';
@@ -73,7 +75,10 @@ export function DeckInstanceEditor({
   selectedSlot, onSelectedSlotChange, surface, desktopEditor, bodyMode = 'full',
 }: DeckInstanceEditorProps) {
   const { t } = useTranslation();
+  const panelPages = usePanelPagesSafe();
+  const allowPageSwitcher = kind === 'widget' && panelPages !== null;
   const mode = deck.instance?.mode ?? 'custom';
+  const showPageSwitcher = mode === 'pageSwitcher' && allowPageSwitcher;
   const [importOpen, setImportOpen] = useState(false);
   const [startersOpen, setStartersOpen] = useState(false);
 
@@ -110,6 +115,7 @@ export function DeckInstanceEditor({
         <SettingsBlock><DeckPresetToolbar
           deck={deck}
           desktopActions={desktopActions}
+          allowPageSwitcher={allowPageSwitcher}
           activatePreset={activatePreset}
           onDelete={id => {
             void deck.deletePreset(id);
@@ -144,9 +150,21 @@ export function DeckInstanceEditor({
       )}
 
       {mode === 'recentApps' && <DeckRecentAppsSection showPreviewNote={bodyMode === 'full'} desktopActions={desktopActions} />}
-      {mode !== 'recentApps' && fitNote && <SettingsBlock><p className={styles.fitNote}>{fitNote}</p></SettingsBlock>}
+      {bodyMode === 'full' && showPageSwitcher && (
+        <DeckPageSwitcherSection
+          deck={deck}
+          instanceGrid={instanceGrid}
+          switcherPage={page}
+          onSwitcherPageChange={onPageChange}
+          selectedSlot={selectedSlot}
+          onSelectedSlotChange={onSelectedSlotChange}
+          surface={surface}
+          desktopEditor={desktopEditor}
+        />
+      )}
+      {mode !== 'recentApps' && !showPageSwitcher && fitNote && <SettingsBlock><p className={styles.fitNote}>{fitNote}</p></SettingsBlock>}
 
-      {bodyMode === 'full' && mode !== 'recentApps' && (
+      {bodyMode === 'full' && mode !== 'recentApps' && !showPageSwitcher && (
         deck.target ? (
           <DeckEditor
             target={deck.target}

@@ -52,6 +52,7 @@ export function DragTargetHighlight({
   overIdSignal,
   overIdRef,
   invalid = false,
+  previewLayout = null,
 }: {
   pageId: string;
   activeWidgetId: string;
@@ -59,17 +60,15 @@ export function DragTargetHighlight({
   overIdSignal: number;
   overIdRef: { current: string | null };
   invalid?: boolean;
+  // Where the drop would leave the layout; a docked widget lands on an edge, not on the cell under the pointer.
+  previewLayout?: PanelLayout | null;
 }) {
   void overIdSignal;
    
   const overId = overIdRef.current;
   if (!overId) return null;
-  // Find active widget for its size.
-  let active: PanelWidget | undefined;
-  for (const p of paginatedLayout.pages) {
-    const w = p.widgets.find(w => w.id === activeWidgetId);
-    if (w) { active = w; break; }
-  }
+  // Find active widget for its size (across pages and docked widgets).
+  const active = findWidgetById(paginatedLayout, activeWidgetId);
   if (!active) return null;
   const span = sizeToSpan(active.size);
 
@@ -91,7 +90,13 @@ export function DragTargetHighlight({
       const w = p.widgets.find(w => w.id === overId);
       if (w) { targetPageId = p.id; targetCol = w.col; targetRow = w.row; break; }
     }
+    if (targetPageId === null) {
+      const d = paginatedLayout.docked;
+      if (d?.id === overId) { targetPageId = pageId; targetCol = d.col; targetRow = d.row; }
+    }
   }
+  const dockTarget = previewLayout?.docked;
+  if (dockTarget?.id === activeWidgetId) { targetCol = dockTarget.col; targetRow = dockTarget.row; }
    
   if (targetPageId !== pageId) return null;
   if (!Number.isFinite(targetCol) || !Number.isFinite(targetRow)) return null;
@@ -186,6 +191,7 @@ export function PanelTouchCell({
   backgroundSplit,
   onEditBackground,
   resizeSelected = false,
+  panelDocked = false,
   immersiveOnLoad = false,
   previewLayout = null,
   onSectionNavigate,
@@ -241,6 +247,8 @@ export function PanelTouchCell({
   onEditBackground?: (point: BackgroundMenuPoint) => void;
   // The tile in resize mode: its drag starts on distance, not a hold.
   resizeSelected?: boolean;
+  // Widget is docked across all pages (rendered in the persistent dock layer).
+  panelDocked?: boolean;
   // Device-page preview: this is the widget the panel opens immersive on load.
   // Hovering the cell frames it and names the mark.
   immersiveOnLoad?: boolean;
@@ -413,6 +421,7 @@ export function PanelTouchCell({
       <div
         ref={setNodeRef}
         data-panel-widget-id={widget.id}
+        data-panel-docked={panelDocked ? 'true' : undefined}
         data-panel-cell-col={widget.col}
         data-panel-cell-row={widget.row}
         data-panel-cell-col-span={span.cols}
@@ -501,6 +510,7 @@ export function PanelTouchCell({
     <div
       ref={dragMotionActive ? undefined : setNodeRef}
       data-panel-widget-id={widget.id}
+      data-panel-docked={panelDocked ? 'true' : undefined}
       data-panel-cell-col={widget.col}
       data-panel-cell-row={widget.row}
       data-panel-cell-col-span={span.cols}

@@ -2,7 +2,7 @@ import express from 'express';
 import compression from 'compression';
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
-import { basename, dirname, join, resolve, sep } from 'path';
+import { basename, dirname, join, posix, resolve, sep } from 'path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const port = process.env.PORT || 3000;
@@ -269,9 +269,18 @@ export function createApp(options = {}) {
 
   // Never serve assist-only built entries or bundles on non-assist hosts
   // (hellonexus.com, my.hellonexus.com, localhost) where assist CSP headers
-  // are not applied.
+  // are not applied. The check sees the path as express.static resolves it:
+  // decoded once, with dot segments and repeated slashes collapsed.
   app.use((req, res, next) => {
-    if (req.path === '/src/assist' || req.path.startsWith('/src/assist/')) {
+    let filePath;
+    try {
+      filePath = posix.normalize(`/${decodeURIComponent(req.path)}`).toLowerCase();
+    } catch {
+      // express.static cannot decode this path either, so it serves no file for it.
+      next();
+      return;
+    }
+    if (filePath === '/src/assist' || filePath.startsWith('/src/assist/')) {
       res.status(404).type('text/plain').send('Not Found');
       return;
     }

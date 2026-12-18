@@ -3,20 +3,23 @@ import { ChevronLeft } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { DndContext, PointerSensor, useSensor, useSensors, closestCenter, type DragEndEvent } from '@dnd-kit/core';
 import type { WidgetProps } from '../types';
-import { DeckGrid } from './DeckGrid';
+import { DeckGrid, type DeckSlotState } from './DeckGrid';
 import { innerGridForSize, fitToGrid, resolveViewSlots, padSlots, emptyDeck } from './deckLayout';
 import { useDeckInstance } from './useDeckInstance';
-import { executeDeckAction, hasDirectLaunchApp, isPrivilegedDeckAction } from './deckExecutor';
+import { executeDeckAction, hasDirectLaunchApp, withOwnPanel, isPrivilegedDeckAction } from './deckExecutor';
 import { ensureListedAppIds } from '../common/listedApps';
 import { useDeckLiveState } from './useDeckState';
 import { toggleBranchSlot, withPageIndicatorDisplay } from './deckIcons';
 import { usePanelPreview } from '../common/PanelPreviewContext';
+import { usePanelPagesSafe } from '../../engine/PanelPagesContext';
 import { usePanelRestricted } from '../../engine/PanelRestrictedContext';
 import { restrictedAllowsDeckAction } from '../../engine/restrictedMode';
 import { DECK_PREVIEW_CONFIG } from './deckPreviewData';
 import { useRecentApps } from './useRecentApps';
 import { paginateRecentApps, stableRecentAppsOrder } from './recentAppsView';
 import { RecentAppsGrid } from './RecentAppsGrid';
+import { buildPageSwitcherView, switcherPageForActivePage } from './pageSwitcherView';
+import { PageSwitcherGrid } from './PageSwitcherGrid';
 import type { DeckAction, DeckConfig, DeckSlot } from './types';
 import styles from './DeckGrid.module.scss';
 
@@ -25,6 +28,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editView, onEditViewChange }: WidgetProps) {
   const { t } = useTranslation();
   const preview = usePanelPreview();
+  const panelPages = usePanelPagesSafe();
   const restricted = usePanelRestricted();
   const { cols, rows, count } = innerGridForSize(widget.size);
   const editing = typeof onSelectSlot === 'function';
@@ -33,10 +37,11 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
   const preset = instance.preset;
   const target = instance.target;
 
-  // Recent Apps has no per-key content to fit/edit - every key is the live
-  // ring, rendered by RecentAppsGrid instead of the fitToGrid/DndContext path
-  // below. Hooks stay unconditional; only the render branches on mode.
+  // Recent Apps and Page switcher have no per-key action config to fit/edit -
+  // hooks stay unconditional and only the render branches on mode.
   const showRecentApps = !preview && instance.instance?.mode === 'recentApps';
+  const showPageSwitcher = !preview && instance.instance?.mode === 'pageSwitcher' && panelPages !== null;
+  const showPageNumbers = instance.instance?.showPageNumbers ?? true;
   const recentApps = useRecentApps(showRecentApps);
   // This widget's own display order (stableRecentAppsOrder): a focus change
   // only reorders when the focused app is not on the page being shown, so
@@ -63,10 +68,26 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
   const gridCount = count;
   const deck: DeckConfig | null = useMemo(() => {
     if (preview) return DECK_PREVIEW_CONFIG;
+    if (showPageSwitcher) return emptyDeck();
     if (editing) return target?.config ?? null;
     if (!preset) return null;
     return fitToGrid({ cols: preset.cols, rows: preset.rows, deck: preset.deck }, { cols, rows, kind: 'widget' });
-  }, [preview, editing, target, preset, cols, rows]);
+  }, [preview, showPageSwitcher, editing, target, preset, cols, rows]);
+
+  const switcherViewPages = useMemo(
+    () => (showPageSwitcher && panelPages
+      ? buildPageSwitcherView(panelPages.pages, panelPages.activePageId, cols, rows)
+      : []),
+    [showPageSwitcher, panelPages, cols, rows],
+  );
+  const [internalSwitcherPage, setInternalSwitcherPage] = useState(0);
+
+  // Follow the active panel page across overflow switcher pages in run mode.
+  useEffect(() => {
+    if (!showPageSwitcher || editing) return;
+    const next = switcherPageForActivePage(switcherViewPages, panelPages?.activePageId);
+    if (next >= 0) setInternalSwitcherPage(next);
+  }, [showPageSwitcher, editing, switcherViewPages, panelPages?.activePageId]);
 
   const live = useDeckLiveState(deck ?? emptyDeck(), !editing && !preview);
   const [internalFolder, setInternalFolder] = useState<number[]>([]);
@@ -75,8 +96,10 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
   const controlled = editing && !!editView && !!onEditViewChange;
-  const maxPage = Math.max(0, (deck?.pages.length ?? 1) - 1);
-  const page = clamp(controlled ? editView!.page : internalPage, 0, maxPage);
+  const maxPage = showPageSwitcher
+    ? Math.max(0, switcherViewPages.length - 1)
+    : Math.max(0, (deck?.pages.length ?? 1) - 1);
+  const page = clamp(controlled ? editView!.page : (showPageSwitcher ? internalSwitcherPage : internalPage), 0, maxPage);
   const folderPath = controlled ? editView!.folderPath : internalFolder;
   const setFolderPath = (fp: number[]) => (controlled ? onEditViewChange!({ page, folderPath: fp }) : setInternalFolder(fp));
   // Page nav resets folderPath to root (page and folder are orthogonal, but a
@@ -84,37 +107,69 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
   const setPage = (p: number) => {
     const next = clamp(p, 0, maxPage);
     if (controlled) onEditViewChange!({ page: next, folderPath: [] });
+    else if (showPageSwitcher) { setInternalSwitcherPage(next); setInternalFolder([]); }
     else { setInternalPage(next); setInternalFolder([]); }
   };
 
-  const resolved = deck ? resolveViewSlots(deck, page, folderPath, gridCount) : null;
+  // In page-switcher mode `page` counts switcher pages, not the preset's.
+  const deckPageForSlots = showPageSwitcher ? 0 : page;
+  const resolved = deck ? resolveViewSlots(deck, deckPageForSlots, folderPath, gridCount) : null;
   const inFolder = resolved != null && folderPath.length > 0;
-  const slots = resolved ?? (deck ? resolveViewSlots(deck, page, [], gridCount) : null) ?? padSlots([], gridCount);
+  const slots = resolved ?? (deck ? resolveViewSlots(deck, deckPageForSlots, [], gridCount) : null) ?? padSlots([], gridCount);
 
   // Reset a stale folder path (folder removed by a resize) in run mode.
   useEffect(() => {
     if (!controlled && deck && resolved == null && folderPath.length > 0) setInternalFolder([]);
   }, [controlled, deck, resolved, folderPath.length]);
 
-  const keyFor = (i: number) => `${page}:${folderPath.join('.')}:${i}`;
+  const keyFor = (i: number, keyPage = deckPageForSlots, keyFolder: readonly number[] = folderPath) =>
+    `${keyPage}:${keyFolder.join('.')}:${i}`;
 
   const toggleOn = (action: Extract<DeckAction, { type: 'toggle' }>, key: string): boolean => {
     const liveOn = live.isOn(action.state);
     return liveOn !== undefined ? liveOn : (flips[key] ?? false);
   };
 
-  // Reflect the current page count/index (pageIndicator) and a toggle's live
-  // state (run mode only) in glyph/color/label when no explicit icon is set.
-  const displaySlots: DeckSlot[] = useMemo(() => {
+  const targetsOwnPanel = (action: Extract<DeckAction, { type: 'panelPage' }>): boolean =>
+    panelPages !== null && (!action.deviceId || action.deviceId === panelPages.deviceId);
+
+  // Reflect pageIndicator counts, toggle live state (run mode), and panelPage
+  // selected/missing visual states derived from the panel's current page.
+  const { displaySlots, slotStates, slotAriaLabels } = useMemo(() => {
     const withIndicator = withPageIndicatorDisplay(slots, page, deck?.pages.length ?? 1);
-    if (editing) return withIndicator;
-    return withIndicator.map((s, i) => {
-      if (s.action?.type !== 'toggle') return s;
-      const on = toggleOn(s.action, keyFor(i));
-      return toggleBranchSlot(s, s.action, on);
+    const outStates: (DeckSlotState | undefined)[] = [];
+    const outLabels: (string | undefined)[] = [];
+    const outSlots = withIndicator.map((s, i) => {
+      let decorated = s;
+      if (!editing && s.action?.type === 'toggle') {
+        const on = toggleOn(s.action, keyFor(i));
+        decorated = toggleBranchSlot(s, s.action, on);
+      }
+      if (decorated.action?.type === 'panelPage' && decorated.action.op === 'goto' && targetsOwnPanel(decorated.action) && panelPages) {
+        const pageId = decorated.action.pageId;
+        const targetIdx = pageId ? panelPages.pages.findIndex(p => p.id === pageId) : -1;
+        if (targetIdx < 0) {
+          outStates.push('page-missing');
+          outLabels.push(t('panel.settings.deck.panelPage.deleted'));
+          return {
+            ...decorated,
+            label: t('panel.settings.deck.panelPage.deletedShort'),
+            title: { ...decorated.title, show: true },
+          };
+        }
+        const targetPage = panelPages.pages[targetIdx];
+        const active = targetPage.id === panelPages.activePageId;
+        outStates.push(active ? 'page-active' : 'page-inactive');
+        outLabels.push(decorated.label || targetPage.label || t('panel.page.numbered', { n: targetIdx + 1 }));
+        return decorated;
+      }
+      outStates.push(undefined);
+      outLabels.push(decorated.label || undefined);
+      return decorated;
     });
+    return { displaySlots: outSlots, slotStates: outStates, slotAriaLabels: outLabels };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slots, flips, live, page, deck, editing]);
+  }, [slots, flips, live, page, deckPageForSlots, deck, editing, panelPages, t]);
 
   // A privileged action routes through /panel/deck/dispatch so the service
   // executes the STORED slot server-side instead of taking its parameters
@@ -123,39 +178,49 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
   // panel device record) keeps every action on its unchanged direct route.
   // Routing of a direct-shaped launchApp key depends on the listed-id set;
   // load it ahead of the press so no press waits on the fetch.
-  const hasDirectKey = slots.some(s => !!s.action && hasDirectLaunchApp(s.action));
+  const hasDirectKey = !showPageSwitcher && slots.some(s => !!s.action && hasDirectLaunchApp(s.action));
   useEffect(() => {
     if (hasDirectKey) void ensureListedAppIds();
   }, [hasDirectKey]);
 
-  const dispatchAction = (action: DeckAction, i: number, branch?: 'on' | 'off') => {
+  const dispatchAction = (
+    action: DeckAction,
+    i: number,
+    branch?: 'on' | 'off',
+    dispatchPage = deckPageForSlots,
+    dispatchFolder: readonly number[] = folderPath,
+  ) => {
     if (restricted && !restrictedAllowsDeckAction(action)) return;
+    if (action.type === 'panelPage' && targetsOwnPanel(action) && panelPages) {
+      if (action.op === 'next') panelPages.stepPage(1);
+      else if (action.op === 'prev') panelPages.stepPage(-1);
+      else if (action.pageId && panelPages.pages.some(p => p.id === action.pageId)) panelPages.goToPageId(action.pageId);
+      return;
+    }
     if (hasDirectLaunchApp(action)) void ensureListedAppIds();
     if (deviceId && isPrivilegedDeckAction(action)) {
-      const location = { deviceId, widgetId: widget.id, page, folderPath, slot: i };
+      const location = { deviceId, widgetId: widget.id, page: dispatchPage, folderPath: dispatchFolder, slot: i };
       if (branch) void executeDeckAction(action, location, branch);
       else void executeDeckAction(action, location);
       return;
     }
-    void executeDeckAction(action);
+    void executeDeckAction(deviceId ? withOwnPanel(action, deviceId) : action);
   };
 
-  const onCell = (i: number) => {
-    if (editing) { onSelectSlot?.(i); return; }
-    if (!deck) return;
-    const slot = slots[i];
-    if (slot.folder) { setFolderPath([...folderPath, i]); return; }
+  const runSlotPress = (slot: DeckSlot, i: number, pressPage: number, pressFolder: readonly number[]) => {
+    if (slot.folder) { setFolderPath([...pressFolder, i]); return; }
     const a = slot.action;
     if (!a) return;
     if (a.type === 'toggle') {
-      const key = keyFor(i);
-      const target = !toggleOn(a, key);
-      if (restricted && !restrictedAllowsDeckAction(target ? a.on : a.off)) return;
-      if (live.isOn(a.state) === undefined) setFlips(prev => ({ ...prev, [key]: target }));
-      dispatchAction(target ? a.on : a.off, i, target ? 'on' : 'off');
+      const key = keyFor(i, pressPage, pressFolder);
+      const nextOn = !toggleOn(a, key);
+      if (restricted && !restrictedAllowsDeckAction(nextOn ? a.on : a.off)) return;
+      if (live.isOn(a.state) === undefined) setFlips(prev => ({ ...prev, [key]: nextOn }));
+      dispatchAction(nextOn ? a.on : a.off, i, nextOn ? 'on' : 'off', pressPage, pressFolder);
       return;
     }
     if (a.type === 'page') {
+      if (showPageSwitcher || !deck) return;
       const total = deck.pages.length;
       if (a.op === 'next') setPage((page + 1) % total);
       else if (a.op === 'prev') setPage((page - 1 + total) % total);
@@ -163,7 +228,13 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
       return;
     }
     if (a.type === 'pageIndicator') return;
-    dispatchAction(a, i);
+    dispatchAction(a, i, undefined, pressPage, pressFolder);
+  };
+
+  const onCell = (i: number) => {
+    if (editing) { onSelectSlot?.(i); return; }
+    if (!deck) return;
+    runSlotPress(slots[i], i, deckPageForSlots, folderPath);
   };
 
   const onDragEnd = (e: DragEndEvent) => {
@@ -171,7 +242,7 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
     const from = Number(e.active.id);
     const to = e.over ? Number(e.over.id) : NaN;
     if (!Number.isFinite(from) || !Number.isFinite(to) || from === to) return;
-    target.swapSlots(page, folderPath, from, to);
+    target.swapSlots(deckPageForSlots, folderPath, from, to);
   };
 
   const grid = (
@@ -182,6 +253,8 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
       selectable={editing}
       dragEnabled={editing}
       selectedIndex={selectedSlot}
+      slotStates={slotStates}
+      slotAriaLabels={slotAriaLabels}
       onCell={onCell}
     />
   );
@@ -200,6 +273,25 @@ export function DeckWidget({ widget, deviceId, selectedSlot, onSelectSlot, editV
           // switch to or launch an app.
           onPress={editing ? () => {} : processKey => { if (!restricted) void recentApps.activate(processKey); }}
           ariaLabel={t('panel.settings.deck.mode.recentApps')}
+        />
+      </div>
+    );
+  }
+
+  if (showPageSwitcher && panelPages) {
+    return (
+      <div className={styles.root} data-deck-mode="pageSwitcher" data-deck-page={page}>
+        <PageSwitcherGrid
+          viewPages={switcherViewPages}
+          switcherPage={page}
+          onSwitcherPageChange={setPage}
+          cols={gridCols}
+          rows={gridRows}
+          showPageNumbers={showPageNumbers}
+          selectable={editing}
+          selectedIndex={selectedSlot}
+          onSelectCell={onSelectSlot}
+          onPressPage={pageId => panelPages.goToPageId(pageId)}
         />
       </div>
     );
