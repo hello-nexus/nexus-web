@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Settings2, Trash2, X } from 'lucide-react';
 import { usePanelSheetSwipe } from '../engine/usePanelSheetSwipe';
 import { sizeToSpan } from '../engine/grid';
+import { dockEdge, type DockEdge } from '../engine/paginate';
+import { DockSettings } from './DockSettings';
 import { lookupApp, sizesForSurface } from '../widgets/registry';
 import type { DeckEditView } from '../widgets/types';
 import type { DashboardSectionNavigate } from '../engine/panelLayoutHelpers';
@@ -50,6 +52,11 @@ export function PanelEditorSheet({
   transposedTile = false,
   touchPanelChrome = false,
   editingWidget,
+  dockAvailable = false,
+  docked,
+  onToggleDock,
+  onDockEdgeChange,
+  dockConflict = null,
   immersiveOnLoadAvailable = false,
   immersiveOnLoad = false,
   onImmersiveOnLoadChange,
@@ -132,6 +139,13 @@ export function PanelEditorSheet({
   // the panel content like the Y70 instead of desktop-size chrome.
   touchPanelChrome?: boolean;
   editingWidget: PanelWidget | null;
+  // Whether this widget can be docked across all pages.
+  dockAvailable?: boolean;
+  // The panel's docked widget, this one or another.
+  docked?: PanelWidget;
+  onToggleDock: (widgetId: string) => void;
+  onDockEdgeChange: (widgetId: string, edge: DockEdge) => void;
+  dockConflict?: string | null;
   // Whether this widget can be marked immersive-on-load: a first-page widget
   // with an immersive view in the panel's current orientation.
   immersiveOnLoadAvailable?: boolean;
@@ -371,6 +385,12 @@ export function PanelEditorSheet({
           </div>
         )}
 
+        {mode === 'settings' && dockConflict && (
+          <div className={styles.editorForbiddenNotice}>
+            <Notice tone="warning" role="status">{dockConflict}</Notice>
+          </div>
+        )}
+
         {mode === 'settings' && touchHintKey && (
           <div className={styles.editorForbiddenNotice}>
             <Notice tone="info" role="status">{t(touchHintKey)}</Notice>
@@ -454,11 +474,19 @@ export function PanelEditorSheet({
                 onEditViewChange={usesSlotSelection ? onEditViewChange : undefined}
                 onSectionNavigate={onSectionNavigate}
               />
-            ) : immersiveOnLoadAvailable ? null : (
+            ) : (immersiveOnLoadAvailable || dockAvailable) ? null : (
               <div className={styles.settingsEmpty}>
                 <Settings2 size={18} />
                 <span>{t('panel.editor.noSettings')}</span>
               </div>
+            )}
+            {dockAvailable && (
+              <DockSettings
+                edge={docked?.id === editingWidget.id ? dockEdge(docked) : null}
+                taken={Boolean(docked) && docked?.id !== editingWidget.id}
+                onToggle={() => onToggleDock(editingWidget.id)}
+                onEdgeChange={edge => onDockEdgeChange(editingWidget.id, edge)}
+              />
             )}
             {immersiveOnLoadAvailable && onImmersiveOnLoadChange && (
               <SettingsSection title={t('panel.editor.immersiveOnLoad.title')}>

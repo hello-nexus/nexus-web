@@ -5,6 +5,11 @@ describe('endReasonKey', () => {
   it('maps known codes and hides everything else, including customer-written text', () => {
     expect(endReasonKey('host_ended')).toBe('assist.console.ended.byCustomer');
     expect(endReasonKey('identity_declined')).toBe('assist.console.ended.declined');
+    expect(endReasonKey('relay_lease_expired_or_revoked')).toBe('assist.console.ended.expired');
+    expect(endReasonKey('relay_revoked')).toBe('assist.console.ended.accessRemoved');
+    expect(endReasonKey('relay_superseded')).toBe('assist.console.ended.superseded');
+    expect(endReasonKey('relay_ended')).toBe('assist.console.ended.generic');
+    expect(endReasonKey('relay_refused')).toBe('assist.console.ended.connectionLost');
     expect(endReasonKey('<b>Call 555-0100</b>')).toBe('assist.console.ended.generic');
     expect(endReasonKey('__proto__')).toBe('assist.console.ended.generic');
     expect(endReasonKey(null)).toBe('assist.console.ended.generic');

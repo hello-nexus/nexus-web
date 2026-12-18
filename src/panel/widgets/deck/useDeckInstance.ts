@@ -4,6 +4,7 @@ import {
   createDeckPreset, updateDeckPreset, deleteDeckPreset,
   type DeckInstance, type DeckInstanceMode, type DeckPresetFull, type DeckPresetSummary,
 } from '../../../api/deck';
+import { actorHeaders, holdRepSave, saveActor, type InputSource } from '../../../app/cobrowse/attribution';
 import { useMultiplex, useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { useUndoRedo } from '../../../hooks/useUndoRedo';
 import { makePresetDeckTarget, type DeckTarget } from './deckTarget';
@@ -46,6 +47,7 @@ export interface UseDeckInstanceResult {
   error: boolean;
   retry: () => void;
   setMode: (mode: DeckInstanceMode) => void;
+  setShowPageNumbers: (show: boolean) => void;
   /** `mode` rides in the same PUT as the preset id, so leaving Recent Apps for a preset is one write. */
   activate: (presetId: string, mode?: DeckInstanceMode) => Promise<void>;
   /**
@@ -157,6 +159,12 @@ function useOwnDeckInstance(
     if (!inst) { setLoadError(true); return; }
     setInstance(normalizeInstance(inst));
     setPresets(list);
+    if (!inst.activePresetId) {
+      presetIdRef.current = null;
+      setPreset(null);
+      setLoadError(false);
+      return;
+    }
     const full = await getDeckPreset(inst.activePresetId);
     if (instanceIdRef.current !== instanceId) return;
     if (!full) { setLoadError(true); return; }
@@ -191,15 +199,16 @@ function useOwnDeckInstance(
   // preset id, superseding any still-pending one. `generation` guards a
   // response landing after a newer edit has already been scheduled (and
   // possibly already resolved).
-  const pendingPutRef = useRef<{ timer: ReturnType<typeof setTimeout>; run: () => void; grow?: { cols: number; rows: number } } | null>(null);
+  const pendingPutRef = useRef<{ timer: ReturnType<typeof setTimeout>; run: () => void; grow?: { cols: number; rows: number }; actor: InputSource } | null>(null);
   const generationRef = useRef(0);
 
   const flushPending = useCallback(() => {
     const pending = pendingPutRef.current;
-    if (!pending) return;
-    clearTimeout(pending.timer);
-    pendingPutRef.current = null;
-    pending.run();
+    if (pending) {
+      clearTimeout(pending.timer);
+      pendingPutRef.current = null;
+      pending.run();
+    }
   }, []);
   useEffect(() => flushPending, [flushPending]);
 
@@ -210,18 +219,23 @@ function useOwnDeckInstance(
     // first grow forward instead of letting a later call's schedulePut
     // silently drop it from the eventual PUT.
     const carriedGrow = grow ?? pendingPutRef.current?.grow;
+    const scheduledActor = saveActor(pendingPutRef.current?.actor);
     if (pendingPutRef.current) clearTimeout(pendingPutRef.current.timer);
     const generation = ++generationRef.current;
     const run = () => {
       pendingPutRef.current = null;
+      const actor = saveActor(scheduledActor);
       const patch = carriedGrow ? { deck, cols: carriedGrow.cols, rows: carriedGrow.rows } : { deck };
-      void updateDeckPreset(presetId, patch).then(full => {
+      const write = updateDeckPreset(presetId, patch, actorHeaders(actor)).then(full => {
         if (generationRef.current !== generation || presetIdRef.current !== presetId) return;
         if (full) setPreset(normalizePresetDeck(full));
+        // A refused rep edit must not stay on screen, or the customer's next save would carry it.
+        else if (actor === 'rep') return loadAll();
       });
+      if (actor === 'rep') holdRepSave(write);
     };
-    pendingPutRef.current = { timer: setTimeout(run, AUTO_SAVE_DEBOUNCE_MS), run, grow: carriedGrow };
-  }, []);
+    pendingPutRef.current = { timer: setTimeout(run, AUTO_SAVE_DEBOUNCE_MS), run, grow: carriedGrow, actor: scheduledActor };
+  }, [loadAll]);
 
   const applyDeck = useCallback((next: DeckConfig) => {
     const current = presetRef.current;
@@ -312,6 +326,19 @@ function useOwnDeckInstance(
     });
   }, [instanceId]);
 
+  const setShowPageNumbers = useCallback((showPageNumbers: boolean) => {
+    if (!instanceId) return;
+    let previous: boolean | undefined;
+    setInstance(prev => {
+      previous = prev?.showPageNumbers;
+      return prev ? { ...prev, showPageNumbers } : prev;
+    });
+    void updateDeckInstance(instanceId, { showPageNumbers }).then(updated => {
+      if (updated || instanceIdRef.current !== instanceId) return;
+      setInstance(prev => (prev ? { ...prev, showPageNumbers: previous } : prev));
+    });
+  }, [instanceId]);
+
   const activate = useCallback(async (presetId: string, mode?: DeckInstanceMode) => {
     if (!instanceId) return;
     closeBurst();
@@ -381,7 +408,7 @@ function useOwnDeckInstance(
     if (frame.kind === 'active' && frame.instanceId === instanceId && frame.instance) {
       const nextInstance = normalizeInstance(frame.instance);
       setInstance(nextInstance);
-      if (nextInstance.activePresetId !== presetIdRef.current) {
+      if (nextInstance.activePresetId && nextInstance.activePresetId !== presetIdRef.current) {
         closeBurst();
         undoRedo.reset();
         void getDeckPreset(nextInstance.activePresetId).then(full => {
@@ -398,10 +425,11 @@ function useOwnDeckInstance(
     preset,
     presets,
     target,
-    loaded: preset !== null || loadError,
+    loaded: preset !== null || instance?.mode === 'pageSwitcher' || loadError,
     error: loadError,
     retry,
     setMode,
+    setShowPageNumbers,
     activate,
     createPreset,
     renamePreset,

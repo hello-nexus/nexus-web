@@ -4,6 +4,7 @@ import {
   isTrustedMessage,
   parseClaimGranted,
   parseClaimRequest,
+  parseFrameHeight,
   parseFrameState,
   resolveConsoleOrigin,
   resolveRepOrigin,
@@ -44,6 +45,17 @@ describe('embedProtocol', () => {
     expect(parseFrameState({ type: 'nexus-assist/frame-state', state: 'busy' })).toBe('busy');
     expect(parseFrameState({ type: 'nexus-assist/frame-state', state: 'x' })).toBeNull();
     expect(parseFrameState({ type: 'nexus-assist/frame-state', state: 'idle', extra: 1 })).toBeNull();
+  });
+
+  it('takes a frame height only as a whole number within bounds', () => {
+    const message = { type: 'nexus-assist/frame-height', height: 143 };
+    expect(parseFrameHeight(message)).toBe(143);
+    for (const height of [0, -1, 2001, 12.5, NaN, Infinity, '143', null]) {
+      expect(parseFrameHeight({ ...message, height })).toBeNull();
+    }
+    expect(parseFrameHeight({ ...message, extra: 1 })).toBeNull();
+    expect(parseFrameHeight({ ...message, type: 'nexus-assist/frame-state' })).toBeNull();
+    expect(parseFrameHeight(null)).toBeNull();
   });
 
   it('trusts a message only for the exact origin and exact source window', () => {

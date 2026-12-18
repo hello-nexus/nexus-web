@@ -141,7 +141,7 @@ function focusables(): HTMLElement[] {
   const all = Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE));
   return all.filter((el) => {
     if (el.tabIndex < 0 || (el as HTMLButtonElement).disabled) return false;
-    if (el.closest('[hidden],[inert]')) return false;
+    if (el.closest('[hidden],[inert]') || isRepBlocked(el)) return false;
     return el.getClientRects().length > 0;
   });
 }

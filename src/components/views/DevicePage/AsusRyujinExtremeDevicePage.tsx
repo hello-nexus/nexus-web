@@ -46,6 +46,7 @@ const SCREEN_MODE_LABEL_KEYS: Record<RyujinScreenMode, string> = {
 };
 const STACKED = 'stacked' as const;
 const ROTATIONS: readonly RyujinRotation[] = [0, 90];
+const STRIX_ROTATIONS: readonly RyujinRotation[] = [0, 90, 180, 270];
 const SENSOR_COUNTS: readonly RyujinSensorCount[] = [2, 3];
 const SENSOR_LABEL_KEYS: Record<string, string> = {
   'cpu-temp': 'devices.asus-ryujin-extreme.sensor.cpuTemp',
@@ -179,7 +180,7 @@ export function AsusRyujinExtremeDevicePage({ initialModel, onSectionNavigate }:
   }, [push, t]);
 
   const ready = state !== null && state.isConnected;
-  // White Edition and STRIX LC III have no hardware-monitor screen or rotation; STRIX LC III also omits brightness.
+  // White Edition has no hardware-monitor screen or rotation; STRIX LC III has brightness, rotation, and stored image or GIF.
   const white = model === 'white';
   const strixLc3 = model === 'strix-lc3';
   const storedOnly = white || strixLc3;
@@ -199,7 +200,7 @@ export function AsusRyujinExtremeDevicePage({ initialModel, onSectionNavigate }:
           </SettingsSection>
         ) : (
         <SettingsSection title={t('devices.asus-ryujin-extreme.displaySection')} boxClassName={styles.sectionBox}>
-          {!strixLc3 && <Slider
+          <Slider
             editable
             trackFill
             orientation={STACKED}
@@ -216,12 +217,12 @@ export function AsusRyujinExtremeDevicePage({ initialModel, onSectionNavigate }:
               setState(prev => prev && { ...prev, brightness: v });
             }}
             onCommit={v => { void commit({ brightness: v }); }}
-          />}
-          {!storedOnly && <SettingRow label={t('devices.asus-ryujin-extreme.rotation')}>
+          />
+          {!white && <SettingRow label={t('devices.asus-ryujin-extreme.rotation')}>
             <ChipGroup
               ariaLabel={t('devices.asus-ryujin-extreme.rotation')}
               activeKey={String(state?.rotation ?? '')}
-              options={ROTATIONS.map(r => ({
+              options={(strixLc3 ? STRIX_ROTATIONS : ROTATIONS).map(r => ({
                 key: String(r),
                 label: t('devices.asus-ryujin-extreme.rotationDegrees', { n: localizeNumbers(String(r), numberFormat) }),
                 disabled: !ready,

@@ -1,6 +1,7 @@
 // Who caused a request: the customer or the rep whose input this page replays.
 // The mark outlives the replayed event (timers, debounces and promises still run
-// as the rep) and clears only on the customer's own trusted pointerdown or keydown.
+// as the rep) and clears on every trusted press, release, click or key, before any
+// handler runs: a trusted event is always the customer's, even after a rep move.
 // While a session is watched, same-origin requests carry the actor header so the
 // service can refuse a rep's out-of-scope actions; requests the service never sees
 // (cloud calls straight from the page) are refused here.
@@ -10,6 +11,9 @@ export const ACTOR_HEADER = 'X-Nexus-Assist-Actor';
 export type InputSource = 'customer' | 'rep';
 
 let source: InputSource = 'customer';
+const unsettledRepSaves = new Set<() => void>();
+// The local service fetch has no timeout, so a save it never answers stops counting after this long (ms).
+const REP_SAVE_HOLD_MAX_MS = 10_000;
 let rawFetch: typeof window.fetch | null = null;
 
 export function getInputSource(): InputSource {
@@ -18,6 +22,27 @@ export function getInputSource(): InputSource {
 
 export function markRepInput(): void {
   source = 'rep';
+}
+
+/** Who a save acts for: the rep once the rep took part in any edit it carries, even after the session ends, or while a rep save it may be built on is unsettled. */
+export function saveActor(pending: InputSource | null = null): InputSource {
+  return pending === 'rep' || source === 'rep' || unsettledRepSaves.size > 0 ? 'rep' : 'customer';
+}
+
+/** Tracks a rep save until it and the reload after a refusal settle, the bound passes or the session ends; saves built meanwhile may carry the rep's edit. */
+export function holdRepSave(save: Promise<unknown>): void {
+  const done = () => {
+    clearTimeout(timer);
+    unsettledRepSaves.delete(done);
+  };
+  const timer = setTimeout(done, REP_SAVE_HOLD_MAX_MS);
+  unsettledRepSaves.add(done);
+  save.then(done, done);
+}
+
+/** The actor header a save scheduled by the rep sends itself, since the session's fetch patch may be gone by then. */
+export function actorHeaders(actor: InputSource): Record<string, string> | undefined {
+  return actor === 'rep' ? { [ACTOR_HEADER]: 'rep' } : undefined;
 }
 
 /** The page's own fetch, unmarked and unpatched, for the session's internal reads. */
@@ -59,6 +84,8 @@ function refusedResponse(msg: string): Response {
   });
 }
 
+const CUSTOMER_INPUT_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'keydown', 'keyup'] as const;
+
 /** Installs the trusted-input listeners and the fetch, XHR and window.open patches; returns the undo. */
 export function startAttribution(options: AttributionOptions = {}): () => void {
   const isTrusted = options.isTrusted ?? ((e: Event) => e.isTrusted);
@@ -69,8 +96,7 @@ export function startAttribution(options: AttributionOptions = {}): () => void {
   const onCustomerInput = (e: Event) => {
     if (isTrusted(e)) source = 'customer';
   };
-  window.addEventListener('pointerdown', onCustomerInput, true);
-  window.addEventListener('keydown', onCustomerInput, true);
+  for (const type of CUSTOMER_INPUT_EVENTS) window.addEventListener(type, onCustomerInput, true);
 
   const originalFetch = window.fetch;
   rawFetch = originalFetch.bind(window);
@@ -119,13 +145,13 @@ export function startAttribution(options: AttributionOptions = {}): () => void {
   } as typeof window.open;
 
   return () => {
-    window.removeEventListener('pointerdown', onCustomerInput, true);
-    window.removeEventListener('keydown', onCustomerInput, true);
+    for (const type of CUSTOMER_INPUT_EVENTS) window.removeEventListener(type, onCustomerInput, true);
     window.fetch = originalFetch;
     xhrProto.open = originalOpen;
     xhrProto.send = originalSend;
     window.open = originalOpenWindow;
     rawFetch = null;
     source = 'customer';
+    for (const done of [...unsettledRepSaves]) done();
   };
 }

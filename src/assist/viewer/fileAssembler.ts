@@ -3,6 +3,9 @@
 export const FILE_MAX_BYTES = 64 * 1024 * 1024;
 /** A partial file that receives nothing for this long is dropped. */
 export const FILE_IDLE_MS = 15_000;
+const FILE_NAME_MAX = 120;
+/** The dashboard's export types. html (the Frames report) stays out: a hostile PC could fake a sign-in page with it. */
+const EXPORTED_TYPE_RE = /\.(?:zip|pdf|png|nexus-deck|nexus-preset|nexusmap|nexusprofile)$/i;
 
 export interface FileChunk {
   id: string;
@@ -17,9 +20,13 @@ export interface CompletedFile {
   blob: Blob;
 }
 
+export const isAcceptedFile = (name: string): boolean => EXPORTED_TYPE_RE.test(safeFileName(name));
+
 export function safeFileName(raw: string): string {
   // eslint-disable-next-line no-control-regex
-  const cleaned = raw.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^\.+/, '').trim().slice(0, 120);
+  const cleaned = raw.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^\.+/, '').trim();
+  const type = EXPORTED_TYPE_RE.exec(cleaned)?.[0] ?? '';
+  if (cleaned.length > FILE_NAME_MAX) return cleaned.slice(0, FILE_NAME_MAX - type.length) + type;
   return cleaned || 'download';
 }
 
@@ -53,6 +60,7 @@ export class FileAssembler {
     let part = this.current;
     if (!part || part.id !== chunk.id) {
       if (part || chunk.offset !== 0 || chunk.size > FILE_MAX_BYTES) return null;
+      if (!isAcceptedFile(chunk.name)) return null;
       part = { id: chunk.id, name: safeFileName(chunk.name), size: chunk.size, received: 0, parts: [], touchedAt: now };
       this.current = part;
     }

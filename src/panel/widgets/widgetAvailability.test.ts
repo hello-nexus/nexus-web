@@ -255,7 +255,7 @@ describe('sizesForSurface', () => {
   });
 
   it('returns [] on a single-widget surface for widgets that lack the locked size', () => {
-    // calculator declares ['4x4'] (no 2x4). On q60 there's no valid
+    // calculator declares ['4x2', '4x4'] (no 2x4). On q60 there's no valid
     // size, so the picker offers nothing.
     const calculator = APP_REGISTRY.calculator;
     expect(calculator.meta.sizes).not.toContain('2x4');
@@ -291,11 +291,11 @@ describe('pickerSizeFor', () => {
   it('honors a widget\'s own pickerSize ahead of 4x2', () => {
     expect(APP_REGISTRY.mixer.meta.sizes).toContain('4x2');
     expect(pickerSizeFor(APP_REGISTRY.mixer.meta, 'y70')).toBe('4x4');
+    expect(pickerSizeFor(APP_REGISTRY.calculator.meta, 'y70')).toBe('4x4');
   });
 
   it('falls back to a sole supported size when 4x2 is unavailable', () => {
     // 4x4-only widgets fall back to their sole supported size.
-    expect(pickerSizeFor(APP_REGISTRY.calculator.meta, 'y70')).toBe('4x4');
     expect(pickerSizeFor(APP_REGISTRY.steam.meta, 'y70')).toBe('4x4');
   });
 

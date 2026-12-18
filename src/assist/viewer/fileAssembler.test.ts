@@ -33,6 +33,29 @@ describe('FileAssembler', () => {
   });
 });
 
+describe('FileAssembler file types', () => {
+  const named = (name: string) => new FileAssembler().push({ ...chunk('f', 0, [1, 2, 3, 4, 5, 6]), name });
+
+  it.each([
+    'nexus-support-2026.zip', 'nexus-diagnostics-2026.pdf', 'Y70-20261217-101500.png',
+    'Streaming.nexus-deck', 'Ocean.nexus-preset', 'Keyboard.nexusmap', 'Default.nexusprofile', 'REPORT.ZIP',
+  ])('takes the Nexus export %s', (name) => {
+    expect(named(name)?.name).toBe(name);
+  });
+
+  it.each([
+    'Game 2026-12-17 10-15 Nexus report.html', 'setup.exe', 'run.bat', 'macro.docm', 'shortcut.lnk', 'script.js', 'page.hta', 'logs.zip.exe', 'logs.zip.', 'zip', '.zip', 'download', '',
+  ])('refuses the type of "%s"', (name) => {
+    expect(named(name)).toBeNull();
+  });
+
+  it('keeps the type when it shortens a long name', () => {
+    const name = named(`${'a'.repeat(300)}.nexusprofile`)?.name;
+    expect(name).toHaveLength(120);
+    expect(name).toMatch(/a\.nexusprofile$/);
+  });
+});
+
 describe('FileAssembler limits', () => {
   it('holds one file at a time and drops a second one that starts meanwhile', () => {
     const a = new FileAssembler();

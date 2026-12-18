@@ -1,6 +1,7 @@
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PanelLayout, PanelWidget } from '../../../panel/types';
+import { ACTOR_HEADER, markRepInput, startAttribution } from '../../../app/cobrowse/attribution';
 
 // NEX-58: the widget edit pane must read the widget out of the live layout,
 // not a snapshot taken when it was opened. Resizing the widget ON THE DEVICE
@@ -236,6 +237,24 @@ describe('PanelDevicePage widget edit pane', () => {
     expect(sizeButton('4x4')).toHaveAttribute('aria-pressed', 'true');
     await act(async () => { resolvePatch(); });
     await waitFor(() => expect(sizeButton('4x4')).toHaveAttribute('aria-pressed', 'true'));
+  });
+
+  it('reads the record back when the service refuses a rep edit, so the next save cannot carry it', async () => {
+    fetchPanelDeviceMock.mockResolvedValue({ id: 'dev1', capabilities: { surface: 'y70', touch: true }, layout: layoutWith('2x2') });
+    patchPanelDeviceMock.mockResolvedValue(null);
+    const stop = startAttribution();
+    try {
+      render(<PanelDevicePage device={DEVICE} />);
+      await waitFor(() => screen.getByTestId('embed'));
+      await act(async () => { fireEvent.click(screen.getByTestId('click-widget')); });
+      markRepInput();
+      await act(async () => { fireEvent.click(sizeButton('4x4')); });
+      expect(patchPanelDeviceMock.mock.calls[0][2]).toEqual({ [ACTOR_HEADER]: 'rep' });
+      await waitFor(() => expect(sizeButton('2x2')).toHaveAttribute('aria-pressed', 'true'));
+      expect(fetchPanelDeviceMock).toHaveBeenCalled();
+    } finally {
+      stop();
+    }
   });
 
   it('closes when the widget is removed from the pane itself', async () => {

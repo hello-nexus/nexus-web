@@ -84,7 +84,7 @@ describe('IncomingAssistModal', () => {
     const dialog = screen.getByRole('alertdialog');
     expect(dialog).toHaveAttribute('data-assist-no-rep', '');
     expect(screen.getByText('Alex Rivera from iBUYPOWER wants to connect')).toBeInTheDocument();
-    expect(screen.getByText(/rep-42/)).toBeInTheDocument();
+    expect(screen.getByText('Can view and change Nexus only. ID rep-42')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Allow' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
 

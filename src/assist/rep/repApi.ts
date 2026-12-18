@@ -36,6 +36,9 @@ export type AssistSessionHistoryEndReason =
   | 'replaced_by_new_session'
   | 'revoked';
 
+/** Narrows endReason; older APIs omit it and newer ones may add values, so unknown values are ignored. */
+export type AssistSessionHistoryEndDetail = 'declined' | 'connection_lost';
+
 export interface AssistSessionHistoryItem {
   sessionId: string;
   brandId: string;
@@ -48,6 +51,7 @@ export interface AssistSessionHistoryItem {
   repDisplayName: string;
   customerPc: string;
   endReason: AssistSessionHistoryEndReason | null;
+  endDetail?: AssistSessionHistoryEndDetail | null;
   auditUrl: string;
 }
 

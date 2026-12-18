@@ -111,4 +111,83 @@ test.describe('Remote Assist Phase 1 web smoke', () => {
       assertFullAssistHeaders(blockedRes.headers(), 'console');
     }
   });
+
+  for (const width of [1021, 390]) {
+    test(`connect card: the console frame blends in, fits its content and explains a refused code (${width}px)`, async ({ page }) => {
+      const cspErrors: string[] = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error' && /content security policy/i.test(msg.text())) cspErrors.push(msg.text());
+      });
+
+      // The console allows only the production rep origin as its parent, so the real server answers under those names.
+      for (const host of ['assist.hellonexus.com', 'assist-console.hellonexus.com']) {
+        await page.route(`https://${host}/**`, async (route) => {
+          const { pathname, search } = new URL(route.request().url());
+          const response = await route.fetch({
+            url: `http://localhost:${PORT}${pathname}${search}`,
+            headers: { ...route.request().headers(), host },
+          });
+          await route.fulfill({ response });
+        });
+      }
+      const account = {
+        id: 'rep-1', email: 'rep@example.com', emailVerified: true, username: 'rep',
+        isPrivate: false, avatar: null, createdAt: '2026-01-01T00:00:00Z',
+      };
+      await page.route('https://api.hellonexus.com/**', (route) => {
+        const { pathname } = new URL(route.request().url());
+        const answers: Record<string, { status: number; body: unknown }> = {
+          '/auth/refresh': { status: 200, body: { accessToken: 'test-token', account } },
+          '/account/me': { status: 200, body: account },
+          '/assist/me': { status: 200, body: { brandName: 'Test Brand', seeAllSessions: false } },
+          '/assist/claims': { status: 404, body: { message: 'code not found' } },
+        };
+        const answer = answers[pathname] ?? { status: 404, body: {} };
+        return route.fulfill({
+          status: answer.status,
+          contentType: 'application/json',
+          headers: {
+            'access-control-allow-origin': 'https://assist.hellonexus.com',
+            'access-control-allow-credentials': 'true',
+          },
+          body: JSON.stringify(answer.body),
+        });
+      });
+
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('https://assist.hellonexus.com/');
+
+      const frameElement = page.locator('iframe');
+      const form = page.frameLocator('iframe');
+      const codeField = form.getByRole('textbox');
+      await expect(codeField).toBeVisible();
+
+      const frame = await (await frameElement.elementHandle())!.contentFrame();
+      const expectFrameFitsContent = async () => {
+        await expect
+          .poll(async () => {
+            const content = await frame!.evaluate(() => Math.ceil(document.querySelector('main')!.getBoundingClientRect().height));
+            return (await frameElement.boundingBox())!.height - content;
+          })
+          .toBe(0);
+      };
+      await expectFrameFitsContent();
+      const backgrounds = await frame!.evaluate(() =>
+        [document.documentElement, document.body].map((el) => getComputedStyle(el).backgroundColor),
+      );
+      expect(backgrounds).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
+
+      await codeField.fill('1234567890');
+      await form.getByRole('button', { name: 'Connect' }).click();
+      await expect(page.getByRole('alert')).toContainText('This code was not found or has expired. Ask the customer for a new code.');
+      await expect(codeField).toBeVisible();
+
+      const liveFrame = await (await frameElement.elementHandle())!.contentFrame();
+      await liveFrame!.evaluate(() =>
+        window.parent.postMessage({ type: 'nexus-assist/frame-state', state: 'active' }, 'https://assist.hellonexus.com'),
+      );
+      await expect.poll(() => frameElement.boundingBox()).toEqual({ x: 0, y: 0, width, height: 800 });
+      expect(cspErrors).toEqual([]);
+    });
+  }
 });
