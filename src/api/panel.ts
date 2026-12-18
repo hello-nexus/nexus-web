@@ -719,6 +719,9 @@ export const fetchPanelPairBroadcast = () =>
 export const setPanelPairBroadcast = (mode: PairBroadcastState['mode'], untilUnixSeconds = 0) =>
   postService<PairBroadcastState>('/panel/phone/pair-broadcast', { mode, untilUnixSeconds });
 
+export const disarmPanelPhonePairing = () =>
+  deleteService<{ armed: boolean; expiresAt: number }>('/panel/phone/pair-arm');
+
 export interface PanelHostNameResponse {
   machineName: string;
 }

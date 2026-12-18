@@ -16,6 +16,7 @@ import { APP_STORE_URL, PLAY_STORE_URL } from '../../../lib/appStore';
 import { AndroidIcon, AppleIcon } from '../../icons/PlatformIcons';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import {
+  disarmPanelPhonePairing,
   fetchPanelPhonePairQr,
   fetchPanelPhoneSessions,
   fetchPanelRemoteControlState,
@@ -417,6 +418,17 @@ export function PairRemoteContent({
       void handleStartCode();
     }
   });
+
+  // Showing the QR or code arms Wi-Fi pairing for a while; closing ends it, unless a timed broadcast the user chose keeps it open.
+  useEffect(() => {
+    if (!active) return;
+    return () => {
+      void fetchPanelPairBroadcast().then(current => {
+        if (current?.mode === 'until' && current.untilUnixSeconds * 1000 > Date.now()) return;
+        return disarmPanelPhonePairing();
+      });
+    };
+  }, [active]);
 
   useEffect(() => {
     if (!active) return;
