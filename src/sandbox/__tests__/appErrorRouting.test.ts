@@ -8,14 +8,19 @@ vi.mock('../../telemetry/appErrorReporting', async (orig) => ({
   reportAppError: (...a: unknown[]) => reportAppError(...a),
 }));
 
-let renderResult: Promise<void> = new Promise(() => {});
+let renderImpl: () => Promise<void> = () => new Promise(() => {});
 vi.mock('@quilted/threads', () => ({
   retain: vi.fn(),
   release: vi.fn(),
-  ThreadMessagePort: { import: () => ({ render: () => renderResult, update: vi.fn() }) },
+  ThreadMessagePort: { import: () => ({ render: () => renderImpl(), update: vi.fn() }) },
 }));
 vi.mock('@remote-dom/core', () => ({ RemoteReceiver: class {} }));
 vi.mock('../../lib/monitoringStore', () => ({ subscribe: vi.fn(), unsubscribe: vi.fn(), getMonitoringFrame: () => null }));
+vi.mock('../opaqueWorker', () => ({
+  createSandboxWorker: () => new FakeWorker(),
+  getRegisteredBlob: () => new Blob(['']),
+  resolveModuleBlob: () => Promise.resolve(new Blob([''])),
+}));
 
 class FakeWorker {
   static last: FakeWorker;
@@ -37,7 +42,7 @@ async function spawn() {
 beforeEach(() => {
   vi.resetModules();
   reportAppError.mockReset();
-  renderResult = new Promise(() => {});
+  renderImpl = () => new Promise(() => {});
   vi.stubGlobal('Worker', FakeWorker);
   vi.stubGlobal('MessageChannel', class { port1 = { start() {}, close() {} }; port2 = {}; });
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -66,7 +71,7 @@ describe('SDK app error routing in the sandbox host', () => {
   });
 
   it('reports a failed render', async () => {
-    renderResult = Promise.reject(new Error('render exploded'));
+    renderImpl = () => Promise.reject(new Error('render exploded'));
     await spawn();
     await Promise.resolve();
     await Promise.resolve();

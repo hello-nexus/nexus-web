@@ -754,7 +754,9 @@ export function ZoneCard({
             />
           </span>
         ) : (
-          <span className={styles.deviceName}>{displayName ?? device.name}</span>
+          <span
+            className={styles.deviceName}
+          >{displayName ?? device.name}</span>
         )}
         {notice != null && !unavailable && <DeviceNotice notice={notice} />}
         {colorTuned && (

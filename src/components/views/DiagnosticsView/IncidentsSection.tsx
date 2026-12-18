@@ -198,12 +198,14 @@ export function IncidentsSection({
             <div className={styles.incidentsActions}>
               <Button
                 tone="ghost" size="sm" icon={<ExternalLink size={13} />} loading={openingViewer}
+                data-assist-no-rep=""
                 onClick={() => void handleOpenEventViewer()}
               >
                 {t('diagnostics.incidents.openEventViewer')}
               </Button>
               <Button
                 tone="danger" size="sm" icon={<Trash2 size={13} />} loading={clearingLogs}
+                data-assist-no-rep=""
                 onClick={() => setClearLogsConfirmOpen(true)}
               >
                 {t('diagnostics.incidents.clearLogs')}
@@ -233,6 +235,7 @@ export function IncidentsSection({
         confirmLabel={t('diagnostics.incidents.clearLogs')}
         onConfirm={() => void handleClearLogs()}
         onCancel={() => setClearLogsConfirmOpen(false)}
+        noRep
       />
     </section>
   );

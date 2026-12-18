@@ -338,6 +338,20 @@ describe('findTrackedRule and rowTitles', () => {
     expect(row({ category: 'smart', name: 'Data Written (24 h)', type: 'Data', parentName: 'Samsung SSD 990 PRO 2TB' }).subtitle).toBe('Samsung SSD 990 PRO 2TB: Data Written (24 h) (Data)');
   });
 
+  it('titles hub cooler, fan-sensor, and PSU entries by their device parentName, falling back to category when absent', () => {
+    const row = (sensor: Partial<SensorAlertRule['sensor']>) => rowTitles(mk('c', sensor), t);
+    expect(row({ category: 'cooler', id: 'lianli-edge-hub-adv:temp1', name: 'Temperature 1', type: 'Temperature', parentName: 'Lian Li EDGE Hub ADV' }))
+      .toEqual({ title: 'Lian Li EDGE Hub ADV', subtitle: 'Temperature 1 (Temperature)' });
+    expect(row({ category: 'cooler', id: 'np50:cable', name: 'Cable Temp', type: 'Temperature', parentName: 'HYTE Nexus Portal NP50' }))
+      .toEqual({ title: 'HYTE Nexus Portal NP50', subtitle: 'Cable Temp (Temperature)' });
+    expect(row({ category: 'fanSensors', id: 'corsair:ch1:temp', name: 'QX fan (Port 1)', type: 'Temperature', parentName: 'Corsair iCUE LINK' }))
+      .toEqual({ title: 'Corsair iCUE LINK', subtitle: 'QX fan (Port 1) (Temperature)' });
+    expect(row({ category: 'psu', id: 'psu/0/temp/0', name: 'VRM', type: 'Temperature', parentName: 'Corsair HX1000i' }))
+      .toEqual({ title: 'Corsair HX1000i', subtitle: 'VRM (Temperature)' });
+    expect(row({ category: 'cooler', id: 'cooler/0/temp/0', name: 'Liquid', type: 'Temperature', parentName: '' }))
+      .toEqual({ title: 'monitoring.settings.category.cooler', subtitle: 'Liquid (Temperature)' });
+  });
+
   it('prefers the live picker label when one is supplied and keeps the old shape for an unknown category', () => {
     expect(rowTitles(mk('c', { category: 'storage', name: 'Temperature' }), t, () => 'Samsung (C:) Temperature').subtitle).toBe('Samsung (C:) Temperature');
     expect(rowTitles(mk('c', { category: 'weird' }), t)).toEqual({ title: 'CPU', subtitle: 'Package' });

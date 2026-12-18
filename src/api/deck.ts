@@ -11,7 +11,7 @@ import { saveBlobToFile } from '../lib/saveFile';
 import { sanitizeFileName } from '../panel/widgets/lighting/page/mappingUtils';
 import type { DeckConfig } from '../panel/widgets/deck/types';
 
-export type DeckInstanceMode = 'custom' | 'recentApps';
+export type DeckInstanceMode = 'custom' | 'recentApps' | 'pageSwitcher';
 
 /** Same shape as lighting's PresetApp (api/lighting.ts) - an app bound to auto-activate this preset. */
 export interface PresetApp {
@@ -37,6 +37,7 @@ export interface DeckPresetFull extends DeckPresetSummary {
 export interface DeckInstance {
   mode: DeckInstanceMode;
   activePresetId: string;
+  showPageNumbers?: boolean;
 }
 
 interface DeckPresetsListResponse {
@@ -91,8 +92,8 @@ export interface UpdateDeckPresetBody {
   rows?: number;
 }
 
-export async function updateDeckPreset(id: string, patch: UpdateDeckPresetBody): Promise<DeckPresetFull | null> {
-  const res = await putService<DeckPresetResponse>(`/deck/presets/${encodeURIComponent(id)}`, patch);
+export async function updateDeckPreset(id: string, patch: UpdateDeckPresetBody, headers?: Record<string, string>): Promise<DeckPresetFull | null> {
+  const res = await putService<DeckPresetResponse>(`/deck/presets/${encodeURIComponent(id)}`, patch, headers);
   return res?.preset ?? null;
 }
 
@@ -160,6 +161,7 @@ export async function getDeckInstance(id: string, grid?: { cols: number; rows: n
 export interface UpdateDeckInstanceBody {
   mode?: DeckInstanceMode;
   activePresetId?: string;
+  showPageNumbers?: boolean;
 }
 
 export async function updateDeckInstance(id: string, patch: UpdateDeckInstanceBody): Promise<DeckInstance | null> {

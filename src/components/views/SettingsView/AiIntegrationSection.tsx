@@ -396,7 +396,7 @@ export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUM
                 iconLeading="subtle"
                 description={t('settings.ai.token.description')}
               >
-                <span className={styles.tokenValue}>{revealed ? status.token : TOKEN_MASK}</span>
+                <span className={styles.tokenValue} data-assist-mask="">{revealed ? status.token : TOKEN_MASK}</span>
                 <Button
                   type="button"
                   tone="ghost"

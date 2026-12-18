@@ -119,7 +119,8 @@ export function SettingsView({ serviceOnline, connectionState, platform, tab: ur
     updateUi(patch);
   }, [updateUi]);
 
-  const tab: SettingsTabKey = urlTab && isValidTab(urlTab) ? urlTab : 'general';
+  const rawTab: SettingsTabKey = urlTab && isValidTab(urlTab) ? urlTab : 'general';
+  const tab: SettingsTabKey = TAB_DEFS.some(d => d.key === rawTab) ? rawTab : 'general';
   const tabs = useMemo(() => TAB_DEFS.map(d => ({ key: d.key, label: t(d.labelKey), icon: d.icon })), [t]);
 
   // When the local service isn't detected, show the ServiceRequired overlay

@@ -21,6 +21,7 @@ import { Spinner } from '../Spinner/Spinner';
 import buttonStyles from '../Button/Button.module.scss';
 import styles from './Select.module.scss';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
+import { getInputSource } from '../../../app/cobrowse/attribution';
 
 /**
  * Themed select. Renders a button trigger and, when open, a listbox portaled to
@@ -47,6 +48,8 @@ export interface SelectOption {
   // Extra class on the option row (e.g. a styled "create new" affordance),
   // carried through from `<option className>` when options arrive as children.
   className?: string;
+  // Marks the row as off limits to a Remote Assist rep.
+  noRep?: boolean;
   // Glyph rendered before the label in both the trigger and the menu row (e.g.
   // a language flag). Decorative; the label carries the accessible text.
   icon?: ReactNode;
@@ -445,6 +448,7 @@ export function Select({
 
   // Choice rows commit and close; action rows only run their action.
   const activate = (opt: SelectOption) => {
+    if (opt.noRep && getInputSource() === 'rep') return;
     if (opt.onAction) {
       if (!opt.busy) opt.onAction();
       return;
@@ -713,6 +717,7 @@ export function Select({
                   role="option"
                   aria-selected={!opt.onAction && opt.value === value}
                   aria-disabled={opt.disabled || undefined}
+                  data-assist-no-rep={opt.noRep ? '' : undefined}
                   aria-busy={opt.busy || undefined}
                   aria-label={opt.busy && opt.onAction ? (opt.busyLabel ?? opt.label) : undefined}
                   aria-describedby={opt.onAction ? (opt.hint ? `${optionId(i)}-hint` : undefined) : opt.description ? `${optionId(i)}-desc` : undefined}

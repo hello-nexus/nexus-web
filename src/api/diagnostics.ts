@@ -437,6 +437,35 @@ function filenameFromContentDisposition(header: string | null): string | null {
   return plainMatch ? plainMatch[1] : null;
 }
 
+export interface DiagnosticsDownloadResult {
+  ok: boolean;
+}
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/**
+ * Downloads the support bundle ZIP via fetchServiceBlobWithHeaders. Returns
+ * structured error details so callers can surface service errors cleanly.
+ */
+export async function downloadSupportBundleResult(): Promise<DiagnosticsDownloadResult> {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const result = await fetchServiceBlobWithHeaders('/diagnostics/support-bundle/download');
+  if (!result) return { ok: false };
+  const filename = filenameFromContentDisposition(result.headers.get('Content-Disposition'))
+    ?? `nexus-support-${stamp}.zip`;
+  triggerBlobDownload(result.blob, filename);
+  return { ok: true };
+}
+
 /**
  * Downloads the support bundle ZIP: every log, daemon logs, redacted settings,
  * live state. Uses fetchServiceBlobWithHeaders (not a plain anchor href)
@@ -445,19 +474,21 @@ function filenameFromContentDisposition(header: string | null): string | null {
  * off-LAN. Returns false on any failure so the caller can surface a toast.
  */
 export async function downloadSupportBundle(): Promise<boolean> {
-  const result = await fetchServiceBlobWithHeaders('/diagnostics/support-bundle/download');
-  if (!result) return false;
-  const url = URL.createObjectURL(result.blob);
-  const a = document.createElement('a');
-  a.href = url;
+  const res = await downloadSupportBundleResult();
+  return res.ok;
+}
+
+/**
+ * Downloads the diagnostics report PDF via fetchServiceBlobWithHeaders.
+ */
+export async function downloadDiagnosticsReportResult(): Promise<DiagnosticsDownloadResult> {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  a.download = filenameFromContentDisposition(result.headers.get('Content-Disposition'))
-    ?? `nexus-support-${stamp}.zip`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-  return true;
+  const result = await fetchServiceBlobWithHeaders('/diagnostics/report.pdf');
+  if (!result) return { ok: false };
+  const filename = filenameFromContentDisposition(result.headers.get('Content-Disposition'))
+    ?? `nexus-diagnostics-${stamp}.pdf`;
+  triggerBlobDownload(result.blob, filename);
+  return { ok: true };
 }
 
 /**
@@ -466,17 +497,6 @@ export async function downloadSupportBundle(): Promise<boolean> {
  * session bearer token and may tunnel over the relay when off-LAN.
  */
 export async function downloadDiagnosticsReport(): Promise<boolean> {
-  const result = await fetchServiceBlobWithHeaders('/diagnostics/report.pdf');
-  if (!result) return false;
-  const url = URL.createObjectURL(result.blob);
-  const a = document.createElement('a');
-  a.href = url;
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  a.download = filenameFromContentDisposition(result.headers.get('Content-Disposition'))
-    ?? `nexus-diagnostics-${stamp}.pdf`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-  return true;
+  const res = await downloadDiagnosticsReportResult();
+  return res.ok;
 }

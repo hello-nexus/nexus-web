@@ -41,6 +41,8 @@ export interface OverlayProps {
   backdropClassName?: string;
   /** Initial focus on open: the first focusable element (default) or the surface itself. */
   autoFocus?: 'first' | 'container';
+  /** Marks the whole dialog as off limits to a Remote Assist rep. */
+  noRep?: boolean;
   children: ReactNode;
 }
 
@@ -55,6 +57,7 @@ export function Overlay({
   className,
   backdropClassName,
   autoFocus,
+  noRep,
   children,
 }: OverlayProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
@@ -97,6 +100,7 @@ export function Overlay({
       role={role}
       aria-modal="true"
       aria-label={ariaLabel}
+      data-assist-no-rep={noRep ? '' : undefined}
       onPointerDown={() => { pointerDownInSurface.current = false; }}
       onClick={() => {
         if (noBackdropDismiss) return;

@@ -63,7 +63,7 @@ vi.mock('../../../hooks/useMultiplexSocket', () => ({
 function fakeTarget(): DeckTarget {
   return {
     kind: 'widget', cols: 2, rows: 2, keyCount: 4, config: { pages: [{ slots: [] }] },
-    updateSlot: vi.fn(), swapSlots: vi.fn(), addPage: vi.fn(), removePage: vi.fn(), removePageKeyCount: vi.fn(), setTitleDefault: vi.fn(),
+    updateSlot: vi.fn(), swapPanelPage: vi.fn(), swapSlots: vi.fn(), addPage: vi.fn(), removePage: vi.fn(), removePageKeyCount: vi.fn(), setTitleDefault: vi.fn(),
     authoredPageCount: 1,
   };
 }
@@ -78,6 +78,7 @@ function deckResult(over: Partial<UseDeckInstanceResult> = {}): UseDeckInstanceR
     error: false,
     retry: vi.fn(),
     setMode: vi.fn(),
+    setShowPageNumbers: vi.fn(),
     activate: vi.fn(),
     createPreset: vi.fn(),
     renamePreset: vi.fn(),

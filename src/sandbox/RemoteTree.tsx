@@ -14,6 +14,31 @@ import type {
   RemoteReceiverText,
 } from '@remote-dom/core/receivers';
 import { ELEMENT_COMPONENTS } from './elementMap';
+import { SupportAssistDisallowedAncestorProvider } from './supportAssistContext';
+
+/** Remote elements that may overlay, transform, clip, or intercept clicks on
+ *  descendants. `ui-support-assist` refuses to render inside any of these. */
+const DISALLOWED_SUPPORT_ASSIST_ELEMENTS = new Set([
+  'ui-layer',
+  'ui-manipulable',
+  'ui-sprite',
+  'ui-button',
+  'ui-slider',
+  'ui-stepper',
+  'ui-toggle',
+  'ui-segmented',
+  'ui-select',
+  'ui-chipgroup',
+  'ui-color',
+  'ui-curve',
+  'ui-tooltip',
+]);
+
+function isDisallowedSupportAssistAncestor(el: RemoteReceiverElement): boolean {
+  if (DISALLOWED_SUPPORT_ASSIST_ELEMENTS.has(el.element)) return true;
+  if (el.element === 'ui-card' && Boolean(el.properties.interactive)) return true;
+  return false;
+}
 
 /** The events a person fires by pressing; `onGesture` hears each one just before the worker does. */
 const GESTURE_EVENTS = new Set(['press', 'longpress']);
@@ -82,9 +107,12 @@ function RemoteChild({ receiver, node, onGesture }: { receiver: RemoteReceiver; 
   const Component = ELEMENT_COMPONENTS[el.element as keyof typeof ELEMENT_COMPONENTS];
   if (!Component) return null; // unknown element -> nothing reaches the DOM
 
-  const children = el.children.length
+  const rawChildren = el.children.length
     ? el.children.map((child) => <RemoteChild key={child.id} receiver={receiver} node={child} onGesture={onGesture} />)
     : null;
+  const children = rawChildren && isDisallowedSupportAssistAncestor(el)
+    ? <SupportAssistDisallowedAncestorProvider>{rawChildren}</SupportAssistDisallowedAncestorProvider>
+    : rawChildren;
 
   return (
     <Component {...el.properties} __events={onGesture ? withGesture(el.eventListeners, onGesture) : el.eventListeners}>

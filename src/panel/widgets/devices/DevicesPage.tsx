@@ -196,7 +196,7 @@ export function DevicesPage({ serviceOnline, connectionState, onDeviceSelect, ta
     { key: 'displays', label: t('displays.title'), icon: <Monitor size={14} /> },
     { key: 'firmware', label: t('devices.tabs.firmware'), icon: <HardDriveDownload size={14} /> },
     { key: 'specs', label: t('devices.tabs.specs'), icon: <FileText size={14} /> },
-  ] as const;
+  ];
 
   return (
     <section className={styles.devices}>

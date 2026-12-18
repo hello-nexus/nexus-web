@@ -11,6 +11,7 @@ import { SdkErrorBoundary } from './SdkErrorBoundary';
 import { reportAppError } from '../telemetry/appErrorReporting';
 import { spawnSandboxedWidget, type SandboxContext, type SandboxHandle } from './host';
 import { MediaImportProvider } from './mediaImportContext';
+import { SupportAssistProvider } from './supportAssistContext';
 import { SdkAppIdContext } from './appIdContext';
 import { useImmersiveExit } from '../panel/overlays/immersiveExit';
 import { useMultiplex, useTopicCallback } from '../hooks/useMultiplexSocket';
@@ -87,6 +88,9 @@ export interface SandboxedWidgetProps {
   /** Manifest `capabilities.audio`. Gates useAudio's host bridge; also needs
    *  WebAudio support and is refused in preview and on a streamed render. */
   audio?: boolean;
+  /** Manifest `capabilities["support.assist"]`. Gates the host-owned
+   *  `ui-support-assist` element on the desktop page surface. */
+  supportAssist?: boolean;
   /** True when this render is captured by the streamed-panels engine (device
    *  video encoded from an off-screen page, not a real window on this PC) -
    *  see isStreamedPanelSurface. Forces useAudio().available false so a
@@ -201,7 +205,7 @@ function noteAppDataKey(entry: LiveWidget, key: string): void {
   entry.mounts[entry.mounts.length - 1]?.wakeAppData();
 }
 
-export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, settings, netFetch, sensorsRead, surface, preview, onDispatch, mediaImport, appData, audio, streamed, displayShape, displayInput, displayCells, onEnterImmersive, onOpaqueChange }: SandboxedWidgetProps) {
+export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, settings, netFetch, sensorsRead, surface, preview, onDispatch, mediaImport, appData, audio, supportAssist, streamed, displayShape, displayInput, displayCells, onEnterImmersive, onOpaqueChange }: SandboxedWidgetProps) {
   // The overlay's animated close, for the immersive worker's useImmersive().
   // The worker's api object is created once, so a reused worker resolves it
   // through the cache entry's newest mount, not the mount that spawned it.
@@ -457,12 +461,14 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
   const isNewestMount = !!liveEntry && liveEntry.mounts[liveEntry.mounts.length - 1] === mountRef.current;
 
   return (
-    <div ref={wrapRef} style={{ width: '100%', height: '100%', display: 'flex', minWidth: 0, minHeight: 0 }}>
+    <div ref={wrapRef} data-sandbox-root="true" style={{ position: 'relative', isolation: 'isolate', zIndex: 0, width: '100%', height: '100%', display: 'flex', minWidth: 0, minHeight: 0 }}>
       {handle ? (
         <SdkErrorBoundary widgetId={widgetId} resetKey={handle.receiver}>
           <SdkAppIdContext.Provider value={widgetId}>
             <MediaImportProvider allowed={mediaImport ?? []}>
-              <RemoteTree receiver={handle.receiver} onGesture={notePress} />
+              <SupportAssistProvider declared={!!supportAssist} surface={surface ?? 'cell'} preview={!!preview}>
+                <RemoteTree receiver={handle.receiver} onGesture={notePress} />
+              </SupportAssistProvider>
             </MediaImportProvider>
           </SdkAppIdContext.Provider>
         </SdkErrorBoundary>

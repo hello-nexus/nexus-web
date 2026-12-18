@@ -109,8 +109,8 @@ export function BenchmarkPage({ serviceOnline, connectionState, tab: urlTab, onT
 
   // The board is hosted; local runs and results are not, so only it drops out.
   const tabs = [
-    { key: 'run', label: t('benchmark.tab.run'), icon: <Play size={14} /> },
-    { key: 'results', label: t('benchmark.tab.results'), icon: <History size={14} /> },
+    { key: 'run' as const, label: t('benchmark.tab.run'), icon: <Play size={14} /> },
+    { key: 'results' as const, label: t('benchmark.tab.results'), icon: <History size={14} /> },
     ...(OFFICIAL_BUILD
       ? [{ key: 'leaderboards' as const, label: t('benchmark.tab.leaderboards'), icon: <Trophy size={14} /> }]
       : []),

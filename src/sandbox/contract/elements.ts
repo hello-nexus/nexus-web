@@ -242,6 +242,15 @@ export const UI_ELEMENTS = {
   // hover tooltip flips to a localized "Copied" confirmation after a copy.
   // `size` is 'sm' (default) or 'md'.
   'ui-copybutton': { properties: ['value', 'size'] },
+  // Host-owned Remote Assist control surface. The host draws consent, the
+  // 10-digit code, live session status, End session and past sessions; the
+  // worker passes no inputs and receives only coarse lifecycle events
+  // ('idle' | 'code_shown' | 'connected' | 'ended') with no code, rep identity
+  // or past session data. Renders nothing unless the app and PC are eligible.
+  'ui-support-assist': {
+    properties: [],
+    events: ['statechange'],
+  },
 } as const satisfies Record<string, UiElementSpec>;
 
 export type UiElementName = keyof typeof UI_ELEMENTS;

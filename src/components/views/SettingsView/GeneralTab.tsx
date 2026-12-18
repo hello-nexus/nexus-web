@@ -162,8 +162,9 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
     window.close();
   };
 
-  // Reveal the Nexus data folder in the OS file manager. Loopback-only
-  // endpoint - acts on the local machine.
+  // Loopback-only endpoint, acts on the local machine. Windows opens a redacted
+  // copy of the logs, other systems the data folder itself.
+  const opensLogsCopy = platform === 'windows';
   const openDataFolder = async () => {
     const res = await postService('/diagnostics/open-logs', {});
     if (!res) push({ title: t('common.openFolderFailed') });
@@ -307,11 +308,11 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
             value={settings.general.updateMode ?? 'always'}
             options={[
               // eslint-disable-next-line i18next/no-literal-string -- update mode enum value
-              { value: 'always', label: t('settings.updates.mode.always') },
+              { value: 'always', label: t('settings.updates.mode.always'), noRep: true },
               // eslint-disable-next-line i18next/no-literal-string -- update mode enum value
-              { value: 'download', label: t('settings.updates.mode.download') },
+              { value: 'download', label: t('settings.updates.mode.download'), noRep: true },
               // eslint-disable-next-line i18next/no-literal-string -- update mode enum value
-              { value: 'notify', label: t('settings.updates.mode.notify') },
+              { value: 'notify', label: t('settings.updates.mode.notify'), noRep: true },
             ]}
             onChange={v => updateGeneral({ updateMode: v as UpdateMode })}
           />
@@ -324,9 +325,9 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
             value={settings.general.updateChannel ?? 'production'}
             options={[
               // eslint-disable-next-line i18next/no-literal-string -- update channel enum value
-              { value: 'production', label: t('settings.updates.channel.production') },
+              { value: 'production', label: t('settings.updates.channel.production'), noRep: true },
               // eslint-disable-next-line i18next/no-literal-string -- update channel enum value
-              { value: 'beta', label: t('settings.updates.channel.beta') },
+              { value: 'beta', label: t('settings.updates.channel.beta'), noRep: true },
             ]}
             // The channel changes only once the switch modal's install completes.
             onChange={v => { if (v !== (settings.general.updateChannel ?? 'production')) requestChannelSwitch(v as UpdateChannel); }}
@@ -378,20 +379,21 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
         </SettingRow>
 
         <SettingRow
-          label={t('settings.diagnostics.dataFolderLabel')}
+          label={t(opensLogsCopy ? 'settings.diagnostics.logsFolderLabel' : 'settings.diagnostics.dataFolderLabel')}
           icon={<FolderOpen />}
           iconLeading="subtle"
-          description={t('settings.diagnostics.dataFolderDescription')}
+          description={t(opensLogsCopy ? 'settings.diagnostics.logsFolderDescription' : 'settings.diagnostics.dataFolderDescription')}
         >
           <Button
             type="button"
             tone="neutral"
             size="sm"
             icon={<FolderOpen size={14} aria-hidden />}
+            data-assist-no-rep=""
             onClick={openDataFolder}
             disabled={!serviceOnline}
           >
-            {t('settings.diagnostics.openDataFolderButton')}
+            {t(opensLogsCopy ? 'settings.diagnostics.openLogsFolderButton' : 'settings.diagnostics.openDataFolderButton')}
           </Button>
         </SettingRow>
 
@@ -440,6 +442,7 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
               type="button"
               tone="danger"
               size="sm"
+              data-assist-no-rep=""
               onClick={() => setStopConfirmOpen(true)}
               disabled={!serviceOnline || stopping || flashing}
             >
@@ -459,6 +462,7 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
             type="button"
             tone="danger"
             size="sm"
+            data-assist-no-rep=""
             onClick={() => setResetConfirmOpen(true)}
             disabled={!serviceOnline || resetting || flashing}
           >
@@ -484,6 +488,7 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
         open={stopConfirmOpen}
         title={t('settings.shutDown.confirmTitle')}
         message={t('settings.shutDown.confirmMessage')}
+        noRep
         confirmLabel={t('settings.shutDown.button')}
         destructive
         onConfirm={shutDown}
@@ -494,6 +499,7 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
         open={resetConfirmOpen}
         title={t('settings.factoryReset.confirmTitle')}
         message={t('settings.factoryReset.confirmMessage')}
+        noRep
         bullets={t('settings.factoryReset.wipeList').split('\n')}
         note={t('settings.factoryReset.confirmNote')}
         // eslint-disable-next-line i18next/no-literal-string -- note tone enum value

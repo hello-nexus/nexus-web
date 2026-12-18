@@ -3,7 +3,8 @@
 // one DeckTarget shape, so the grid + inspector never branch on which kind of
 // instance is editing it.
 import type { DeckPresetFull } from '../../../api/deck';
-import type { DeckConfig, DeckDial, DeckSlot, DeckTitleStyle } from './types';
+import type { DeckAction, DeckConfig, DeckDial, DeckSlot, DeckTitleStyle } from './types';
+import { deckSlotAt, panelPageOwner, panelPageTarget, withoutTakenPanelPage, type DeckKeyLocation } from './deckPanelPageKeys';
 import {
   addPage, countConfiguredDials, countConfiguredSlots, removePage, resolveViewDials, resolveViewSlots, swapDialsAt, swapSlots, updateDialAt, updateSlotAt, fitToGridWithOrigins, mapGotoTargets, MAX_DECK_PAGES,
   type DepthCount, type FittedSlotOrigin,
@@ -25,6 +26,8 @@ export interface DeckTarget {
    *  read-only: updateSlot/swapSlots silently ignore it. */
   config: DeckConfig;
   updateSlot(page: number, folderPath: readonly number[], slotIndex: number, next: DeckSlot): void;
+  /** Writes a Panel page key and hands the key that already had its page this key's previous target (no page if it had none). */
+  swapPanelPage(page: number, folderPath: readonly number[], slotIndex: number, next: DeckSlot, ownPanelId?: string): void;
   swapSlots(page: number, folderPath: readonly number[], from: number, to: number): void;
   /** Dial count of this instance (0 for a widget or a deck without dials). */
   dialCount: number;
@@ -154,6 +157,16 @@ export function makePresetDeckTarget(
   const toAuthoredGoto = (slot: DeckSlot): DeckSlot =>
     mapGotoTargets([slot], t => fitted.pageOrigins[t] ?? t)[0];
 
+  const authoredKeyAt = (page: number, folderPath: readonly number[], slotIndex: number): DeckKeyLocation | null => {
+    const origin = rootOriginAt(page, folderPath.length === 0 ? slotIndex : folderPath[0]);
+    if (!origin || origin.kind === 'auto') return null;
+    return folderPath.length === 0
+      ? { page: origin.page, folderPath: [], slot: origin.slotIndex }
+      : { page: origin.page, folderPath: [origin.slotIndex, ...folderPath.slice(1)], slot: slotIndex };
+  };
+  const writeKey = (deck: DeckConfig, at: DeckKeyLocation, slot: DeckSlot) =>
+    updateSlotAt(deck, at.page, at.folderPath, at.slot, slot, authoredCountFor(at.folderPath[0] ?? at.slot));
+
   const dialCount = instanceGrid.dials ?? 0;
   // Dials live on the authored page a fitted chunk came from (every chunk carries the same set).
   const dialPathFor = (page: number, folderPath: readonly number[]): { authoredPage: number; authoredFolderPath: number[] } | null => {
@@ -170,12 +183,24 @@ export function makePresetDeckTarget(
     keyCount: target.keyCount,
     config: fitted.config,
     updateSlot(page, folderPath, slotIndex, next) {
-      const rootIndex = folderPath.length === 0 ? slotIndex : folderPath[0];
-      const origin = rootOriginAt(page, rootIndex);
-      if (!origin || origin.kind === 'auto') return;
-      const authoredFolderPath = folderPath.length === 0 ? [] : [origin.slotIndex, ...folderPath.slice(1)];
-      const authoredSlotIndex = folderPath.length === 0 ? origin.slotIndex : slotIndex;
-      save(updateSlotAt(preset.deck, origin.page, authoredFolderPath, authoredSlotIndex, toAuthoredGoto(next), authoredCountFor(origin.slotIndex)));
+      const at = authoredKeyAt(page, folderPath, slotIndex);
+      if (!at) return;
+      save(writeKey(preset.deck, at, withoutTakenPanelPage(preset.deck, at, toAuthoredGoto(next))));
+    },
+    swapPanelPage(page, folderPath, slotIndex, next, ownPanelId) {
+      const at = authoredKeyAt(page, folderPath, slotIndex);
+      if (!at) return;
+      const target = panelPageTarget(next.action, ownPanelId);
+      const owner = target ? panelPageOwner(preset.deck, target, at, ownPanelId) : null;
+      let deck = preset.deck;
+      if (owner?.slot.action?.type === 'panelPage') {
+        const previous = deckSlotAt(preset.deck, at)?.action;
+        const handBack: DeckAction = previous?.type === 'panelPage' && previous.op === 'goto' && previous.pageId
+          ? { type: 'panelPage', op: 'goto', ...(previous.deviceId ? { deviceId: previous.deviceId } : {}), pageId: previous.pageId }
+          : { ...owner.slot.action, op: 'goto', pageId: '' };
+        deck = writeKey(deck, owner.at, { ...owner.slot, action: handBack });
+      }
+      save(writeKey(deck, at, next));
     },
     swapSlots(page, folderPath, from, to) {
       const rootFrom = folderPath.length === 0 ? from : folderPath[0];

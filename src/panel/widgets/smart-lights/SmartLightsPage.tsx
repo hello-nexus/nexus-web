@@ -277,6 +277,7 @@ export function SmartLightsAddColumn({
               </div>
 
               {on && SMART_LIGHT_GUIDE_URLS[brand] && (
+                <span data-assist-no-rep="" style={{ display: 'contents' }}>
                 <Button
                   className={styles.guideLink}
                   size="sm"
@@ -288,6 +289,7 @@ export function SmartLightsAddColumn({
                 >
                   {t('smartLights.howToConnect')}
                 </Button>
+                </span>
               )}
 
               {hasResults && (

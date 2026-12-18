@@ -5,7 +5,8 @@
 import { RemoteReceiver } from '@remote-dom/core/receivers';
 import type { RemoteConnection } from '@remote-dom/core';
 import { ThreadMessagePort, retain, release } from '@quilted/threads';
-import { composeSdkWorkerSource } from './sandboxBoot';
+import { sdkWorkerBootPrefix } from './sandboxBoot';
+import { createSandboxWorker, getRegisteredBlob, resolveModuleBlob } from './opaqueWorker';
 import { proxyFetch } from './proxyClient';
 import { flattenFrameForWorker, type FlatReading } from './sensorFlatten';
 import * as monitoringStore from '../lib/monitoringStore';
@@ -133,11 +134,17 @@ interface RemoteWidgetImports {
 }
 
 export function spawnSandboxedWidget(runtimeUrl: string, entryUrl: string, context: SandboxContext): SandboxHandle {
-  const source = composeSdkWorkerSource(runtimeUrl, entryUrl);
-  const blob = new Blob([source], { type: 'application/javascript' });
-  const blobUrl = URL.createObjectURL(blob);
-  const worker = new Worker(blobUrl, { type: 'module', name: `sdk:${context.widgetId}` });
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+  const runtimeBlob = getRegisteredBlob(runtimeUrl);
+  const entryBlob = getRegisteredBlob(entryUrl);
+  const modules = runtimeBlob && entryBlob
+    ? [runtimeBlob, entryBlob]
+    : Promise.all([resolveModuleBlob(runtimeUrl), resolveModuleBlob(entryUrl)]);
+  const worker = createSandboxWorker({
+    name: `sdk:${context.widgetId}`,
+    bootPrefix: sdkWorkerBootPrefix(),
+    modules,
+    errorMsgType: 'nexus.error',
+  });
 
   // Surface worker faults/logs to the host console (worker console output does
   // not otherwise reach the page). The UI rides the threads port, but nexus.*

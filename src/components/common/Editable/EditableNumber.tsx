@@ -31,7 +31,8 @@ export interface EditableNumberProps {
   emptyValue?: number;
 }
 
-export function EditableNumber({ value, min, max, step = 1, onCommit, format, className, ariaLabel, disabled, mixed = false, mixedLabel, entryMap, unbounded = false, emptyValue }: EditableNumberProps) {
+export function EditableNumber({ value, min, max, step = 1, onCommit, format, className, ariaLabel, disabled: disabledProp, mixed = false, mixedLabel, entryMap, unbounded = false, emptyValue }: EditableNumberProps) {
+  const disabled = disabledProp;
   const fmt = format ?? ((v: number) => String(v));
   const editable = useEditable<number>({
     // NaN never equals a typed number, so a mixed edit always commits.

@@ -553,7 +553,7 @@ export function BuildPage({ path, onOpenBenchmark, onOpenLighting, onOpenCooling
               hint={t('build.offline.body')}
               action={
                 <div className={styles.fallbackActions}>
-                  <Button tone="accent" icon={<ExternalLink size={14} />} onClick={openInBrowser}>
+                  <Button tone="accent" icon={<ExternalLink size={14} />} onClick={openInBrowser} data-assist-no-rep="">
                     {t('build.offline.open')}
                   </Button>
                   <Button tone="neutral" icon={<RotateCw size={14} />} onClick={handleRetry}>

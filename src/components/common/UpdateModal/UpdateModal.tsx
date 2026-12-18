@@ -548,6 +548,7 @@ export function UpdateModal({ open, onClose, status, onStatusRefreshed, onUpdate
       onClose={onClose}
       title={title}
       icon={<RefreshCw size={18} />}
+      noRep
       closable={switchMode ? switchFailed : !isInstallActive}
       fit
     >

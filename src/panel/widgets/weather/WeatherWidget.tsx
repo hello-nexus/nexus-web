@@ -11,6 +11,7 @@ import { widgetSpinnerSize } from '../common/widgetSpinnerSize';
 import { StableDigits } from '../common/StableDigits';
 import type { WidgetProps } from '../types';
 import { formatWeatherHour, weatherConditionKey } from './weatherConditions';
+import { WeatherDate } from './WeatherDate';
 import { WeatherIcon } from './WeatherIcon';
 import { DAY_LABEL_KEYS, dailyMax, dailyMin, formatTemp, hourlyTemp, resolveUnit, upcomingHours } from './weatherFormat';
 import { useWeatherSnapshot } from './useWeatherSnapshot';
@@ -49,6 +50,7 @@ export function WeatherWidget({ widget, surface }: WidgetProps) {
   const showCondition = (widget.config?.showCondition as boolean | undefined) ?? true;
   const showLocation = (widget.config?.showLocation as boolean | undefined) ?? true;
   const showDetails = (widget.config?.showDetails as boolean | undefined) ?? true;
+  const showDate = widget.config?.showDate === true;
   const animatedSky = widget.config?.animatedSky === true;
   const tempValue = snap ? (unit === 'F' ? snap.temperatureF : snap.temperatureC) : null;
   const conditionKey = weatherConditionKey(snap?.weatherCode);
@@ -97,6 +99,7 @@ export function WeatherWidget({ widget, surface }: WidgetProps) {
     .slice(0, 5);
   const todayMin = dailyItems[0] ? dailyMin(dailyItems[0], unit) : null;
   const todayMax = dailyItems[0] ? dailyMax(dailyItems[0], unit) : null;
+  const hasHiLo = todayMax !== null && todayMax !== undefined && todayMin !== null && todayMin !== undefined;
   const lows = dailyItems.map((item) => dailyMin(item, unit)).filter((value): value is number => value !== null && value !== undefined);
   const highs = dailyItems.map((item) => dailyMax(item, unit)).filter((value): value is number => value !== null && value !== undefined);
   const weekMin = lows.length > 0 ? Math.min(...lows) : 0;
@@ -128,10 +131,17 @@ export function WeatherWidget({ widget, surface }: WidgetProps) {
           <WeatherIcon code={snap?.weatherCode} className={styles.largeIcon} strokeWidth={1.5} />
           {showCondition && <span className={styles.largeDescription}>{conditionText}</span>}
         </div>
-        {todayMax !== null && todayMax !== undefined && todayMin !== null && todayMin !== undefined && (
-          <span className={styles.largeHiLo}>
-            {t('panel.widget.weather.hiLo', { hi: Math.round(todayMax), lo: Math.round(todayMin) })}
-          </span>
+        {(showDate || hasHiLo) && (
+          <div className={styles.largeTodayRow}>
+            <div className={styles.largeTodayWrap}>
+              {showDate && <WeatherDate utcOffsetSeconds={snap.utcOffsetSeconds} className={styles.largeDate} />}
+              {hasHiLo && (
+                <span className={styles.largeHiLo}>
+                  {t('panel.widget.weather.hiLo', { hi: Math.round(todayMax), lo: Math.round(todayMin) })}
+                </span>
+              )}
+            </div>
+          </div>
         )}
         {showLocation && <span className={styles.largeLocation}>{snap?.locationLabel || ''}</span>}
       </div>
@@ -217,6 +227,7 @@ export function WeatherWidget({ widget, surface }: WidgetProps) {
       {full && renderStats(styles.compactStats)}
       {full && showCondition && <div className={styles.compactCondition}>{conditionText}</div>}
       {full && showLocation && <div className={styles.compactLocation}>{snap?.locationLabel || ''}</div>}
+      {full && showDate && <WeatherDate utcOffsetSeconds={snap.utcOffsetSeconds} className={styles.compactDate} />}
     </div>
   );
 

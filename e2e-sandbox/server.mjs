@@ -173,7 +173,14 @@ const server = createServer(async (req, res) => {
     if (path === '/' ) path = '/index.html';
 
     let file;
-    if (path === '/sdk-runtime.mjs') {
+    let extraHeaders = {};
+    if (path === '/sandbox.html') {
+      file = join(webRoot, 'public', 'sandbox.html');
+      extraHeaders = {
+        'content-security-policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; worker-src blob:; connect-src blob: data:;",
+        'x-content-type-options': 'nosniff',
+      };
+    } else if (path === '/sdk-runtime.mjs') {
       file = join(sdkDist, 'runtime', 'sdk-runtime.mjs');
     } else if (path.startsWith('/widgets/')) {
       // /widgets/<id>/widget.mjs -> the committed fixture (or NEXUS_APPS_DIR).
@@ -183,7 +190,7 @@ const server = createServer(async (req, res) => {
     }
     if (!existsSync(file)) { res.writeHead(404); res.end('not found: ' + path); return; }
     const body = await readFile(file);
-    res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+    res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store', ...extraHeaders });
     res.end(body);
   } catch (err) {
     res.writeHead(500); res.end(String(err));

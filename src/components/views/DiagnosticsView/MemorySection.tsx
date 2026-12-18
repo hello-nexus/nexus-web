@@ -100,12 +100,12 @@ export function MemorySection({ data, loading, error, onRefresh }: MemorySection
             {data.testScheduled ? (
               <>
                 <Badge label={t('diagnostics.memory.testScheduled')} color="var(--warn)" />
-                <Button tone="ghost" size="sm" loading={busy} onClick={() => setCancelConfirmOpen(true)}>
+                <Button tone="ghost" size="sm" loading={busy} data-assist-no-rep="" onClick={() => setCancelConfirmOpen(true)}>
                   {t('diagnostics.memory.cancelTest')}
                 </Button>
               </>
             ) : (
-              <Button tone="neutral" size="sm" loading={busy} onClick={() => setConfirmOpen(true)}>
+              <Button tone="neutral" size="sm" loading={busy} data-assist-no-rep="" onClick={() => setConfirmOpen(true)}>
                 {t('diagnostics.memory.runTest')}
               </Button>
             )}
@@ -121,6 +121,7 @@ export function MemorySection({ data, loading, error, onRefresh }: MemorySection
         destructive={false}
         onConfirm={handleSchedule}
         onCancel={() => setConfirmOpen(false)}
+        noRep
       />
       <ConfirmModal
         open={cancelConfirmOpen}
@@ -130,6 +131,7 @@ export function MemorySection({ data, loading, error, onRefresh }: MemorySection
         destructive={false}
         onConfirm={handleCancel}
         onCancel={() => setCancelConfirmOpen(false)}
+        noRep
       />
     </section>
   );

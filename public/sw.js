@@ -53,6 +53,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Never intercept /sandbox.html or fall back to /index.html inside the sandbox iframe.
+  if (url.pathname === '/sandbox.html') {
+    return;
+  }
+
   // Navigation requests: network-first, fall back to cached index.html.
   if (req.mode === 'navigate') {
     event.respondWith(

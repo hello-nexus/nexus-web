@@ -54,7 +54,7 @@ interface SidebarDevicesSectionProps {
   onHeaderClick: () => void;
   headerActive: boolean;
   // The row's update glyph opens the Devices > Firmware Updates tab.
-  onOpenFirmware: () => void;
+  onOpenFirmware?: () => void;
 }
 
 export function SidebarDevicesSection({
@@ -239,7 +239,7 @@ export function SidebarDevicesSection({
                     </HoverTooltip>
                   )}
                   {device.warning && !controlOff && <DeviceWarningIcon code={device.warning} />}
-                  {!isSimulated && !controlOff && device.curatedId && firmwareUpdates.has(device.curatedId) && <DeviceUpdateIcon onActivate={onOpenFirmware} />}
+                  {onOpenFirmware && !isSimulated && !controlOff && device.curatedId && firmwareUpdates.has(device.curatedId) && <DeviceUpdateIcon onActivate={onOpenFirmware} />}
                   {controlOff && <NexusControlOffIcon className={styles.controlOff} />}
                 </>
               )}

@@ -60,6 +60,8 @@ export function Button({
   rel,
   ...rest
 }: ButtonProps) {
+  // The link branch keeps data-* and aria-* attributes (e.g. a no-rep mark); button-only props stay off the anchor.
+  const anchorRest = Object.fromEntries(Object.entries(rest).filter(([k]) => k.startsWith('data-') || k.startsWith('aria-')));
   const isIconOnly = !children && Boolean(icon);
   const isDisabled = disabled || loading;
   const hideLabel = loading && loadingHidesLabel;
@@ -91,7 +93,7 @@ export function Button({
 
   const el = href ? (
     <a href={isDisabled ? undefined : href} target={target} rel={rel} className={classes}
-       aria-disabled={isDisabled || undefined}>
+       aria-disabled={isDisabled || undefined} {...anchorRest}>
       {content}
     </a>
   ) : (

@@ -7,6 +7,7 @@ import { AppIconTile } from '../../common/AppIconTile/AppIconTile';
 import { useToastSafe } from '../../common/Toast/Toast';
 import { useTranslation } from '../../../lib/i18n';
 import { fetchStoreApp } from '../../../api/store';
+import { storeMediaUrl } from '../../../api/storeMedia';
 import type { UnifiedDevice } from '../../../hooks/useUnifiedDevices';
 import { sizeToSpan } from '../../../panel/engine/grid';
 import { layoutRowExtent } from '../../../panel/engine/paginate';
@@ -189,7 +190,7 @@ export function InstallPlacementModal({ app, iconSrc, devices, dashboardColumns,
         onDone();
         return;
       }
-      setScreenshot(detail?.screenshots[0] ?? null);
+      setScreenshot(detail?.screenshots[0] ? storeMediaUrl(detail.screenshots[0]) : null);
       setSelected(new Set(ready.map(plan => plan.target.key)));
       setPlans(ready);
     }).catch(() => {

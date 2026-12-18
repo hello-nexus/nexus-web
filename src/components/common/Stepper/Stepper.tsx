@@ -21,7 +21,8 @@ export interface StepperProps {
   onChange?: (value: number) => void;
 }
 
-export function Stepper({ value, step = 1, min, max, disabled = false, label, orientation = 'vertical', pad = true, onChange }: StepperProps) {
+export function Stepper({ value, step = 1, min, max, disabled: disabledProp = false, label, orientation = 'vertical', pad = true, onChange }: StepperProps) {
+  const disabled = disabledProp;
   const { t } = useTranslation();
   const atMax = max != null && value >= max;
   const atMin = min != null && value <= min;

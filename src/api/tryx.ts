@@ -2,18 +2,9 @@
 // downloadable SDK app's tryx.* host actions one-to-one for the native
 // curated device page.
 
-import { fetchService, postService, postServiceForm, resolveHttp } from './service';
-import { getTokenSync } from './auth';
+import { fetchService, postService, postServiceForm, resolveHttp, tokenParam } from './service';
 import { isTryxSimulated } from '../lib/tryxSimulation';
 import { serializeCrop, type NormalizedCrop } from '../components/common/MediaCropper/mediaCrop';
-
-// <video>/<img> element loads can't send a Bearer header, so the authenticated
-// media-file URL carries the session token as a query param (the server's
-// ExtractBearerOrQueryToken accepts ?token=), same as the WS URL.
-function tokenParam(): string {
-  const t = getTokenSync();
-  return t ? `token=${encodeURIComponent(t)}` : '';
-}
 
 export interface TryxState {
   serial: string;

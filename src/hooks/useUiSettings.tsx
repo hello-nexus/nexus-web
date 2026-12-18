@@ -24,6 +24,7 @@ import {
   type TempUnit, type TimeFormat, type NumberFormat, type DateFormat,
 } from '../lib/units';
 import { useTopicCallback } from './useMultiplexSocket';
+import { actorHeaders, holdRepSave, saveActor, type InputSource } from '../app/cobrowse/attribution';
 import { useTranslation } from '../lib/i18n';
 import { sanitizeAppOrder, sanitizePinnedTail } from '../app/sidebarApps';
 import { withSidebarHidden } from '../lib/sidebarVisibility';
@@ -666,6 +667,8 @@ export function UiSettingsProvider({
   // fetch that resolves before then still carries the old values, so reload
   // keeps these fields.
   const pendingLocalRef = useRef<Patch | null>(null);
+  const pendingActorRef = useRef<InputSource | null>(null);
+  const reloadRef = useRef<() => Promise<unknown> | void>(() => {});
   // backgroundMode/accentSource moved from localStorage-only to the server
   // Theme block. A window that already had saved settings before this change
   // seeds the server once so an upgrade keeps the user's choice; a fresh window
@@ -706,14 +709,20 @@ export function UiSettingsProvider({
       ? mergeServerPatch(pendingWriteRef.current as Record<string, unknown>, serverPatch as Record<string, unknown>) as PreferencesPatch
       : serverPatch;
     pendingLocalRef.current = { ...pendingLocalRef.current, ...patch };
+    pendingActorRef.current = saveActor(pendingActorRef.current);
     // 250ms debounce collapses rapid slider-style updates into one POST.
     writeTimer.current = setTimeout(() => {
       writeTimer.current = null;
       const toSend = pendingWriteRef.current;
       const sentLocal = pendingLocalRef.current;
+      const actor = saveActor(pendingActorRef.current);
       pendingWriteRef.current = null;
+      pendingActorRef.current = null;
       if (toSend) {
-        savePreferences(toSend).catch(() => { /* best-effort */ }).finally(() => {
+        const request = savePreferences(toSend, actorHeaders(actor));
+        // A refused rep write reloads the stored values instead of keeping the rep's edit on screen.
+        if (actor === 'rep') holdRepSave(request.then((saved) => (saved === null ? reloadRef.current() : undefined)));
+        request.catch(() => { /* best-effort */ }).finally(() => {
           // A newer update() replaced the object; its own write clears it.
           if (pendingLocalRef.current === sentLocal) pendingLocalRef.current = null;
         });
@@ -747,7 +756,7 @@ export function UiSettingsProvider({
     scheduleServerWrite(patch);
   }, [persistLocal, scheduleServerWrite, setLanguage, manageDom]);
 
-  const reload = useCallback((coalesceWithPendingWrite = false) => {
+  const readPreferences = useCallback((coalesceWithPendingWrite = false) => {
     if (!serviceOnline) return;
     // The 'prefs' topic echoes our OWN writes back. A theme toggle writes
     // themeMode debounced via scheduleServerWrite, so an echo of an earlier
@@ -762,7 +771,7 @@ export function UiSettingsProvider({
     const markFailed = () => { if (mine === readGeneration.current) { setHydrationFailed(true); setFailedReads(n => n + 1); } };
     const abort = new AbortController();
     const bound = setTimeout(() => abort.abort(), PREFERENCES_READ_TIMEOUT_MS);
-    fetchPreferences(abort.signal).finally(() => clearTimeout(bound)).then(prefs => {
+    return fetchPreferences(abort.signal).finally(() => clearTimeout(bound)).then(prefs => {
       if (mine !== readGeneration.current) return;
       if (!prefs) { markFailed(); return; }
       // Only the DOM-managing dashboard applies the host theme to the page.
@@ -824,6 +833,7 @@ export function UiSettingsProvider({
       });
     }).catch(markFailed);
   }, [serviceOnline, persistLocal, setLanguage, manageDom, scheduleServerWrite]);
+  const reload = useCallback((coalesceWithPendingWrite = false) => { void readPreferences(coalesceWithPendingWrite); }, [readPreferences]);
 
   // A failed or aborted first read is retried with a growing delay while the
   // service is online, so the gates and the replayed features step get real
@@ -845,6 +855,7 @@ export function UiSettingsProvider({
   // the desktop UI would not pick up the new theme until the user manually
   // switched profiles to force a reload. Pass coalesceWithPendingWrite so an
   // echo of our own in-flight write doesn't re-apply stale theme (see reload).
+  useEffect(() => { reloadRef.current = () => readPreferences(); }, [readPreferences]);
   const reloadFromPrefsTopic = useCallback(() => reload(true), [reload]);
   useTopicCallback('prefs', !!serviceOnline, reloadFromPrefsTopic);
 
@@ -856,8 +867,9 @@ export function UiSettingsProvider({
       clearTimeout(writeTimer.current);
       writeTimer.current = null;
       if (pendingWriteRef.current) {
-        savePreferences(pendingWriteRef.current).catch(() => { /* best-effort */ });
+        savePreferences(pendingWriteRef.current, actorHeaders(saveActor(pendingActorRef.current))).catch(() => { /* best-effort */ });
         pendingWriteRef.current = null;
+        pendingActorRef.current = null;
       }
     }
   }, []);

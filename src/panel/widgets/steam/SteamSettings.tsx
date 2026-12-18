@@ -65,7 +65,7 @@ export function SteamSettings({ onSaved }: Partial<WidgetSettingsProps> & { onSa
           <p>
             {t('steam.settings.apiKeyHint.before')}{' '}
             {/* eslint-disable-next-line i18next/no-literal-string -- URL link text */}
-            <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noreferrer noopener">
+            <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noreferrer noopener" data-assist-no-rep="">
               steamcommunity.com/dev/apikey
             </a>
             {' '}{t('steam.settings.apiKeyHint.middle')}{' '}
@@ -93,12 +93,12 @@ export function SteamSettings({ onSaved }: Partial<WidgetSettingsProps> & { onSa
         </SettingsRow>
         <SettingsHint>
           {t('steam.settings.steamIdHint.before')}{' '}
-          <a href="https://steamcommunity.com/my/profile" target="_blank" rel="noreferrer noopener">
+          <a href="https://steamcommunity.com/my/profile" target="_blank" rel="noreferrer noopener" data-assist-no-rep="">
             {t('steam.settings.steamIdHint.profileLink')}
           </a>
           {' '}{t('steam.settings.steamIdHint.middle')} <em>{t('steam.settings.steamIdHint.copyUrl')}</em>{t('steam.settings.steamIdHint.afterCopy')}{' '}
           {/* eslint-disable-next-line i18next/no-literal-string -- URL link text */}
-          <a href="https://steamid.io/" target="_blank" rel="noreferrer noopener">steamid.io</a>
+          <a href="https://steamid.io/" target="_blank" rel="noreferrer noopener" data-assist-no-rep="">steamid.io</a>
           {t('steam.settings.steamIdHint.after')}
         </SettingsHint>
         {autoDetectedSteamId && (
