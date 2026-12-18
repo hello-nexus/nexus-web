@@ -154,8 +154,7 @@ export function PairRemoteContent({
   // null until the first poll resolves so the initial load never counts as new.
   const prevSessionIdsRef = useRef<ReadonlySet<string> | null>(null);
 
-  // Each opening arms Wi-Fi pairing under its own hold id and its close releases only that id, so a
-  // late release never ends a reopened or other surface's hold. Declared first so the id exists before any arm.
+  // A fresh hold id per opening, declared first so it exists before any arm.
   useEffect(() => {
     if (!active) return;
     const hold = newPairHoldId();
