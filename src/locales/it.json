@@ -4945,6 +4945,7 @@
   "panel.media.lyrics.hint": "Testi sincronizzati da LRCLIB. Quando è attivo, titolo, artista, album e durata del brano vengono inviati a lrclib.net. Vale per tutti i pannelli.",
   "panel.media.lyrics.label": "Testi",
   "panel.media.lyrics.show": "Mostra i testi delle canzoni",
+  "panel.media.lyrics.view": "Testo al posto della copertina",
   "panel.media.mute": "Disattiva audio",
   "panel.media.next": "Successivo",
   "panel.media.pause": "Pausa",

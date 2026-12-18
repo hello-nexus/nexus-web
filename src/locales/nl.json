@@ -4945,6 +4945,7 @@
   "panel.media.lyrics.hint": "Gesynchroniseerde songteksten van LRCLIB. Zolang dit aan staat, worden titel, artiest, album en lengte van het nummer naar lrclib.net gestuurd. Geldt voor alle panelen.",
   "panel.media.lyrics.label": "Songteksten",
   "panel.media.lyrics.show": "Songteksten tonen",
+  "panel.media.lyrics.view": "Songtekst in plaats van albumhoes",
   "panel.media.mute": "Dempen",
   "panel.media.next": "Volgende",
   "panel.media.pause": "Pauzeren",

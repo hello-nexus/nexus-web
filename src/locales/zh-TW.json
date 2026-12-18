@@ -4945,6 +4945,7 @@
   "panel.media.lyrics.hint": "來自 LRCLIB 的同步歌詞。開啟期間，歌曲的標題、演出者、專輯與長度會傳送至 lrclib.net。適用於所有面板。",
   "panel.media.lyrics.label": "歌詞",
   "panel.media.lyrics.show": "顯示歌詞",
+  "panel.media.lyrics.view": "以歌詞取代專輯封面",
   "panel.media.mute": "靜音",
   "panel.media.next": "下一首",
   "panel.media.pause": "暫停",

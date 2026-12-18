@@ -4945,6 +4945,7 @@
   "panel.media.lyrics.hint": "LRCLIB の同期歌詞です。オンの間、曲名、アーティスト、アルバム、曲の長さが lrclib.net に送信されます。すべてのパネルに適用されます。",
   "panel.media.lyrics.label": "歌詞",
   "panel.media.lyrics.show": "歌詞を表示",
+  "panel.media.lyrics.view": "アルバムアートの代わりに歌詞",
   "panel.media.mute": "ミュート",
   "panel.media.next": "次へ",
   "panel.media.pause": "一時停止",

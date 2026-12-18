@@ -24,6 +24,7 @@ vi.mock('../../../hooks/useSystemVolume', () => ({
 
 const { lyricLineIndex, useLyricLine, useMediaLyrics, useLyricsEnabled, setLyricsEnabled, resetLyricsEnabledForTests } = await import('./mediaLyrics');
 const { MediaWidget } = await import('./MediaWidget');
+const { MediaTouch } = await import('./MediaTouch');
 
 const LINES = [
   { timeMs: 1_000, text: 'One' },
@@ -40,11 +41,13 @@ function session(positionMs = 0, playing = true): MediaSession {
   } as MediaSession;
 }
 
-function renderTile(size: string) {
-  const widget = { id: 'm', type: 'media', size, col: 0, row: 0, config: {} };
+function renderTile(size: string, config: Record<string, unknown> = {}, onUpdate?: (c: Record<string, unknown>) => void, surface = 'y70') {
+  const widget = { id: 'm', type: 'media', size, col: 0, row: 0, config };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return render(<MediaWidget widget={widget as any} surface="y70" />);
+  return render(<MediaWidget widget={widget as any} surface={surface as any} onUpdate={onUpdate as any} />);
 }
+
+const lyricsButton = () => screen.queryByRole('button', { name: 'panel.media.lyrics.label' });
 
 beforeEach(() => {
   current = session();
@@ -92,42 +95,84 @@ describe('useLyricLine', () => {
 });
 
 describe('media tile lyrics', () => {
-  it('keeps the album line and shows no lyric row while the service has none (opt-in off)', async () => {
+  it('shows no button and the plain art while the service has none (opt-in off)', async () => {
     fetchService.mockResolvedValue(null);
-    const { container } = renderTile('4x2');
+    const { container } = renderTile('4x4');
     await waitFor(() => expect(fetchService).toHaveBeenCalledWith('/api/media/Spotify/lyrics'));
+    expect(lyricsButton()).toBeNull();
     expect(screen.getByText('Album')).toBeTruthy();
     expect(container.querySelector('[data-testid="media-lyrics"]')).toBeNull();
   });
 
-  it('replaces the album line with the current synced line', async () => {
+  it('shows the button once lyrics are found and swaps the art for the lyrics on press', async () => {
     current = session(1_500);
     fetchService.mockResolvedValue({ instrumental: false, lines: LINES, plain: '' });
-    renderTile('4x2');
-    await screen.findByText('One');
-    expect(screen.queryByText('Album')).toBeNull();
+    const onUpdate = vi.fn();
+    const { container } = renderTile('4x4', {}, onUpdate);
+    const button = await waitFor(() => { const b = lyricsButton(); expect(b).toBeTruthy(); return b!; });
+    expect(container.querySelector('[data-testid="media-lyrics"]')).toBeNull();
+    act(() => { button.click(); });
+    expect(onUpdate).toHaveBeenCalledWith({ lyricsView: true });
+    expect(screen.getByText('One')).toBeTruthy();
+    expect(screen.getByText('Album')).toBeTruthy();
+    act(() => { button.click(); });
+    expect(onUpdate).toHaveBeenLastCalledWith({ lyricsView: false });
+    expect(container.querySelector('[data-testid="media-lyrics"]')).toBeNull();
   });
 
-  it('shows current and next line on 2x4', async () => {
+  it('opens straight into lyrics when the saved choice is lyrics', async () => {
     current = session(1_500);
     fetchService.mockResolvedValue({ instrumental: false, lines: LINES, plain: '' });
-    renderTile('2x4');
+    renderTile('2x4', { lyricsView: true });
     await screen.findByText('One');
     expect(screen.getByText('♪')).toBeTruthy();
   });
 
-  it('never asks for lyrics on 2x2', async () => {
+  it('shows plain art and no button for a song without timed lyrics, even with lyrics saved', async () => {
+    fetchService.mockResolvedValue({ instrumental: true, lines: [], plain: '' });
+    const { container } = renderTile('4x4', { lyricsView: true });
+    await waitFor(() => expect(fetchService).toHaveBeenCalled());
+    await act(async () => { await Promise.resolve(); });
+    expect(lyricsButton()).toBeNull();
+    expect(container.querySelector('[data-testid="media-lyrics"]')).toBeNull();
+  });
+
+  it('marks found lyrics without a button on a display-only Q60 and follows the saved choice', async () => {
+    current = session(1_500);
     fetchService.mockResolvedValue({ instrumental: false, lines: LINES, plain: '' });
-    renderTile('2x2');
+    renderTile('2x4', { lyricsView: true }, vi.fn(), 'q60');
+    await screen.findByText('One');
+    expect(lyricsButton()).toBeNull();
+  });
+
+  it.each(['2x2', '2x2round', '4x2'])('never asks for lyrics on %s', async size => {
+    fetchService.mockResolvedValue({ instrumental: false, lines: LINES, plain: '' });
+    renderTile(size, { lyricsView: true });
     await act(async () => { await Promise.resolve(); });
     expect(fetchService).not.toHaveBeenCalled();
+    expect(lyricsButton()).toBeNull();
   });
 
   it('ignores a non-lyrics answer such as an older service SPA fallback', async () => {
     fetchService.mockRejectedValue(new SyntaxError('Unexpected token <'));
-    const { container } = renderTile('4x4');
+    const { container } = renderTile('4x4', { lyricsView: true });
     await waitFor(() => expect(fetchService).toHaveBeenCalled());
-    expect(screen.getByText('Album')).toBeTruthy();
+    expect(lyricsButton()).toBeNull();
+    expect(container.querySelector('[data-testid="media-lyrics"]')).toBeNull();
+  });
+});
+
+describe('full-screen player lyrics', () => {
+  it('shares the saved choice: lyrics over the art, the button turns it back to art', async () => {
+    current = session(1_500);
+    fetchService.mockResolvedValue({ instrumental: false, lines: LINES, plain: '' });
+    const onUpdate = vi.fn();
+    const widget = { id: 'm', type: 'media', size: '4x4', col: 0, row: 0, config: { lyricsView: true } };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { container } = render(<MediaTouch widget={widget as any} surface="y70" onUpdate={onUpdate} />);
+    await screen.findByText('One');
+    act(() => { lyricsButton()!.click(); });
+    expect(onUpdate).toHaveBeenCalledWith({ lyricsView: false });
     expect(container.querySelector('[data-testid="media-lyrics"]')).toBeNull();
   });
 });

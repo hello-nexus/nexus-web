@@ -13,6 +13,8 @@ export const mediaApp: AppManifest = {
     defaultSize: '4x2',
     supportsImmersive: { portrait: true, landscape: true },
     hasConfig: true,
+    // The art/lyrics choice is picked on the tile itself.
+    persistsFromTile: true,
     touch: false,
   },
   Widget: MediaWidget,

@@ -4945,6 +4945,7 @@
   "panel.media.lyrics.hint": "Synchronisierte Songtexte von LRCLIB. Solange aktiviert, werden Titel, Interpret, Album und Länge des Songs an lrclib.net gesendet. Gilt für alle Panels.",
   "panel.media.lyrics.label": "Songtexte",
   "panel.media.lyrics.show": "Songtexte anzeigen",
+  "panel.media.lyrics.view": "Songtext statt Albumcover",
   "panel.media.mute": "Stummschalten",
   "panel.media.next": "Nächster",
   "panel.media.pause": "Pause",

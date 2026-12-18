@@ -4945,6 +4945,7 @@
   "panel.media.lyrics.hint": "Paroles synchronisées depuis LRCLIB. Tant que cette option est activée, le titre, l'artiste, l'album et la durée du morceau sont envoyés à lrclib.net. S'applique à tous les panneaux.",
   "panel.media.lyrics.label": "Paroles",
   "panel.media.lyrics.show": "Afficher les paroles",
+  "panel.media.lyrics.view": "Paroles à la place de la pochette",
   "panel.media.mute": "Couper le son",
   "panel.media.next": "Suivant",
   "panel.media.pause": "Pause",

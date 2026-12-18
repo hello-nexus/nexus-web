@@ -7,6 +7,7 @@ import {
 import { ImmersiveLayout } from '../common/ImmersiveLayout';
 import { StableDigits } from '../common/StableDigits';
 import { useMedia, controlMedia, seekMedia, type MediaSession } from '../../../hooks/useMedia';
+import type { MediaLyricLine } from './mediaLyrics';
 import { useSystemVolume, type VolumeTargetQuery } from '../../../hooks/useSystemVolume';
 import { fetchServiceBlob } from '../../../api/service';
 import { useTranslation } from '../../../lib/i18n';
@@ -21,8 +22,8 @@ import { MediaVisualizer } from './MediaVisualizer';
 import { MediaLiveBackground } from './MediaLiveBackground';
 import { nextVisualizerEffect, normalizeVisualizerEffect, prevVisualizerEffect, visualizerLabelKey } from './mediaVisualizers';
 import { PanelArrowButton } from '../../chrome/PanelArrowButton';
-import { useMediaLyrics } from './mediaLyrics';
-import { MediaLyricsLines } from './MediaLyricsLines';
+import { syncedLyricLines, useLyricsView, useMediaLyrics } from './mediaLyrics';
+import { MediaArtLyrics } from './MediaArtLyrics';
 import styles from './MediaTouch.module.scss';
 
 interface MediaArtAsset {
@@ -106,6 +107,15 @@ export function MediaTouch({ widget, surface, deviceTouch, immersiveGrid, onUpda
       if (blobUrl) URL.revokeObjectURL(blobUrl);
     };
   }, [activeKey, artSig]);
+
+  const syncedLines = syncedLyricLines(useMediaLyrics(
+    true,
+    activeKey,
+    active?.session.song.title ?? '',
+    active?.session.song.artist ?? '',
+    active?.session.playback.durationMs ?? 0,
+  ));
+  const [lyricsView, toggleLyricsView] = useLyricsView(widget?.config, onUpdate);
 
   const gridColumns = immersiveGrid?.columns ?? 4;
   const gridRows = immersiveGrid?.rows ?? 8;
@@ -332,7 +342,17 @@ export function MediaTouch({ widget, surface, deviceTouch, immersiveGrid, onUpda
           />
         ) : (
           <ImmersiveLayout
-            cells={[<MediaArtCell artUrl={art} />, player]}
+            cells={[
+              <MediaArtCell
+                artUrl={art}
+                lyrics={syncedLines}
+                showLyrics={lyricsView}
+                onToggleLyrics={canTouch ? toggleLyricsView : undefined}
+                session={active.session}
+                lyricsLabel={t('panel.media.lyrics.label')}
+              />,
+              player,
+            ]}
             gridColumns={gridColumns}
             gridRows={gridRows}
             fillLast={false}
@@ -344,23 +364,40 @@ export function MediaTouch({ widget, surface, deviceTouch, immersiveGrid, onUpda
   );
 }
 
-function MediaArtCell({ artUrl }: { artUrl: string }) {
+function MediaArtCell({ artUrl, lyrics, showLyrics, onToggleLyrics, session, lyricsLabel }: {
+  artUrl: string;
+  lyrics: MediaLyricLine[] | null;
+  showLyrics: boolean;
+  onToggleLyrics?: () => void;
+  session: MediaSession;
+  lyricsLabel: string;
+}) {
   // Bytes that pass the image content-type check can still fail to decode;
   // fall back to the placeholder rather than leaving a broken <img>.
   const [failedUrl, setFailedUrl] = useState('');
   const showArt = !!artUrl && failedUrl !== artUrl;
   return (
     <div className={styles.artCell}>
-      {showArt ? (
-        <img
-          className={styles.artwork}
-          src={artUrl}
-          alt=""
-          onError={() => setFailedUrl(artUrl)}
-        />
-      ) : (
-        <div className={styles.artworkPlaceholder}><Music size={64} strokeWidth={1.4} /></div>
-      )}
+      <MediaArtLyrics
+        className={styles.artFrame}
+        lines={lyrics}
+        showLyrics={showLyrics}
+        onToggle={onToggleLyrics}
+        positionMs={session.playback.positionMs}
+        playing={session.playback.playing && !session.playback.stopped}
+        label={lyricsLabel}
+      >
+        {showArt ? (
+          <img
+            className={styles.artwork}
+            src={artUrl}
+            alt=""
+            onError={() => setFailedUrl(artUrl)}
+          />
+        ) : (
+          <div className={styles.artworkPlaceholder}><Music size={64} strokeWidth={1.4} /></div>
+        )}
+      </MediaArtLyrics>
     </div>
   );
 }
@@ -394,8 +431,6 @@ function MediaPlayerCell({
 
   const volumeBridge = useSystemVolume(showVolume, volumeTarget);
   const { state: volume, previewVolume, commitVolume, setMuted } = volumeBridge;
-  const lyrics = useMediaLyrics(true, sourceKey, session.song.title, session.song.artist, session.playback.durationMs);
-  const syncedLines = lyrics && !lyrics.instrumental && lyrics.lines.length > 0 ? lyrics.lines : null;
 
   return (
     <div className={styles.player}>
@@ -407,15 +442,6 @@ function MediaPlayerCell({
         <div className={styles.artist}>{session.song.artist || ''}</div>
         {session.song.album && <div className={styles.album}>{session.song.album}</div>}
       </div>
-      {syncedLines && (
-        <MediaLyricsLines
-          lines={syncedLines}
-          positionMs={session.playback.positionMs}
-          playing={playing}
-          rows={3}
-          className={styles.lyrics}
-        />
-      )}
       <div
         className={styles.fadeGroup}
         // Only the visualizer fades these; off it, the group is a plain

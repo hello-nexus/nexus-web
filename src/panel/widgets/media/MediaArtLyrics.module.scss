@@ -1,0 +1,73 @@
+@use '../../../styles/text' as *;
+@use '../../styles/flexGap' as *;
+
+// The host's art box is the positioning frame; the art stays under the lines, faded.
+.lyricsOn > :first-child {
+  opacity: 0.18;
+  transition: opacity var(--ease-slow) ease;
+}
+
+.scroll {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  padding: 0 6%;
+  text-align: center;
+  transition: transform var(--ease-slow) ease;
+  @include vgap(0.6em);
+}
+
+.line,
+.current {
+  @include text-body;
+  overflow-wrap: anywhere;
+}
+
+.line {
+  color: var(--text);
+  opacity: 0.45;
+}
+
+.current {
+  color: var(--text);
+  font-weight: var(--weight-strong);
+}
+
+.toggle {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 30px;
+  height: 30px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #fff;
+  background: rgb(0 0 0 / 45%);
+
+  svg { width: 16px; height: 16px; }
+
+  &[data-active='true'] {
+    color: var(--accent-text);
+    background: var(--accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list,
+  .lyricsOn > :first-child { transition: none; }
+}

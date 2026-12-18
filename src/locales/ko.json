@@ -4945,6 +4945,7 @@
   "panel.media.lyrics.hint": "LRCLIB의 동기화된 가사입니다. 켜져 있는 동안 곡 제목, 아티스트, 앨범, 길이가 lrclib.net으로 전송됩니다. 모든 패널에 적용됩니다.",
   "panel.media.lyrics.label": "가사",
   "panel.media.lyrics.show": "노래 가사 표시",
+  "panel.media.lyrics.view": "앨범 아트 대신 가사",
   "panel.media.mute": "음소거",
   "panel.media.next": "다음",
   "panel.media.pause": "일시정지",

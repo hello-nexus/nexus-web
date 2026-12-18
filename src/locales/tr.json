@@ -4945,6 +4945,7 @@
   "panel.media.lyrics.hint": "LRCLIB'den senkronize şarkı sözleri. Açıkken şarkının adı, sanatçısı, albümü ve süresi lrclib.net'e gönderilir. Tüm panellere uygulanır.",
   "panel.media.lyrics.label": "Şarkı sözleri",
   "panel.media.lyrics.show": "Şarkı sözlerini göster",
+  "panel.media.lyrics.view": "Albüm kapağı yerine şarkı sözleri",
   "panel.media.mute": "Sessize al",
   "panel.media.next": "Sonraki",
   "panel.media.pause": "Duraklat",

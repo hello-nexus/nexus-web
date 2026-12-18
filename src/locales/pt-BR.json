@@ -4945,6 +4945,7 @@
   "panel.media.lyrics.hint": "Letras sincronizadas do LRCLIB. Enquanto estiver ativado, o título, o artista, o álbum e a duração da música são enviados para lrclib.net. Vale para todos os painéis.",
   "panel.media.lyrics.label": "Letras",
   "panel.media.lyrics.show": "Mostrar letras das músicas",
+  "panel.media.lyrics.view": "Letra no lugar da capa do álbum",
   "panel.media.mute": "Silenciar",
   "panel.media.next": "Próxima",
   "panel.media.pause": "Pausar",

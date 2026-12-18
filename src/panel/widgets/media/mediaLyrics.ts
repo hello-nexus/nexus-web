@@ -169,3 +169,28 @@ export function useLyricLine(lines: MediaLyricLine[] | null, positionMs: number,
 
   return index;
 }
+
+/** Timed lines worth showing, or null when the song has none (miss, instrumental, plain text only). */
+export function syncedLyricLines(lyrics: MediaLyrics | null): MediaLyricLine[] | null {
+  return lyrics && !lyrics.instrumental && lyrics.lines.length > 0 ? lyrics.lines : null;
+}
+
+/**
+ * The art/lyrics choice, saved in the widget's config on the panel layout so the
+ * tile and its full-screen player share it. A local pick shows at once and
+ * yields to the config once the layout echoes a change.
+ */
+export function useLyricsView(
+  config: Record<string, unknown> | undefined,
+  onUpdate: ((patch: { lyricsView: boolean }) => void) | undefined,
+): [boolean, () => void] {
+  const saved = config?.lyricsView === true;
+  const [local, setLocal] = useState<boolean | null>(null);
+  useEffect(() => { setLocal(null); }, [saved]);
+  const value = local ?? saved;
+  const toggle = () => {
+    setLocal(!value);
+    onUpdate?.({ lyricsView: !value });
+  };
+  return [value, toggle];
+}

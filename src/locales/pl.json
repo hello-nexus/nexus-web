@@ -4995,6 +4995,7 @@
   "panel.media.lyrics.hint": "Zsynchronizowane teksty z LRCLIB. Gdy opcja jest włączona, tytuł, wykonawca, album i długość utworu są wysyłane do lrclib.net. Dotyczy wszystkich paneli.",
   "panel.media.lyrics.label": "Teksty piosenek",
   "panel.media.lyrics.show": "Pokazuj teksty piosenek",
+  "panel.media.lyrics.view": "Tekst zamiast okładki albumu",
   "panel.media.mute": "Wycisz",
   "panel.media.next": "Następny",
   "panel.media.pause": "Pauza",

@@ -4945,6 +4945,7 @@
   "panel.media.lyrics.hint": "来自 LRCLIB 的同步歌词。开启期间，歌曲的标题、艺人、专辑和时长会发送到 lrclib.net。适用于所有面板。",
   "panel.media.lyrics.label": "歌词",
   "panel.media.lyrics.show": "显示歌词",
+  "panel.media.lyrics.view": "用歌词代替专辑封面",
   "panel.media.mute": "静音",
   "panel.media.next": "下一曲",
   "panel.media.pause": "暂停",

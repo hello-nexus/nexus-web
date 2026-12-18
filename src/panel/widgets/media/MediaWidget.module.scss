@@ -156,13 +156,8 @@
     max-width: 100%;
   }
 
-  .album,
-  .lyrics {
+  .album {
     max-width: 100%;
-  }
-
-  .lyrics {
-    width: 100%;
   }
 }
 
@@ -456,7 +451,6 @@
   .title,
   .artist,
   .album,
-  .lyrics,
   .compactTitle {
     text-shadow: 0 1px 8px rgb(0 0 0 / 55%);
   }

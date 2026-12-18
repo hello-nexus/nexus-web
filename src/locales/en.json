@@ -4945,6 +4945,7 @@
   "panel.media.lyrics.hint": "Synced lyrics from LRCLIB. While on, the song's title, artist, album and length are sent to lrclib.net. Applies to every panel.",
   "panel.media.lyrics.label": "Lyrics",
   "panel.media.lyrics.show": "Show song lyrics",
+  "panel.media.lyrics.view": "Lyrics instead of album art",
   "panel.media.mute": "Mute",
   "panel.media.next": "Next",
   "panel.media.pause": "Pause",

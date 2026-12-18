@@ -4995,6 +4995,7 @@
   "panel.media.lyrics.hint": "Синхронизированные тексты из LRCLIB. Пока функция включена, название, исполнитель, альбом и длительность песни отправляются на lrclib.net. Действует для всех панелей.",
   "panel.media.lyrics.label": "Тексты песен",
   "panel.media.lyrics.show": "Показывать тексты песен",
+  "panel.media.lyrics.view": "Текст вместо обложки альбома",
   "panel.media.mute": "Без звука",
   "panel.media.next": "Вперёд",
   "panel.media.pause": "Пауза",

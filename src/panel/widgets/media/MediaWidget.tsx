@@ -21,8 +21,8 @@ import { mediaShowsVolume, mediaVolumeTarget } from './mediaVolumeTarget';
 import { MediaLiveBackground } from './MediaLiveBackground';
 import { normalizeVisualizerEffect } from './mediaVisualizers';
 import { MEDIA_PREVIEW } from './mediaPreviewData';
-import { useMediaLyrics } from './mediaLyrics';
-import { MediaLyricsLines } from './MediaLyricsLines';
+import { syncedLyricLines, useLyricsView, useMediaLyrics } from './mediaLyrics';
+import { MediaArtLyrics } from './MediaArtLyrics';
 import styles from './MediaWidget.module.scss';
 
 interface MediaArtAsset {
@@ -38,7 +38,7 @@ function VolumeIcon({ volume, muted }: { volume: number; muted: boolean }) {
   return <Volume2 strokeWidth={1.8} />;
 }
 
-export function MediaWidget({ widget, surface, deviceTouch }: WidgetProps) {
+export function MediaWidget({ widget, surface, deviceTouch, onUpdate }: WidgetProps) {
   const { t } = useTranslation();
   const preview = usePanelPreview();
   const { sessions } = useMedia(!preview);
@@ -67,16 +67,15 @@ export function MediaWidget({ widget, surface, deviceTouch }: WidgetProps) {
     active?.session.playback.durationMs ?? 0,
     !preview && !!active?.session.playback.playing && !active.session.playback.stopped,
   );
-  // 2x2 and round tiles have no room for a lyric row.
-  const lyricsRows = compact ? 0 : tall || square ? 2 : 1;
-  const lyrics = useMediaLyrics(
-    !preview && lyricsRows > 0,
+  // Only the stacked tiles carry art big enough to read lyrics over.
+  const syncedLines = syncedLyricLines(useMediaLyrics(
+    !preview && (tall || square),
     activeKey,
     active?.session.song.title ?? '',
     active?.session.song.artist ?? '',
     active?.session.playback.durationMs ?? 0,
-  );
-  const syncedLines = lyrics && !lyrics.instrumental && lyrics.lines.length > 0 ? lyrics.lines : null;
+  ));
+  const [lyricsView, toggleLyricsView] = useLyricsView(widget.config, onUpdate);
   const artSignature = mediaArtSignature(active?.session);
   const artVersion = active?.session.song.artVersion ?? 0;
   const showVolume = volumeAllowed && volume.supported;
@@ -223,7 +222,15 @@ export function MediaWidget({ widget, surface, deviceTouch }: WidgetProps) {
         <div className={styles.fullContent}>
           <div className={styles.playbackColumn}>
             <div className={styles.topRow}>
-              <div className={styles.artWrap} aria-hidden="true">
+              <MediaArtLyrics
+                className={styles.artWrap}
+                lines={syncedLines}
+                showLyrics={lyricsView}
+                onToggle={showControls ? toggleLyricsView : undefined}
+                positionMs={s.playback.positionMs}
+                playing={playing && !s.playback.stopped}
+                label={t('panel.media.lyrics.label')}
+              >
                 {artUrl ? (
                   <img src={artUrl} alt="" className={styles.art} />
                 ) : (
@@ -231,19 +238,11 @@ export function MediaWidget({ widget, surface, deviceTouch }: WidgetProps) {
                     <Music strokeWidth={1.4} />
                   </div>
                 )}
-              </div>
+              </MediaArtLyrics>
               <div className={styles.metadata}>
                 <div className={styles.title}>{s.song.title || '-'}</div>
                 <div className={styles.artist}>{s.song.artist}</div>
-                {syncedLines ? (
-                  <MediaLyricsLines
-                    lines={syncedLines}
-                    positionMs={s.playback.positionMs}
-                    playing={playing && !s.playback.stopped}
-                    rows={lyricsRows === 2 ? 2 : 1}
-                    className={styles.lyrics}
-                  />
-                ) : s.song.album && <div className={styles.album}>{s.song.album}</div>}
+                {s.song.album && <div className={styles.album}>{s.song.album}</div>}
                 {!barOnTransport && progressBar}
               </div>
             </div>

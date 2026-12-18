@@ -4995,6 +4995,7 @@
   "panel.media.lyrics.hint": "Synchronizované texty z LRCLIB. Když je zapnuto, odesílá se název skladby, interpret, album a délka na lrclib.net. Platí pro všechny panely.",
   "panel.media.lyrics.label": "Texty písní",
   "panel.media.lyrics.show": "Zobrazit texty písní",
+  "panel.media.lyrics.view": "Texty místo obalu alba",
   "panel.media.mute": "Ztlumit",
   "panel.media.next": "Další",
   "panel.media.pause": "Pozastavit",
