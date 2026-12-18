@@ -14,8 +14,8 @@ export interface MediaLyrics {
 // it for the settings toggle; `version` bumps on a local toggle so mounted
 // widgets refetch the current track at once instead of on the next track.
 let enabledState: boolean | null = null;
+let toggleSeq = 0;
 let version = 0;
-let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
 function emit(next: boolean, bump: boolean) {
@@ -24,13 +24,13 @@ function emit(next: boolean, bump: boolean) {
   listeners.forEach(l => l());
 }
 
-// Re-read on every settings mount: another panel may have changed it.
+// Re-read on every settings mount (another panel may have changed it) and after a
+// toggle settles; a read that a newer toggle overtook is dropped.
 function loadEnabled() {
-  if (loading) return;
-  loading = fetchService<{ enabled?: boolean }>('/api/media/lyrics-settings')
-    .then(res => { if (res) emit(res.enabled === true, false); })
-    .catch(() => {})
-    .finally(() => { loading = null; });
+  const seq = toggleSeq;
+  fetchService<{ enabled?: boolean }>('/api/media/lyrics-settings')
+    .then(res => { if (res && seq === toggleSeq) emit(res.enabled === true, false); })
+    .catch(() => {});
 }
 
 function subscribe(listener: () => void) {
@@ -46,7 +46,6 @@ export function useLyricsEnabled(): boolean {
 
 // Widgets refetch after every stored toggle, never before, so a request never reads the old choice.
 // Once the newest toggle settles, the switch re-reads the service: quick toggles can land in any order.
-let toggleSeq = 0;
 export async function setLyricsEnabled(enabled: boolean): Promise<void> {
   const seq = ++toggleSeq;
   emit(enabled, false);
@@ -61,12 +60,12 @@ export async function setLyricsEnabled(enabled: boolean): Promise<void> {
 export function resetLyricsEnabledForTests() {
   enabledState = null;
   version = 0;
-  loading = null;
+  toggleSeq = 0;
 }
 
 const DURATION_GRACE_MS = 1_500;
-// Matches the service's duration tolerance for an LRCLIB match.
-const LENGTH_SLACK_S = 2;
+// Below the service's LRCLIB match tolerance, so a stale length this close still matches.
+const LENGTH_SLACK_S = 1;
 
 function isLyrics(value: unknown): value is MediaLyrics {
   if (!value || typeof value !== 'object') return false;
@@ -84,8 +83,8 @@ export function useMediaLyrics(active: boolean, sourceKey: string, title: string
   const songKey = active && sourceKey && title ? `${sourceKey}\u001f${title}\u001f${artist}` : '';
   // The service matches on the length, and players often report it a beat after
   // the title: an unknown length waits out a grace period before asking without one.
-  // A length within the match tolerance of the one already asked for, or a drop
-  // back to 0, keeps that one, so jitter and pauses never refetch.
+  // Rounding jitter stays within a second of the length already asked for, and a
+  // drop back to 0 keeps it; a larger change is a corrected length and refetches.
   const rawSeconds = Math.round(durationMs / 1000);
   const [anchor, setAnchor] = useState({ song: '', seconds: 0 });
   const anchored = anchor.song === songKey && anchor.seconds > 0

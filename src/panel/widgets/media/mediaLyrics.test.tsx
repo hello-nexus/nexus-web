@@ -22,7 +22,7 @@ vi.mock('../../../hooks/useSystemVolume', () => ({
   }),
 }));
 
-const { lyricLineIndex, useLyricLine, useMediaLyrics, setLyricsEnabled, resetLyricsEnabledForTests } = await import('./mediaLyrics');
+const { lyricLineIndex, useLyricLine, useMediaLyrics, useLyricsEnabled, setLyricsEnabled, resetLyricsEnabledForTests } = await import('./mediaLyrics');
 const { MediaWidget } = await import('./MediaWidget');
 
 const LINES = [
@@ -152,7 +152,7 @@ describe('useMediaLyrics', () => {
     fetchService.mockResolvedValue(null);
     const { rerender } = renderHook(({ d }) => useMediaLyrics(true, 'Spotify', 'Song', 'Artist', d), { initialProps: { d: 200_499 } });
     await waitFor(() => expect(fetchService).toHaveBeenCalledTimes(1));
-    for (const d of [200_501, 199_400, 0, 201_900]) {
+    for (const d of [200_501, 199_600, 0, 201_400]) {
       rerender({ d });
       await act(async () => { await new Promise(r => setTimeout(r, 0)); });
     }
@@ -178,6 +178,14 @@ describe('useMediaLyrics', () => {
     await waitFor(() => expect(fetchService).toHaveBeenCalledWith('/api/media/lyrics-settings'));
   });
 
+  it('refetches when a new song corrects a stale length two seconds off', async () => {
+    fetchService.mockResolvedValue(null);
+    const { rerender } = renderHook(({ d }) => useMediaLyrics(true, 'Spotify', 'Song', 'Artist', d), { initialProps: { d: 200_000 } });
+    await waitFor(() => expect(fetchService).toHaveBeenCalledTimes(1));
+    rerender({ d: 202_000 });
+    await waitFor(() => expect(fetchService).toHaveBeenCalledTimes(2));
+  });
+
   it('asks without a length after the grace period', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     fetchService.mockResolvedValue(null);
@@ -200,5 +208,17 @@ describe('useMediaLyrics', () => {
 
     await act(async () => { resolvePost({ enabled: true }); await toggled; });
     await waitFor(() => expect(fetchService.mock.calls.filter(([p]) => p === '/api/media/Spotify/lyrics')).toHaveLength(2));
+  });
+});
+
+describe('useLyricsEnabled', () => {
+  it('drops a settings read that a newer toggle overtook', async () => {
+    let resolveRead: (v: unknown) => void = () => {};
+    fetchService.mockReturnValueOnce(new Promise(r => { resolveRead = r; })).mockResolvedValue({ enabled: false });
+    postService.mockResolvedValue({ enabled: false });
+    const { result } = renderHook(() => useLyricsEnabled());
+    await act(async () => { await setLyricsEnabled(false); });
+    await act(async () => { resolveRead({ enabled: true }); await Promise.resolve(); });
+    expect(result.current).toBe(false);
   });
 });
