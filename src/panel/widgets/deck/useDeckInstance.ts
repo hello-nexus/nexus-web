@@ -46,6 +46,7 @@ export interface UseDeckInstanceResult {
   error: boolean;
   retry: () => void;
   setMode: (mode: DeckInstanceMode) => void;
+  setShowPageNumbers: (show: boolean) => void;
   /** `mode` rides in the same PUT as the preset id, so leaving Recent Apps for a preset is one write. */
   activate: (presetId: string, mode?: DeckInstanceMode) => Promise<void>;
   /**
@@ -157,6 +158,12 @@ function useOwnDeckInstance(
     if (!inst) { setLoadError(true); return; }
     setInstance(normalizeInstance(inst));
     setPresets(list);
+    if (!inst.activePresetId) {
+      presetIdRef.current = null;
+      setPreset(null);
+      setLoadError(false);
+      return;
+    }
     const full = await getDeckPreset(inst.activePresetId);
     if (instanceIdRef.current !== instanceId) return;
     if (!full) { setLoadError(true); return; }
@@ -196,10 +203,11 @@ function useOwnDeckInstance(
 
   const flushPending = useCallback(() => {
     const pending = pendingPutRef.current;
-    if (!pending) return;
-    clearTimeout(pending.timer);
-    pendingPutRef.current = null;
-    pending.run();
+    if (pending) {
+      clearTimeout(pending.timer);
+      pendingPutRef.current = null;
+      pending.run();
+    }
   }, []);
   useEffect(() => flushPending, [flushPending]);
 
@@ -312,6 +320,19 @@ function useOwnDeckInstance(
     });
   }, [instanceId]);
 
+  const setShowPageNumbers = useCallback((showPageNumbers: boolean) => {
+    if (!instanceId) return;
+    let previous: boolean | undefined;
+    setInstance(prev => {
+      previous = prev?.showPageNumbers;
+      return prev ? { ...prev, showPageNumbers } : prev;
+    });
+    void updateDeckInstance(instanceId, { showPageNumbers }).then(updated => {
+      if (updated || instanceIdRef.current !== instanceId) return;
+      setInstance(prev => (prev ? { ...prev, showPageNumbers: previous } : prev));
+    });
+  }, [instanceId]);
+
   const activate = useCallback(async (presetId: string, mode?: DeckInstanceMode) => {
     if (!instanceId) return;
     closeBurst();
@@ -381,7 +402,7 @@ function useOwnDeckInstance(
     if (frame.kind === 'active' && frame.instanceId === instanceId && frame.instance) {
       const nextInstance = normalizeInstance(frame.instance);
       setInstance(nextInstance);
-      if (nextInstance.activePresetId !== presetIdRef.current) {
+      if (nextInstance.activePresetId && nextInstance.activePresetId !== presetIdRef.current) {
         closeBurst();
         undoRedo.reset();
         void getDeckPreset(nextInstance.activePresetId).then(full => {
@@ -398,10 +419,11 @@ function useOwnDeckInstance(
     preset,
     presets,
     target,
-    loaded: preset !== null || loadError,
+    loaded: preset !== null || instance?.mode === 'pageSwitcher' || loadError,
     error: loadError,
     retry,
     setMode,
+    setShowPageNumbers,
     activate,
     createPreset,
     renamePreset,

@@ -21,7 +21,10 @@ import { SettingsSection, SettingsRow, SettingsToggle, SettingsSelect } from '..
 import { AppPicker } from '../common/AppPicker';
 import { IconPicker } from '../common/IconPicker';
 import { DesktopOnlyBadge } from '../../../components/common/DesktopOnlyBadge/DesktopOnlyBadge';
-import { canEditFreeText } from '../../types';
+import { Notice } from '../../../components/common/Notice/Notice';
+import { fetchPanelDevices, type PanelDeviceRecord } from '../../../api/panel';
+import { usePanelPagesSafe } from '../../engine/PanelPagesContext';
+import { canEditFreeText, isGenericDisplayPanel, surfaceAllowsDock } from '../../types';
 import type { PanelSurface } from '../../types';
 import { HotkeyInput } from './HotkeyInput';
 import { padSlots, gotoPageOptions } from './deckLayout';
@@ -109,7 +112,7 @@ export function canBindGlobalHotkey(surface?: PanelSurface, desktopEditor?: bool
 // which doesn't fit a continuously-rendered sensor tile.
 export const NESTED_KINDS: DeckPickerKind[] = [
   'launchApp', 'openUrl', 'openFile', 'openFolder', 'system', 'hotkey', 'hotkeySwitch',
-  'text', 'power', 'lighting', 'cooling', 'display', 'y70', 'deviceSetting', 'nexusApp', 'deckBrightness', 'deckSleep', 'playAudio', 'soundpad',
+  'text', 'power', 'lighting', 'cooling', 'display', 'y70', 'deviceSetting', 'nexusApp', 'panelPage', 'deckBrightness', 'deckSleep', 'playAudio', 'soundpad',
 ];
 
 // deckBrightness/deckSleep control a physical Stream Deck's own screen (see
@@ -181,7 +184,7 @@ const DECK_ACTION_CATEGORIES: DeckActionCategory[] = [
   {
     key: 'navigation',
     labelKey: 'panel.settings.deck.category.navigation',
-    kinds: ['folder', 'pagePrev', 'pageNext', 'pageGoto', 'pageIndicator'],
+    kinds: ['folder', 'pagePrev', 'pageNext', 'pageGoto', 'pageIndicator', 'panelPage'],
   },
   {
     key: 'streamdeck',
@@ -249,6 +252,7 @@ export function defaultActionFor(kind: DeckActionType): DeckAction {
     case 'toggle': return { type: 'toggle', on: { type: 'system', action: { op: 'muteToggle' } }, off: { type: 'system', action: { op: 'muteToggle' } }, state: { kind: 'mute' } };
     case 'page': return { type: 'page', op: 'next' };
     case 'pageIndicator': return { type: 'pageIndicator' };
+    case 'panelPage': return { type: 'panelPage', op: 'goto' };
     case 'deckBrightness': return { type: 'deckBrightness', op: 'set', value: 50 };
     case 'deckSleep': return { type: 'deckSleep' };
     case 'hotkeySwitch': return { type: 'hotkeySwitch', keysA: '', keysB: '' };
@@ -526,9 +530,156 @@ function ActionFieldsBody({ action, onChange, allowed, surface, desktopEditor, p
       ) : null;
     case 'pageIndicator':
       return null;
+    case 'panelPage':
+      return <PanelPageFields action={action} onChange={onChange} />;
     default:
       return null;
   }
+}
+
+function panelRecordAllowsPages(record: PanelDeviceRecord): boolean {
+  const caps = record.capabilities;
+  if (!caps?.surface) return true;
+  const displayBound = !!record.displayId;
+  return surfaceAllowsDock(caps.surface, caps.touch, displayBound, isGenericDisplayPanel(caps.surface, caps.family, displayBound));
+}
+
+const PANEL_PAGE_OPS = ['goto', 'next', 'prev'] as const;
+
+function PanelPageFields({ action, onChange }: { action: Extract<DeckAction, { type: 'panelPage' }>; onChange: (a: DeckAction) => void }) {
+  const { t } = useTranslation();
+  const panelPages = usePanelPagesSafe();
+  const { freezeSeed } = useContext(DeckEditContext);
+  const useOwnPanel = panelPages !== null && (!action.deviceId || action.deviceId === panelPages.deviceId);
+  const [records, setRecords] = useState<PanelDeviceRecord[]>([]);
+  const devices = useMemo(
+    () => records.filter(d => d.id === action.deviceId || (panelRecordAllowsPages(d) && (d.layout?.pages?.length ?? 0) > 1)),
+    [records, action.deviceId],
+  );
+  const [devicesLoaded, setDevicesLoaded] = useState(false);
+
+  useEffect(() => {
+    if (useOwnPanel) return;
+    let cancelled = false;
+    void fetchPanelDevices().then(res => {
+      if (cancelled) return;
+      setRecords(res?.devices ?? []);
+      setDevicesLoaded(true);
+    });
+    return () => { cancelled = true; };
+  }, [useOwnPanel]);
+
+  // Seed own panel's first page only when creating a fresh goto key; a stored deleted pageId stays flagged.
+  useEffect(() => {
+    if (freezeSeed || !useOwnPanel || !panelPages) return;
+    if (action.op === 'goto' && !action.pageId && panelPages.pages.length > 0) {
+      onChange({ type: 'panelPage', op: 'goto', pageId: panelPages.pages[0].id });
+    }
+  }, [freezeSeed, useOwnPanel, panelPages, action, onChange]);
+
+  // Seed a fresh goto key only: one with a page or a step op and no panel was set up on a panel sharing this preset.
+  useEffect(() => {
+    if (freezeSeed || useOwnPanel || !devicesLoaded || devices.length === 0) return;
+    if (action.op !== 'goto' || action.deviceId || action.pageId) return;
+    const first = devices[0];
+    onChange({ type: 'panelPage', op: 'goto', deviceId: first.id, pageId: first.layout?.pages?.[0]?.id });
+  }, [freezeSeed, useOwnPanel, devicesLoaded, action, devices, onChange]);
+
+  // Kept on the own panel too: a Stream Deck sharing the preset has no panel of its own to fall back on.
+  const target = action.deviceId ? { deviceId: action.deviceId } : {};
+
+  const opSelect = (
+    <SelectField
+      label={t('panel.settings.deck.panelPage.op')}
+      value={action.op}
+      options={PANEL_PAGE_OPS.map(o => ({ value: o, label: t(`panel.settings.deck.panelPage.${o}`) }))}
+      onChange={op => {
+        const nextOp = op as typeof action.op;
+        if (nextOp !== 'goto') {
+          onChange({ type: 'panelPage', op: nextOp, ...target });
+          return;
+        }
+        const pagesList = useOwnPanel
+          ? (panelPages?.pages ?? [])
+          : (devices.find(d => d.id === action.deviceId)?.layout?.pages ?? []);
+        const nextPageId = action.pageId || pagesList[0]?.id;
+        onChange({ type: 'panelPage', op: 'goto', ...target, pageId: nextPageId });
+      }}
+    />
+  );
+
+  if (useOwnPanel && panelPages) {
+    const pages = panelPages.pages;
+    const pageMissing = action.op === 'goto' && !!action.pageId && !pages.some(p => p.id === action.pageId);
+    const pageOptions = [
+      ...pages.map((p, idx) => ({ value: p.id, label: p.label || t('panel.page.numbered', { n: idx + 1 }) })),
+      ...(pageMissing && action.pageId ? [{ value: action.pageId, label: t('panel.settings.deck.panelPage.deletedOption') }] : []),
+    ];
+    return (
+      <>
+        {opSelect}
+        {action.op === 'goto' && (
+          <>
+            <SelectField
+              label={t('panel.settings.deck.targetPage')}
+              value={action.pageId ?? ''}
+              options={pageOptions}
+              onChange={pageId => onChange({ type: 'panelPage', op: 'goto', ...target, pageId })}
+            />
+            {pageMissing && <Notice tone="warning">{t('panel.settings.deck.panelPage.deletedHint')}</Notice>}
+          </>
+        )}
+      </>
+    );
+  }
+
+  const chosenPanel = devices.find(d => d.id === action.deviceId);
+  const panelMissing = devicesLoaded && !!action.deviceId && !chosenPanel;
+  const panelOptions = [
+    ...devices.map(d => ({ value: d.id, label: d.displayName || d.id })),
+    ...(panelMissing && action.deviceId ? [{ value: action.deviceId, label: t('panel.settings.deck.panelPage.missingPanel') }] : []),
+  ];
+  const remotePages = chosenPanel?.layout?.pages ?? [];
+  const remotePageMissing = action.op === 'goto' && !!chosenPanel && !!action.pageId && !remotePages.some(p => p.id === action.pageId);
+  const remotePageOptions = [
+    ...remotePages.map((p, idx) => ({ value: p.id, label: p.label || t('panel.page.numbered', { n: idx + 1 }) })),
+    ...(remotePageMissing && action.pageId ? [{ value: action.pageId, label: t('panel.settings.deck.panelPage.deletedOption') }] : []),
+  ];
+
+  return (
+    <>
+      {devicesLoaded && devices.length === 0 && !action.deviceId ? (
+        <Field label={t('panel.settings.deck.panelPage.panel')}>
+          <p className={styles.description}>{t('panel.settings.deck.panelPage.noPanels')}</p>
+        </Field>
+      ) : (
+        <SelectField
+          label={t('panel.settings.deck.panelPage.panel')}
+          value={action.deviceId ?? ''}
+          options={panelOptions}
+          onChange={deviceId => {
+            const next = devices.find(d => d.id === deviceId);
+            const firstPageId = next?.layout?.pages?.[0]?.id;
+            onChange(action.op === 'goto'
+              ? { type: 'panelPage', op: 'goto', deviceId, pageId: firstPageId }
+              : { ...action, deviceId });
+          }}
+        />
+      )}
+      {opSelect}
+      {action.op === 'goto' && chosenPanel && (
+        <>
+          <SelectField
+            label={t('panel.settings.deck.targetPage')}
+            value={action.pageId ?? ''}
+            options={remotePageOptions}
+            onChange={pageId => onChange({ type: 'panelPage', op: 'goto', deviceId: action.deviceId, pageId })}
+          />
+          {remotePageMissing && <Notice tone="warning">{t('panel.settings.deck.panelPage.deletedHint')}</Notice>}
+        </>
+      )}
+    </>
+  );
 }
 
 // Stable identity so the seeding effect below does not re-run for the ops

@@ -5,6 +5,7 @@ import { WeatherWidget } from './WeatherWidget';
 import { resetWeatherSnapshotCache, WEATHER_RETRY_MS } from './useWeatherSnapshot';
 import { fetchService } from '../../../api/service';
 import { stableText } from '../common/stableText';
+import { formatDate } from '../../../lib/units';
 
 // Hourly forecast times are relative to Date.now() so the widget's
 // stale-hour filter (WeatherWidget's 1-hour lookback) never drops them
@@ -162,6 +163,69 @@ describe('WeatherWidget', () => {
     expect(await screen.findByText(stableText('72°'))).toBeInTheDocument();
     expect(screen.queryByText('Partly cloudy')).toBeNull();
     expect(screen.queryByText('San Francisco')).toBeNull();
+  });
+
+  describe('date', () => {
+    const NOON_UTC = Date.UTC(2026, 11, 17, 12);
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true, now: NOON_UTC });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.mocked(fetchService).mockImplementation(() => Promise.resolve(mockSnapshot.build()) as never);
+    });
+    const at = (utcOffsetSeconds: number | null) => vi.mocked(fetchService).mockImplementation(
+      () => Promise.resolve({ ...mockSnapshot.build(), utcOffsetSeconds }) as never);
+    const expected = (ms: number, tz?: string) => formatDate(new Date(ms), 'system', { tz });
+
+    it.each(['2x2', '2x4', '4x2', '4x4', '2x2round'] as const)('is off by default and shows on the %s tile when on', async (size) => {
+      at(0);
+      const text = expected(NOON_UTC, 'UTC');
+      const { rerender } = render(<WeatherWidget widget={weatherWidget(size)} />);
+      expect(await screen.findByText(stableText('72°'))).toBeInTheDocument();
+      expect(screen.queryByText(text)).toBeNull();
+      rerender(<WeatherWidget widget={weatherWidget(size, { showDate: true })} />);
+      expect(screen.getByText(text)).toBeInTheDocument();
+    });
+
+    it('is the date at the location, and rolls over at its midnight', async () => {
+      at(11.5 * 3600);
+      render(<WeatherWidget widget={weatherWidget('4x2', { showDate: true })} />);
+      expect(await screen.findByText(expected(NOON_UTC, 'UTC'))).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(31 * 60 * 1000); });
+      expect(screen.getByText(expected(NOON_UTC + 24 * 3600 * 1000, 'UTC'))).toBeInTheDocument();
+    });
+
+    it('is the previous day at a location behind UTC, and rolls over at its midnight', async () => {
+      const nineUtc = NOON_UTC - 3 * 3600 * 1000;
+      vi.setSystemTime(nineUtc);
+      at(-10 * 3600);
+      render(<WeatherWidget widget={weatherWidget('4x2', { showDate: true })} />);
+      expect(await screen.findByText(expected(nineUtc - 24 * 3600 * 1000, 'UTC'))).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(61 * 60 * 1000); });
+      expect(screen.getByText(expected(nineUtc, 'UTC'))).toBeInTheDocument();
+    });
+
+    it('falls back to the PC date when the service sends no offset', async () => {
+      // A PC at UTC+14, so its date differs from the UTC one the offset path would show.
+      class PcFormat extends Intl.DateTimeFormat {
+        constructor(locale?: string | string[], options?: Intl.DateTimeFormatOptions) {
+          super(locale, { ...options, timeZone: options?.timeZone ?? 'Pacific/Kiritimati' });
+        }
+      }
+      vi.stubGlobal('Intl', { ...Intl, DateTimeFormat: PcFormat });
+      try {
+        const lateUtc = NOON_UTC + 11 * 3600 * 1000;
+        vi.setSystemTime(lateUtc);
+        expect(expected(lateUtc)).not.toBe(expected(lateUtc, 'UTC'));
+        at(null);
+        render(<WeatherWidget widget={weatherWidget('2x2', { showDate: true })} />);
+        expect(await screen.findByText(expected(lateUtc))).toBeInTheDocument();
+        expect(screen.queryByText(expected(lateUtc, 'UTC'))).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
   });
 
   it('draws no sky unless the widget opts in', async () => {
