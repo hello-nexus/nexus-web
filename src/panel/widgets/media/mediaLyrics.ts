@@ -45,9 +45,12 @@ export function useLyricsEnabled(): boolean {
 }
 
 // Widgets refetch only after the service stored the choice, so their request never reads the old one.
+let toggleSeq = 0;
 export async function setLyricsEnabled(enabled: boolean): Promise<void> {
+  const seq = ++toggleSeq;
   emit(enabled, false);
   const res = await postService<{ enabled?: boolean }>('/api/media/lyrics-settings', { enabled }).catch(() => null);
+  if (seq !== toggleSeq) return;
   if (res) emit(enabled, true);
   else emit(!enabled, false);
 }
@@ -75,19 +78,17 @@ function isLyrics(value: unknown): value is MediaLyrics {
 export function useMediaLyrics(active: boolean, sourceKey: string, title: string, artist: string, durationMs: number): MediaLyrics | null {
   const localVersion = useSyncExternalStore(subscribe, () => version, () => 0);
   const songKey = active && sourceKey && title ? `${sourceKey}\u001f${title}\u001f${artist}` : '';
-  // Players often report the length a beat after the title; the service matches on it,
-  // so the request waits for it (or the grace period), and a later length never refetches.
-  const hasDuration = durationMs > 0;
+  // The service matches on the length, and players often report it a beat after
+  // the title: an unknown length waits out a grace period before asking without one.
+  const seconds = Math.round(durationMs / 1000);
   const [waitedFor, setWaitedFor] = useState('');
   useEffect(() => {
-    if (!songKey || hasDuration) return undefined;
+    if (!songKey || seconds > 0) return undefined;
     const id = window.setTimeout(() => setWaitedFor(songKey), DURATION_GRACE_MS);
     return () => window.clearTimeout(id);
-  }, [songKey, hasDuration]);
-  const [readyFor, setReadyFor] = useState('');
-  const ready = !!songKey && (readyFor === songKey || hasDuration || waitedFor === songKey);
-  useEffect(() => { if (ready && songKey) setReadyFor(songKey); }, [ready, songKey]);
-  const trackKey = ready ? `${songKey}\u001f${localVersion}` : '';
+  }, [songKey, seconds]);
+  const ready = !!songKey && (seconds > 0 || waitedFor === songKey);
+  const trackKey = ready ? `${songKey}\u001f${seconds}\u001f${localVersion}` : '';
   const [result, setResult] = useState<{ key: string; lyrics: MediaLyrics | null }>({ key: '', lyrics: null });
 
   useEffect(() => {

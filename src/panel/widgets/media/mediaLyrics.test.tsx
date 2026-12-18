@@ -133,16 +133,19 @@ describe('media tile lyrics', () => {
 });
 
 describe('useMediaLyrics', () => {
-  it('waits for the track length, then asks once even when the length changes', async () => {
+  it('waits for the track length and asks again only when the length changes', async () => {
     fetchService.mockResolvedValue(null);
     const { rerender } = renderHook(({ d }) => useMediaLyrics(true, 'Spotify', 'Song', 'Artist', d), { initialProps: { d: 0 } });
     await act(async () => { await Promise.resolve(); });
     expect(fetchService).not.toHaveBeenCalled();
     rerender({ d: 200_000 });
     await waitFor(() => expect(fetchService).toHaveBeenCalledTimes(1));
-    rerender({ d: 201_000 });
+    rerender({ d: 200_200 });
     await act(async () => { await Promise.resolve(); });
     expect(fetchService).toHaveBeenCalledTimes(1);
+    // A stale length from the previous song, corrected a moment later.
+    rerender({ d: 231_000 });
+    await waitFor(() => expect(fetchService).toHaveBeenCalledTimes(2));
   });
 
   it('asks without a length after the grace period', async () => {
