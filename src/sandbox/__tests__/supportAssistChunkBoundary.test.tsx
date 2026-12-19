@@ -31,6 +31,7 @@ class Parent extends Component<{ children: ReactNode }, { caught: string | null 
 describe('SupportAssistChunkBoundary', () => {
   let reportSpy: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
+    vi.restoreAllMocks();
     reportSpy = vi.spyOn(reporting, 'reportAppError').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
