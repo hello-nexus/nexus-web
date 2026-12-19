@@ -86,6 +86,7 @@ import {
 } from './supportRelayClient';
 import { CB_MAX_FRAME_BYTES } from '../shared/cobrowseCodec';
 import type { CobrowseTransport } from '../shared/cobrowseTransport';
+import { SessionTrail } from './sessionTrail';
 
 export const MAX_CONSOLE_HANDSHAKE_ATTEMPTS = 3;
 export const MAX_RECONNECTS = 20;
@@ -139,6 +140,16 @@ export interface SupportSessionDeps {
   readonly resumptionEphemeralFactory?: () => Promise<ResumptionEphemeral>;
   readonly onStateChange?: (snapshot: SupportSessionSnapshot) => void;
   readonly onActive?: (transport: CobrowseTransport) => void;
+  /** Page signals an active session watches; null watches none. Defaults to this page. */
+  readonly pageLifecycle?: SessionPageLifecycle | null;
+}
+
+export interface SessionPageLifecycle {
+  readonly document: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'>;
+}
+
+function defaultPageLifecycle(): SessionPageLifecycle | null {
+  return typeof document === 'undefined' ? null : { document };
 }
 
 function decodeCbBase64(d: unknown): Uint8Array<ArrayBuffer> | null {
@@ -289,11 +300,17 @@ export class SupportSession {
   private readonly transport: CobrowseTransport;
   private disposed = false;
 
+  private readonly trail = new SessionTrail();
+  private readonly pageLifecycle: SessionPageLifecycle | null;
+  private lastLivenessMonoSec: number | null = null;
+  private detachPageLifecycle: (() => void) | null = null;
+
   constructor(handoff: AssistConsoleHandoffContext, deps: SupportSessionDeps = {}) {
     this.handoff = handoff;
     this.deps = deps;
     this.nowMonoSec = deps.nowMonoSec ?? defaultNowMonoSec;
     this.randomBytes = deps.randomBytes ?? defaultRandomBytes;
+    this.pageLifecycle = deps.pageLifecycle === undefined ? defaultPageLifecycle() : deps.pageLifecycle;
 
     this.repCredentialEnvelope = copyBytes(handoff.repCredentialEnvelope);
     this.activeLeaseEnvelope = copyBytes(handoff.leaseEnvelope);
@@ -377,6 +394,16 @@ export class SupportSession {
     return this.transport;
   }
 
+  /** What happened to this session as text the rep can copy: states, page events and the reasons servers and sockets gave. */
+  describeTrail(header: readonly string[] = []): string {
+    return this.trail.format([
+      ...header,
+      `session ${this.handoff.sessionId}`,
+      `end reason ${this.endReason ?? 'none'}`,
+      ...(this.lastError ? [`last error ${this.lastError}`] : []),
+    ]);
+  }
+
   getEstimatedServerNowSec(): number {
     const elapsed = Math.max(0, this.nowMonoSec() - this.anchorMonoStartSec);
     return Math.floor(this.anchorServerTimeSec + elapsed + 2);
@@ -410,6 +437,7 @@ export class SupportSession {
     this.lastError = null;
     this.restPeerUpHandled = false;
     this.transition('CONNECTING_INITIAL');
+    this.attachPageLifecycle();
     this.scheduleExpiryTimer();
     this.openRestRelayForInitial();
   }
@@ -457,6 +485,9 @@ export class SupportSession {
     if (errorMessage) {
       this.lastError = errorMessage;
     }
+    this.trail.record('ended', this.withProbeAge(`${reason}${errorMessage ? ` (${errorMessage})` : ''}`));
+    this.detachPageLifecycle?.();
+    this.detachPageLifecycle = null;
     this.state = 'ENDED';
     this.lifecycleGeneration += 1;
     this.resumptionGeneration += 1;
@@ -533,8 +564,46 @@ export class SupportSession {
   }
 
   private transition(next: SupportSessionState): void {
+    if (next !== this.state) this.trail.record('state', next);
     this.state = next;
     this.emitState();
+  }
+
+  private probeAge(): string | null {
+    if (this.lastLivenessMonoSec === null) return null;
+    return `last probe ${Math.round(this.nowMonoSec() - this.lastLivenessMonoSec)}s ago`;
+  }
+
+  private withProbeAge(text: string): string {
+    const age = this.probeAge();
+    return age ? `${text}; ${age}` : text;
+  }
+
+  private attachPageLifecycle(): void {
+    const page = this.pageLifecycle;
+    if (!page || this.detachPageLifecycle || this.state === 'ENDED') return;
+    const doc = page.document;
+    const onVisibility = () => this.trail.record(doc.visibilityState === 'hidden' ? 'page_hidden' : 'page_visible');
+    const onFreeze = () => this.trail.record('page_frozen');
+    const onResume = () => this.handlePageResumed();
+    doc.addEventListener('visibilitychange', onVisibility);
+    doc.addEventListener('freeze', onFreeze);
+    doc.addEventListener('resume', onResume);
+    if (doc.visibilityState === 'hidden') this.trail.record('page_hidden');
+    this.detachPageLifecycle = () => {
+      doc.removeEventListener('visibilitychange', onVisibility);
+      doc.removeEventListener('freeze', onFreeze);
+      doc.removeEventListener('resume', onResume);
+    };
+  }
+
+  private handlePageResumed(): void {
+    this.trail.record('page_resumed', this.probeAge() ?? undefined);
+    if (this.state !== 'ACTIVE_CONNECTED' || this.ending || this.lastLivenessMonoSec === null) return;
+    // The PC gives up on this page that long after the last probe, so only a resumption can continue the session.
+    if (this.nowMonoSec() - this.lastLivenessMonoSec >= CONSOLE_LIVENESS_TIMEOUT_SEC) {
+      this.freezeForResumption('page_resumed_after_freeze');
+    }
   }
 
   private emitState(): void {
@@ -1503,6 +1572,7 @@ export class SupportSession {
           this.freezeForResumption('liveness_epoch_mismatch');
           return;
         }
+        this.lastLivenessMonoSec = this.nowMonoSec();
         this.resetLivenessWatchdog();
         try {
           await this.sendSealedRestFrame(
@@ -1589,6 +1659,7 @@ export class SupportSession {
     this.prePeerUpReconnectAttempts = 0;
     this.hasDiscardedPriorState = false;
     this.clearStageTimer();
+    this.lastLivenessMonoSec = this.nowMonoSec();
     this.transition('ACTIVE_CONNECTED');
     this.resetLivenessWatchdog();
     this.openLiveRelay();
@@ -1632,6 +1703,7 @@ export class SupportSession {
       },
       onPeerDown: () => {
         if (this.liveRelay !== relay) return;
+        this.trail.record('live_disconnected', 'peer_down');
         if (this.state === 'ACTIVE_CONNECTED') {
           this.freezeForResumption('live_peer_down');
         }
@@ -1656,6 +1728,7 @@ export class SupportSession {
       },
       onClose: (code, reason) => {
         if (this.liveRelay !== relay) return;
+        this.trail.record('live_disconnected', `ws_close_${code}:${reason}`);
         if (code === WS_CLOSE_LEASE_EXPIRED_OR_REVOKED) {
           this.teardown(relayForbiddenEndReason(reason), `Live relay closed with 4403 (${reason})`);
           return;
@@ -1724,6 +1797,7 @@ export class SupportSession {
   // --- Disconnect & Resumption (Spec Sections 4.1-4.3) ---
 
   private handleRestDisconnect(reason: string): void {
+    this.trail.record('rest_disconnected', reason);
     if (this.state === 'ENDED') return;
 
     // Any disconnect before ACTIVE_CONNECTED (including AWAITING_IDENTITY_APPROVAL)
@@ -1777,6 +1851,7 @@ export class SupportSession {
     if (guard?.generation !== undefined && guard.generation !== this.lifecycleGeneration) return;
     if (guard?.epoch !== undefined && guard.epoch !== this.epoch) return;
     console.warn(`[assist] session frozen for resumption: ${reason}`);
+    this.trail.record('frozen_for_resumption', this.withProbeAge(reason));
 
     if (this.epoch >= MAX_RECONNECTS) {
       this.teardown('max_reconnects_exhausted', `Maximum reconnects (${MAX_RECONNECTS}) exhausted`);
@@ -2327,6 +2402,7 @@ export class SupportSession {
         renewResp = await this.handoff.renewLease(this.leaseSeq + 1, this.nextRenewChallenge);
       } catch (err) {
         if (this.isEnded() || this.ending) return;
+        this.trail.record('lease_renewal_failed', err instanceof Error ? err.message : String(err));
         if (
           err instanceof ConsoleApiError &&
           (err.status === 403 || err.status === 404 || err.status === 409 || err.status === 410)
@@ -2444,6 +2520,7 @@ export class SupportSession {
         this.activeLeaseEnvelope = newEnvelope;
         this.leaseSeq = newSeq;
         this.leaseExp = newExp;
+        this.trail.record('lease_renewed', `seq ${newSeq}`);
         this.nextRenewChallenge = renewResp.next_renew_challenge;
         this.leaseDeadlineMonoSec = Math.min(
           monoBefore + Math.min(MAX_LEASE_LIFETIME_SEC, Math.max(0, newExp - estNow)),

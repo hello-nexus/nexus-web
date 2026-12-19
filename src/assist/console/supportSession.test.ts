@@ -64,7 +64,7 @@ import {
   SupportRelayClient,
   type RelaySocketLike,
 } from './supportRelayClient';
-import { SupportSession } from './supportSession';
+import { CONSOLE_LIVENESS_TIMEOUT_SEC, SupportSession, type SessionPageLifecycle } from './supportSession';
 
 // --- Test Helpers ---
 
@@ -1951,5 +1951,108 @@ describe('SupportSession Lease Renewal, Extension, Console End & Teardown', () =
     await waitForCondition(() => session.getSnapshot().state === 'ENDED', '403 teardown');
     expect(session.getSnapshot().state).toBe('ENDED');
     expect(session.getSnapshot().endReason).toBe('lease_renewal_rejected');
+  });
+});
+
+describe('SupportSession page lifecycle and session trail', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function fakePage() {
+    const target = new EventTarget();
+    let visibility: DocumentVisibilityState = 'visible';
+    const page: SessionPageLifecycle = {
+      document: {
+        get visibilityState() {
+          return visibility;
+        },
+        addEventListener: target.addEventListener.bind(target),
+        removeEventListener: target.removeEventListener.bind(target),
+      } as SessionPageLifecycle['document'],
+    };
+    return {
+      page,
+      setHidden(hidden: boolean) {
+        visibility = hidden ? 'hidden' : 'visible';
+        target.dispatchEvent(new Event('visibilitychange'));
+      },
+      fire(type: 'freeze' | 'resume') {
+        target.dispatchEvent(new Event(type));
+      },
+    };
+  }
+
+  async function activeSession(fp: ReturnType<typeof fakePage>) {
+    const fixture = await createTestFixture();
+    const session = new SupportSession(fixture.handoff, {
+      webSocketFactory: (url, protos) => {
+        const ws = new FakeWebSocket(url, protos);
+        fixture.sockets.push(ws);
+        return ws;
+      },
+      nowMonoSec: () => fixture.monoSec,
+      pageLifecycle: fp.page,
+    });
+    const legs = await driveFullInitialHandshake(fixture, session);
+    await flushMicrotasks();
+    return { fixture, session, ...legs };
+  }
+
+  it('resumes at once when the page wakes from a freeze longer than the liveness timeout', async () => {
+    const fp = fakePage();
+    const { fixture, session } = await activeSession(fp);
+
+    fp.fire('freeze');
+    fixture.monoSec += CONSOLE_LIVENESS_TIMEOUT_SEC + 5;
+    fp.fire('resume');
+    await flushMicrotasks();
+
+    expect(session.getSnapshot().state).toBe('FROZEN_FOR_RESUMPTION');
+    expect(session.getSnapshot().lastError).toBe('page_resumed_after_freeze');
+    const trail = session.describeTrail();
+    expect(trail).toContain('page_frozen');
+    expect(trail).toContain(`page_resumed last probe ${CONSOLE_LIVENESS_TIMEOUT_SEC + 5}s ago`);
+    expect(trail).toContain('frozen_for_resumption page_resumed_after_freeze');
+    session.teardown('done');
+  });
+
+  it('keeps the session running after a freeze shorter than the liveness timeout', async () => {
+    const fp = fakePage();
+    const { fixture, session } = await activeSession(fp);
+
+    fp.fire('freeze');
+    fixture.monoSec += CONSOLE_LIVENESS_TIMEOUT_SEC - 10;
+    fp.fire('resume');
+    await flushMicrotasks();
+
+    expect(session.getSnapshot().state).toBe('ACTIVE_CONNECTED');
+    session.teardown('done');
+  });
+
+  it('records visibility, socket loss and the end reason, and stops listening once ended', async () => {
+    const fp = fakePage();
+    const { session, restSocket } = await activeSession(fp);
+
+    fp.setHidden(true);
+    fp.setHidden(false);
+    restSocket.serverClose(4403, 'revoked');
+    await flushMicrotasks();
+    expect(session.getSnapshot().state).toBe('ENDED');
+
+    const trail = session.describeTrail(['browser test']);
+    const lines = trail.split('\n');
+    expect(lines[0]).toBe('browser test');
+    expect(trail).toContain('session 550e8400-e29b-41d4-a716-446655440000');
+    expect(trail).toMatch(/UTC page_hidden\n.*UTC page_visible\n/);
+    expect(trail).toMatch(/UTC ended \S+ \(Relay closed with 4403 \(revoked\)\); last probe \d+s ago/);
+    expect(trail).not.toContain('907315');
+
+    fp.fire('resume');
+    expect(session.describeTrail(['browser test'])).toBe(trail);
   });
 });
