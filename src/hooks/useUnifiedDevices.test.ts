@@ -31,6 +31,7 @@ vi.mock('../lib/i18n', () => ({
 }));
 
 import { useUnifiedDevices, isSimulatedDevice, sidebarDeviceName, deviceTitle, flexShortName, type UnifiedDevice } from './useUnifiedDevices';
+import { galleonDeviceKey } from '../components/views/DevicePage/galleonKeyboardLighting';
 
 function makeHandlerRow(over: Partial<DeviceListItem> = {}): DeviceListItem {
   return {
@@ -146,6 +147,29 @@ describe('useUnifiedDevices - Stream Deck per-deck entries', () => {
     const { result } = renderHook(() => useUnifiedDevices(true));
 
     expect(result.current.unified.find(d => d.streamdeckSerial === 'SN1')?.connected).toBe(true);
+  });
+
+  // The service lists a Galleon it has never driven from USB detection, with no
+  // saved record; the Galleon page and the Lighting strip link must key off it
+  // exactly as they do for a deck Nexus has driven.
+  it.each([
+    // The summary is the same whether the service found a saved record or only the USB device.
+    ['control off', false, false],
+    ['control on', true, true],
+  ])('keys the Galleon page by the deck serial (%s)', (_label, controlOn, deckConnected) => {
+    mockUseDevices.mockReturnValue({
+      devices: [makeHandlerRow({ connected: true, nexusControlEnabled: controlOn, supportsNexusControl: true })],
+      controlDevice: vi.fn(),
+    });
+    mockUseStreamDecks.mockReturnValue({
+      decks: [makeDeck({ serial: 'EA3DCFA2B70CBA', model: 'Galleon 100 SD', displayName: 'Corsair Galleon 100 SD', name: 'Corsair Galleon 100 SD', connected: deckConnected })],
+    });
+
+    const { result } = renderHook(() => useUnifiedDevices(true));
+    const entry = result.current.unified.find(d => d.curatedId === 'streamdeck');
+
+    expect(entry).toMatchObject({ key: 'streamdeck:EA3DCFA2B70CBA', streamdeckSerial: 'EA3DCFA2B70CBA', connected: true, navigable: true, nexusControlEnabled: controlOn });
+    expect(galleonDeviceKey('corsair-galleon:CC1FE9FF494BD652A4EA3DCFA2B70CBA', ['EA3DCFA2B70CBA'], 1)).toBe(entry?.key);
   });
 
   it('omits a released deck once the hardware is gone (control off, not enumerated)', () => {
@@ -670,6 +694,7 @@ describe('useUnifiedDevices - Ryujin III short names', () => {
   it.each([
     ['ASUS ROG Ryujin III Extreme', 'ROG Ryujin III Extreme'],
     ['ASUS ROG Ryujin III White Edition', 'ROG Ryujin III White Edition'],
+    ['ASUS ROG Ryujin II', 'ROG Ryujin II'],
   ])('shows %s without the brand prefix', (serviceName, short) => {
     mockUseDevices.mockReturnValue({
       devices: [makeHandlerRow({ id: 'asus-ryujin-extreme', name: serviceName, category: 'cooler', connected: true })],

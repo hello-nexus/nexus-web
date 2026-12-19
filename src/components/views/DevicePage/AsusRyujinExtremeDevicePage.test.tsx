@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AsusRyujinExtremeDevicePage } from './AsusRyujinExtremeDevicePage';
+import { AsusRyujinExtremeDevicePage, ryujinModelTitle } from './AsusRyujinExtremeDevicePage';
 
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({
@@ -215,6 +215,73 @@ describe('AsusRyujinExtremeDevicePage', () => {
     expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeImage' })).toBeInTheDocument();
   });
 
+  it('a STRIX LC III LCD offers brightness, 0/90/180/270 rotation, and picture/GIF with no monitor mode or slot note', async () => {
+    await mount({ ...base, model: 'strix-lc3', screenMode: 'image', brightness: 50, rotation: 270, mediaName: 'anim.gif', mediaHeld: true });
+    const slider = screen.getByRole('slider', { name: /brightnessAria/ });
+    expect(slider).toHaveValue('50');
+    expect(slider).toHaveAttribute('min', '10');
+    expect(slider).toHaveAttribute('max', '100');
+    const rotationRadios = screen.getAllByRole('radio', { name: /rotationDegrees/ });
+    expect(rotationRadios).toHaveLength(4);
+    expect(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"0"\}/ })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"90"\}/ })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"180"\}/ })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"270"\}/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeMonitor' })).toBeNull();
+    expect(screen.queryByText(/devices.asus-ryujin-extreme.readings/)).toBeNull();
+    expect(screen.queryByText('devices.asus-ryujin-extreme.mediaSlotNote')).toBeNull();
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeDefault' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeImage' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('button', { name: 'devices.asus-ryujin-extreme.mediaReplace' })).toBeInTheDocument();
+
+    // Rotation commit sends only rotation.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"180"\}/ }));
+    });
+    expect(mockSet).toHaveBeenCalledWith({ rotation: 180 });
+  });
+
+  it('a STRIX LC III LCD at an unknown angle checks no rotation chip and still sends the chosen one', async () => {
+    await mount({ ...base, model: 'strix-lc3', screenMode: 'default', rotation: null });
+    const chips = screen.getAllByRole('radio', { name: /rotationDegrees/ });
+    expect(chips).toHaveLength(4);
+    chips.forEach(chip => expect(chip).toHaveAttribute('aria-checked', 'false'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"0"\}/ }));
+    });
+    expect(mockSet).toHaveBeenCalledWith({ rotation: 0 });
+  });
+
+  it('a STRIX LC III LCD in default mode renders brightness and 0/90/180/270 rotation with no sensor reading dropdowns', async () => {
+    await mount({ ...base, model: 'strix-lc3', screenMode: 'default', brightness: 30, rotation: 0 });
+    expect(screen.getByRole('slider', { name: /brightnessAria/ })).toHaveValue('30');
+    expect(screen.getAllByRole('radio', { name: /rotationDegrees/ })).toHaveLength(4);
+    expect(screen.queryByText(/devices\.asus-ryujin-extreme\.readings/)).toBeNull();
+    expect(screen.queryAllByRole('button', { name: /devices\.asus-ryujin-extreme\.reading:/ })).toHaveLength(0);
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeDefault' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeImage' })).toBeInTheDocument();
+  });
+
+  it('a Ryujin II renders its model title and cooling link with no screen controls before display poll resolves', async () => {
+    const onNavigate = vi.fn();
+    mockGet.mockResolvedValue(null);
+    await act(async () => {
+      render(<AsusRyujinExtremeDevicePage initialModel="ryujin2" onSectionNavigate={onNavigate} />);
+    });
+    expect(ryujinModelTitle('strix-lc3')).toBe('ROG STRIX LC III LCD');
+    expect(ryujinModelTitle('ryujin2')).toBe('ROG Ryujin II');
+    expect(ryujinModelTitle('white')).toBe('ROG Ryujin III White Edition');
+    expect(ryujinModelTitle('extreme')).toBe('ROG Ryujin III Extreme');
+    expect(screen.queryByRole('slider', { name: /brightnessAria/ })).toBeNull();
+    expect(screen.queryByRole('radio', { name: /rotationDegrees/ })).toBeNull();
+    expect(screen.queryByRole('radio', { name: /screenMode/ })).toBeNull();
+    expect(screen.queryByText(/devices.asus-ryujin-extreme.displaySection/)).toBeNull();
+    expect(document.querySelector('input[type="file"]')).toBeNull();
+    expect(screen.getByText('devices.coolingPage.speedHint')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'devices.coolingPage.go' }));
+    expect(onNavigate).toHaveBeenCalledWith('cooling');
+  });
+
   it('the slot note shows for a White Edition picture and not for an Extreme one', async () => {
     await mount({ ...base, model: 'white', screenMode: 'image', mediaName: 'a.gif' });
     expect(screen.getByText('devices.asus-ryujin-extreme.mediaSlotNote')).toBeInTheDocument();
@@ -223,11 +290,29 @@ describe('AsusRyujinExtremeDevicePage', () => {
     expect(screen.queryByText('devices.asus-ryujin-extreme.mediaSlotNote')).toBeNull();
   });
 
-  it('an Extreme keeps rotation and the hardware monitor choice', async () => {
+  it('an Extreme keeps 0/90 rotation and the hardware monitor choice', async () => {
     await mount({ ...base, model: 'extreme' });
+    expect(screen.getByRole('slider', { name: /brightnessAria/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('radio', { name: /rotationDegrees/ })).toHaveLength(2);
+    expect(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"0"\}/ })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"90"\}/ })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /rotationDegrees:\{"n":"180"\}/ })).toBeNull();
+    expect(screen.queryByRole('radio', { name: /rotationDegrees:\{"n":"270"\}/ })).toBeNull();
     expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeMonitor' })).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeDefault' })).toBeNull();
+    expect(screen.getByText('devices.asus-ryujin-extreme.readings')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /devices\.asus-ryujin-extreme\.reading:/ })).toHaveLength(3);
+  });
+
+  it('a White Edition keeps brightness in image mode and hides sensor reading dropdowns in default mode', async () => {
+    await mount({ ...base, model: 'white', screenMode: 'default' });
+    expect(screen.getByRole('slider', { name: /brightnessAria/ })).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { name: /devices\.asus-ryujin-extreme\.reading:/ })).toHaveLength(0);
+    cleanup();
+    await mount({ ...base, model: 'white', screenMode: 'image', mediaName: 'a.gif', mediaHeld: true });
+    expect(screen.getByRole('slider', { name: /brightnessAria/ })).toBeInTheDocument();
+    expect(screen.getByText('devices.asus-ryujin-extreme.mediaSlotNote')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /rotationDegrees/ })).toBeNull();
   });
 
   it('switching to the hardware monitor sends only the screen mode', async () => {

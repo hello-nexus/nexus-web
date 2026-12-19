@@ -89,3 +89,8 @@
 }
 
 .container.size-2x2 .date { padding-bottom: 0.5em; }
+
+// Keep the full-bleed sweep reaching the bezel while lifting the bottom date clear of the circle arc.
+:global(.panel-root[data-fit-to-space='true'] .panel-card[data-size='2x2round']) .container.size-2x2 .date {
+  padding-bottom: calc(0.5em + 50% * (1 - 0.85 / var(--panel-round-fit, 0.85)));
+}

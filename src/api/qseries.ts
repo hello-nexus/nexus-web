@@ -152,6 +152,8 @@ export interface QSeriesLinkState {
   adbOnline: boolean;
   offlineSeconds: number;
   hostRebootPending: boolean;
+  /** adb lists the panel unauthorized: it refuses this PC's adb key. Absent on older services. */
+  adbUnauthorized?: boolean;
   serial: string | null;
 }
 

@@ -351,6 +351,20 @@ describe('PresetToolbar (onImportFile)', () => {
     render(<PresetToolbar {...defaultProps({ presets, presetCount: 10, onImportFile: vi.fn() })} />);
     expect(screen.getByRole('option', { name: 'lighting.layoutPresets.importFileOption' })).toBeDisabled();
   });
+
+  it('renders a hidden file input and invokes onImportPresetFile when a file is chosen', () => {
+    const onImportPresetFile = vi.fn();
+    const { container } = render(
+      <PresetToolbar {...defaultProps({ onImportPresetFile, importFileAccept: '.nexus-preset' })} />,
+    );
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement | null;
+    expect(input).not.toBeNull();
+    expect(input?.getAttribute('accept')).toBe('.nexus-preset');
+
+    const file = new File([new Uint8Array([0x50, 0x4b])], 'look.nexus-preset', { type: 'application/zip' });
+    fireEvent.change(input!, { target: { files: [file] } });
+    expect(onImportPresetFile).toHaveBeenCalledWith(file);
+  });
 });
 
 describe('PresetToolbar built-in entries', () => {

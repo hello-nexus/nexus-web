@@ -72,8 +72,8 @@ function state(overrides: Partial<AudioMixerState> = {}): AudioMixerState {
   };
 }
 
-function renderWidget(config: Record<string, PanelConfigValue> = {}) {
-  const widget: PanelWidget = { id: 'mixer-1', type: 'mixer', size: '4x4', col: 0, row: 0, config };
+function renderWidget(config: Record<string, PanelConfigValue> = {}, size: PanelWidget['size'] = '4x4') {
+  const widget: PanelWidget = { id: 'mixer-1', type: 'mixer', size, col: 0, row: 0, config };
   return render(<MixerWidget widget={widget} surface="y70" />);
 }
 
@@ -525,5 +525,64 @@ describe('MixerWidget', () => {
     expect(row.children.length).toBe(3);
     expect(row.children[0].querySelector('[role="slider"]')?.getAttribute('aria-valuenow')).toBe('50');
     expect(screen.getByLabelText(PICK_OUTPUT)).toBeTruthy();
+  });
+
+  it('4x2 keeps the faders but drops the output band and presets', async () => {
+    fetchAudioMixer.mockResolvedValue(state({
+      presets: [{ id: 'p1', name: 'Gaming', masterVolume: 0.7, apps: [] }],
+    }));
+    renderWidget({}, '4x2');
+    await waitFor(() => expect(screen.getByText('Helldivers 2')).toBeTruthy());
+
+    expect(screen.getAllByRole('slider').map(s => s.getAttribute('aria-valuenow'))).toEqual(['50', '55', '20']);
+    expect(screen.queryByLabelText(PICK_OUTPUT)).toBeNull();
+    expect(screen.queryByText('Gaming')).toBeNull();
+    expect(fetchAudioDevices).not.toHaveBeenCalled();
+  });
+
+  it('2x2 pages master and the apps two at a time, without the output band', async () => {
+    renderWidget({}, '2x2');
+    await waitFor(() => expect(screen.getByText('Helldivers 2')).toBeTruthy());
+
+    expect(screen.getAllByRole('slider').map(s => s.getAttribute('aria-valuenow'))).toEqual(['50', '55']);
+    expect(screen.getAllByRole('button', { name: MUTE })).toHaveLength(2);
+    expect(screen.queryByLabelText(PICK_OUTPUT)).toBeNull();
+    expect(fetchAudioDevices).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText(NEXT_FADERS));
+    expect(screen.getAllByRole('slider').map(s => s.getAttribute('aria-valuenow'))).toEqual(['20']);
+  });
+
+  it('2x2 with master hidden starts at the first two apps', async () => {
+    renderWidget({ showMaster: false }, '2x2');
+    await waitFor(() => expect(screen.getByText('Helldivers 2')).toBeTruthy());
+
+    expect(screen.getAllByRole('slider').map(s => s.getAttribute('aria-valuenow'))).toEqual(['55', '20']);
+    expect(screen.queryByLabelText(NEXT_FADERS)).toBeNull();
+  });
+
+
+  it('lays the faders out in the saved slider order, skipping hidden apps', async () => {
+    renderWidget({ sliderOrder: ['spotify', '@master', 'game'], hiddenSliders: ['game'] });
+    await waitFor(() => expect(screen.getByText('Spotify')).toBeTruthy());
+
+    expect(screen.getAllByRole('slider').map(s => s.getAttribute('aria-valuenow'))).toEqual(['20', '50']);
+    expect(screen.queryByText('Helldivers 2')).toBeNull();
+  });
+
+  it('2x2 shows the first two of the saved slider order', async () => {
+    renderWidget({ sliderOrder: ['spotify', 'game', '@master'] }, '2x2');
+    await waitFor(() => expect(screen.getByText('Spotify')).toBeTruthy());
+
+    expect(screen.getAllByRole('slider').map(s => s.getAttribute('aria-valuenow'))).toEqual(['20', '55']);
+    fireEvent.click(screen.getByLabelText(NEXT_FADERS));
+    expect(screen.getAllByRole('slider').map(s => s.getAttribute('aria-valuenow'))).toEqual(['50']);
+  });
+
+  it('does not claim nothing is playing when every app is hidden', async () => {
+    renderWidget({ hiddenSliders: ['game', 'spotify'] });
+    await waitFor(() => expect(fetchAudioMixer).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getAllByRole('slider')).toHaveLength(1));
+    expect(screen.queryByText(EMPTY)).toBeNull();
   });
 });

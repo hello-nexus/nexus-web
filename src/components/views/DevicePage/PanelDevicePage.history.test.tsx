@@ -77,15 +77,7 @@ vi.mock('../../../panel/editor/PanelWidgetCatalog', () => ({
 vi.mock('../../../panel/editor/PanelThemeSettings', () => ({
   PanelThemeSettings: () => <div data-testid="theme" />,
 }));
-vi.mock('../../../panel/widgets/registry', () => ({
-  lookupApp: (type: string) => ({
-    meta: { type, i18nKey: 'k', sizes: ['2x2', '4x4'], defaultSize: '2x2', icon: () => null },
-    Widget: () => <div />,
-    Settings: () => <div />,
-  }),
-  sizesForSurface: () => ['2x2', '4x4'],
-  appAvailableForSurface: () => true,
-}));
+vi.mock('../../../panel/widgets/registry', async importOriginal => (await import('../../../__tests__/panel/registryStandIn')).registryStandIn(importOriginal, { Settings: () => <div /> }));
 vi.mock('./PanelEmbedFrame', () => ({
   PanelEmbedFrame: (props: { layout: PanelLayout; onLayoutChange: (l: PanelLayout) => void }) => {
     embed.onLayoutChange = props.onLayoutChange as (l: unknown) => void;

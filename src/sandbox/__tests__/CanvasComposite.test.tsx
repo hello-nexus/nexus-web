@@ -11,6 +11,9 @@ vi.mock('../../widgets/marketplaceRegistry', () => ({
   subscribeMarketplaceRegistry: () => () => {},
 }));
 vi.mock('../../api/service', () => ({ fetchServiceBlob: vi.fn() }));
+vi.mock('../opaqueWorker', () => ({
+  createSandboxWorker: () => new FakeWorker(),
+}));
 
 import { RemoteTree } from '../RemoteTree';
 import { CanvasComposite } from '../ui/CanvasComposite';

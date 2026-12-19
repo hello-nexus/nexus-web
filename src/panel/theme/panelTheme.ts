@@ -299,6 +299,7 @@ export function buildPanelTheme(prefs: Preferences | null, record: PanelDeviceRe
     immersiveBackdrop: r?.immersiveBackdrop !== false,
     widgetOpacity: r?.widgetOpacity == null && single ? 0 : normalizePanelWidgetOpacity(r?.widgetOpacity),
     widgetLabels: normalizePanelWidgetLabels(r?.widgetLabels),
+    fitToSpace: r?.fitToSpace === true,
     widgetPadding: r?.widgetPadding == null && single ? 0 : normalizePanelWidgetPadding(r?.widgetPadding, panelFamilyDefaultWidgetPadding(family)),
     textColorMode: normalizeTextColorMode(r?.textColorMode),
     textColor: r?.textColor ?? '',
@@ -675,6 +676,11 @@ export function usePanelTheme(
     persistPatch({ widgetLabels: next });
   }, [persistPatch]);
 
+  const commitFitToSpace = useCallback((enabled: boolean) => {
+    setTheme(prev => ({ ...prev, fitToSpace: enabled }));
+    persistPatch({ fitToSpace: enabled });
+  }, [persistPatch]);
+
   const commitWidgetPadding = useCallback((percent: number) => {
     const next = normalizePanelWidgetPadding(percent);
     setTheme(prev => ({ ...prev, widgetPadding: next }));
@@ -806,6 +812,7 @@ export function usePanelTheme(
     )),
     commitWidgetOpacity,
     commitWidgetLabels,
+    commitFitToSpace,
     previewWidgetPadding: (percent: number) => previewTheme(prev => (
       { ...prev, widgetPadding: normalizePanelWidgetPadding(percent) }
     )),

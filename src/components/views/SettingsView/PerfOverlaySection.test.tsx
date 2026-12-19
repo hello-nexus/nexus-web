@@ -122,24 +122,28 @@ describe('PerfOverlaySection', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('shows only the on/off toggle and a Customize button, and posts enabled', async () => {
-    server = stateOf({ enabled: false });
+  it('shows the three-way visibility selector and a Customize button, and posts mode', async () => {
+    server = stateOf({ mode: 'off' });
     render(<PerfOverlaySection serviceOnline platform="windows" />);
-    const master = await screen.findByRole('switch', { name: /settings.perfOverlay.master.label/ });
+    const group = await screen.findByRole('radiogroup', { name: 'settings.perfOverlay.master.label' });
+    expect(within(group).getByRole('radio', { name: 'settings.perfOverlay.visibility.off' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('button', { name: 'settings.perfOverlay.customize.action' })).toBeInTheDocument();
     expect(screen.queryByText('settings.perfOverlay.position.label')).toBeNull();
     expect(screen.queryByText('settings.perfOverlay.size.label')).toBeNull();
-    fireEvent.click(master);
-    await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ enabled: true }));
+    fireEvent.click(within(group).getByRole('radio', { name: 'settings.perfOverlay.visibility.games' }));
+    await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ mode: 'games' }));
+    fireEvent.click(within(group).getByRole('radio', { name: 'settings.perfOverlay.visibility.always' }));
+    await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ mode: 'always' }));
   });
 
-  it('follows an external enabled change via the prefs topic', async () => {
-    server = stateOf({ enabled: false });
+  it('follows an external mode change via the prefs topic', async () => {
+    server = stateOf({ mode: 'off' });
     render(<PerfOverlaySection serviceOnline platform="windows" />);
-    expect(await screen.findByRole('switch', { name: /settings.perfOverlay.master.label/ })).not.toBeChecked();
-    server = stateOf({ enabled: true });
+    const group = await screen.findByRole('radiogroup', { name: 'settings.perfOverlay.master.label' });
+    expect(within(group).getByRole('radio', { name: 'settings.perfOverlay.visibility.off' })).toHaveAttribute('aria-checked', 'true');
+    server = stateOf({ mode: 'games' });
     await act(async () => { topic.cbs.prefs!(); });
-    await waitFor(() => expect(screen.getByRole('switch', { name: /settings.perfOverlay.master.label/ })).toBeChecked());
+    await waitFor(() => expect(within(group).getByRole('radio', { name: 'settings.perfOverlay.visibility.games' })).toHaveAttribute('aria-checked', 'true'));
   });
 
   it('disables Customize while the service is offline', async () => {
@@ -678,15 +682,16 @@ describe('PerfOverlaySection', () => {
         expect(setPerfOverlayEditing).toHaveBeenCalledWith(false, expect.any(String));
       });
 
-      it('turns the overlay on when opening Customize finds it off, and leaves it on after closing', async () => {
-        server = stateOf({ enabled: false });
+      it('holds the editing lease without mutating mode when opening Customize in off or games mode', async () => {
+        server = stateOf({ mode: 'off' });
         render(<PerfOverlaySection serviceOnline platform="windows" />);
         fireEvent.click(await screen.findByRole('button', { name: 'settings.perfOverlay.customize.action' }));
-        await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ enabled: true }));
-        expect(screen.getByRole('switch', { name: /settings.perfOverlay.master.label/ })).toBeChecked();
+        await screen.findByRole('dialog', { name: 'settings.perfOverlay.modal.title' });
+        expect(setPerfOverlayEditing).toHaveBeenCalledWith(true, expect.any(String));
+        expect(patchPerfOverlay).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'app.window.close' }));
         await waitFor(() => expect(setPerfOverlayEditing).toHaveBeenLastCalledWith(false, expect.any(String)));
-        expect(patchPerfOverlay).not.toHaveBeenCalledWith({ enabled: false });
+        expect(patchPerfOverlay).not.toHaveBeenCalled();
       });
 
       const setVisibility = (state: 'visible' | 'hidden') => {

@@ -93,6 +93,7 @@ import { InlineError } from '../components/common/InlineError/InlineError';
 import { EndTaskButton } from '../components/common/EndTaskButton/EndTaskButton';
 import { ConflictAllClear } from '../components/common/ConflictAllClear/ConflictAllClear';
 import { ConflictAppCard } from '../components/common/ConflictAppCard/ConflictAppCard';
+import { ConflictServiceHint } from '../components/common/ConflictServiceHint/ConflictServiceHint';
 import { OnboardingNote } from '../components/common/OnboardingNote/OnboardingNote';
 import { SkipOnboardingButton } from '../components/common/SkipOnboardingButton/SkipOnboardingButton';
 import { OnboardingHeader } from '../components/common/OnboardingHeader/OnboardingHeader';
@@ -111,6 +112,8 @@ import { SurfaceStyles } from './SurfaceStyles';
 import { MicroBar } from '../panel/widgets/monitoring/MicroBar';
 import { GaugeTrack } from '../panel/widgets/monitoring/gauges/GaugeTrack';
 import { GaugeValue } from '../panel/widgets/monitoring/gauges/GaugeValue';
+import { ClipboardRow } from '../panel/widgets/clipboard/ClipboardRow';
+import { CLIPBOARD_PREVIEW_THUMBNAIL, clipboardPreview } from '../panel/widgets/clipboard/clipboardPreviewData';
 import { pairingPreviewQr } from '../components/common/PairingQr/pairingPreviewData';
 import { PanelThemeSettings, type PanelThemeSettingsState } from '../panel/editor/PanelThemeSettings';
 import { DEFAULT_PANEL_SLIDESHOW_INTERVAL } from '../panel/background/panelBackground';
@@ -1453,6 +1456,29 @@ function PreviewRailSearch() {
   );
 }
 
+function PreviewClipboardRow() {
+  const [nowMs] = useState(() => Date.now());
+  const items = clipboardPreview(nowMs).items;
+  const statuses = ['idle', 'copied', 'failed', 'idle', 'idle', 'idle'] as const;
+  return (
+    <ul style={{ width: 360, margin: 0, padding: 0, color: 'var(--text)' }}>
+      {items.map((item, n) => (
+        <ClipboardRow
+          key={item.id}
+          item={item}
+          nowMs={nowMs}
+          status={statuses[n]}
+          onCopy={() => {}}
+          onRemove={() => {}}
+          compact={n >= 3}
+          loadThumbnail={false}
+          thumbnailSrc={item.kind === 'image' ? CLIPBOARD_PREVIEW_THUMBNAIL : undefined}
+        />
+      ))}
+    </ul>
+  );
+}
+
 function PreviewToggle() {
   const [on, setOn] = useState(true);
   return <Toggle checked={on} onChange={setOn} ariaLabel="Sample toggle" />;
@@ -2161,7 +2187,7 @@ function PreviewPanelThemeSettings() {
     backgroundMediaOrder: [],
     backgroundFrost: 0,
     immersiveBackdrop: true,
-    widgetOpacity: 1, widgetLabels: true, widgetPadding: 50, textColorMode: 'adaptive', textColor: '', font: null, skin: null, skinOverrides: {},
+    widgetOpacity: 1, widgetLabels: true, fitToSpace: false, widgetPadding: 50, textColorMode: 'adaptive', textColor: '', font: null, skin: null, skinOverrides: {},
     gaugeGradient: [...DEFAULT_GAUGE_GRADIENT],
   });
   const set = (patch: Partial<PanelThemeSettingsState>) => setTheme(t => ({ ...t, ...patch }));
@@ -3395,6 +3421,12 @@ export const REGISTRY: StorybookEntry[] = [
     description: 'Detected-conflict row: app name, executable / PID meta line, and an EndTaskButton. With `devices` (from useConflictDevices) it also lists the hardware Nexus recognizes that the app drives too, each tagged with who drives it now and an ExperimentalBadge after the name of any device whose support is experimental, under an all-or-none "Nexus controls these / <app> controls these" switch; choosing Nexus flips every device on and then ends the app, spinning the End task button while it runs. `terminated` keeps the row of an ended app listed with its devices, swapping the button for a green Terminated marker and dropping the switch. With `autostart` (from useConflictAutostart) a "Disable auto start" button sits under End task, over a line naming each Windows startup entry or service it will turn off - only for the apps the service holds a hand-verified recipe for, and only while one is still armed; ending the task does not stop the next boot, so a terminated row keeps it. A partial or failed disable leaves the button up under a warning. Used by the device-page NexusControlOff gate and NexusControlConflictModal; the conflict warning and onboarding screens use ConflictOutcomePanel.',
     Preview: PreviewConflictAppCard,
   },
+  {
+    name: 'ConflictServiceHint', category: 'cards',
+    filePath: 'src/components/common/ConflictServiceHint/ConflictServiceHint.tsx',
+    description: 'Dim hint under a conflict whose only match is a background service: says the app background service still holds the device with no window open, and to stop it from that row. Used by ConflictAppCard and ConflictOutcomePanel.',
+    Preview: () => <ConflictServiceHint appName="L-Connect" />,
+  },
 
   // ── Modals ────────────────────────────────────────────────────────────
   {
@@ -4110,6 +4142,17 @@ export const REGISTRY: StorybookEntry[] = [
     filePath: 'src/components/views/DevicePage/CorsairDevicePage.tsx',
     description: 'Device settings page for the Corsair iCUE LINK Hub. Shows auto-detected connected devices (channel position badge, name, LED count, live RPM, live temperature) and navigation hints to the Cooling and Lighting pages.',
     notes: 'No live preview - requires a running service with a connected Corsair iCUE LINK Hub.',
+  },
+  {
+    name: 'ClipboardRow', category: 'panel-kit',
+    filePath: 'src/panel/widgets/clipboard/ClipboardRow.tsx',
+    description: 'One clipboard-history row: kind icon or image thumbnail, one-line text preview, file names (first name plus a count), relative time and a small remove button (the narrow-tile rows, the last three here, drop it and the time and let Copied or Copy failed replace the preview). Tapping the row copies it; the time slot swaps to Copied or Copy failed without moving the row. An unavailable item (missing files, oversize image) is dimmed, not tappable, and says why. The widget holds three rows at 2x2 and 4x2, six at 4x4 and about one and a half rows per grid row beyond that, up to ten. The list shows every state: idle, copied, failed, an image, files, and both unavailable reasons.', Preview: PreviewClipboardRow,
+  },
+  {
+    name: 'ClipboardSettings', category: 'panel-kit',
+    filePath: 'src/panel/widgets/clipboard/ClipboardSettings.tsx',
+    description: 'Edit section of the Clipboard widget: the Save history switch (pauses or resumes recording) and a Clear all button, both shown on the standard settings rows. They moved out of the widget body so the tile body stays a plain list.',
+    notes: 'No live preview - reads and changes the PC clipboard history through the service.',
   },
   {
     name: 'HomeAssistantWidget', category: 'panel-kit',

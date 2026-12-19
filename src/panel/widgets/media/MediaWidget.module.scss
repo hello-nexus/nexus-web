@@ -37,6 +37,12 @@
   @include vgap(6px);
 }
 
+// Square album artwork corners cross the round bezel if grown past the default 0.85 inset.
+:global(.panel-root[data-fit-to-space='true'] .panel-card[data-size='2x2round']) .compactNowPlaying {
+  transform: scale(calc(0.85 / var(--panel-round-fit, 0.85)));
+  transform-origin: 50% 50%;
+}
+
 .compactArtWrap {
   // Square thumbnail sized off the group height (title + controls take the
   // rest). 83 cannot derive width from a flex-resolved height, so both axes

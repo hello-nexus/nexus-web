@@ -127,4 +127,61 @@ describe('PairRedirect', () => {
     });
     vi.useRealTimers();
   });
+
+  it.each([
+    '9400@evil.com',
+    '0',
+    '65536',
+    '-1',
+    'abc',
+    '9400/evil',
+    '9400?x=1',
+    '9400.5',
+    '',
+  ])('rejects invalid httpPort %j instead of redirecting', (badPort) => {
+    setLocationSearch(`?host=192.168.1.50&pair=abc123&httpPort=${encodeURIComponent(badPort)}`);
+    const assigned = spyOnLocationHref();
+    render(<PairRedirect />);
+
+    expect(assigned()).toBe('');
+    expect(screen.getByText('pairRedirect.invalidHeadline')).toBeInTheDocument();
+  });
+
+  it('defaults missing httpPort to 9400 and builds the LAN URL via the URL API', () => {
+    setLocationSearch('?host=192.168.1.50&pair=abc123');
+    const assigned = spyOnLocationHref();
+    render(<PairRedirect />);
+
+    const parsed = new URL(assigned());
+    expect(parsed.protocol).toBe('http:');
+    expect(parsed.hostname).toBe('192.168.1.50');
+    expect(parsed.port).toBe('9400');
+    expect(parsed.pathname).toBe('/panel/phone');
+    expect(parsed.searchParams.get('pair')).toBe('abc123');
+    expect(parsed.searchParams.get('deviceId')).toBeTruthy();
+  });
+
+  it.each([
+    '010.8.8.8',
+    '0192.168.1.1',
+    '192.168.01.1',
+  ])('rejects leading-zero IPv4 host %j to prevent WHATWG URL octal coercion', (octalHost) => {
+    setLocationSearch(`?host=${encodeURIComponent(octalHost)}&pair=abc123&httpPort=9400`);
+    const assigned = spyOnLocationHref();
+    render(<PairRedirect />);
+
+    expect(assigned()).toBe('');
+    expect(screen.getByText('pairRedirect.invalidHeadline')).toBeInTheDocument();
+  });
+
+  it('normalizes a valid integer httpPort in 1..65535', () => {
+    setLocationSearch('?host=10.0.0.5&pair=tok&httpPort=09401');
+    const assigned = spyOnLocationHref();
+    render(<PairRedirect />);
+
+    const parsed = new URL(assigned());
+    expect(parsed.hostname).toBe('10.0.0.5');
+    expect(parsed.port).toBe('9401');
+    expect(parsed.pathname).toBe('/panel/phone');
+  });
 });

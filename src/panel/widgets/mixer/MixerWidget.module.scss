@@ -61,8 +61,8 @@
   }
 }
 
-// Sized above the display-brightness widget's control: a mixer is dragged far
-// more often than a brightness slider, and this one is 4x2-only.
+// 4x4 sizing, above the display-brightness widget's: a mixer is dragged far
+// more often than a brightness slider.
 // Scoped through .sliderCell purely for specificity. PanelMixerSlider declares
 // these same vars on its own root, so a bare .mixerSlider rule is a coin flip on
 // CSS emission order - two classes beats one whatever the order.
@@ -329,4 +329,29 @@
     width: 58px;
     height: 58px;
   }
+}
+
+// Half-height tiles: narrower faders; the track keeps the 4x4 max so it fills the tile height.
+.mixer[data-size='4x2'],
+.mixer[data-size='2x2'] {
+  padding: 10px 12px;
+
+  .sliderCell .mixerSlider {
+    max-width: 72px;
+    --mixer-track-min: 68px;
+    --mixer-touch-width: 62px;
+    --mixer-pill-width: 46px;
+    --mixer-icon-size: 34px;
+  }
+}
+
+.mixer[data-size='2x2'] .sliderGrid {
+  @include hgap(8px);
+}
+
+.mixer[data-size='2x2'] .sliderCell .mixerSlider {
+  max-width: 64px;
+  --mixer-touch-width: 58px;
+  --mixer-pill-width: 40px;
+  --mixer-icon-size: 30px;
 }

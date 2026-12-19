@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { patchPanelDeviceWithStatus } from '../../api/panel';
+import { actorHeaders, holdRepSave, saveActor, type InputSource } from '../../app/cobrowse/attribution';
 import {
-  isFreeformWidgetSize,
   isSingleWidgetSurface,
   normalizePanelWidgetSizeForSurface,
   type PanelLayout,
@@ -10,7 +10,7 @@ import {
   type PanelWidgetSize,
   type ForcedGrid,
 } from '../types';
-import { lookupApp, sizesForSurface, appAvailableForSurface } from '../widgets/registry';
+import { keepsFreeformSpan, lookupApp, sizesForSurface, appAvailableForSurface } from '../widgets/registry';
 import { defaultLayoutForSurface } from './defaultLayout';
 import { REMOVED_WIDGET_TYPES } from './removedWidgetTypes';
 import { sizeToSpan } from './grid';
@@ -115,7 +115,7 @@ function reconcileAppsAgainstRegistry(
     const surfaceSize = normalizePanelWidgetSizeForSurface(widget.size, surface, transposedTile);
     const allowed = sizesForSurface(def.meta, surface, deviceTouch, forcedGrid, transposedTile);
     // A freeform widget keeps any span it was resized to; the grid clamps it per device.
-    const finalSize = def.meta.freeform && isFreeformWidgetSize(surfaceSize) && allowed.length > 0
+    const finalSize = keepsFreeformSpan(def.meta, surfaceSize) && allowed.length > 0
       ? surfaceSize
       : nearestAllowedSize(surfaceSize, allowed, def.meta.defaultSize);
     if (finalSize === widget.size) return [widget];
@@ -166,19 +166,25 @@ export function normalizePanelLayout(layout: PanelLayout, surface: PanelSurface,
     ),
   }));
 
+  const reconciledDocked: PanelWidget | undefined = layout.docked && !REMOVED_WIDGET_TYPES.has(layout.docked.type)
+    ? reconcileAppsAgainstRegistry([layout.docked], surface, deviceTouch, forcedGrid, displayBound, transposedTile)[0]
+    : undefined;
+
   // Single-widget surface invariant: collapse to one page, one widget,
   // snapped to the surface's allowed size. The earlier reconciliation
   // pass has already normalized each widget's size via
   // normalizePanelWidgetSizeForSurface, so we just keep the first
   // surviving widget across all pages.
   let finalPages = reconciledPages;
+  let finalDocked = reconciledDocked;
   if (isSingleWidgetSurface(surface)) {
-    const firstWidget = reconciledPages.flatMap(p => p.widgets)[0];
+    const firstWidget = reconciledPages.flatMap(p => p.widgets)[0] ?? reconciledDocked;
     const firstPageId = reconciledPages[0]?.id;
     finalPages = [{
       id: firstPageId ?? '',
       widgets: firstWidget ? [{ ...firstWidget, col: 0, row: 0 }] : [],
     }];
+    finalDocked = undefined;
   }
 
   // Drop a mark whose widget is gone from the layout entirely; anything else is
@@ -189,7 +195,10 @@ export function normalizePanelLayout(layout: PanelLayout, surface: PanelSurface,
   // destroy it in the window before a monitor's `deviceTouch` has loaded.
   const immersiveOnLoadWidgetId =
     layout.immersiveOnLoadWidgetId !== undefined
-    && finalPages.some(page => page.widgets.some(w => w.id === layout.immersiveOnLoadWidgetId))
+    && (
+      finalPages.some(page => page.widgets.some(w => w.id === layout.immersiveOnLoadWidgetId))
+      || finalDocked?.id === layout.immersiveOnLoadWidgetId
+    )
       ? layout.immersiveOnLoadWidgetId
       : undefined;
 
@@ -204,10 +213,13 @@ export function normalizePanelLayout(layout: PanelLayout, surface: PanelSurface,
     cursor: layout.widgetPlaylist.cursor && REMOVED_WIDGET_TYPES.has(layout.widgetPlaylist.cursor.type) ? undefined : layout.widgetPlaylist.cursor,
   };
 
+  const { docked: _omitDocked, ...layoutRest } = layout;
+  void _omitDocked;
   return {
-    ...layout,
+    ...layoutRest,
     surface,
     pages: finalPages,
+    ...(finalDocked ? { docked: finalDocked } : {}),
     immersiveOnLoadWidgetId,
     ...(rememberedConfigs ? { singleWidgetConfigs: rememberedConfigs } : {}),
     ...(widgetPlaylist ? { widgetPlaylist } : {}),
@@ -253,6 +265,7 @@ export function usePanelLayout(
   const [hydrated, setHydrated] = useState(false);
   const [saveForbidden, setSaveForbidden] = useState(false);
   const writeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingActor = useRef<InputSource | null>(null);
   // Writes are allowed only against a layout we actually read back.
   const storedLayout = record?.layout ?? null;
   const storedRef = useRef(storedLayout);
@@ -285,6 +298,7 @@ export function usePanelLayout(
       && incoming !== pendingBaseRef.current && at < 0) {
       clearTimeout(writeTimer.current);
       writeTimer.current = null;
+      pendingActor.current = null;
       ownWritesRef.current = [];
     } else if (at >= 0) {
       // Echo seen: older writes are superseded. The newest entry is kept
@@ -302,23 +316,26 @@ export function usePanelLayout(
     if (writeTimer.current) clearTimeout(writeTimer.current);
     else pendingBaseRef.current = canonKey(storedRef.current);
     ownWritesRef.current = [...ownWritesRef.current, canonicalJson(normalized)].slice(-8);
+    pendingActor.current = saveActor(pendingActor.current);
     writeTimer.current = setTimeout(() => {
       writeTimer.current = null;
-      void patchPanelDeviceWithStatus(deviceId, { layout: normalized }).then(result => {
+      const actor = saveActor(pendingActor.current);
+      pendingActor.current = null;
+      const write = patchPanelDeviceWithStatus(deviceId, { layout: normalized }, actorHeaders(actor)).then(result => {
         if (result.ok) {
           setSaveForbidden(false);
           broadcastLayoutChanged();
         } else if (result.status === 404) {
           writableRef.current = false;
           refetch();
-        } else if (result.status === 403 && result.msg === DECK_ACTION_REQUIRES_DESKTOP_MSG) {
-          // The desktop app owns privileged deck actions; snap back to the
-          // stored copy so the refused edit stops re-patching.
-          setSaveForbidden(true);
+        } else if (result.status === 403 && (actor === 'rep' || result.msg === DECK_ACTION_REQUIRES_DESKTOP_MSG)) {
+          // Snap back to the stored copy so a refused edit never rides along with the next save.
+          if (result.msg === DECK_ACTION_REQUIRES_DESKTOP_MSG) setSaveForbidden(true);
           setLayoutState(normalizePanelLayout(
             storedRef.current ?? defaultLayoutForSurface(surface, family), surface, deviceTouch, forcedGrid, displayBound, transposedTile));
         }
       });
+      if (actor === 'rep') holdRepSave(write);
     }, 250);
   }, [deviceId, surface, family, deviceTouch, forcedGrid, displayBound, transposedTile, refetch, canonKey]);
 

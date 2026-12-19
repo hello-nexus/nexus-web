@@ -1,4 +1,5 @@
 import { deleteService, fetchService, postService, putService } from './service';
+import { exportPresetFile, importPresetFile } from './presetTransfer';
 
 export interface DashboardPresetsResponse {
   presets: Array<{ id: string; name: string }>;
@@ -22,3 +23,9 @@ export const deleteDashboardPreset = (presetId: string) =>
 
 export const activateDashboardPreset = (presetId: string) =>
   postService<DashboardPresetsResponse>(`${presetPath(presetId)}/activate`, {});
+
+export const exportDashboardPreset = (presetId: string, name: string) =>
+  exportPresetFile(`${presetPath(presetId)}/export`, name);
+
+export const importDashboardPreset = (file: File) =>
+  importPresetFile<DashboardPresetsResponse>(`${PATH}/import`, file);

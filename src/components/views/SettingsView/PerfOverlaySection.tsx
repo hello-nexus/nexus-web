@@ -1,14 +1,22 @@
 import { useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
-import { SettingRow, SettingToggle } from '../../common/SettingRow/SettingRow';
+import { SettingRow } from '../../common/SettingRow/SettingRow';
 import { Button } from '../../common/Button/Button';
+import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import { MonitorActivity } from '../../icons/monitorActivityIcon';
 import { useTranslation } from '../../../lib/i18n';
+import type { PerfOverlayMode } from '../../../api/perfOverlay';
 import { PerfOverlayModal } from './PerfOverlayModal';
 import { usePerfOverlay } from './usePerfOverlay';
 
-/** Native on-screen stats overlay (Windows only, drawn by the overlay helper): the on/off switch here, everything else in the modal. */
+const MODE_OPTIONS: readonly { mode: PerfOverlayMode; labelKey: string }[] = [
+  { mode: 'off', labelKey: 'settings.perfOverlay.visibility.off' },
+  { mode: 'always', labelKey: 'settings.perfOverlay.visibility.always' },
+  { mode: 'games', labelKey: 'settings.perfOverlay.visibility.games' },
+];
+
+/** Native on-screen stats overlay (Windows only, drawn by the overlay helper): the visibility selector here, everything else in the modal. */
 export function PerfOverlaySection({ serviceOnline, platform }: { serviceOnline: boolean; platform: string }) {
   const { t } = useTranslation();
   const isWindows = platform === 'windows';
@@ -20,16 +28,21 @@ export function PerfOverlaySection({ serviceOnline, platform }: { serviceOnline:
 
   return (
     <SettingsSection title={t('settings.perfOverlay.title')}>
-      <SettingToggle
+      <SettingRow
         label={t('settings.perfOverlay.master.label')}
         description={t('settings.perfOverlay.master.description')}
         icon={<MonitorActivity />}
         iconLeading="subtle"
         anchorId="set-perf-overlay"
-        checked={state.enabled}
-        onChange={v => { void apply({ enabled: v }); }}
         disabled={!serviceOnline}
-      />
+      >
+        <ChipGroup
+          ariaLabel={t('settings.perfOverlay.master.label')}
+          activeKey={state.mode}
+          onChange={k => { void apply({ mode: k as PerfOverlayMode }); }}
+          options={MODE_OPTIONS.map(o => ({ key: o.mode, label: t(o.labelKey), disabled: !serviceOnline }))}
+        />
+      </SettingRow>
       <SettingRow
         label={t('settings.perfOverlay.customize.label')}
         description={t('settings.perfOverlay.customize.description')}

@@ -30,7 +30,7 @@ import {
   fetchFanChannels, fetchTemperatureSources, fetchCurves,
   setFanSpeed, releaseFanAuto, renameFan, setFanPin, setFanControlled, setFanRole, setFanOffset,
   fetchCoolingPresets, createCoolingPreset, updateCoolingPreset, deleteCoolingPreset,
-  activateCoolingPreset, type CoolingPreset,
+  activateCoolingPreset, exportCoolingPreset, importCoolingPreset, type CoolingPreset,
   startCalibration, fetchCalibrationResults, fetchProfiles, applyProfile,
   resetPresetCurve, isFanUnresponsive,
   type FanChannel, type FanRole, type TemperatureSource,
@@ -53,6 +53,8 @@ import { useUiSettings } from '../../../hooks/useUiSettings';
 import { publishControlSync, subscribeControlSync } from '../../../lib/controlSync';
 import { ViewHeader } from '../../../components/common/ViewHeader/ViewHeader';
 import { PresetToolbar } from '../../../components/common/PresetToolbar/PresetToolbar';
+import { useToastSafe } from '../../../components/common/Toast/Toast';
+import { presetImportErrorKey } from '../../../api/presetTransfer';
 import { IconLabelButton } from '../../../components/common/IconLabelButton/IconLabelButton';
 import { Coachmark } from '../../../components/common/Coachmark/Coachmark';
 import { useOnboardingHint } from '../../../hooks/useOnboardingHint';
@@ -209,6 +211,7 @@ const presetReach = (channels: readonly FanChannel[], includePinned = false): Se
 
 export function CoolingPage({ serviceOnline, serviceState, connectionState, activeProfileId, platform = '' }: CoolingViewProps) {
   const { t, language } = useTranslation();
+  const toast = useToastSafe();
   const recovery = useFirmwareRecoveryFlow(serviceOnline);
   const thermalGuard = useThermalGuard(serviceOnline);
   const { save: saveCurveBody, error: saveError } = useCurveSave();
@@ -1019,7 +1022,10 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const [case3dFailed, setCase3dFailed] = useState(false);
   const view3d = settings.coolingView3d && !case3dFailed;
   useEffect(() => { if (view3d) setAirflowWanted(true); }, [view3d]);
-  const setView3d = useCallback((next: boolean) => { setCase3dFailed(false); updateUi({ coolingView3d: next }); }, [updateUi]);
+  const setView3d = useCallback((next: boolean) => {
+    setCase3dFailed(false);
+    updateUi({ coolingView3d: next });
+  }, [updateUi]);
 
   // A device page's jump to one of its fans: select it once it is listed, which opens its curve.
   const fanIntentRef = useRef<string | null>(null);
@@ -1975,6 +1981,21 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                   onCreate={handlePresetCreate}
                   onRename={handlePresetRename}
                   onDelete={handlePresetDelete}
+                  onExport={id => {
+                    const preset = presets.find(p => p.id === id);
+                    void exportCoolingPreset(id, preset?.name ?? id);
+                  }}
+                  onImportPresetFile={file => {
+                    void (async () => {
+                      const res = await importCoolingPreset(file);
+                      if (res.kind === 'ok') {
+                        await refreshCoolingConfig();
+                        await loadPresets();
+                      } else {
+                        toast.push({ title: t(presetImportErrorKey(res.code)) });
+                      }
+                    })();
+                  }}
                 />
               )}
             />

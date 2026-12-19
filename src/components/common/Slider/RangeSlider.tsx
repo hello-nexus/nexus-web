@@ -98,11 +98,12 @@ interface BandDragState {
 export function RangeSlider({
   label = '', info, value, min, max, step = 1,
   orientation = 'inline', editable = false, showRange = false,
-  formatValue, minGap, onChange, onCommit, disabled,
+  formatValue, minGap, onChange, onCommit, disabled: disabledProp,
   ariaLabelMin, ariaLabelMax, className,
   lowEnabled = true, highEnabled = true, marker, outsideTone, softBounds = false,
   openEnded = false, lowOffLabel, highOffLabel,
 }: RangeSliderProps) {
+  const disabled = disabledProp;
   const [valMin, valMax] = value;
   const span = max - min;
   const defaultGap = step > 0 ? Math.max(1, Math.round((span * DEFAULT_GAP_FRACTION) / step)) * step : 0;

@@ -5,6 +5,7 @@ import { useAudioMixer } from '../../../hooks/useAudioMixer';
 import { useSystemVolume } from '../../../hooks/useSystemVolume';
 import type { AudioDevice, AudioMixerPreset, AudioSession, AudioSpatialState } from '../../../api/mixer';
 import type { WidgetProps } from '../types';
+import type { PanelWidgetSize } from '../../types';
 import { usePanelPreview } from '../common/PanelPreviewContext';
 import { useFaderPager } from '../common/useFaderPager';
 import { useMeasuredPager } from '../common/useMeasuredPager';
@@ -14,18 +15,20 @@ import { MixerOutputSection } from './MixerOutputSection';
 import { MixerOutputPicker } from './MixerOutputPicker';
 import { MixerStrip } from './MixerStrip';
 import { MIXER_PREVIEW } from './mixerPreviewData';
+import { MASTER_SLIDER_ID, orderSliders, readIdList } from './mixerSliders';
 import styles from './MixerWidget.module.scss';
 
 // Four is what fits across a 4x4 tile at a usable fader width; past that the
 // row pages rather than shrinking the controls.
 const FADERS_PER_PAGE = 4;
+const COMPACT_FADERS_PER_PAGE = 2;
 // Chips are as wide as their name, so how many fit is measured, not counted.
 // Both values mirror .presets' hgap and .presetStage's paged padding.
 const PRESET_GAP = 6;
 const PRESET_ARROW_RESERVE = 38;
 
 export function MixerWidget({ widget }: WidgetProps) {
-  return <MixerBody {...useMixerView(widget.config)} />;
+  return <MixerBody {...useMixerView(widget.config, widget.size)} size={widget.size} />;
 }
 
 export interface MixerView {
@@ -33,6 +36,8 @@ export interface MixerView {
   master: MasterStrip | null;
   output: OutputHeader;
   sessions: AudioSession[];
+  /** Fader row in display order; null is the master. */
+  faders: Array<AudioSession | null>;
   presets: AudioMixerPreset[];
   /** False hides the names above the faders. */
   showLabels: boolean;
@@ -43,6 +48,8 @@ export interface MixerView {
   toggleMuted: (id: string, muted: boolean) => void;
   applyPreset: (id: string) => void;
   immersive?: boolean;
+  /** Tile size; 2x2 and 4x2 drop the output band and presets, and 2x2 pages fewer faders. */
+  size?: PanelWidgetSize;
 }
 
 interface MasterStrip {
@@ -71,10 +78,12 @@ interface OutputHeader {
  */
 export function useMixerView(
   config: WidgetProps['widget']['config'],
+  size?: PanelWidgetSize,
 ): MixerView {
   const preview = usePanelPreview();
   const live = !preview;
-  const showOutput = (config?.showOutput as boolean | undefined) ?? true;
+  const compact = size === '2x2' || size === '4x2';
+  const showOutput = !compact && ((config?.showOutput as boolean | undefined) ?? true);
   // The list feeds only the output band and its picker, so a hidden band polls nothing.
   const devices = useAudioDevices(live && showOutput);
   // The endpoints ride the mixer's config revision, so a switch made anywhere
@@ -84,11 +93,19 @@ export function useMixerView(
 
   const showMaster = (config?.showMaster as boolean | undefined) ?? true;
   const hideIdle = (config?.hideIdle as boolean | undefined) ?? false;
-  const showPresets = (config?.showPresets as boolean | undefined) ?? true;
+  const showPresets = !compact && ((config?.showPresets as boolean | undefined) ?? true);
   const showLabels = (config?.showLabels as boolean | undefined) ?? true;
 
   const sessions = preview ? MIXER_PREVIEW.sessions : mixer.sessions;
-  const visible = hideIdle ? sessions.filter(s => s.active) : sessions;
+  const playing = hideIdle ? sessions.filter(s => s.active) : sessions;
+  const hidden = new Set(readIdList(config?.hiddenSliders));
+  const visible = playing.filter(s => !hidden.has(s.id));
+  const byId = new Map(visible.map(s => [s.id, s]));
+  const faderIds = orderSliders(
+    [...(showMaster ? [MASTER_SLIDER_ID] : []), ...visible.map(s => s.id)],
+    readIdList(config?.sliderOrder),
+  );
+  const faders = faderIds.map(id => (id === MASTER_SLIDER_ID ? null : byId.get(id)!));
   const previewMaster = MIXER_PREVIEW.master;
 
   const master: MasterStrip | null = !showMaster ? null : preview
@@ -133,7 +150,8 @@ export function useMixerView(
     supported: preview ? true : mixer.supported,
     master,
     output,
-    sessions: visible,
+    sessions: playing,
+    faders,
     showLabels,
     showOutput,
     presets: showPresets ? (preview ? MIXER_PREVIEW.presets : mixer.presets) : [],
@@ -151,10 +169,12 @@ export function MixerBody({
   master,
   output,
   sessions,
+  faders,
   presets,
   showLabels,
   showOutput,
   immersive,
+  size,
   changeVolume,
   commitVolume,
   toggleMuted,
@@ -168,9 +188,7 @@ export function MixerBody({
     setSawOutput(showOutput);
     if (!showOutput) setPickerOpen(false);
   }
-  // Master rides the same row, so it pages with everything else.
-  const faders: Array<AudioSession | null> = [...(master ? [null] : []), ...sessions];
-  const pager = useFaderPager(faders, FADERS_PER_PAGE);
+  const pager = useFaderPager(faders, size === '2x2' ? COMPACT_FADERS_PER_PAGE : FADERS_PER_PAGE);
   const presetPager = useMeasuredPager(presets, p => p.name, {
     gap: PRESET_GAP,
     arrowReserve: PRESET_ARROW_RESERVE,
@@ -193,7 +211,7 @@ export function MixerBody({
   }
 
   return (
-    <div className={styles.mixer} data-immersive={immersive ? 'true' : 'false'}>
+    <div className={styles.mixer} data-immersive={immersive ? 'true' : 'false'} data-size={size}>
       {showOutput && <MixerOutputSection name={output.name} onClick={() => setPickerOpen(true)} />}
 
       <div className={styles.faderStage} data-paged={pager.paged ? 'true' : 'false'}>
@@ -246,7 +264,7 @@ export function MixerBody({
         )}
       </div>
 
-      {sessions.length === 0 && (
+      {sessions.length === 0 && (size === undefined || size === '4x4' || faders.length === 0) && (
         <div className={styles.hint}>
           {supported ? t('panel.widget.mixer.empty') : t('panel.widget.mixer.unsupported')}
         </div>

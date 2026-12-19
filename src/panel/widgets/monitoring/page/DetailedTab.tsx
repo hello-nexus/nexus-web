@@ -1,9 +1,10 @@
-import { useCallback, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import type { useSensors } from '../../../../hooks/useSensors';
 import { useSensorExtras, type ExtrasComponent } from '../../../../hooks/useSensorExtras';
 import { useSystemSpecs } from '../../../../hooks/useSystemSpecs';
 import { useTranslation } from '../../../../lib/i18n';
 import { useUiSettings } from '../../../../hooks/useUiSettings';
+import { Notice } from '../../../../components/common/Notice/Notice';
 import { SearchInput } from '../../../../components/common/SearchInput/SearchInput';
 import { DetailSection } from './parts';
 import { filterDetailedEntries, type DetailedEntry } from './detailedSearch';
@@ -97,16 +98,20 @@ export function DetailedTab({ sensors }: { sensors: ReturnType<typeof useSensors
         <p className={styles.detailedSearchEmpty} role="status">{t('monitoring.detailed.noMatches')}</p>
       )}
       {visibleEntries.map(entry => (
-        <DetailSection
-          key={entry.id}
-          id={entry.id}
-          title={entry.title}
-          subtitle={entry.subtitle}
-          sensors={entry.sensors}
-          isCollapsed={searching ? searchIsCollapsed : isCollapsed}
-          onToggle={searching ? noop : onToggle}
-          groupTypeLabel={groupTypeLabel}
-        />
+        <Fragment key={entry.id}>
+          <DetailSection
+            id={entry.id}
+            title={entry.title}
+            subtitle={entry.subtitle}
+            sensors={entry.sensors}
+            isCollapsed={searching ? searchIsCollapsed : isCollapsed}
+            onToggle={searching ? noop : onToggle}
+            groupTypeLabel={groupTypeLabel}
+          />
+          {entry.id === 'memory' && !settings.readRamTemperatures && extras.memoryModules.length === 0 && (
+            <Notice tone="info" role="status">{t('monitoring.ramTemperatures.offHint')}</Notice>
+          )}
+        </Fragment>
       ))}
     </div>
   );

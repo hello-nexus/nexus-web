@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { appRouteForWidget, widgetOpenTab } from './panelLayoutHelpers';
 import { APP_REGISTRY } from '../widgets/registry';
+import { urlSegmentForView } from '../../hooks/useRoute';
 
 const VIEWS_WITH_A_CASE = new Set([
   'dashboard', 'monitoring', 'screentime', 'benchmark', 'lighting', 'smart-lights', 'home-assistant', 'cooling',
@@ -40,7 +41,7 @@ describe('appRouteForWidget', () => {
   });
 
   it('opens the Displays page for the displays widget', () => {
-    expect(appRouteForWidget({ id: 'w', type: 'displays' })).toBe('/system/devices/displays');
+    expect(appRouteForWidget({ id: 'w', type: 'displays' })).toBe('/system/hardware/displays');
   });
 
   it('routes every registered widget with a route to a view the dashboard renders, within the open-app character rule', () => {
@@ -48,8 +49,8 @@ describe('appRouteForWidget', () => {
       const route = appRouteForWidget({ id: '0a1b2c3d-0000-4000-8000-000000000000', type }, 'UWrndEqWfnJI', { page: 0, folderPath: [], slot: 3 });
       if (route === null) continue;
       expect(route, type).toMatch(SAFE_ROUTE);
-      const view = route.split('?')[0].split('/')[2];
-      expect(view === 'panel' || VIEWS_WITH_A_CASE.has(view), `${type} -> ${route}`).toBe(true);
+      const segment = route.split('?')[0].split('/')[2];
+      expect(segment === 'panel' || [...VIEWS_WITH_A_CASE].some(v => urlSegmentForView(v) === segment), `${type} -> ${route}`).toBe(true);
     }
   });
 });

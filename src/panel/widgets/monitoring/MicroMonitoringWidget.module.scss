@@ -13,6 +13,13 @@
   @include vgap(8px);
 }
 
+// Multi-slot micro bar stacks place readouts in the top-right corner and a
+// caption at the bottom; keep the default 0.85 inset under Fit to space.
+:global(.panel-root[data-fit-to-space='true'] .panel-card[data-size='2x2round']) .micro {
+  transform: scale(calc(0.85 / var(--panel-round-fit, 0.85)));
+  transform-origin: 50% 50%;
+}
+
 .rows {
   flex: 1;
   display: flex;

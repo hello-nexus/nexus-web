@@ -30,7 +30,7 @@ import { capabilityGrants, capabilityLabel } from './capabilityLabels';
 import { AccountSignInModal } from '../SettingsView/Account/AccountSignInModal';
 import { AppIconTile } from '../../common/AppIconTile/AppIconTile';
 import { NexusMark } from '../../icons/NexusBrand';
-import { resolveHttp } from '../../../api/service';
+import { storeMediaUrl } from '../../../api/storeMedia';
 import { openExternalUrl } from '../../../sandbox/ui/openExternal';
 import { widgetLayoutSize, type PanelWidgetSize } from '../../../panel/types';
 import styles from './StorePage.module.scss';
@@ -68,7 +68,8 @@ function installedMap(): Map<string, InstalledInfo> {
  * which is what lets an app carry a richer store icon than its in-app mark.
  */
 function iconFor(app: { id: string; iconUrl: string | null }, installed?: InstalledInfo): string | null {
-  return app.iconUrl ?? (installed?.iconUrl ? resolveHttp(installed.iconUrl) : null);
+  const raw = app.iconUrl ?? installed?.iconUrl ?? null;
+  return raw ? storeMediaUrl(raw) : null;
 }
 
 /** The app's own short line: its tagline, else the first sentence of its description. Never abbreviated - a card clips its own line in CSS. */
@@ -179,6 +180,7 @@ function InstallButton({ app, installedVersion, onNeedsSignIn, onInstalled }: {
         <Button
           type="button"
           tone="accent"
+          data-assist-no-rep=""
           onClick={e => { e.stopPropagation(); void openExternalUrl(hardware.url); }}
         >
           {t('store.viewProduct')}
@@ -278,7 +280,7 @@ function FeaturedApp({ app, installed, onOpen, onNeedsSignIn, onInstalled }: {
   return (
     // The title button is the keyboard route; the section only widens the click target.
     <section className={styles.featured} onClick={onOpen}>
-      {shots[0] && <img src={shots[0]} alt="" className={styles.featuredGlow} aria-hidden={true} />}
+      {shots[0] && <img src={storeMediaUrl(shots[0])} alt="" className={styles.featuredGlow} aria-hidden={true} />}
       <div className={styles.featuredMain}>
         <span className={styles.featuredEyebrow}>
           <Sparkles size={14} aria-hidden={true} />
@@ -309,7 +311,7 @@ function FeaturedApp({ app, installed, onOpen, onNeedsSignIn, onInstalled }: {
           {shots.map((url, i) => (
             <img
               key={url}
-              src={url}
+              src={storeMediaUrl(url)}
               alt={t('store.screenshotAlt', { name: app.name, index: i + 1 })}
               className={styles.featuredShot}
             />
@@ -419,6 +421,7 @@ function Description({ text }: { text: string }) {
           key={i}
           className={styles.descriptionLink}
           href={part}
+          data-assist-no-rep=""
           target="_blank"
           rel="noopener noreferrer"
           onClick={e => { e.preventDefault(); void openExternalUrl(part); }}
@@ -533,7 +536,7 @@ function Screenshots({ app }: { app: StoreAppDetail }) {
         {app.screenshots.map((url, i) => (
           <img
             key={url}
-            src={url}
+            src={storeMediaUrl(url)}
             alt={t('store.screenshotAlt', { name: app.name, index: i + 1 })}
             className={styles.shot}
             loading="lazy"

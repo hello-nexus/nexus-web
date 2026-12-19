@@ -99,7 +99,7 @@ export function ChannelSwitchModal({ open, channel, onClose }: ChannelSwitchModa
   }
 
   return (
-    <DeviceModal open={open} onClose={onClose} title={title} icon={<RefreshCw size={18} />} fit footer={footer} cancelLabel={cancelLabel}>
+    <DeviceModal open={open} onClose={onClose} title={title} icon={<RefreshCw size={18} />} noRep fit footer={footer} cancelLabel={cancelLabel}>
       <div className={styles.modal}>
         {state === 'loading' && (
           <div className={styles.centered} role="status">

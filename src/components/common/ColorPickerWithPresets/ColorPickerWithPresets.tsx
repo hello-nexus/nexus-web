@@ -70,12 +70,13 @@ export function ColorPickerWithPresets({
   allowCustom,
   customColor,
   onCustomCommit,
-  disabled = false,
+  disabled: disabledProp = false,
   extraSwatch,
   pickerPlacement = 'bottom-end',
   pickerPortal = false,
   className,
 }: ColorPickerWithPresetsProps) {
+  const disabled = disabledProp;
   const { t } = useTranslation();
   const [pickerOpen, setPickerOpen] = useState(false);
   const slotRef = useRef<HTMLDivElement>(null);

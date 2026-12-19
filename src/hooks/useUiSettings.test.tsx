@@ -93,12 +93,12 @@ describe('useIgnoredComponents', () => {
     await act(async () => { captured.ignore!.toggle('cooling:pump-1'); });
     expect(captured.ignore!.isIgnored('cooling:pump-1')).toBe(true);
     await act(async () => { await new Promise(r => setTimeout(r, 300)); });
-    expect(h.savePreferences).toHaveBeenCalledWith({ diagnostics: { ignoredComponents: ['cooling:pump-1'] } });
+    expect(h.savePreferences).toHaveBeenCalledWith({ diagnostics: { ignoredComponents: ['cooling:pump-1'] } }, undefined);
 
     await act(async () => { captured.ignore!.toggle('cooling:pump-1'); });
     expect(captured.ignore!.isIgnored('cooling:pump-1')).toBe(false);
     await act(async () => { await new Promise(r => setTimeout(r, 300)); });
-    expect(h.savePreferences).toHaveBeenLastCalledWith({ diagnostics: { ignoredComponents: [] } });
+    expect(h.savePreferences).toHaveBeenLastCalledWith({ diagnostics: { ignoredComponents: [] } }, undefined);
   });
 
   it('is a no-op outside a provider', () => {
@@ -232,7 +232,7 @@ describe('UiSettingsProvider - pinnedSidebarApps', () => {
 
     expect(captured.ctx!.settings.pinnedSidebarApps).toEqual([...tail, 'clock']);
     await act(async () => { await new Promise(r => setTimeout(r, 300)); });
-    expect(h.savePreferences).toHaveBeenCalledWith({ ui: { pinnedSidebarApps: [...tail, 'clock'] } });
+    expect(h.savePreferences).toHaveBeenCalledWith({ ui: { pinnedSidebarApps: [...tail, 'clock'] } }, undefined);
   });
 
   it('unpins an app by removing it from the tail', async () => {
@@ -254,7 +254,7 @@ describe('UiSettingsProvider - pinnedSidebarApps', () => {
     expect(captured.ctx!.settings.pinnedSidebarApps).toEqual(next);
     expect(captured.ctx!.settings.pinnedSidebarApps).not.toContain('lighting');
     await act(async () => { await new Promise(r => setTimeout(r, 300)); });
-    expect(h.savePreferences).toHaveBeenCalledWith({ ui: { pinnedSidebarApps: next } });
+    expect(h.savePreferences).toHaveBeenCalledWith({ ui: { pinnedSidebarApps: next } }, undefined);
   });
 
   it('reorders the tail and persists the new order', async () => {
@@ -274,7 +274,7 @@ describe('UiSettingsProvider - pinnedSidebarApps', () => {
     await act(async () => { await new Promise(r => setTimeout(r, 300)); });
 
     expect(captured.ctx!.settings.pinnedSidebarApps).toEqual(reordered);
-    expect(h.savePreferences).toHaveBeenCalledWith({ ui: { pinnedSidebarApps: reordered } });
+    expect(h.savePreferences).toHaveBeenCalledWith({ ui: { pinnedSidebarApps: reordered } }, undefined);
   });
 
   it('falls back to DEFAULT_PINNED_TAIL for a fresh profile (no local cache, no server value)', async () => {
@@ -346,7 +346,7 @@ describe('UiSettingsProvider - pinnedSidebarApps', () => {
     expect(h.savePreferences).not.toHaveBeenCalled();
     view.unmount();
 
-    expect(h.savePreferences).toHaveBeenCalledWith({ ui: { pinnedSidebarApps: customTail } });
+    expect(h.savePreferences).toHaveBeenCalledWith({ ui: { pinnedSidebarApps: customTail } }, undefined);
   });
 });
 
@@ -379,7 +379,7 @@ describe('UiSettingsProvider - debounced write merge', () => {
     expect(h.savePreferences).toHaveBeenCalledTimes(1);
     expect(h.savePreferences).toHaveBeenCalledWith({
       theme: { accentSource: 'system', accentColor: '#0078d4' },
-    });
+    }, undefined);
   });
 
   // A nested diagnostics sub-block written across two calls must not lose the
@@ -403,7 +403,7 @@ describe('UiSettingsProvider - debounced write merge', () => {
     expect(h.savePreferences).toHaveBeenCalledTimes(1);
     expect(h.savePreferences).toHaveBeenCalledWith({
       diagnostics: { notifications: { enabled: false, cooldownMinutes: 120 } },
-    });
+    }, undefined);
   });
 });
 
@@ -434,7 +434,7 @@ describe('UiSettingsProvider - per-page dashboard modes', () => {
     // The other page's mode is untouched by the flip.
     expect(captured.ctx!.settings.coolingDashboardMode).toBe('simple');
     await act(async () => { await new Promise(r => setTimeout(r, 300)); });
-    expect(h.savePreferences).toHaveBeenCalledWith({ ui: { lightingDashboardMode: 'advanced' } });
+    expect(h.savePreferences).toHaveBeenCalledWith({ ui: { lightingDashboardMode: 'advanced' } }, undefined);
   });
 
   it('hydrates each page from the server and ignores an unknown value', async () => {
@@ -482,7 +482,7 @@ describe('UiSettingsProvider - sidebar collapse', () => {
     await act(async () => { captured.ctx!.update({ sidebarCollapsed: false }); });
     expect(captured.ctx!.settings.sidebarCollapsed).toBe(false);
     await act(async () => { vi.runOnlyPendingTimers(); });
-    expect(h.savePreferences).toHaveBeenCalledWith({ ui: { sidebarCollapsed: false } });
+    expect(h.savePreferences).toHaveBeenCalledWith({ ui: { sidebarCollapsed: false } }, undefined);
   });
 
   it('keeps a toggle until its write lands when an older fetch resolves with the old value', async () => {
@@ -502,7 +502,7 @@ describe('UiSettingsProvider - sidebar collapse', () => {
     await act(async () => { captured.ctx!.update({ sidebarCollapsed: true }); });
     // Past the debounce: the POST is in flight when the stale fetch answers.
     await act(async () => { vi.runOnlyPendingTimers(); });
-    expect(h.savePreferences).toHaveBeenCalledWith({ ui: { sidebarCollapsed: true } });
+    expect(h.savePreferences).toHaveBeenCalledWith({ ui: { sidebarCollapsed: true } }, undefined);
     await act(async () => { resolveFetch(serverPrefs({ sidebarCollapsed: false })); });
     await flush();
     expect(captured.ctx!.settings.sidebarCollapsed).toBe(true);
@@ -542,7 +542,7 @@ describe('UiSettingsProvider - features patch', () => {
     expect(captured.ctx!.settings.featureMonitoringEnabled).toBe(true);
     expect(captured.ctx!.settings.featureDiagnosticsEnabled).toBe(true);
     await act(async () => { await new Promise(r => setTimeout(r, 300)); });
-    expect(h.savePreferences).toHaveBeenCalledWith({ features: { cooling: false } });
+    expect(h.savePreferences).toHaveBeenCalledWith({ features: { cooling: false } }, undefined);
   });
 
   it('a prefs-topic echo after the write does not clobber the other three flags', async () => {
@@ -610,7 +610,7 @@ describe('notifyConflictLaunches', () => {
 
     await act(async () => { captured.ctx!.update({ notifyConflictLaunches: true }); });
     await act(async () => { await new Promise(r => setTimeout(r, 300)); });
-    expect(h.savePreferences).toHaveBeenCalledWith({ ui: { notifyConflictLaunches: true } });
+    expect(h.savePreferences).toHaveBeenCalledWith({ ui: { notifyConflictLaunches: true } }, undefined);
   });
 });
 
@@ -649,7 +649,7 @@ describe('endConflictsOnLaunch', () => {
     expect(captured.ctx!.settings.endConflictsOnLaunch).toBe(true);
 
     await act(async () => { captured.ctx!.update({ endConflictsOnLaunch: false }); });
-    await waitFor(() => expect(h.savePreferences).toHaveBeenCalledWith({ ui: { endConflictsOnLaunch: false } }));
+    await waitFor(() => expect(h.savePreferences).toHaveBeenCalledWith({ ui: { endConflictsOnLaunch: false } }, undefined));
   });
 });
 
@@ -667,8 +667,14 @@ describe('UiSettingsProvider - readRamTemperatures', () => {
   };
   const base = { theme: { themeMode: 'dark', accentColor: '#2563eb', language: 'en' }, ui: {} };
 
-  it('is on when the server omits the field', async () => {
+  it('is off when the server omits the field', async () => {
     h.fetchPreferences.mockResolvedValue(base);
+    await mount();
+    expect(captured.ctx!.settings.readRamTemperatures).toBe(false);
+  });
+
+  it('hydrates true from the root preferences field', async () => {
+    h.fetchPreferences.mockResolvedValue({ ...base, readRamTemperatures: true });
     await mount();
     expect(captured.ctx!.settings.readRamTemperatures).toBe(true);
   });
@@ -684,10 +690,10 @@ describe('UiSettingsProvider - readRamTemperatures', () => {
     h.savePreferences.mockResolvedValue(undefined);
     await mount();
     vi.useFakeTimers();
-    await act(async () => { captured.ctx!.update({ readRamTemperatures: false }); });
+    await act(async () => { captured.ctx!.update({ readRamTemperatures: true }); });
     await act(async () => { await vi.advanceTimersByTimeAsync(300); });
     expect(h.savePreferences).toHaveBeenCalledTimes(1);
-    expect(h.savePreferences).toHaveBeenCalledWith({ readRamTemperatures: false });
+    expect(h.savePreferences).toHaveBeenCalledWith({ readRamTemperatures: true }, undefined);
   });
 });
 
@@ -725,7 +731,7 @@ describe('UiSettingsProvider - powerMonitorsEnabled', () => {
     await act(async () => { captured.ctx!.update({ powerMonitorsEnabled: false }); });
     await act(async () => { await vi.advanceTimersByTimeAsync(300); });
     expect(h.savePreferences).toHaveBeenCalledTimes(1);
-    expect(h.savePreferences).toHaveBeenCalledWith({ powerMonitorsEnabled: false });
+    expect(h.savePreferences).toHaveBeenCalledWith({ powerMonitorsEnabled: false }, undefined);
   });
 });
 
@@ -765,7 +771,7 @@ describe('UiSettingsProvider - amdGpuLighting', () => {
     await act(async () => { captured.ctx!.update({ amdGpuLighting: true }); });
     await act(async () => { await vi.advanceTimersByTimeAsync(300); });
     expect(h.savePreferences).toHaveBeenCalledTimes(1);
-    expect(h.savePreferences).toHaveBeenCalledWith({ amdGpuLighting: true });
+    expect(h.savePreferences).toHaveBeenCalledWith({ amdGpuLighting: true }, undefined);
   });
 });
 
@@ -799,7 +805,7 @@ describe('theme section writes', () => {
     await mountWithStored({ backgroundMode: 'flat', accentSource: 'system' });
     await settle();
     expect(h.savePreferences).toHaveBeenCalledTimes(1);
-    expect(h.savePreferences).toHaveBeenCalledWith({ theme: { backgroundMode: 'flat' } });
+    expect(h.savePreferences).toHaveBeenCalledWith({ theme: { backgroundMode: 'flat' } }, undefined);
   });
 
   it('saves the theme when the user changes it', async () => {
@@ -811,7 +817,7 @@ describe('theme section writes', () => {
     await act(async () => { captured.ctx!.update({ themeMode: 'light' }); });
     await settle();
     expect(h.savePreferences).toHaveBeenCalledTimes(1);
-    expect(h.savePreferences).toHaveBeenCalledWith({ theme: { themeMode: 'light' } });
+    expect(h.savePreferences).toHaveBeenCalledWith({ theme: { themeMode: 'light' } }, undefined);
   });
 });
 

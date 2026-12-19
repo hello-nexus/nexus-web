@@ -22,6 +22,7 @@ export function restrictedAllowsDeckAction(action: DeckAction): boolean {
     case 'nexus': return RESTRICTED_NEXUS_OPS.has(action.action.op);
     case 'page':
     case 'pageIndicator':
+    case 'panelPage':
       return true;
     case 'sequence': return action.steps.every(step => restrictedAllowsDeckAction(step.action));
     case 'toggle': return restrictedAllowsDeckAction(action.on) && restrictedAllowsDeckAction(action.off);

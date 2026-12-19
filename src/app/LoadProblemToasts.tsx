@@ -22,15 +22,33 @@ export function LoadProblemToasts() {
   const translated = t(TITLE_KEY) !== TITLE_KEY;
 
   const describe = useCallback((problem: LoadProblem) => {
+    if (problem.restored && problem.keptPath) {
+      return problem.appId
+        ? { title: t('loadProblems.appRestoredTitle', { app: problem.appName || problem.appId }), body: t('loadProblems.appRestored', { path: problem.keptPath }) }
+        : { title: t('loadProblems.restoredTitle'), body: t('loadProblems.restored', { file: problem.file, path: problem.keptPath }) };
+    }
+    if (problem.appId) {
+      const app = problem.appName || problem.appId;
+      return problem.keptPath
+        ? { title: t('loadProblems.appTitle', { app }), body: t('loadProblems.app', { path: problem.keptPath }) }
+        : { title: t('loadProblems.appNoCopyTitle', { app }), body: t('loadProblems.appNoCopy') };
+    }
+    const title = t(TITLE_KEY);
     const sections = problem.sections.join(', ');
     if (problem.sections.length > 0) {
-      return problem.keptPath
-        ? t('loadProblems.sections', { file: problem.file, sections, path: problem.keptPath })
-        : t('loadProblems.sectionsNoCopy', { file: problem.file, sections });
+      return {
+        title,
+        body: problem.keptPath
+          ? t('loadProblems.sections', { file: problem.file, sections, path: problem.keptPath })
+          : t('loadProblems.sectionsNoCopy', { file: problem.file, sections }),
+      };
     }
-    return problem.keptPath
-      ? t('loadProblems.file', { file: problem.file, path: problem.keptPath })
-      : t('loadProblems.fileNoCopy', { file: problem.file });
+    return {
+      title,
+      body: problem.keptPath
+        ? t('loadProblems.file', { file: problem.file, path: problem.keptPath })
+        : t('loadProblems.fileNoCopy', { file: problem.file }),
+    };
   }, [t]);
 
   const check = useCallback(async () => {
@@ -39,10 +57,10 @@ export function LoadProblemToasts() {
     for (const problem of response?.problems ?? []) {
       if (announced.current.has(problem.id)) continue;
       announced.current.add(problem.id);
-      push({ title: t(TITLE_KEY), body: describe(problem), durationMs: LOAD_PROBLEM_TOAST_MS });
+      push({ ...describe(problem), durationMs: LOAD_PROBLEM_TOAST_MS });
       void dismissLoadProblem(problem.id);
     }
-  }, [translated, describe, push, t]);
+  }, [translated, describe, push]);
 
   // On mount, and again when the socket (re)connects: a service restart raises its problems before any dashboard subscribes.
   useEffect(() => { void check(); }, [check, connected]);

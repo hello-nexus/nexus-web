@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Music, Radio, Speaker, User, Volume2 } from 'lucide-react';
 import {
-  deleteSpeakerPreset, resetSpeakerChannels, saveSpeakerPreset, setSpeakerChannel, setSpeakerEq,
+  deleteSpeakerPreset, exportSpeakerPreset, importSpeakerPreset, resetSpeakerChannels, saveSpeakerPreset, setSpeakerChannel, setSpeakerEq,
   setSpeakerSubwoofer, setSpeakerSurround, setSpeakerVolume, testSpeakerChannel,
   type SpeakerRoom, type SpeakerState,
 } from '../../../api/logitechSpeaker';
+import { presetImportErrorKey } from '../../../api/presetTransfer';
 import { useTranslation } from '../../../lib/i18n';
+import { useToastSafe } from '../../common/Toast/Toast';
 import { Button } from '../../common/Button/Button';
 import { ChannelLayout, type ChannelNode } from '../../common/ChannelLayout/ChannelLayout';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
@@ -219,6 +221,7 @@ function SpeakerPresets({ state, change, report }: TabProps) {
   const own = state.presets.filter(p => !p.builtIn);
   const builtIns = state.presets.filter(p => p.builtIn);
   const { t } = useTranslation();
+  const toast = useToastSafe();
   const select = (preset: string) => { void change(() => setSpeakerEq({ preset })); };
   // Only a built-in's label is translated; the id and the wire value stay its English name.
   const labelOf = (name: string) => { const key = builtInPresetLabelKey(name); return key ? t(key) : name; };
@@ -259,6 +262,17 @@ function SpeakerPresets({ state, change, report }: TabProps) {
         })();
       }}
       onDelete={id => { void change(() => deleteSpeakerPreset(id)); }}
+      onExport={id => { void exportSpeakerPreset(id); }}
+      onImportPresetFile={file => {
+        void (async () => {
+          const res = await importSpeakerPreset(file);
+          if (res.kind === 'ok') {
+            await change(() => Promise.resolve(res.data));
+          } else {
+            toast.push({ title: t(presetImportErrorKey(res.code)) });
+          }
+        })();
+      }}
     />
   );
 }

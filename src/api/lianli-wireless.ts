@@ -72,6 +72,8 @@ export type LianLiWirelessLinkStatus =
 export interface LianLiWirelessState {
   isConnected: boolean;
   linkStatus?: LianLiWirelessLinkStatus;
+  /** Vendor app the service found running while the open was refused; set only when busy. */
+  busyHolder?: string;
   masterMac: string;
   channel: number;
   txFirmwareVersion: number;

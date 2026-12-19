@@ -141,6 +141,9 @@ import { GlobalBrightnessSlider } from './page/GlobalBrightnessSlider';
 import { DeviceStripIndicators } from './page/DeviceStripIndicators';
 import { PaneExpandButton, PaneStrip, PaneTitleButton, usePaneToggleFocus } from '../../../components/common/PaneCollapse/PaneCollapse';
 import { PresetToolbar } from '../../../components/common/PresetToolbar/PresetToolbar';
+import { useToastSafe } from '../../../components/common/Toast/Toast';
+import { exportLayoutPreset, importLayoutPreset } from '../../../api/lighting';
+import { presetImportErrorKey } from '../../../api/presetTransfer';
 import { PresetAppsModal } from './page/PresetAppsModal';
 import { formatList } from '../../../components/common/Nexus2WelcomeScreen/nexus2WelcomeUtils';
 import { modeBlockedBySavedColors, savedColorsCards, savesColorsToDevice, selectionSavesColors } from './page/savedColorsOnly';
@@ -279,6 +282,7 @@ const VIEW_2D = '2d' as const;
 const VIEW_3D = '3d' as const;
 export function LightingPage({ serviceOnline, serviceState, connectionState, activeProfileId, onRefreshProfiles, platform = '', onSectionNavigate, accountUsername = null }: LightingViewProps) {
   const { t, language } = useTranslation();
+  const toast = useToastSafe();
   const { mode, setMode, rawSync, setRawSync, synced, paused: syncedPaused } = useLightingSync(serviceOnline, activeProfileId);
   // gpuCanSwitch is true whenever the Settings picker has something to choose
   // (a second card, or CPU rendering offered), so the shortcut never lands on
@@ -3366,6 +3370,22 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
                   onReset={handleResetWithHistory}
                   onUndo={handleUndoLayout}
                   onRedo={handleRedoLayout}
+                  onExport={id => {
+                    const preset = presets.find(p => p.id === id);
+                    void exportLayoutPreset(id, preset?.name ?? id);
+                  }}
+                  onImportPresetFile={file => {
+                    void (async () => {
+                      const res = await importLayoutPreset(file);
+                      if (res.kind === 'ok') {
+                        await loadPresets();
+                        await refreshDevices();
+                        await refreshPins();
+                      } else {
+                        toast.push({ title: t(presetImportErrorKey(res.code)) });
+                      }
+                    })();
+                  }}
                 />
                 </>
               )}
@@ -3590,10 +3610,11 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
                   audioRef={audioRef}
                   onIdentify={id => { identifyLightingDevice(id).catch(() => { /* silent */ }); }}
                   onLayoutCommit={handleLayoutCommit}
+                  maskBackground={mode === 'screen'}
                 />
               </Suspense>
             ) : (
-              <DeviceCanvas backdrop={viewMode === 'gif' && mode !== 'gif' ? <MediaBackdrop /> : viewMode === 'screen' && mode !== 'screen' ? <MirrorBackdrop /> : undefined} devices={canvasDevices} hideFrames={selectedDeviceIds.size === 0} selectedIds={canvasFocusIds} primaryDeviceId={primaryDeviceId} onSelectDevice={handleFocusDevice} onSetSelection={handleSetFocus} shaderEffect={shaderMode ? previewEffect : null} shaderState={shaderMode ? previewShaderState : null} shaderPaused={paused} audioRef={audioRef} hiddenFrameIds={hiddenFrameIds} foreignFrames={foreignFrames} selectedDeviceLeds={selectedDeviceLeds} onOpenSettings={handleOpenSettings} keyReactiveIds={keyReactiveIds} onOpenKeyReactions={setKeyReactionsId} onDragActiveChange={handleDragActiveChange} onBeforeLayoutSave={handleBeforeLayoutSave} onLayoutCommit={handleLayoutCommit} onSetDevicesPower={handleSetDevicesPower} stacks={deviceStacks} stackActionsFor={stackActionsFor} gpuAvailable={serviceState.lighting?.gpuAvailable ?? true} gpuState={serviceState.lighting?.gpuState} onPickRenderGpu={canPickRenderGpu ? handlePickRenderGpu : undefined} />
+              <DeviceCanvas maskBackground={mode === 'screen'} backdrop={viewMode === 'gif' && mode !== 'gif' ? <MediaBackdrop /> : viewMode === 'screen' && mode !== 'screen' ? <MirrorBackdrop /> : undefined} devices={canvasDevices} hideFrames={selectedDeviceIds.size === 0} selectedIds={canvasFocusIds} primaryDeviceId={primaryDeviceId} onSelectDevice={handleFocusDevice} onSetSelection={handleSetFocus} shaderEffect={shaderMode ? previewEffect : null} shaderState={shaderMode ? previewShaderState : null} shaderPaused={paused} audioRef={audioRef} hiddenFrameIds={hiddenFrameIds} foreignFrames={foreignFrames} selectedDeviceLeds={selectedDeviceLeds} onOpenSettings={handleOpenSettings} keyReactiveIds={keyReactiveIds} onOpenKeyReactions={setKeyReactionsId} onDragActiveChange={handleDragActiveChange} onBeforeLayoutSave={handleBeforeLayoutSave} onLayoutCommit={handleLayoutCommit} onSetDevicesPower={handleSetDevicesPower} stacks={deviceStacks} stackActionsFor={stackActionsFor} gpuAvailable={serviceState.lighting?.gpuAvailable ?? true} gpuState={serviceState.lighting?.gpuState} onPickRenderGpu={canPickRenderGpu ? handlePickRenderGpu : undefined} />
             )}
             {viewMode === 'gif' && <MediaCanvasNotice />}
             {shaderMode && dockEffect && dockState && !mixedSelection && (

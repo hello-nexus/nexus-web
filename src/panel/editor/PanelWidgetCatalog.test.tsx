@@ -16,6 +16,7 @@ interface MockMeta {
   sizes: string[];
   touch: boolean;
   listed?: boolean;
+  pickerSize?: string;
 }
 
 vi.mock('../widgets/registry', () => {
@@ -41,6 +42,14 @@ vi.mock('../widgets/registry', () => {
         touch: false,
       },
     },
+    mixer: {
+      meta: {
+        i18nKey: 'panel.widget.mixer',
+        sizes: ['2x2', '4x2', '4x4'],
+        touch: true,
+        pickerSize: '4x4',
+      },
+    },
     discord: {
       meta: {
         i18nKey: 'panel.widget.discord',
@@ -56,7 +65,7 @@ vi.mock('../widgets/registry', () => {
     // marketplace widgets, so that list stays empty.
     getCatalogEntries: () => Object.entries(REGISTRY),
     sizesForSurface: (meta: MockMeta) => meta.sizes,
-    pickerSizeFor: (meta: MockMeta) => (meta.sizes.includes('4x2') ? '4x2' : meta.sizes[0]),
+    pickerSizeFor: (meta: MockMeta) => meta.pickerSize ?? (meta.sizes.includes('4x2') ? '4x2' : meta.sizes[0]),
     appAvailableForSurface: (meta: MockMeta, surface: PanelSurface) => {
       // Runtime rule: touch-required widgets hidden on the no-touch q60.
       if (meta.touch && surface === 'q60') return false;
@@ -205,6 +214,14 @@ describe('PanelWidgetCatalog', () => {
 
     expect(screen.getByRole('button', { name: 'panel.widget.media' })).toHaveAttribute('data-size', '2x2');
     expect(screen.getByRole('button', { name: 'panel.widget.lighting' })).toHaveAttribute('data-size', '4x4');
+  });
+
+  it('adds the mixer at its own 4x4 whatever the browse size', () => {
+    render(<PanelWidgetCatalog surface="y70" onAdd={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'panel.widget.mixer' })).toHaveAttribute('data-size', '4x4');
+
+    fireEvent.click(screen.getByRole('radio', { name: '4x2' }));
+    expect(screen.getByRole('button', { name: 'panel.widget.mixer' })).toHaveAttribute('data-size', '4x4');
   });
 
   it('renders the size chips as icon buttons with a hover tooltip', () => {

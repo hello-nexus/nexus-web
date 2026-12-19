@@ -71,4 +71,38 @@ describe('PanelEmbedFrame key relay', () => {
     press(win, { ctrlKey: true });
     expect(seen).toHaveLength(0);
   });
+
+  it('forwards simulator/widget-clicked for docked widgets', () => {
+    const dockedWidget = { id: 'dock-deck', type: 'deck', size: '4x1' as const, col: 2, row: 2 };
+    const dockedLayout: PanelLayout = {
+      layoutSchemaVersion: 2,
+      surface: 'monitor',
+      pages: [{ id: 'p1', widgets: [] }],
+      docked: dockedWidget,
+    };
+    const clicked: unknown[] = [];
+    const view = render(
+      <PanelEmbedFrame
+        surface="monitor"
+        layout={dockedLayout}
+        theme={{} as never}
+        themeMode="dark"
+        selectedWidgetId={null}
+        onLayoutChange={() => {}}
+        onWidgetClicked={w => clicked.push(w)}
+        onBackgroundClicked={() => {}}
+        screenOn={true}
+        showPanel={true}
+      />,
+    );
+    const frame = view.container.querySelector('iframe') as HTMLIFrameElement;
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', {
+        data: { type: 'simulator/widget-clicked', widgetId: 'dock-deck' },
+        origin: window.location.origin,
+        source: frame.contentWindow,
+      }));
+    });
+    expect(clicked).toEqual([dockedWidget]);
+  });
 });

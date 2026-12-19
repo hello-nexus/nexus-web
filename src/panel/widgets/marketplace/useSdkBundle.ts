@@ -12,6 +12,7 @@
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { postService, fetchServiceBlob, isRemoteOrigin, isForceLanMode } from '../../../api/service';
 import { getMarketplaceListing, subscribeMarketplaceRegistry } from '../../../widgets/marketplaceRegistry';
+import { registerBlobUrl } from '../../../sandbox/opaqueWorker';
 
 interface CodeSession { sessionId: string; baseUrl: string; expiresInSeconds?: number; }
 
@@ -36,7 +37,10 @@ async function resolveRuntime(): Promise<string | null> {
     ? await fetch(RUNTIME_PATH).then((r) => (r.ok ? r.blob() : null), () => null)
     : await fetchServiceBlob(RUNTIME_PATH, { mayBeCached: true });
   if (!blob) return null;
-  return URL.createObjectURL(new Blob([blob], { type: 'text/javascript' }));
+  const jsBlob = new Blob([blob], { type: 'text/javascript' });
+  const url = URL.createObjectURL(jsBlob);
+  registerBlobUrl(url, jsBlob);
+  return url;
 }
 
 export function useSdkRuntime(): { runtimeUrl: string | null; failed: boolean } {
@@ -115,7 +119,9 @@ export async function fetchBundleFile(listingId: string, relPath: string, versio
 async function resolveBundle(listingId: string, key: string): Promise<string | null> {
   const blob = await fetchViaSession(listingId, key, 'widget.mjs');
   if (!blob) return null;
-  const url = URL.createObjectURL(new Blob([blob], { type: 'text/javascript' }));
+  const jsBlob = new Blob([blob], { type: 'text/javascript' });
+  const url = URL.createObjectURL(jsBlob);
+  registerBlobUrl(url, jsBlob);
   bundleCache.set(key, url);
   bundleLoaded.forEach((fn) => fn());
   return url;

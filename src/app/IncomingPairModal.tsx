@@ -2,6 +2,9 @@ import { Overlay } from '../components/common/Overlay/Overlay';
 import { Button } from '../components/common/Button/Button';
 import { usePairApprovalRequest } from '../hooks/usePairApprovalRequest';
 import { useTranslation } from '../lib/i18n';
+import { useState } from 'react';
+import { decideSupportAssistApproval } from '../sandbox/supportAssistClient';
+import { refreshAssistHostStatus, useAssistHostStatus } from './assistHostStatus';
 import styles from './IncomingPairModal.module.scss';
 
 interface PairPromptBodyProps {
@@ -47,7 +50,7 @@ function PairPromptBody({ sas, deviceLabel, remoteAddress, busy = false, error =
  */
 export function IncomingPairCard(props: PairPromptBodyProps) {
   return (
-    <div className={styles.modal}>
+    <div className={styles.modal} data-assist-no-rep="">
       <PairPromptBody {...props} />
     </div>
   );
@@ -80,6 +83,7 @@ export function IncomingPairModal() {
       noBackdropDismiss
       ariaLabel={t('phonePair.code.requestTitle', { device: deviceLabel })}
       className={styles.modal}
+      noRep
     >
       <PairPromptBody
         sas={active.sas}
@@ -89,6 +93,65 @@ export function IncomingPairModal() {
         error={error}
         onDecide={approved => void decide(approved)}
       />
+    </Overlay>
+  );
+}
+
+/**
+ * Remote Assist's incoming-connection prompt, the same shape as the pair
+ * prompt: who is connecting, then Deny or Allow. No X, Esc or backdrop
+ * dismiss; the service declines on its own when the prompt times out.
+ */
+export function IncomingAssistModal() {
+  const { t } = useTranslation();
+  const status = useAssistHostStatus();
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{ id: string; text: string } | null>(null);
+  const pending = status?.pendingApproval ?? null;
+  if (!pending) return null;
+
+  const approvalId = pending.approvalId;
+  const rep = pending.repDisplayName || t('assist.prompt.repFallback');
+  const brand = pending.brandName || status?.brandName || '';
+  const headline = pending.kind === 'extension'
+    ? t('assist.prompt.extensionHeadline', { rep, brand, minutes: pending.extensionMinutes })
+    : t('assist.prompt.headline', { rep, brand });
+  const busy = busyId === approvalId;
+  const error = errorState?.id === approvalId ? errorState.text : null;
+
+  const decide = async (allowed: boolean) => {
+    if (busy) return;
+    setBusyId(approvalId);
+    setErrorState(null);
+    const result = await decideSupportAssistApproval(approvalId, allowed).catch(() => ({ ok: false }));
+    if (!result.ok) setErrorState({ id: approvalId, text: t('assist.prompt.error') });
+    setBusyId(cur => (cur === approvalId ? null : cur));
+    refreshAssistHostStatus();
+  };
+
+  return (
+    <Overlay
+      open
+      onClose={() => { /* must explicitly Allow or Deny */ }}
+      variant="alert"
+      noEscDismiss
+      noBackdropDismiss
+      ariaLabel={headline}
+      className={styles.modal}
+      noRep
+    >
+      <p className={styles.eyebrow}>{t('assist.prompt.eyebrow')}</p>
+      <p className={styles.headline}>{headline}</p>
+      <p className={styles.meta}>{t('assist.prompt.scope', { id: pending.repId })}</p>
+      {error && <p className={styles.error}>{error}</p>}
+      <div className={styles.actions}>
+        <Button tone="neutral" size="md" disabled={busy} onClick={() => void decide(false)}>
+          {t('phonePair.code.deny')}
+        </Button>
+        <Button tone="accent" size="md" disabled={busy} onClick={() => void decide(true)}>
+          {t('phonePair.code.allow')}
+        </Button>
+      </div>
     </Overlay>
   );
 }

@@ -39,6 +39,7 @@ import { curveRadius } from './curvedPanel';
 import { applyHighlight, buildDeskBoxes } from './deskNodes';
 import { deskLegBoxes, deskSlabBoxes, lDeskRect, placedItemBoxes, type DeskBox, type DeskKind as ItemKind, type DeskRect, type Rect } from './deskScene';
 import { CANVAS_H, CANVAS_W, rotateYaw, toWorld } from './sceneMath';
+import { notifyCanvasDrawn } from '../canvasDrawnHook';
 
 export type ScenePick =
   | { kind: 'anchor'; objectId: string; anchorId: string }
@@ -343,6 +344,7 @@ export class SceneRenderer {
     this.paintedSeq = this.frame.seq;
     this.dirty = false;
     this.renderer.render(this.scene, this.camera);
+    notifyCanvasDrawn(this.renderer.domElement);
   };
 
   private paintDots(): void {

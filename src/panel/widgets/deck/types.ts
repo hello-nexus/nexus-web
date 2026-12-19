@@ -35,21 +35,29 @@ export type DeckNexusOp =
   | 'rgbEffect' | 'lightingBrightness' | 'lightingPreset'
   | 'fanProfile' | 'coolingPreset' | 'displayPreset'
   | 'y70Power' | 'y70Brightness' | 'y70Rotation'
+  | 'tryxSource' | 'deviceSetting'
   // Global hotkey ops; toggleWindow and the perfOverlay ops are service-only (see SERVICE_ONLY_NEXUS_OPS).
   | 'toggleWindow' | 'perfOverlayToggle' | 'perfOverlayNextPreset' | 'lightingPowerToggle' | 'lightingBrightnessStep';
 
 /** rgbEffect targets one of the lighting page's three live modes. */
 export type DeckLightingMode = 'animate' | 'gif' | 'screen';
 
+/** deviceSetting: write the key's value, flip a bool field, or move an int or enum field by a signed step. */
+export type DeckDeviceSettingMode = 'set' | 'toggle' | 'step';
+/** tryxSource: show the clip gallery, the built-in presets, or flip between them. */
+export type DeckTryxSourceTarget = 'gallery' | 'presets' | 'toggle';
+
 export interface DeckNexusAction {
   op: DeckNexusOp;
-  mode?: DeckLightingMode; // rgbEffect; absent = 'animate'
+  mode?: DeckLightingMode | DeckDeviceSettingMode | DeckTryxSourceTarget; // rgbEffect (absent = 'animate'), deviceSetting (absent = 'set'), tryxSource
+  item?: string;          // tryxSource: a clip name (gallery) or preset id (presets), absent = the last one shown; deviceSetting, enum field: the option
+  settingId?: string;     // deviceSetting: the field name within deviceId's settings
   effect?: string;        // rgbEffect, mode 'animate'
   presetId?: string;      // lightingPreset, coolingPreset, displayPreset
-  deviceId?: string;      // displayPreset: panel record id whose preset is activated
+  deviceId?: string;      // displayPreset: panel record id whose preset is activated; deviceSetting: the settings device id
   profile?: string;       // fanProfile: off | silent | balanced | turbo | max | custom
-  value?: number;         // lightingBrightness (0..1), y70Brightness (0..100), lightingBrightnessStep (signed fraction)
-  on?: boolean;           // y70Power
+  value?: number;         // lightingBrightness (0..1), y70Brightness (0..100), lightingBrightnessStep (signed fraction), deviceSetting (int value or signed step)
+  on?: boolean;           // y70Power; deviceSetting, bool field, mode set
   orientation?: string;   // y70Rotation
 }
 
@@ -67,6 +75,8 @@ export interface DeckPageAction {
   op: DeckPageOp;
   target?: number; // goto: 0-based page index
 }
+
+export type DeckPanelPageOp = 'goto' | 'next' | 'prev';
 
 // ── Live monitoring tile ──
 // Every category the monitoring widget's own picker offers, in that picker's
@@ -99,6 +109,9 @@ export type DeckAction =
   | { type: 'toggle'; on: DeckAction; off: DeckAction; state?: DeckToggleState }
   | { type: 'page'; op: DeckPageOp; target?: number }
   | { type: 'pageIndicator' }
+  // Switches a Nexus Panel page by stable PanelPage.id (never positional index).
+  // deviceId omitted targets the panel this Deck widget sits on.
+  | { type: 'panelPage'; op: DeckPanelPageOp; pageId?: string; deviceId?: string }
   // Physical-deck-only: the deck's own screen brightness/blank state. No-op
   // on the touch widget (see deckExecutor); a physical Stream Deck's service
   // handler applies these on key press.
@@ -143,7 +156,11 @@ export type DeckAction =
     }
   // Full native audio playback - see the service's AudioFilePlayer. volume is
   // 0-100; absent means the platform default.
-  | { type: 'playAudio'; path: string; volume?: number };
+  | { type: 'playAudio'; path: string; volume?: number }
+  // Soundpad (Windows) over its remote-control pipe. soundIndex is 1-based in
+  // Soundpad's "All sounds" list; path is that sound's file, so the service
+  // re-finds a sound whose index shifted.
+  | { type: 'soundpad'; op: 'play' | 'stop'; soundIndex?: number; path?: string };
 
 export type DeckActionType = DeckAction['type'];
 

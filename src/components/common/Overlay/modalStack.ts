@@ -1,4 +1,6 @@
 import type { RefObject } from 'react';
+import { getInputSource } from '../../../app/cobrowse/attribution';
+import { isRepBlockedElement } from '../../../lib/repAccess';
 
 /**
  * Shared open-modal stack. Every open modal/overlay/drawer registers one
@@ -111,6 +113,8 @@ function handleGlobalKeyDown(e: KeyboardEvent) {
     return;
   }
   if (e.key === 'Enter') {
+    // A rep's Enter never confirms a dialog the rep may not operate.
+    if (getInputSource() === 'rep' && isRepBlockedElement(top.containerRef.current)) return;
     if (top.onEnter()) e.preventDefault();
     return;
   }
@@ -118,6 +122,11 @@ function handleGlobalKeyDown(e: KeyboardEvent) {
     const container = top.containerRef.current;
     if (container) applyTabTrap(e, container);
   }
+}
+
+/** Dismisses the topmost modal through its own Escape path; true when it closed. */
+export function escapeTopModal(): boolean {
+  return topEntry()?.onEscape() ?? false;
 }
 
 function ensureListener() {

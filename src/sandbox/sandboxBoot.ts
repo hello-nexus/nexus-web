@@ -28,12 +28,15 @@ const SDK_BOOT_SUFFIX = `
 })();
 `;
 
+export function sdkWorkerBootPrefix(): string {
+  return `${workerBootScript()}\n${SDK_BOOT_SUFFIX}`;
+}
+
 export function composeSdkWorkerSource(runtimeUrl: string, entryUrl: string): string {
   // Import the host-shared runtime FIRST (it installs the polyfills, registers the
   // UI elements, and populates globalThis.__nexusRuntime), then the author bundle,
   // whose externalized react / @hellonexus/* imports are shims reading that global.
-  return `${workerBootScript()}
-${SDK_BOOT_SUFFIX}
+  return `${sdkWorkerBootPrefix()}
 (async function () {
   try {
     await import(${JSON.stringify(runtimeUrl)});

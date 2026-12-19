@@ -17,7 +17,7 @@ interface Props {
  */
 export function CalendarEventChip({ className, color, style, label, selected, onPress, children }: Props) {
   const vars = { ...style, '--cal-color': color } as CSSProperties;
-  if (!onPress) return <div className={className} style={vars}>{children}</div>;
+  if (!onPress) return <div className={className} style={vars} data-assist-mask="">{children}</div>;
   const dataSelected = selected ? 'true' : undefined;
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -29,6 +29,7 @@ export function CalendarEventChip({ className, color, style, label, selected, on
     <div
       className={className}
       style={vars}
+      data-assist-mask=""
       role="button"
       tabIndex={0}
       aria-label={label}

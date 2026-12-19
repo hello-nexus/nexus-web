@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PresetToolbar } from '../../common/PresetToolbar/PresetToolbar';
+import { useToastSafe } from '../../common/Toast/Toast';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
+import { useTranslation } from '../../../lib/i18n';
+import { presetImportErrorKey } from '../../../api/presetTransfer';
 import {
   activateDashboardPreset,
   createDashboardPreset,
   deleteDashboardPreset,
+  exportDashboardPreset,
   fetchDashboardPresets,
+  importDashboardPreset,
   renameDashboardPreset,
   type DashboardPresetsResponse,
 } from '../../../api/dashboardPresets';
@@ -16,6 +21,8 @@ interface DashboardPresetToolbarProps {
 }
 
 export function DashboardPresetToolbar({ layoutState }: DashboardPresetToolbarProps) {
+  const { t } = useTranslation();
+  const toast = useToastSafe();
   const { flush, replaceFromService, resetHistory, canUndo, canRedo, undo, redo } = layoutState;
   const [state, setState] = useState<DashboardPresetsResponse | null>(null);
 
@@ -54,6 +61,21 @@ export function DashboardPresetToolbar({ layoutState }: DashboardPresetToolbarPr
       }}
       onRename={(id, name) => { void renameDashboardPreset(id, name).then(apply); }}
       onDelete={id => { void replaceFromService(() => deleteDashboardPreset(id)).then(apply); }}
+      onExport={id => {
+        const preset = presets.find(p => p.id === id);
+        void (async () => {
+          await flush();
+          await exportDashboardPreset(id, preset?.name ?? id);
+        })();
+      }}
+      onImportPresetFile={file => {
+        void replaceFromService(async () => {
+          const res = await importDashboardPreset(file);
+          if (res.kind === 'ok') return res.data;
+          toast.push({ title: t(presetImportErrorKey(res.code)) });
+          return null;
+        }).then(apply);
+      }}
     />
   );
 }

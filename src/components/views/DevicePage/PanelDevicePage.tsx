@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowLeft, Trash2, Upload, Sparkles, LayoutDashboard, Palette, Settings, Download, Unplug, Camera, Wallpaper, ExternalLink } from 'lucide-react';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
+import { actorHeaders, holdRepSave, saveActor, type InputSource } from '../../../app/cobrowse/attribution';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { Notice, NoticeHeadline, NoticeSecondary } from '../../common/Notice/Notice';
 import { splitPanelFontStyle } from '../../../panel/theme/panelFont';
@@ -18,12 +19,21 @@ import {
   BLANK_PAGE_ID,
   appendWidget,
   canAppendWidget,
+  dockWidget,
+  moveDockToEdge,
   patchWidgetById,
   pruneEmptyPages,
   removeWidgetById,
+  reorderPages as reorderPagesOp,
+  setPageIcon as setPageIconOp,
   swapSingleWidget,
   tryResizeWidget,
+  undockWidget,
+  type DockResult,
 } from '../../../panel/engine/panelLayoutOps';
+import { dockRefusalText } from '../../../panel/engine/dockRefusal';
+import { DockSettings } from '../../../panel/editor/DockSettings';
+import { PanelPagesProvider, type PanelPagesContextValue } from '../../../panel/engine/PanelPagesContext';
 import {
   playingPlaylistTypes,
   setWidgetPlaylistEnabled,
@@ -34,6 +44,7 @@ import {
 import { findWidgetById } from '../../../panel/engine/panelLayoutHelpers';
 import { takePanelEditorTarget, type PanelEditorTarget } from '../../../panel/engine/panelEditorLink';
 import { resolveWidgetsLocked } from '../../../panel/engine/widgetLock';
+import { fitToSpaceActive, panelFitToSpaceAvailable } from '../../../panel/engine/fitToSpace';
 import { recordWidgetSizeOf } from '../../../panel/engine/recordWidgetSize';
 import { percentAtTrackIndex, stopForWidgetSize, trackIndexOfPercent, widgetSizeStops as widgetSizeStops_, widgetSizeTrackStops } from '../../../panel/engine/widgetSizeStops';
 import { monitorGridCapacity, recordCanvasOf } from '../../../panel/engine/recordCanvas';
@@ -52,7 +63,7 @@ import { configEditKey, keyedHistoryStore, layoutEditsDiffer, useEditHistory } f
 import { themeEditsDiffer, themePatchFromState } from '../../../panel/theme/themePatch';
 import { useAppsChangedSync } from '../../../panel/engine/useAppsChangedSync';
 import { useMarketplaceRegistryRefresh } from '../../../panel/engine/useMarketplaceRegistryRefresh';
-import { firstPageView, heldPages, repaginatePanelLayout, withHeldPages } from '../../../panel/engine/paginate';
+import { dockEdge, firstPageView, heldPages, repaginatePanelLayout, withHeldPages, type DockEdge } from '../../../panel/engine/paginate';
 import { fitLayoutForWidgetSize, widgetSizeCapacity } from '../../../panel/engine/widgetSizeFit';
 import { simulatedPanelEditorCapacity } from '../../../panel/embed/simulatedPanelViewport';
 import { ensureSimulatedPanelRecord, getPanelGridSizingSettings, getSimulatedPanelRecordId } from '../../../lib/panelSimulation';
@@ -61,7 +72,7 @@ import {
   isImmersiveOnLoadWidget,
   setImmersiveOnLoadWidgetId,
 } from '../../../panel/engine/immersiveOnLoad';
-import { largeChromeGrid, previewChromeGrid, forcedGridOf, isSingleWidgetSurface, PANEL_WIDGET_SIZE_MODES, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, singleWidgetSurfaceSize, surfaceAllowsPages, isGenericDisplayPanel, genericSinglePage, surfaceSupportsMountOrientation, surfaceDisplayShape, surfaceSupportsTouch, widgetSizeShortSideSlots, type ForcedGrid, type PanelWidgetSizeMode } from '../../../panel/types';
+import { allLayoutWidgets, canDockWidget, isWidgetDocked, largeChromeGrid, previewChromeGrid, forcedGridOf, isSingleWidgetSurface, PANEL_WIDGET_SIZE_MODES, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, singleWidgetSurfaceSize, surfaceAllowsDock, surfaceAllowsPages, isGenericDisplayPanel, genericSinglePage, surfaceSupportsMountOrientation, surfaceDisplayShape, surfaceSupportsTouch, widgetSizeShortSideSlots, type ForcedGrid, type PanelWidgetSizeMode } from '../../../panel/types';
 import { supportsDesktopWallpaper } from '../../../panel/device/wiredPanel';
 import { fetchService, postService } from '../../../api/service';
 import {
@@ -383,9 +394,9 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
   useEffect(() => {
     if (linkedTarget && configuringWidgetId !== linkedTarget.widgetId) setLinkedTarget(null);
   }, [configuringWidgetId, linkedTarget]);
-  // Types already on this panel, across pages, for the single-instance gate.
+  // Types already on this panel, across pages and docked widgets, for the single-instance gate.
   const placedTypes = useMemo(
-    () => [...new Set(layout.pages.flatMap(p => p.widgets.map(w => w.type)))],
+    () => [...new Set(allLayoutWidgets(layout).map(w => w.type))],
     [layout],
   );
   // Our own PATCHes echo back as panel/device broadcasts, and the reverse
@@ -802,7 +813,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       // Per-panel persisted settings (promoted monitors).
       setRecordReserve(match?.reserveMonitor ?? true);
       setRecordAlwaysOnTop(match?.alwaysOnTop ?? true);
-      setRecordWidgetsLocked(resolveWidgetsLocked(match?.widgetsLocked, match?.layout?.pages.flatMap(p => p.widgets) ?? []));
+      setRecordWidgetsLocked(resolveWidgetsLocked(match?.widgetsLocked, match?.layout ? allLayoutWidgets(match.layout) : []));
       setRecordAutoOrient(match?.autoOrient ?? true);
       setRecordKeepCursorOff(match?.keepCursorOff ?? false);
       setRecordRestricted(match?.restrictedMode ?? false);
@@ -971,7 +982,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     if (!editingDeviceId) return;
     // Ignore a result a newer local write overtook while it was in flight.
     const seq = writeSeqRef.current;
-    fetchPanelDevice(editingDeviceId).then(record => {
+    return fetchPanelDevice(editingDeviceId).then(record => {
       if (!record) return;
       const canvas = recordCanvasOf(record);
       setLiveCanvas(canvas ? { width: canvas.width, height: canvas.height } : null);
@@ -1034,23 +1045,30 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     pushToast({ title: t('devices.panels.saveFailedTitle'), body: t('devices.panels.saveFailedBody') });
   }, [pushToast, t]);
 
-  const writeRecordPatch = useCallback((id: string, patch: PanelDevicePatch) => {
+  const writeRecordPatch = useCallback((id: string, patch: PanelDevicePatch, actor: InputSource = saveActor()) => {
     pendingWritesRef.current += 1;
     writeSeqRef.current += 1;
-    return patchPanelDevice(id, patch)
+    // A refused rep edit must not stay on screen, or the customer's next save would carry it: read the record back.
+    const failed = () => {
+      if (actor === 'rep') missedBroadcastRef.current = true;
+      reportWriteFailed();
+    };
+    const write = patchPanelDevice(id, patch, actorHeaders(actor))
       .then(saved => {
         broadcastLayoutChanged();
-        if (saved === null) reportWriteFailed();
+        if (saved === null) failed();
         else if (saved.layout) setKnownLayout(saved.layout);
       })
-      .catch(reportWriteFailed)
+      .catch(failed)
       .finally(() => {
         pendingWritesRef.current -= 1;
         if (pendingWritesRef.current === 0 && missedBroadcastRef.current) {
           missedBroadcastRef.current = false;
-          refetchDeviceRecord();
+          return refetchDeviceRecord();
         }
       });
+    if (actor === 'rep') holdRepSave(write);
+    return write;
   }, [refetchDeviceRecord, reportWriteFailed, setKnownLayout]);
 
   const toggleRestricted = useCallback(() => {
@@ -1094,7 +1112,8 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     // Per-device editing path. If no device for this surface is registered
     // yet (no panel of this kind has ever connected), allocate one on first
     // edit so the user's changes persist.
-    const persist = (id: string) => writeRecordPatch(id, { layout: stored });
+    const actor = saveActor();
+    const persist = (id: string) => writeRecordPatch(id, { layout: stored }, actor);
     if (editingDeviceId) {
       void persist(editingDeviceId);
       return;
@@ -1348,6 +1367,32 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     updateLayout(setImmersiveOnLoadWidgetId(layout, on ? widgetId : null));
   }, [layout, updateLayout]);
 
+  const panelDockAvailable = surfaceAllowsDock(surface, deviceTouch, isMonitorPanel, genericDisplay)
+    && !singleWidget
+    && pagesAllowed;
+
+  const applyDock = useCallback((widgetId: string, result: DockResult) => {
+    if (!result.ok) {
+      setFlashSignal(prev => ({ widgetId, nonce: (prev?.nonce ?? 0) + 1 }));
+      pushToast({ title: t('panel.dock.conflictTitle'), body: dockRefusalText(result.refusal, t) });
+      return;
+    }
+    if (result.layout !== layout) updateLayout(result.layout);
+  }, [layout, pushToast, t, updateLayout]);
+
+  const handleToggleWidgetDock = useCallback((widgetId: string) => {
+    if (isWidgetDocked(layout, widgetId)) {
+      const targetPageId = pageSlots[currentSlot] ?? layout.activePageId ?? layout.pages[0]?.id ?? '';
+      updateLayout(undockWidget(layout, targetPageId));
+      return;
+    }
+    applyDock(widgetId, dockWidget(layout, widgetId, editorCapacity));
+  }, [applyDock, currentSlot, editorCapacity, layout, pageSlots, updateLayout]);
+
+  const handleDockEdgeChange = useCallback((widgetId: string, edge: DockEdge) => {
+    applyDock(widgetId, moveDockToEdge(layout, edge, editorCapacity));
+  }, [applyDock, editorCapacity, layout]);
+
   const handleResizeWidget = useCallback((widgetId: string, size: PanelWidgetSize) => {
     // Cascade siblings across pages (creating pages up to MAX_PANEL_PAGES), the
     // same engine op the on-device runtime uses. An in-place grow on a full
@@ -1367,10 +1412,10 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
 
   // A single-page panel has no page to spill onto: the catalog dims what will not fit.
   const canAddSize = useMemo(() => {
-    if (pagesAllowed || singleWidget) return undefined;
+    if (singleWidget || (pagesAllowed && !layout.docked)) return undefined;
     const view = genericOnePage ? firstPageView(layout) : layout;
     return (size: PanelWidgetSize) => canAppendWidget(view, size, editorCapacity, {
-      singlePage: true,
+      singlePage: !pagesAllowed,
       preferredPageId: pageSlots[currentSlot],
     });
   }, [currentSlot, editorCapacity, genericOnePage, layout, pageSlots, pagesAllowed, singleWidget]);
@@ -1383,8 +1428,8 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     const targetTouch = isMonitorPanel ? true : target === glassSurface ? glassTouch : surfaceSupportsTouch(glassSurface, glassTouch);
     const targetSlots = widgetSizeShortSideSlots(widgetSizeOptions, mode, densitySlots);
     const normalized = normalizePanelLayout(layout, target, targetTouch, forcedGridOf(targetSlots, isLandscapeCanvas(liveCanvas ?? device?.previewSize)), isMonitorPanel, tileTransposed(target, recordRotation, liveCanvas ?? device?.previewSize));
-    const kept = new Set(normalized.pages.flatMap(p => p.widgets.map(w => w.id)));
-    const removed = layout.pages.flatMap(p => p.widgets).filter(w => !kept.has(w.id));
+    const kept = new Set(allLayoutWidgets(normalized).map(w => w.id));
+    const removed = allLayoutWidgets(layout).filter(w => !kept.has(w.id));
     // A size can leave widgets without room, forced grid or not (Large returns to the fixed grid):
     // they move to new pages where the panel can swipe, else they go.
     const canvas = liveCanvas ?? device?.previewSize;
@@ -1430,6 +1475,47 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     if (next === currentSlot) return;
     updateLayout({ ...layout, activePageId: pageSlots[next] });
   }, [currentSlot, layout, pageSlots, updateLayout]);
+
+  const handleGoToPageId = useCallback((pageId: string) => {
+    if (!layout.pages.some(p => p.id === pageId)) return;
+    if (layout.activePageId === pageId) return;
+    updateLayout({ ...layout, activePageId: pageId });
+  }, [layout, updateLayout]);
+
+  const handleStepPage = useCallback((delta: 1 | -1) => {
+    const maxRealIdx = Math.max(0, layout.pages.length - 1);
+    const curIdx = layout.activePageId === BLANK_PAGE_ID
+      ? layout.pages.length
+      : layout.pages.findIndex(p => p.id === layout.activePageId);
+    const baseIdx = curIdx >= 0 ? curIdx : 0;
+    const nextIdx = baseIdx > maxRealIdx
+      ? maxRealIdx
+      : Math.max(0, Math.min(maxRealIdx, baseIdx + delta));
+    const nextId = layout.pages[nextIdx]?.id;
+    if (nextId && nextId !== layout.activePageId) {
+      updateLayout({ ...layout, activePageId: nextId });
+    }
+  }, [layout, updateLayout]);
+
+  const handleSetPageIcon = useCallback((pageId: string, icon: PanelLayout['pages'][number]['icon']) => {
+    const next = setPageIconOp(layout, pageId, icon);
+    if (next !== layout) updateLayout(next);
+  }, [layout, updateLayout]);
+
+  const handleReorderPages = useCallback((fromIndex: number, toIndex: number) => {
+    const next = reorderPagesOp(layout, fromIndex, toIndex);
+    if (next !== layout) updateLayout(next);
+  }, [layout, updateLayout]);
+
+  const panelPagesValue = useMemo<PanelPagesContextValue>(() => ({
+    deviceId: editingDeviceId,
+    pages: layout.pages,
+    activePageId: pageSlots[currentSlot] ?? layout.pages[0]?.id ?? '',
+    goToPageId: handleGoToPageId,
+    stepPage: handleStepPage,
+    setPageIcon: handleSetPageIcon,
+    reorderPages: handleReorderPages,
+  }), [editingDeviceId, layout.pages, pageSlots, currentSlot, handleGoToPageId, handleStepPage, handleSetPageIcon, handleReorderPages]);
 
   // Captures the preview iframe at the device's physical resolution, so the
   // saved image matches the glass pixel-for-pixel in the current orientation.
@@ -1662,6 +1748,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
 
   const showQseriesUnresponsive = showDisconnected
     && !!qseriesLinkState?.usbPresent && !qseriesLinkState.adbOnline && !qseriesLinkState.hostRebootPending;
+  const qseriesUnauthorized = showQseriesUnresponsive && !!qseriesLinkState?.adbUnauthorized;
   const showQseriesNeedsHostReboot = showDisconnected
     && !!qseriesLinkState?.usbPresent && !qseriesLinkState.adbOnline && qseriesLinkState.hostRebootPending;
 
@@ -1714,8 +1801,8 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       ) : showQseriesUnresponsive ? (
         <EmptyState
           icon={<Unplug size={48} />}
-          title={t('devices.qseries.unresponsive.title')}
-          hint={t('devices.qseries.unresponsive.hint')}
+          title={t(qseriesUnauthorized ? 'devices.qseries.unauthorized.title' : 'devices.qseries.unresponsive.title')}
+          hint={t(qseriesUnauthorized ? 'devices.qseries.unauthorized.hint' : 'devices.qseries.unresponsive.hint')}
           action={
             <div className={styles.emptyActions}>
               <Button type="button" tone="accent" loading={repairingQseriesLink} onClick={() => { void repairQseriesLinkNow(); }}>
@@ -1759,6 +1846,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
               strip panels stack instead: options above, canvas docked below. */}
           <div className={styles.leftPane}>
             {configuringWidget ? (
+              <PanelPagesProvider value={pagesAllowed ? panelPagesValue : null}>
               <PanelGaugeGradientProvider value={gaugeGradientValue}>
               <InlineWidgetSettings
                 key={configuringWidget.id}
@@ -1771,11 +1859,16 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                 themeMode={desktopResolvedThemeMode}
                 themeStyle={panelPreviewThemeStyle}
                 skinAttrs={panelPreviewSkinAttrs}
+                fitToSpace={fitToSpaceActive(surface, theme.fitToSpace)}
                 docked={dockPreview}
                 onBack={() => setConfiguringWidgetId(null)}
                 onUpdate={handleUpdateWidgetConfig}
                 onResize={handleResizeWidget}
                 onRemove={handleRemoveWidget}
+                panelDockAvailable={panelDockAvailable && canDockWidget(configuringWidget)}
+                panelDocked={layout.docked}
+                onTogglePanelDock={handleToggleWidgetDock}
+                onPanelDockEdgeChange={handleDockEdgeChange}
                 immersiveOnLoadAvailable={
                   canMarkImmersiveOnLoad(layout, configuringWidget, surface, previewLandscape, deviceTouch)
                 }
@@ -1784,6 +1877,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                 onSectionNavigate={onSectionNavigate}
               />
               </PanelGaugeGradientProvider>
+              </PanelPagesProvider>
             ) : (
               <>
                 <TabScroller tabKey={activeTab} className={`${styles.tabContent}${activeTab === 'widgets' ? ` ${styles.tabContentCatalog}` : ''}`}>
@@ -1886,6 +1980,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                             onWidgetOpacityPreview={panelTheme.previewWidgetOpacity}
                             onWidgetOpacityCommit={panelTheme.commitWidgetOpacity}
                             onWidgetLabelsCommit={panelTheme.commitWidgetLabels}
+                            onFitToSpaceCommit={panelFitToSpaceAvailable(surface) ? panelTheme.commitFitToSpace : undefined}
                             onWidgetPaddingPreview={panelTheme.previewWidgetPadding}
                             onWidgetPaddingCommit={panelTheme.commitWidgetPadding}
                             onTextColorModeCommit={panelTheme.commitTextColorMode}
@@ -2606,6 +2701,8 @@ interface InlineWidgetSettingsProps {
   forcedGrid?: ForcedGrid;
   transposedTile?: boolean;
   themeMode?: 'dark' | 'light';
+  // The panel's Fit to space, so the preview tile is sized like the live one.
+  fitToSpace?: boolean;
   // Panel accent vars injected onto the preview root so the widget preview
   // highlights in the panel's accent, not the desktop chrome's.
   themeStyle?: CSSProperties;
@@ -2618,6 +2715,11 @@ interface InlineWidgetSettingsProps {
   onResize: (widgetId: string, size: PanelWidgetSize) => void;
   onRemove: (widgetId: string) => void;
   initialDeckKey?: PanelEditorTarget['deckKey'];
+  // Widget dock across pages (distinct from `docked` above which is the landscape preview layout).
+  panelDockAvailable?: boolean;
+  panelDocked?: PanelWidget;
+  onTogglePanelDock: (widgetId: string) => void;
+  onPanelDockEdgeChange: (widgetId: string, edge: DockEdge) => void;
   // Whether this widget can be marked immersive-on-load: a first-page widget
   // with an immersive view in the panel's current orientation.
   immersiveOnLoadAvailable?: boolean;
@@ -2626,7 +2728,7 @@ interface InlineWidgetSettingsProps {
   onSectionNavigate?: (section: string) => void;
 }
 
-function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, transposedTile = false, themeMode = 'dark', themeStyle, skinAttrs, docked, onBack, onUpdate, onResize, onRemove, initialDeckKey, immersiveOnLoadAvailable = false, immersiveOnLoad = false, onImmersiveOnLoadChange, onSectionNavigate }: InlineWidgetSettingsProps) {
+function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, transposedTile = false, themeMode = 'dark', themeStyle, skinAttrs, fitToSpace = false, docked, onBack, onUpdate, onResize, onRemove, initialDeckKey, panelDockAvailable = false, panelDocked, onTogglePanelDock, onPanelDockEdgeChange, immersiveOnLoadAvailable = false, immersiveOnLoad = false, onImmersiveOnLoadChange, onSectionNavigate }: InlineWidgetSettingsProps) {
   const { t } = useTranslation();
   const def = lookupApp(widget.type);
   const widgetLabel = def ? (t(def.meta.i18nKey) || widget.type) : widget.type;
@@ -2724,6 +2826,7 @@ function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, transp
                 className={`panel-root ${usesSlotSelection ? styles.inlineSettingsPreviewRootInteractive : styles.inlineSettingsPreviewRoot}`}
                 {...skinAttrs}
                 data-theme={themeMode}
+                data-fit-to-space={fitToSpace ? 'true' : undefined}
                 style={{ ...themeStyle, width: previewW, height: previewH, ...(fit.scale < 1 ? { transform: `scale(${fit.scale})`, transformOrigin: 'top left' } : {}) }}
               >
                 <div className={`panel-card ${styles.inlineSettingsPreviewCard}`} data-size={widget.size} data-widget-type={widget.type}>
@@ -2799,10 +2902,19 @@ function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, transp
             onEditViewChange={usesSlotSelection ? setDeckEditView : undefined}
             onSectionNavigate={onSectionNavigate}
           />
-        ) : immersiveOnLoadAvailable ? null : (
+        ) : (immersiveOnLoadAvailable || panelDockAvailable) ? null : (
           <div className={styles.inlineSettingsEmpty}>
             {t('peripheral.noCapabilities') || t('devices.panels.widgetSettings.noConfigurableSettings')}
           </div>
+        )}
+
+        {panelDockAvailable && (
+          <DockSettings
+            edge={panelDocked?.id === widget.id ? dockEdge(panelDocked) : null}
+            taken={Boolean(panelDocked) && panelDocked?.id !== widget.id}
+            onToggle={() => onTogglePanelDock(widget.id)}
+            onEdgeChange={edge => onPanelDockEdgeChange(widget.id, edge)}
+          />
         )}
 
         {immersiveOnLoadAvailable && onImmersiveOnLoadChange && (

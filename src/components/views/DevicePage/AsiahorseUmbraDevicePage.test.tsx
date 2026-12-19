@@ -102,9 +102,27 @@ afterEach(() => { vi.clearAllMocks(); });
 
 describe('AsiahorseUmbraDevicePage', () => {
   it('shows the not-connected state', async () => {
-    await mount(makeState({ isConnected: false }), 'device');
+    await mount(makeState({ isConnected: false, model: '' }), 'device');
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     expect(screen.getByText(`${P}notConnected`)).toBeInTheDocument();
+  });
+
+  it('uses the connected model name from service state for the header label', async () => {
+    await mount(makeState({ model: 'Asiahorse Umbra V1' }), 'device');
+    expect(screen.getByRole('tablist', { name: 'Asiahorse Umbra V1' })).toBeInTheDocument();
+  });
+
+  it('falls back to Asiahorse Umbra when service state has no model', async () => {
+    await mount(makeState({ model: '' }), 'device');
+    expect(screen.getByRole('tablist', { name: 'Asiahorse Umbra' })).toBeInTheDocument();
+  });
+
+  it('hides the Fans tab when supportsCooling is false', async () => {
+    await mount(makeState({ model: 'Asiahorse Umbra V1', supportsCooling: false }), 'device');
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual([
+      `${P}statusSection`, 'lighting.title', 'nav.settings',
+    ]);
+    expect(screen.queryByRole('tab', { name: new RegExp(`^${P}fanSection$`) })).not.toBeInTheDocument();
   });
 
   it('opens on the Device tab and switches between the four tabs', async () => {

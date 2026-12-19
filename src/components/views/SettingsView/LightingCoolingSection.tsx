@@ -313,6 +313,7 @@ export function LightingCoolingSection({ serviceOnline, platform }: LightingCool
         open={restartOpen}
         title={t('lighting.renderGpu.confirmTitle')}
         message={t('lighting.renderGpu.confirmMessage')}
+        noRep
         confirmLabel={t('lighting.renderGpu.confirmButton')}
         destructive={false}
         onConfirm={handleRestart}

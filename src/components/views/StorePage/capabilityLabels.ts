@@ -26,6 +26,7 @@ export const KNOWN_DISPATCH_ACTIONS: readonly string[] = [
 const FLAG_KEYS: Record<string, string> = {
   'rgb.read': 'store.consent.cap.rgbRead',
   'rgb.write': 'store.consent.cap.rgbWrite',
+  'support.assist': 'store.consent.cap.supportAssist',
   telemetry: 'store.consent.cap.telemetry',
 };
 

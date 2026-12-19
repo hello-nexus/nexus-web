@@ -52,7 +52,7 @@ export function widgetOpenTab(widget: Pick<PanelWidget, 'type'> & Partial<Pick<P
 export function appRouteForWidget(widget: Pick<PanelWidget, 'id' | 'type'> & Partial<Pick<PanelWidget, 'config'>>, recordId?: string, deckKey?: PanelEditorTarget['deckKey']): string | null {
   const { type } = widget;
   if (type === 'deck') return recordId ? panelEditorRoute({ recordId, widgetId: widget.id, deckKey }) : null;
-  if (type === 'displays') return '/system/devices/displays';
+  if (type === 'displays') return '/system/hardware/displays';
   if (!isDashboardClickthroughType(type)) return null;
   // An SDK app type carries a colon, which the open-app route rejects; useRoute maps /system/app/<id> back.
   const appId = marketplaceIdFromType(type);
@@ -116,6 +116,13 @@ export function parseDragTarget(
     const w = page.widgets.find(w => w.id === overId);
     if (w) return { pageId: page.id, col: w.col, row: w.row };
   }
+  const { docked } = layout;
+  if (docked?.id === overId) {
+    const pageId = layout.activePageId && layout.pages.some(p => p.id === layout.activePageId)
+      ? layout.activePageId
+      : layout.pages[0]?.id;
+    if (pageId) return { pageId, col: docked.col, row: docked.row };
+  }
   return null;
 }
 
@@ -124,7 +131,7 @@ export function findWidgetById(layout: PanelLayout, id: string): PanelWidget | u
     const w = page.widgets.find(w => w.id === id);
     if (w) return w;
   }
-  return undefined;
+  return layout.docked?.id === id ? layout.docked : undefined;
 }
 
 // Reads cell + row + gap sizes in px. Measures a real widget cell's
@@ -210,7 +217,7 @@ export function buildPanelCollisionDetection(
 
     // Find the panel root via the source cell so we can read CSS metrics.
     const sourceCell = document.querySelector<HTMLElement>(
-      `[data-panel-page-index] [data-panel-widget-id="${CSS.escape(String(active.id))}"]`,
+      `[data-panel-page-index] [data-panel-widget-id="${CSS.escape(String(active.id))}"], [data-panel-dock-layer] [data-panel-widget-id="${CSS.escape(String(active.id))}"]`,
     );
     const root = sourceCell?.closest<HTMLElement>('[data-surface]');
     if (!root) return [];

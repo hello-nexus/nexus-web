@@ -98,6 +98,14 @@ $tile-pad-fraction: math.div($tile-pad, $round-box);
   padding-bottom: 12%;
 }
 
+// Multi-slot grids pack bars and captions into the tile's corners, so growing
+// past the default round inset pushes them outside the circle. Cancel the fit
+// back to 0.85 when Fit to space is on.
+:global(.panel-root[data-fit-to-space='true'] .panel-card[data-size='2x2round']) .multiSlot {
+  transform: scale(calc(0.85 / var(--panel-round-fit, 0.85)));
+  transform-origin: 50% 50%;
+}
+
 // Round display with a frame-filling design: the gauge keeps its normal padded
 // layout and the whole tile scales as one unit, so ring, value and caption keep
 // their proportions. The factor lifts the padded slot to the display diameter.
