@@ -7,8 +7,10 @@ function timerWidget(config?: Record<string, PanelConfigValue>): PanelWidget {
   return { id: 'timer-1', type: 'timer', size: '2x2', col: 0, row: 0, config };
 }
 
+// Each stepper renders its value between its increase and decrease buttons.
 function pickerValues(): string[] {
-  return Array.from(document.querySelectorAll('[class*="stepValue"]')).map(el => el.textContent ?? '');
+  return screen.getAllByRole('button', { name: 'panel.widget.timer.increase' })
+    .map(btn => btn.nextElementSibling?.textContent ?? '');
 }
 
 describe('TimerWidget duration', () => {
@@ -28,6 +30,14 @@ describe('TimerWidget duration', () => {
 
   it('falls back to 5 minutes for an invalid saved duration', () => {
     render(<TimerWidget widget={timerWidget({ duration: -4 })} />);
+    expect(pickerValues()).toEqual(['00', '05', '00']);
+  });
+
+  it('restores the longest pickable duration and rejects one past it', () => {
+    const { unmount } = render(<TimerWidget widget={timerWidget({ duration: 86399 })} />);
+    expect(pickerValues()).toEqual(['23', '59', '59']);
+    unmount();
+    render(<TimerWidget widget={timerWidget({ duration: 86400 })} />);
     expect(pickerValues()).toEqual(['00', '05', '00']);
   });
 

@@ -28,7 +28,7 @@ const DEFAULT_DURATION_SECONDS = 5 * 60;
 const MAX_DURATION_SECONDS = 23 * 3600 + 59 * 60 + 59;
 
 // The last started duration, saved as config.duration (seconds) so the
-// picker survives a reload; absent or invalid falls back to 5 minutes.
+// picker survives a reload; absent or invalid falls back to the default.
 function readTimerDuration(config: Record<string, PanelConfigValue> | undefined): number {
   const v = config?.duration;
   return typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= MAX_DURATION_SECONDS
