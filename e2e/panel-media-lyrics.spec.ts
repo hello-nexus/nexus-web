@@ -115,11 +115,22 @@ async function overlaps(page: Page) {
     const boxes = Array.from(document.querySelectorAll('[data-testid="media-lyrics"]'));
     const hits: string[] = [];
     let current = '';
+    let visible = boxes.length > 0;
+    let checked = 0;
     for (const box of boxes) {
       const toggle = box.parentElement?.querySelector(':scope > button, :scope > span');
-      if (!toggle) return { found: false, count: boxes.length, hits, current };
+      if (!toggle) return { found: false, count: boxes.length, hits, current, visible: false, checked };
       const b = box.getBoundingClientRect();
       const t = toggle.getBoundingClientRect();
+      // The full-screen player covers the grid tile; only the player is checked.
+      if (!(boxes.length > 1 && box.closest('[data-panel-widget-id]'))) {
+        checked += 1;
+        // Opaque and the topmost hit-testable element at its center (nothing over it takes pointer-events: none).
+        let opacity = 1;
+        for (let el: Element | null = toggle; el; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity);
+        const atToggle = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2);
+        if (opacity < 0.99 || !atToggle || !toggle.contains(atToggle)) visible = false;
+      }
       for (const row of Array.from(box.firstElementChild?.children ?? [])) {
         if (/current/.test(row.className)) current = row.textContent ?? '';
         const range = document.createRange();
@@ -139,15 +150,15 @@ async function overlaps(page: Page) {
         if (t.left < c.left - 0.5 || t.right > c.right + 0.5 || t.top < c.top - 0.5 || t.bottom > c.bottom + 0.5) hits.push('clipped');
       }
     }
-    return { found: boxes.length > 0, count: boxes.length, hits, current };
+    return { found: boxes.length > 0, count: boxes.length, hits, current, visible, checked };
   });
 }
 
-// The list slides to the current line; measure once it has landed.
+// Measures once no finite animation (tile intro, list slide) is still running.
 async function settled(page: Page) {
   await page.locator('[data-testid="media-lyrics"] > [data-placed="true"]').first().waitFor({ timeout: 15_000 });
-  await page.evaluate(() => Promise.all(Array.from(document.querySelectorAll('[data-testid="media-lyrics"] > [data-placed]'))
-    .flatMap(list => list.getAnimations().map(a => a.finished.catch(() => undefined)))));
+  await page.waitForFunction(() => document.getAnimations().every(a =>
+    a.playState !== 'running' || !Number.isFinite(a.effect?.getComputedTiming().endTime as number)));
 }
 
 test.describe('media lyrics button placement', () => {
@@ -159,6 +170,8 @@ test.describe('media lyrics button placement', () => {
         await settled(page);
         const result = await overlaps(page);
         expect(result.found).toBe(true);
+        expect(result.visible).toBe(true);
+        expect(result.checked).toBe(1);
         // The full-screen player draws its own box over the tile's.
         expect(result.count).toBe(v.immersive ? 2 : 1);
         expect(result.current).toContain(`line ${Math.floor(positionMs / 1000) + 1} `);
