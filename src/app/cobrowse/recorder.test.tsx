@@ -69,12 +69,14 @@ describe('recorder', () => {
       <input id="mail" type="email" value="someone@example.com">
       <input id="plain" type="text" value="visible-text">
       <input id="token" type="text" data-assist-mask value="tok-123456789">
-      <div id="preview" data-assist-mask><span>desktop-wallpaper-title</span></div>`;
+      <div id="preview" data-assist-mask><span>desktop-wallpaper-title</span></div>
+      <div id="past" data-assist-mask><h3>Past sessions</h3><span>labrepone</span></div>`;
     await start();
     const text = snapshotText();
     expect(text).not.toContain('hunter2-secret');
     expect(text).not.toContain('tok-123456789');
     expect(text).not.toContain('desktop-wallpaper-title');
+    expect(text).not.toContain('labrepone');
     expect(text).toContain('someone@example.com');
     expect(text).toContain('visible-text');
   });

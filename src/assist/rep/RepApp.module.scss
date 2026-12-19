@@ -122,6 +122,15 @@
   @include text-body;
 }
 
+.detailsText {
+  @include text-numeric;
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: var(--text-dim);
+  user-select: text;
+}
+
 .list {
   display: flex;
   flex-direction: column;
@@ -158,12 +167,11 @@
   color: var(--text-dim);
 }
 
-// Console origin frame that carries the customer code field. It grows to the
-// whole window once the support session is live.
+// Console origin frame that carries the customer code field. It is as tall as its
+// content and grows to the whole window once the support session is live.
 .consoleFrame {
   display: block;
   width: 100%;
-  min-height: 240px;
   border: 0;
   background: transparent;
   color-scheme: dark;

@@ -86,10 +86,15 @@ import {
 } from './supportRelayClient';
 import { CB_MAX_FRAME_BYTES } from '../shared/cobrowseCodec';
 import type { CobrowseTransport } from '../shared/cobrowseTransport';
+import { SessionTrail } from './sessionTrail';
 
 export const MAX_CONSOLE_HANDSHAKE_ATTEMPTS = 3;
 export const MAX_RECONNECTS = 20;
 export const MAX_PRE_DISCARD_R1_RETRIES = 3;
+const TIMER_LATE_THRESHOLD_MS = 1000;
+const PROBE_GAP_RECORD_SEC = 20;
+const PROBE_SLOW_RECORD_MS = 1000;
+const HIDDEN_BASELINE_PROBES = 3;
 export const MAX_PRE_PEER_UP_RECONNECT_ATTEMPTS = 5;
 export const RECONNECT_BACKOFF_BASE_MS = 250;
 export const RECONNECT_BACKOFF_MAX_MS = 4000;
@@ -139,6 +144,16 @@ export interface SupportSessionDeps {
   readonly resumptionEphemeralFactory?: () => Promise<ResumptionEphemeral>;
   readonly onStateChange?: (snapshot: SupportSessionSnapshot) => void;
   readonly onActive?: (transport: CobrowseTransport) => void;
+  /** Page signals an active session watches; null watches none. Defaults to this page. */
+  readonly pageLifecycle?: SessionPageLifecycle | null;
+}
+
+export interface SessionPageLifecycle {
+  readonly document: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'>;
+}
+
+function defaultPageLifecycle(): SessionPageLifecycle | null {
+  return typeof document === 'undefined' ? null : { document };
 }
 
 function decodeCbBase64(d: unknown): Uint8Array<ArrayBuffer> | null {
@@ -183,6 +198,23 @@ function toActiveEpochSecrets(derived: EpochSessionKeys): ActiveEpochSecrets {
   };
 }
 
+const RELAY_LEASE_END_REASONS = new Set([
+  'lease expired',
+  'lease expired, revoked, or quota exceeded',
+  'renewal lease already expired',
+  'session expired',
+]);
+
+/** The relay closes with 4403 for a revoked session, an expired lease, and any other refusal, such as a restarted relay that lost the session. */
+export function relayForbiddenEndReason(closeReason: string): string {
+  if (closeReason === 'revoked: removed') return 'relay_revoked';
+  if (closeReason === 'revoked: superseded') return 'relay_superseded';
+  // A relay without revoke categories closes with 'revoked' or 'session revoked' for every reason.
+  if (closeReason.startsWith('revoked') || closeReason === 'session revoked') return 'relay_ended';
+  if (RELAY_LEASE_END_REASONS.has(closeReason)) return 'relay_lease_expired_or_revoked';
+  return 'relay_refused';
+}
+
 export class SupportSession {
   private readonly handoff: AssistConsoleHandoffContext;
   private readonly deps: SupportSessionDeps;
@@ -213,6 +245,7 @@ export class SupportSession {
   private nextRenewChallenge: string;
   private leaseDeadlineMonoSec: number;
   private maxSessionDeadlineMonoSec: number;
+  private activeStartedMonoSec: number | null = null;
 
   // Handshake & crypto state.
   private serviceVersion = '';
@@ -271,11 +304,23 @@ export class SupportSession {
   private readonly transport: CobrowseTransport;
   private disposed = false;
 
+  private readonly trail = new SessionTrail();
+  private readonly pageLifecycle: SessionPageLifecycle | null;
+  private lastLivenessMonoSec: number | null = null;
+  private lastProbeArrivedMonoSec: number | null = null;
+  private hiddenProbesRecorded = 0;
+  private frameArrivedMonoSec = 0;
+  private lastOpenMs = 0;
+  private r1SentMonoSec = 0;
+  private r3SentMonoSec = 0;
+  private detachPageLifecycle: (() => void) | null = null;
+
   constructor(handoff: AssistConsoleHandoffContext, deps: SupportSessionDeps = {}) {
     this.handoff = handoff;
     this.deps = deps;
     this.nowMonoSec = deps.nowMonoSec ?? defaultNowMonoSec;
     this.randomBytes = deps.randomBytes ?? defaultRandomBytes;
+    this.pageLifecycle = deps.pageLifecycle === undefined ? defaultPageLifecycle() : deps.pageLifecycle;
 
     this.repCredentialEnvelope = copyBytes(handoff.repCredentialEnvelope);
     this.activeLeaseEnvelope = copyBytes(handoff.leaseEnvelope);
@@ -331,6 +376,14 @@ export class SupportSession {
         };
       },
       endSession: (reason = 'rep_end') => this.endSession(reason),
+      clock: () => {
+        if (this.activeStartedMonoSec === null) return null;
+        const now = this.nowMonoSec();
+        return {
+          elapsedSeconds: Math.max(0, now - this.activeStartedMonoSec),
+          remainingSeconds: Math.max(0, this.maxSessionDeadlineMonoSec - now),
+        };
+      },
     };
   }
 
@@ -349,6 +402,16 @@ export class SupportSession {
 
   getTransport(): CobrowseTransport {
     return this.transport;
+  }
+
+  /** What happened to this session as text the rep can copy: states, page events and the reasons servers and sockets gave. */
+  describeTrail(header: readonly string[] = []): string {
+    return this.trail.format([
+      ...header,
+      `session ${this.handoff.sessionId}`,
+      `end reason ${this.endReason ?? 'none'}`,
+      ...(this.lastError ? [`last error ${this.lastError}`] : []),
+    ]);
   }
 
   getEstimatedServerNowSec(): number {
@@ -384,6 +447,7 @@ export class SupportSession {
     this.lastError = null;
     this.restPeerUpHandled = false;
     this.transition('CONNECTING_INITIAL');
+    this.attachPageLifecycle();
     this.scheduleExpiryTimer();
     this.openRestRelayForInitial();
   }
@@ -431,6 +495,9 @@ export class SupportSession {
     if (errorMessage) {
       this.lastError = errorMessage;
     }
+    this.trail.record('ended', this.withProbeAge(`${reason}${errorMessage ? ` (${errorMessage})` : ''}`));
+    this.detachPageLifecycle?.();
+    this.detachPageLifecycle = null;
     this.state = 'ENDED';
     this.lifecycleGeneration += 1;
     this.resumptionGeneration += 1;
@@ -507,8 +574,116 @@ export class SupportSession {
   }
 
   private transition(next: SupportSessionState): void {
+    if (next !== this.state) this.trail.record('state', next);
     this.state = next;
     this.emitState();
+  }
+
+  private probeAge(): string | null {
+    if (this.lastLivenessMonoSec === null) return null;
+    return `last probe ${Math.round(this.nowMonoSec() - this.lastLivenessMonoSec)}s ago`;
+  }
+
+  private withProbeAge(text: string): string {
+    const age = this.probeAge();
+    return age ? `${text}; ${age}` : text;
+  }
+
+  private pageHidden(): boolean {
+    return this.pageLifecycle?.document.visibilityState === 'hidden';
+  }
+
+  /** setTimeout that notes in the trail when the timer fires well after its due time. */
+  private armTimer(name: string, delayMs: number, fn: () => void): ReturnType<typeof setTimeout> {
+    const dueMonoSec = this.nowMonoSec() + delayMs / 1000;
+    return setTimeout(() => {
+      const lateMs = Math.round((this.nowMonoSec() - dueMonoSec) * 1000);
+      if (lateMs > TIMER_LATE_THRESHOLD_MS) this.recordSafely('timer_late', `${name} +${lateMs}ms`);
+      fn();
+    }, delayMs);
+  }
+
+  private recordSafely(event: string, detail: string): void {
+    try {
+      this.trail.record(event, detail);
+    } catch {
+      // Diagnostics must never affect the session.
+    }
+  }
+
+  private sinceMs(monoSec: number): number {
+    return Math.round((this.nowMonoSec() - monoSec) * 1000);
+  }
+
+  /** Milestones of one relay socket, recorded as a single trail line once peer_up (or the close) ends the wait. */
+  private legTiming(name: string) {
+    const marks: string[] = [];
+    let flushed = false;
+    const flush = () => {
+      if (flushed || marks.length === 0) return;
+      flushed = true;
+      this.trail.record(name, marks.join(' '));
+    };
+    return {
+      flush,
+      options: {
+        nowMs: () => this.nowMonoSec() * 1000,
+        onAbandon: flush,
+        onMilestone: (stage: string, ms: number) => {
+          marks.push(`${stage} ${Math.round(ms)}ms`);
+          if (stage === 'peer_up') flush();
+        },
+      },
+    };
+  }
+
+  private recordProbe(arrivedMonoSec: number, openMs: number): void {
+    try {
+      const gapSec = this.lastProbeArrivedMonoSec === null ? null : arrivedMonoSec - this.lastProbeArrivedMonoSec;
+      this.lastProbeArrivedMonoSec = arrivedMonoSec;
+      const answeredMs = this.sinceMs(arrivedMonoSec);
+      const anomalous = (gapSec !== null && gapSec > PROBE_GAP_RECORD_SEC) || openMs + answeredMs > PROBE_SLOW_RECORD_MS;
+      // Hidden probes are steady, so the first few after each hide are the baseline.
+      const baseline = this.pageHidden() && this.hiddenProbesRecorded < HIDDEN_BASELINE_PROBES;
+      if (!anomalous && !baseline) return;
+      if (baseline) this.hiddenProbesRecorded += 1;
+      this.trail.record(
+        'probe',
+        `gap ${gapSec === null ? 'first' : `${gapSec.toFixed(1)}s`} open ${Math.round(openMs)}ms answered ${answeredMs}ms`,
+      );
+    } catch {
+      // Diagnostics must never affect the session.
+    }
+  }
+
+  private attachPageLifecycle(): void {
+    const page = this.pageLifecycle;
+    if (!page || this.detachPageLifecycle || this.state === 'ENDED') return;
+    const doc = page.document;
+    const onVisibility = () => {
+      if (doc.visibilityState === 'hidden') this.hiddenProbesRecorded = 0;
+      this.trail.record(doc.visibilityState === 'hidden' ? 'page_hidden' : 'page_visible');
+    };
+    const onFreeze = () => this.trail.record('page_frozen');
+    const onResume = () => this.handlePageResumed();
+    doc.addEventListener('visibilitychange', onVisibility);
+    doc.addEventListener('freeze', onFreeze);
+    doc.addEventListener('resume', onResume);
+    if (doc.visibilityState === 'hidden') this.trail.record('page_hidden');
+    this.detachPageLifecycle = () => {
+      doc.removeEventListener('visibilitychange', onVisibility);
+      doc.removeEventListener('freeze', onFreeze);
+      doc.removeEventListener('resume', onResume);
+    };
+  }
+
+  private handlePageResumed(): void {
+    this.trail.record('page_resumed', this.probeAge() ?? undefined);
+    if (this.state !== 'ACTIVE_CONNECTED' || this.ending || this.lastLivenessMonoSec === null) return;
+    // The PC gives up on this page that long after the last probe, so only a resumption can continue the session.
+    if (this.nowMonoSec() - this.lastLivenessMonoSec >= CONSOLE_LIVENESS_TIMEOUT_SEC) {
+      this.freezeForResumption('page_resumed_after_freeze');
+    }
   }
 
   private emitState(): void {
@@ -595,12 +770,12 @@ export class SupportSession {
     if (this.state !== 'ACTIVE_CONNECTED' || this.ending) return;
     const gen = this.lifecycleGeneration;
     const epoch = this.epoch;
-    this.livenessTimer = setTimeout(() => {
+    this.livenessTimer = this.armTimer('liveness', CONSOLE_LIVENESS_TIMEOUT_SEC * 1000, () => {
       this.livenessTimer = null;
       if (this.state === 'ACTIVE_CONNECTED' && !this.ending) {
         this.freezeForResumption('liveness_timeout', { generation: gen, epoch });
       }
-    }, CONSOLE_LIVENESS_TIMEOUT_SEC * 1000);
+    });
   }
 
   // --- Initial Handshake over rid_rest ---
@@ -611,7 +786,9 @@ export class SupportSession {
       this.restRelay = null;
     }
 
+    const leg = this.legTiming('rest_relay');
     const relay = new SupportRelayClient({
+      ...leg.options,
       relayUrl: this.handoff.relayUrl,
       sessionId: this.handoff.sessionId,
       rid: this.handoff.ridRest,
@@ -640,8 +817,9 @@ export class SupportSession {
       onBinaryFrame: (frame) => {
         if (this.restRelay !== relay) return;
         const gen = this.lifecycleGeneration;
+        const arrivedMonoSec = this.nowMonoSec();
         this.restRecvQueue = this.restRecvQueue
-          .then(() => this.handleRestBinaryFrame(relay, frame))
+          .then(() => this.handleRestBinaryFrame(relay, frame, arrivedMonoSec))
           .catch((err) => {
             if (this.restRelay !== relay || gen !== this.lifecycleGeneration || this.ending) return;
             this.handleRestFatalError(err instanceof Error ? err : new Error(String(err)));
@@ -649,8 +827,9 @@ export class SupportSession {
       },
       onClose: (code, reason) => {
         if (this.restRelay !== relay) return;
+        leg.flush();
         if (code === WS_CLOSE_LEASE_EXPIRED_OR_REVOKED) {
-          this.teardown('relay_lease_expired_or_revoked', `Relay closed with 4403 (${reason})`);
+          this.teardown(relayForbiddenEndReason(reason), `Relay closed with 4403 (${reason})`);
           return;
         }
         this.handleRestDisconnect(`ws_close_${code}:${reason}`);
@@ -715,8 +894,10 @@ export class SupportSession {
   private async handleRestBinaryFrame(
     relay: SupportRelayClient,
     frame: Uint8Array<ArrayBuffer>,
+    arrivedMonoSec: number,
   ): Promise<void> {
     if (this.state === 'ENDED' || this.restRelay !== relay) return;
+    this.frameArrivedMonoSec = arrivedMonoSec;
 
     // Strict phase separation (Spec Section 3.5): NEVER try both handshake and AEAD decoders.
     if (this.state === 'AWAITING_SERVER_CPACE') {
@@ -1372,7 +1553,9 @@ export class SupportSession {
 
     let plaintext: Uint8Array<ArrayBuffer>;
     try {
+      const openStartMonoSec = this.nowMonoSec();
       plaintext = await aead.open(frame);
+      this.lastOpenMs = this.sinceMs(openStartMonoSec);
     } catch (err) {
       if (
         this.restAead !== aead ||
@@ -1477,17 +1660,23 @@ export class SupportSession {
           this.freezeForResumption('liveness_epoch_mismatch');
           return;
         }
+        const arrivedMonoSec = this.frameArrivedMonoSec;
+        const openMs = this.lastOpenMs;
+        this.lastLivenessMonoSec = this.nowMonoSec();
         this.resetLivenessWatchdog();
+        let answered = false;
         try {
           await this.sendSealedRestFrame(
             serializeLivenessResponse(epoch, challengeId, nonce),
             false,
           );
+          answered = true;
         } catch {
           if (this.state === 'ACTIVE_CONNECTED') {
             this.freezeForResumption('liveness_response_send_failed');
           }
         }
+        if (answered) this.recordProbe(arrivedMonoSec, openMs);
         return;
       }
 
@@ -1563,11 +1752,13 @@ export class SupportSession {
     this.prePeerUpReconnectAttempts = 0;
     this.hasDiscardedPriorState = false;
     this.clearStageTimer();
+    this.lastLivenessMonoSec = this.nowMonoSec();
     this.transition('ACTIVE_CONNECTED');
     this.resetLivenessWatchdog();
     this.openLiveRelay();
 
     if (isInitial) {
+      this.activeStartedMonoSec = this.nowMonoSec();
       this.startLeaseRenewalLoop();
       this.deps.onActive?.(this.transport);
     } else {
@@ -1590,7 +1781,9 @@ export class SupportSession {
     }
     this.livePeerUpHandled = false;
 
+    const leg = this.legTiming('live_relay');
     const relay = new SupportRelayClient({
+      ...leg.options,
       relayUrl: this.handoff.relayUrl,
       sessionId: this.handoff.sessionId,
       rid: this.handoff.ridLive,
@@ -1605,6 +1798,7 @@ export class SupportSession {
       },
       onPeerDown: () => {
         if (this.liveRelay !== relay) return;
+        this.trail.record('live_disconnected', 'peer_down');
         if (this.state === 'ACTIVE_CONNECTED') {
           this.freezeForResumption('live_peer_down');
         }
@@ -1629,8 +1823,10 @@ export class SupportSession {
       },
       onClose: (code, reason) => {
         if (this.liveRelay !== relay) return;
+        leg.flush();
+        this.trail.record('live_disconnected', `ws_close_${code}:${reason}`);
         if (code === WS_CLOSE_LEASE_EXPIRED_OR_REVOKED) {
-          this.teardown('relay_lease_expired_or_revoked', `Live relay closed with 4403 (${reason})`);
+          this.teardown(relayForbiddenEndReason(reason), `Live relay closed with 4403 (${reason})`);
           return;
         }
         if (this.state === 'ACTIVE_CONNECTED') {
@@ -1697,6 +1893,7 @@ export class SupportSession {
   // --- Disconnect & Resumption (Spec Sections 4.1-4.3) ---
 
   private handleRestDisconnect(reason: string): void {
+    this.trail.record('rest_disconnected', reason);
     if (this.state === 'ENDED') return;
 
     // Any disconnect before ACTIVE_CONNECTED (including AWAITING_IDENTITY_APPROVAL)
@@ -1750,6 +1947,7 @@ export class SupportSession {
     if (guard?.generation !== undefined && guard.generation !== this.lifecycleGeneration) return;
     if (guard?.epoch !== undefined && guard.epoch !== this.epoch) return;
     console.warn(`[assist] session frozen for resumption: ${reason}`);
+    this.trail.record('frozen_for_resumption', this.withProbeAge(reason));
 
     if (this.epoch >= MAX_RECONNECTS) {
       this.teardown('max_reconnects_exhausted', `Maximum reconnects (${MAX_RECONNECTS}) exhausted`);
@@ -1885,7 +2083,7 @@ export class SupportSession {
 
     const remainingCombinedSec = this.getCombinedResumptionDeadlineMonoSec() - this.nowMonoSec();
     this.clearStageTimer();
-    this.stageTimer = setTimeout(() => {
+    this.stageTimer = this.armTimer('peer_up_wait', Math.ceil(Math.max(0, remainingCombinedSec) * 1000), () => {
       this.stageTimer = null;
       if (gen !== this.resumptionGeneration || this.state === 'ENDED') return;
       if (this.nowMonoSec() >= this.getCombinedResumptionDeadlineMonoSec()) {
@@ -1893,9 +2091,11 @@ export class SupportSession {
       } else {
         this.handlePreDiscardResumptionRetry('peer_up_timeout');
       }
-    }, Math.ceil(Math.max(0, remainingCombinedSec) * 1000));
+    });
 
+    const leg = this.legTiming('rest_relay');
     const relay = new SupportRelayClient({
+      ...leg.options,
       relayUrl: this.handoff.relayUrl,
       sessionId: this.handoff.sessionId,
       rid: this.handoff.ridRest,
@@ -1917,8 +2117,9 @@ export class SupportSession {
       onBinaryFrame: (frame) => {
         if (this.restRelay !== relay) return;
         const gen = this.lifecycleGeneration;
+        const arrivedMonoSec = this.nowMonoSec();
         this.restRecvQueue = this.restRecvQueue
-          .then(() => this.handleRestBinaryFrame(relay, frame))
+          .then(() => this.handleRestBinaryFrame(relay, frame, arrivedMonoSec))
           .catch((err) => {
             if (this.restRelay !== relay || gen !== this.lifecycleGeneration || this.ending) return;
             this.handleRestFatalError(err instanceof Error ? err : new Error(String(err)));
@@ -1926,8 +2127,9 @@ export class SupportSession {
       },
       onClose: (code, reason) => {
         if (this.restRelay !== relay) return;
+        leg.flush();
         if (code === WS_CLOSE_LEASE_EXPIRED_OR_REVOKED) {
-          this.teardown('relay_lease_expired_or_revoked', `Relay closed with 4403 (${reason})`);
+          this.teardown(relayForbiddenEndReason(reason), `Relay closed with 4403 (${reason})`);
           return;
         }
         this.handleRestDisconnect(`ws_close_${code}:${reason}`);
@@ -1962,11 +2164,11 @@ export class SupportSession {
     // Stage timer bounded by min(10s, remaining_combined_deadline).
     this.clearStageTimer();
     const stageSec = Math.min(RESUME_STAGE_TIMEOUT_SEC, remaining);
-    this.stageTimer = setTimeout(() => {
+    this.stageTimer = this.armTimer('r2_wait', Math.ceil(stageSec * 1000), () => {
       this.stageTimer = null;
       if (gen !== this.resumptionGeneration || this.state !== 'RESUMING_AWAITING_R2') return;
       this.handlePreDiscardResumptionRetry('r2_timeout');
-    }, Math.ceil(stageSec * 1000));
+    });
 
     let cNonce: Uint8Array<ArrayBuffer> | null = null;
     let leaseSnapshot: Uint8Array<ArrayBuffer> | null = null;
@@ -2032,6 +2234,8 @@ export class SupportSession {
         macR1,
       });
       relay.sendBinary(r1Frame);
+      this.r1SentMonoSec = this.nowMonoSec();
+      this.recordSafely('resume_r1', 'sent');
     } catch (err) {
       if (gen !== this.resumptionGeneration || this.isEnded()) return;
       this.handlePreDiscardResumptionRetry(
@@ -2059,6 +2263,7 @@ export class SupportSession {
       return;
     }
 
+    this.recordSafely('resume_r2', `${Math.round((this.frameArrivedMonoSec - this.r1SentMonoSec) * 1000)}ms after R1`);
     // Synchronously claim single R2 response transition before any await.
     const gen = this.resumptionGeneration;
     const ephemeral = this.pendingEphemeral;
@@ -2188,14 +2393,15 @@ export class SupportSession {
       // Readiness timer bounded by min(10s, remaining_combined_deadline).
       this.clearStageTimer();
       const ackTimeoutSec = Math.min(RESUME_STAGE_TIMEOUT_SEC, remaining);
-      this.stageTimer = setTimeout(() => {
+      this.stageTimer = this.armTimer('ack_wait', Math.ceil(ackTimeoutSec * 1000), () => {
         this.stageTimer = null;
         if (gen !== this.resumptionGeneration || this.state !== 'RESUMING_AWAITING_ACK') return;
         this.teardown('resume_ack_timeout', 'Timed out waiting for sealed resume_ack');
-      }, Math.ceil(ackTimeoutSec * 1000));
+      });
 
       // Send R3. Any send error after discarding prior state -> immediate terminal teardown.
       relay.sendBinary(encodeResumptionFinish(kcBN));
+      this.r3SentMonoSec = this.nowMonoSec();
     } catch (err) {
       if (gen !== this.resumptionGeneration || this.state === 'ENDED') return;
       this.teardown(
@@ -2213,6 +2419,7 @@ export class SupportSession {
     relay: SupportRelayClient,
     obj: Record<string, unknown>,
   ): Promise<void> {
+    this.recordSafely('resume_ack', `${Math.round((this.frameArrivedMonoSec - this.r3SentMonoSec) * 1000)}ms after R3`);
     // Re-check combined deadline at final readiness (readiness at 59s succeeds vs 61s terminates).
     if (this.nowMonoSec() >= this.getCombinedResumptionDeadlineMonoSec()) {
       this.teardown('reconnect_deadline_expired', 'Combined deadline elapsed at resume_ack');
@@ -2271,7 +2478,7 @@ export class SupportSession {
       this.renewalTimer = null;
     }
     if (this.state === 'ENDED' || this.ending) return;
-    this.renewalTimer = setTimeout(() => {
+    this.renewalTimer = this.armTimer('lease_renewal', LEASE_RENEWAL_INTERVAL_SEC * 1000, () => {
       this.renewalTimer = null;
       if (this.state === 'ENDED' || this.ending) return;
       void this.triggerLeaseRenewal().finally(() => {
@@ -2279,7 +2486,7 @@ export class SupportSession {
           this.scheduleNextRenewalTick();
         }
       });
-    }, LEASE_RENEWAL_INTERVAL_SEC * 1000);
+    });
   }
 
   /**
@@ -2300,6 +2507,7 @@ export class SupportSession {
         renewResp = await this.handoff.renewLease(this.leaseSeq + 1, this.nextRenewChallenge);
       } catch (err) {
         if (this.isEnded() || this.ending) return;
+        this.trail.record('lease_renewal_failed', err instanceof Error ? err.message : String(err));
         if (
           err instanceof ConsoleApiError &&
           (err.status === 403 || err.status === 404 || err.status === 409 || err.status === 410)
@@ -2417,6 +2625,7 @@ export class SupportSession {
         this.activeLeaseEnvelope = newEnvelope;
         this.leaseSeq = newSeq;
         this.leaseExp = newExp;
+        this.trail.record('lease_renewed', `seq ${newSeq}`);
         this.nextRenewChallenge = renewResp.next_renew_challenge;
         this.leaseDeadlineMonoSec = Math.min(
           monoBefore + Math.min(MAX_LEASE_LIFETIME_SEC, Math.max(0, newExp - estNow)),

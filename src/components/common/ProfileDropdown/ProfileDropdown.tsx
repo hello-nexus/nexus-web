@@ -138,6 +138,7 @@ export function ProfileDropdown({
       aria-label={`${t('profile.label')}: ${displayName}`}
       aria-haspopup="menu"
       aria-expanded={open}
+      data-assist-no-rep=""
     >
       {accountAvatarUrl ? (
         <img className={styles.accountAvatarImg} src={accountAvatarUrl} alt="" />

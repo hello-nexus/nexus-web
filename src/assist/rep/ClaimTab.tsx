@@ -7,11 +7,12 @@ import {
   CLAIM_GRANTED_TYPE,
   isTrustedMessage,
   parseClaimRequest,
+  parseFrameHeight,
   parseFrameState,
   type ClaimGrantedMessage,
   type ClaimRequestMessage,
 } from '../shared/embedProtocol';
-import type { RepApiClient } from './repApi';
+import { RepApiError, type RepApiClient } from './repApi';
 import styles from './RepApp.module.scss';
 
 export interface ClaimTabProps {
@@ -27,6 +28,7 @@ export function ClaimTab({ api, consoleOrigin }: ClaimTabProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [frameKey, setFrameKey] = useState(0);
   const [frameActive, setFrameActive] = useState(false);
+  const [frameHeight, setFrameHeight] = useState<number | null>(null);
   const [phase, setPhase] = useState<ClaimPhase>('idle');
   const [claimedSessionId, setClaimedSessionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -65,7 +67,8 @@ export function ClaimTab({ api, consoleOrigin }: ClaimTabProps) {
         if (gen !== claimGenRef.current) return;
         claimInFlightRef.current = false;
         setPhase('idle');
-        setError(t(errorKey(err, 'rep')));
+        const notFound = err instanceof RepApiError && err.status === 404;
+        setError(t(notFound ? 'assist.rep.connect.codeNotFound' : errorKey(err, 'rep')));
         setFrameKey((k) => k + 1);
       }
     },
@@ -83,6 +86,11 @@ export function ClaimTab({ api, consoleOrigin }: ClaimTabProps) {
       const claim = parseClaimRequest(event.data);
       if (claim) {
         void startClaimRef.current(claim);
+        return;
+      }
+      const height = parseFrameHeight(event.data);
+      if (height !== null) {
+        setFrameHeight(height);
         return;
       }
       const state = parseFrameState(event.data);
@@ -118,6 +126,18 @@ export function ClaimTab({ api, consoleOrigin }: ClaimTabProps) {
     }
   };
 
+  const keepAwake = frameActive || phase === 'claimed';
+  // Edge does not put a tab to sleep while its page holds a Web Lock, and a frozen rep page loses the session.
+  useEffect(() => {
+    if (!keepAwake || typeof navigator === 'undefined' || !navigator.locks) return undefined;
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    navigator.locks.request(`nexus-assist-rep-${crypto.randomUUID()}`, () => held).catch(() => undefined);
+    return () => release();
+  }, [keepAwake]);
+
   const frameClass = frameActive ? styles.consoleFrameActive : styles.consoleFrame;
 
   return (
@@ -136,9 +156,11 @@ export function ClaimTab({ api, consoleOrigin }: ClaimTabProps) {
             key={frameKey}
             ref={iframeRef}
             className={frameClass}
+            style={frameActive || frameHeight === null ? undefined : { height: frameHeight }}
             src={`${consoleOrigin}/`}
             title={t('assist.rep.connect.frameTitle')}
             referrerPolicy="no-referrer"
+            allow="clipboard-write"
           />
         ) : (
           <Notice tone="critical" role="alert">

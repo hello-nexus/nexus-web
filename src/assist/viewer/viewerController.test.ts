@@ -27,6 +27,7 @@ function fakeTransport() {
     onResume: (l) => { resume = l; return () => {}; },
     onSuspend: (l) => { suspend = l; return () => {}; },
     endSession: () => Promise.resolve(),
+    clock: () => null,
   };
   return {
     transport,
@@ -43,6 +44,7 @@ const file = (id: string, offset: number, size: number, n: number): CbMessage =>
 
 describe('ViewerController', () => {
   let done: Array<{ name: string }>;
+  let refused: number;
   let reconnecting: boolean[];
   let controller: ViewerController;
   let t: ReturnType<typeof fakeTransport>;
@@ -50,10 +52,11 @@ describe('ViewerController', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     done = [];
+    refused = 0;
     reconnecting = [];
     t = fakeTransport();
     controller = new ViewerController(t.transport, {} as HTMLElement, {
-      onViewport: () => {}, onWaiting: () => {}, onFile: (f) => done.push(f), onReconnecting: (r) => reconnecting.push(r),
+      onViewport: () => {}, onWaiting: () => {}, onFile: (f) => done.push(f), onFileRefused: () => { refused += 1; }, onReconnecting: (r) => reconnecting.push(r),
     });
   });
   afterEach(() => { controller.dispose(); vi.useRealTimers(); });
@@ -66,6 +69,16 @@ describe('ViewerController', () => {
     expect(done).toHaveLength(1);
     t.push(file('f3', 0, 4, 4));
     expect(done).toHaveLength(1);
+  });
+
+  it('reports a refused file type once per click and takes none of it', () => {
+    t.push({ ...file('f0', 0, 4, 4), name: 'report.html' } as CbMessage);
+    expect(refused).toBe(0);
+    controller.sendInput({ kind: 'click', x: 1, y: 1 });
+    t.push({ ...file('f1', 0, 8, 4), name: 'report.html' } as CbMessage);
+    t.push({ ...file('f1', 4, 8, 4), name: 'report.html' } as CbMessage);
+    expect(refused).toBe(1);
+    expect(done).toHaveLength(0);
   });
 
   it('drops a file that arrives long after the click', () => {
@@ -96,7 +109,7 @@ describe('ViewerController', () => {
     controller.dispose();
     t = fakeTransport();
     controller = new ViewerController(t.transport, {} as HTMLElement, {
-      onViewport: () => {}, onWaiting: () => {}, onFile: () => {}, onReconnecting: () => {}, onTooLarge: (v) => tooLarge.push(v),
+      onViewport: () => {}, onWaiting: () => {}, onFile: () => {}, onFileRefused: () => {}, onReconnecting: () => {}, onTooLarge: (v) => tooLarge.push(v),
     });
     t.push({ type: 'error', code: 'snapshot-too-large' });
     const before = t.sentCount();
@@ -113,7 +126,7 @@ describe('ViewerController', () => {
     controller.dispose();
     t = fakeTransport();
     controller = new ViewerController(t.transport, {} as HTMLElement, {
-      onViewport: () => {}, onWaiting: (w) => applied.push(w ? 1 : 0), onFile: () => {}, onReconnecting: () => {},
+      onViewport: () => {}, onWaiting: (w) => applied.push(w ? 1 : 0), onFile: () => {}, onFileRefused: () => {}, onReconnecting: () => {},
     });
     t.push({ type: 'snap', seq: 1, viewport: { w: 1, h: 1, dpr: 1 }, events: ['x'.repeat(9 * 1024 * 1024)] });
     expect(applied.at(-1)).toBe(0);

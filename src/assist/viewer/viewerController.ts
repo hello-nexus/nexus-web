@@ -4,7 +4,7 @@
 
 import { CB_MAX_PAYLOAD_BYTES, CbReceiver, CbSender, type CbInput, type CbMessage } from '../shared/cobrowseCodec';
 import type { CobrowseTransport } from '../shared/cobrowseTransport';
-import { FileAssembler, type CompletedFile } from './fileAssembler';
+import { FileAssembler, isAcceptedFile, type CompletedFile } from './fileAssembler';
 import type { Size } from './geometry';
 import { ReplayHost } from './replayHost';
 import { Sequencer } from './sequencer';
@@ -20,6 +20,8 @@ export interface ViewerControllerHooks {
   /** True while no usable snapshot has been applied. */
   onWaiting(waiting: boolean): void;
   onFile(file: CompletedFile): void;
+  /** The rep's click produced a file of a type the viewer does not take. */
+  onFileRefused(): void;
   /** True while the live leg is down and the session is resuming. */
   onReconnecting(reconnecting: boolean): void;
   /** The customer cannot produce a snapshot; no retry is sent until the session resumes. */
@@ -137,6 +139,10 @@ export class ViewerController {
         if (!this.files.isOpen(msg.id)) {
           if (Date.now() - this.lastClickAt > FILE_AFTER_CLICK_MS) break;
           this.lastClickAt = -Infinity;
+          if (!isAcceptedFile(msg.name)) {
+            this.hooks.onFileRefused();
+            break;
+          }
         }
         const done = this.files.push(msg);
         if (done) this.hooks.onFile(done);
