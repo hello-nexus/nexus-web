@@ -91,6 +91,9 @@ import { SessionTrail } from './sessionTrail';
 export const MAX_CONSOLE_HANDSHAKE_ATTEMPTS = 3;
 export const MAX_RECONNECTS = 20;
 export const MAX_PRE_DISCARD_R1_RETRIES = 3;
+const TIMER_LATE_THRESHOLD_MS = 1000;
+const PROBE_GAP_RECORD_SEC = 20;
+const PROBE_SLOW_RECORD_MS = 1000;
 export const MAX_PRE_PEER_UP_RECONNECT_ATTEMPTS = 5;
 export const RECONNECT_BACKOFF_BASE_MS = 250;
 export const RECONNECT_BACKOFF_MAX_MS = 4000;
@@ -303,6 +306,11 @@ export class SupportSession {
   private readonly trail = new SessionTrail();
   private readonly pageLifecycle: SessionPageLifecycle | null;
   private lastLivenessMonoSec: number | null = null;
+  private lastProbeArrivedMonoSec: number | null = null;
+  private frameArrivedMonoSec = 0;
+  private lastOpenMs = 0;
+  private r1SentMonoSec = 0;
+  private r3SentMonoSec = 0;
   private detachPageLifecycle: (() => void) | null = null;
 
   constructor(handoff: AssistConsoleHandoffContext, deps: SupportSessionDeps = {}) {
@@ -579,6 +587,57 @@ export class SupportSession {
     return age ? `${text}; ${age}` : text;
   }
 
+  private pageHidden(): boolean {
+    return this.pageLifecycle?.document.visibilityState === 'hidden';
+  }
+
+  /** setTimeout that notes in the trail when the timer fires well after its due time. */
+  private armTimer(name: string, delayMs: number, fn: () => void): ReturnType<typeof setTimeout> {
+    const dueMonoSec = this.nowMonoSec() + delayMs / 1000;
+    return setTimeout(() => {
+      const lateMs = Math.round((this.nowMonoSec() - dueMonoSec) * 1000);
+      if (lateMs > TIMER_LATE_THRESHOLD_MS) this.trail.record('timer_late', `${name} +${lateMs}ms`);
+      fn();
+    }, delayMs);
+  }
+
+  private sinceMs(monoSec: number): number {
+    return Math.round((this.nowMonoSec() - monoSec) * 1000);
+  }
+
+  /** Milestones of one relay socket, recorded as a single trail line once peer_up (or the close) ends the wait. */
+  private legTiming(name: string) {
+    const marks: string[] = [];
+    let flushed = false;
+    const flush = () => {
+      if (flushed || marks.length === 0) return;
+      flushed = true;
+      this.trail.record(name, marks.join(' '));
+    };
+    return {
+      flush,
+      options: {
+        nowMs: () => this.nowMonoSec() * 1000,
+        onMilestone: (stage: string, ms: number) => {
+          marks.push(`${stage} ${Math.round(ms)}ms`);
+          if (stage === 'peer_up') flush();
+        },
+      },
+    };
+  }
+
+  private recordProbe(arrivedMonoSec: number, openMs: number): void {
+    const gapSec = this.lastProbeArrivedMonoSec === null ? null : arrivedMonoSec - this.lastProbeArrivedMonoSec;
+    this.lastProbeArrivedMonoSec = arrivedMonoSec;
+    const answeredMs = this.sinceMs(arrivedMonoSec);
+    const lateGap = gapSec !== null && gapSec > PROBE_GAP_RECORD_SEC;
+    if (!this.pageHidden() && !lateGap && openMs + answeredMs <= PROBE_SLOW_RECORD_MS) return;
+    this.trail.record(
+      'probe',
+      `gap ${gapSec === null ? 'first' : `${gapSec.toFixed(1)}s`} open ${Math.round(openMs)}ms answered ${answeredMs}ms`,
+    );
+  }
+
   private attachPageLifecycle(): void {
     const page = this.pageLifecycle;
     if (!page || this.detachPageLifecycle || this.state === 'ENDED') return;
@@ -690,12 +749,12 @@ export class SupportSession {
     if (this.state !== 'ACTIVE_CONNECTED' || this.ending) return;
     const gen = this.lifecycleGeneration;
     const epoch = this.epoch;
-    this.livenessTimer = setTimeout(() => {
+    this.livenessTimer = this.armTimer('liveness', CONSOLE_LIVENESS_TIMEOUT_SEC * 1000, () => {
       this.livenessTimer = null;
       if (this.state === 'ACTIVE_CONNECTED' && !this.ending) {
         this.freezeForResumption('liveness_timeout', { generation: gen, epoch });
       }
-    }, CONSOLE_LIVENESS_TIMEOUT_SEC * 1000);
+    });
   }
 
   // --- Initial Handshake over rid_rest ---
@@ -706,7 +765,9 @@ export class SupportSession {
       this.restRelay = null;
     }
 
+    const leg = this.legTiming('rest_relay');
     const relay = new SupportRelayClient({
+      ...leg.options,
       relayUrl: this.handoff.relayUrl,
       sessionId: this.handoff.sessionId,
       rid: this.handoff.ridRest,
@@ -735,8 +796,9 @@ export class SupportSession {
       onBinaryFrame: (frame) => {
         if (this.restRelay !== relay) return;
         const gen = this.lifecycleGeneration;
+        const arrivedMonoSec = this.nowMonoSec();
         this.restRecvQueue = this.restRecvQueue
-          .then(() => this.handleRestBinaryFrame(relay, frame))
+          .then(() => this.handleRestBinaryFrame(relay, frame, arrivedMonoSec))
           .catch((err) => {
             if (this.restRelay !== relay || gen !== this.lifecycleGeneration || this.ending) return;
             this.handleRestFatalError(err instanceof Error ? err : new Error(String(err)));
@@ -744,6 +806,7 @@ export class SupportSession {
       },
       onClose: (code, reason) => {
         if (this.restRelay !== relay) return;
+        leg.flush();
         if (code === WS_CLOSE_LEASE_EXPIRED_OR_REVOKED) {
           this.teardown(relayForbiddenEndReason(reason), `Relay closed with 4403 (${reason})`);
           return;
@@ -810,8 +873,10 @@ export class SupportSession {
   private async handleRestBinaryFrame(
     relay: SupportRelayClient,
     frame: Uint8Array<ArrayBuffer>,
+    arrivedMonoSec: number,
   ): Promise<void> {
     if (this.state === 'ENDED' || this.restRelay !== relay) return;
+    this.frameArrivedMonoSec = arrivedMonoSec;
 
     // Strict phase separation (Spec Section 3.5): NEVER try both handshake and AEAD decoders.
     if (this.state === 'AWAITING_SERVER_CPACE') {
@@ -1467,7 +1532,9 @@ export class SupportSession {
 
     let plaintext: Uint8Array<ArrayBuffer>;
     try {
+      const openStartMonoSec = this.nowMonoSec();
       plaintext = await aead.open(frame);
+      this.lastOpenMs = this.sinceMs(openStartMonoSec);
     } catch (err) {
       if (
         this.restAead !== aead ||
@@ -1572,6 +1639,8 @@ export class SupportSession {
           this.freezeForResumption('liveness_epoch_mismatch');
           return;
         }
+        const arrivedMonoSec = this.frameArrivedMonoSec;
+        const openMs = this.lastOpenMs;
         this.lastLivenessMonoSec = this.nowMonoSec();
         this.resetLivenessWatchdog();
         try {
@@ -1579,6 +1648,7 @@ export class SupportSession {
             serializeLivenessResponse(epoch, challengeId, nonce),
             false,
           );
+          this.recordProbe(arrivedMonoSec, openMs);
         } catch {
           if (this.state === 'ACTIVE_CONNECTED') {
             this.freezeForResumption('liveness_response_send_failed');
@@ -1688,7 +1758,9 @@ export class SupportSession {
     }
     this.livePeerUpHandled = false;
 
+    const leg = this.legTiming('live_relay');
     const relay = new SupportRelayClient({
+      ...leg.options,
       relayUrl: this.handoff.relayUrl,
       sessionId: this.handoff.sessionId,
       rid: this.handoff.ridLive,
@@ -1728,6 +1800,7 @@ export class SupportSession {
       },
       onClose: (code, reason) => {
         if (this.liveRelay !== relay) return;
+        leg.flush();
         this.trail.record('live_disconnected', `ws_close_${code}:${reason}`);
         if (code === WS_CLOSE_LEASE_EXPIRED_OR_REVOKED) {
           this.teardown(relayForbiddenEndReason(reason), `Live relay closed with 4403 (${reason})`);
@@ -1987,7 +2060,7 @@ export class SupportSession {
 
     const remainingCombinedSec = this.getCombinedResumptionDeadlineMonoSec() - this.nowMonoSec();
     this.clearStageTimer();
-    this.stageTimer = setTimeout(() => {
+    this.stageTimer = this.armTimer('peer_up_wait', Math.ceil(Math.max(0, remainingCombinedSec) * 1000), () => {
       this.stageTimer = null;
       if (gen !== this.resumptionGeneration || this.state === 'ENDED') return;
       if (this.nowMonoSec() >= this.getCombinedResumptionDeadlineMonoSec()) {
@@ -1995,9 +2068,11 @@ export class SupportSession {
       } else {
         this.handlePreDiscardResumptionRetry('peer_up_timeout');
       }
-    }, Math.ceil(Math.max(0, remainingCombinedSec) * 1000));
+    });
 
+    const leg = this.legTiming('rest_relay');
     const relay = new SupportRelayClient({
+      ...leg.options,
       relayUrl: this.handoff.relayUrl,
       sessionId: this.handoff.sessionId,
       rid: this.handoff.ridRest,
@@ -2019,8 +2094,9 @@ export class SupportSession {
       onBinaryFrame: (frame) => {
         if (this.restRelay !== relay) return;
         const gen = this.lifecycleGeneration;
+        const arrivedMonoSec = this.nowMonoSec();
         this.restRecvQueue = this.restRecvQueue
-          .then(() => this.handleRestBinaryFrame(relay, frame))
+          .then(() => this.handleRestBinaryFrame(relay, frame, arrivedMonoSec))
           .catch((err) => {
             if (this.restRelay !== relay || gen !== this.lifecycleGeneration || this.ending) return;
             this.handleRestFatalError(err instanceof Error ? err : new Error(String(err)));
@@ -2028,6 +2104,7 @@ export class SupportSession {
       },
       onClose: (code, reason) => {
         if (this.restRelay !== relay) return;
+        leg.flush();
         if (code === WS_CLOSE_LEASE_EXPIRED_OR_REVOKED) {
           this.teardown(relayForbiddenEndReason(reason), `Relay closed with 4403 (${reason})`);
           return;
@@ -2064,11 +2141,11 @@ export class SupportSession {
     // Stage timer bounded by min(10s, remaining_combined_deadline).
     this.clearStageTimer();
     const stageSec = Math.min(RESUME_STAGE_TIMEOUT_SEC, remaining);
-    this.stageTimer = setTimeout(() => {
+    this.stageTimer = this.armTimer('r2_wait', Math.ceil(stageSec * 1000), () => {
       this.stageTimer = null;
       if (gen !== this.resumptionGeneration || this.state !== 'RESUMING_AWAITING_R2') return;
       this.handlePreDiscardResumptionRetry('r2_timeout');
-    }, Math.ceil(stageSec * 1000));
+    });
 
     let cNonce: Uint8Array<ArrayBuffer> | null = null;
     let leaseSnapshot: Uint8Array<ArrayBuffer> | null = null;
@@ -2134,6 +2211,8 @@ export class SupportSession {
         macR1,
       });
       relay.sendBinary(r1Frame);
+      this.r1SentMonoSec = this.nowMonoSec();
+      this.trail.record('resume_r1', 'sent');
     } catch (err) {
       if (gen !== this.resumptionGeneration || this.isEnded()) return;
       this.handlePreDiscardResumptionRetry(
@@ -2161,6 +2240,7 @@ export class SupportSession {
       return;
     }
 
+    this.trail.record('resume_r2', `${Math.round((this.frameArrivedMonoSec - this.r1SentMonoSec) * 1000)}ms after R1`);
     // Synchronously claim single R2 response transition before any await.
     const gen = this.resumptionGeneration;
     const ephemeral = this.pendingEphemeral;
@@ -2290,14 +2370,15 @@ export class SupportSession {
       // Readiness timer bounded by min(10s, remaining_combined_deadline).
       this.clearStageTimer();
       const ackTimeoutSec = Math.min(RESUME_STAGE_TIMEOUT_SEC, remaining);
-      this.stageTimer = setTimeout(() => {
+      this.stageTimer = this.armTimer('ack_wait', Math.ceil(ackTimeoutSec * 1000), () => {
         this.stageTimer = null;
         if (gen !== this.resumptionGeneration || this.state !== 'RESUMING_AWAITING_ACK') return;
         this.teardown('resume_ack_timeout', 'Timed out waiting for sealed resume_ack');
-      }, Math.ceil(ackTimeoutSec * 1000));
+      });
 
       // Send R3. Any send error after discarding prior state -> immediate terminal teardown.
       relay.sendBinary(encodeResumptionFinish(kcBN));
+      this.r3SentMonoSec = this.nowMonoSec();
     } catch (err) {
       if (gen !== this.resumptionGeneration || this.state === 'ENDED') return;
       this.teardown(
@@ -2315,6 +2396,7 @@ export class SupportSession {
     relay: SupportRelayClient,
     obj: Record<string, unknown>,
   ): Promise<void> {
+    this.trail.record('resume_ack', `${Math.round((this.frameArrivedMonoSec - this.r3SentMonoSec) * 1000)}ms after R3`);
     // Re-check combined deadline at final readiness (readiness at 59s succeeds vs 61s terminates).
     if (this.nowMonoSec() >= this.getCombinedResumptionDeadlineMonoSec()) {
       this.teardown('reconnect_deadline_expired', 'Combined deadline elapsed at resume_ack');
@@ -2373,7 +2455,7 @@ export class SupportSession {
       this.renewalTimer = null;
     }
     if (this.state === 'ENDED' || this.ending) return;
-    this.renewalTimer = setTimeout(() => {
+    this.renewalTimer = this.armTimer('lease_renewal', LEASE_RENEWAL_INTERVAL_SEC * 1000, () => {
       this.renewalTimer = null;
       if (this.state === 'ENDED' || this.ending) return;
       void this.triggerLeaseRenewal().finally(() => {
@@ -2381,7 +2463,7 @@ export class SupportSession {
           this.scheduleNextRenewalTick();
         }
       });
-    }, LEASE_RENEWAL_INTERVAL_SEC * 1000);
+    });
   }
 
   /**

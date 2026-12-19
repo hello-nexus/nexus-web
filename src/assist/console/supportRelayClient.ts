@@ -46,6 +46,9 @@ export interface SupportRelayClientOptions {
     message: Uint8Array<ArrayBuffer>,
   ) => Promise<Uint8Array<ArrayBuffer>>;
   readonly webSocketFactory?: RelayWebSocketFactory;
+  /** Milliseconds since connect() for the first open, greeted and peer_up of this socket. */
+  readonly onMilestone?: (stage: 'connected' | 'greeted' | 'peer_up', sinceConnectMs: number) => void;
+  readonly nowMs?: () => number;
   readonly onPeerUp?: () => void;
   readonly onPeerDown?: () => void;
   readonly onBinaryFrame?: (frame: Uint8Array<ArrayBuffer>) => void;
@@ -109,6 +112,8 @@ export class SupportRelayClient {
   private socketClosed = false;
   private generation = 0;
   private recvQueue: Promise<void> = Promise.resolve();
+  private connectStartMs = 0;
+  private peerUpMarked = false;
 
   constructor(opts: SupportRelayClientOptions) {
     if (!isSupportRelayUrl(opts.relayUrl)) {
@@ -135,6 +140,7 @@ export class SupportRelayClient {
       throw new Error(`Cannot connect SupportRelayClient in state "${this.state}"`);
     }
     this.state = 'connecting';
+    this.connectStartMs = this.nowMs();
     this.socketClosed = false;
     const gen = ++this.generation;
     const factory = this.opts.webSocketFactory ?? defaultWebSocketFactory;
@@ -153,6 +159,7 @@ export class SupportRelayClient {
         return;
       }
       this.state = 'awaiting_challenge';
+      this.mark('connected');
     };
 
     ws.onmessage = (ev) => {
@@ -183,6 +190,14 @@ export class SupportRelayClient {
         this.opts.onClose?.(code, reason);
       });
     };
+  }
+
+  private nowMs(): number {
+    return (this.opts.nowMs ?? (() => performance.now()))();
+  }
+
+  private mark(stage: 'connected' | 'greeted' | 'peer_up'): void {
+    this.opts.onMilestone?.(stage, this.nowMs() - this.connectStartMs);
   }
 
   sendBinary(frame: Uint8Array): void {
@@ -373,6 +388,7 @@ export class SupportRelayClient {
         });
         this.ws.send(hello);
         this.state = 'greeted';
+        this.mark('greeted');
       } catch (err) {
         if (gen !== this.generation) return;
         this.failClosed(
@@ -397,6 +413,10 @@ export class SupportRelayClient {
 
     if (ev === 'peer-up') {
       if (this.socketClosed) return;
+      if (!this.peerUpMarked) {
+        this.peerUpMarked = true;
+        this.mark('peer_up');
+      }
       this.opts.onPeerUp?.();
       return;
     }

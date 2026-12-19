@@ -2034,6 +2034,71 @@ describe('SupportSession page lifecycle and session trail', () => {
     session.teardown('done');
   });
 
+  async function sendProbe(
+    hostRestAead: AssistAeadChannel,
+    restSocket: FakeWebSocket,
+    id: string,
+  ): Promise<void> {
+    const frame = await hostRestAead.seal(
+      utf8(
+        JSON.stringify({
+          t: 'liveness_challenge',
+          epoch: 0,
+          challenge_id: id,
+          nonce: bytesToBase64Url(new Uint8Array(16).fill(7)),
+        }),
+      ),
+    );
+    restSocket.receiveBinary(frame);
+    await flushMicrotasks(10);
+  }
+
+  it('records the relay legs as one line each with ms since connect', async () => {
+    const fp = fakePage();
+    const { session } = await activeSession(fp);
+    const trail = session.describeTrail();
+    expect(trail).toMatch(/UTC rest_relay connected \d+ms greeted \d+ms peer_up \d+ms/);
+    expect(trail).toMatch(/UTC live_relay connected \d+ms greeted \d+ms peer_up \d+ms/);
+    session.teardown('done');
+  });
+
+  it('records a probe line only when hidden or late, with the gap since the previous probe', async () => {
+    const fp = fakePage();
+    const { fixture, session, hostRestAead, restSocket } = await activeSession(fp);
+    await flushMicrotasks(30);
+
+    fixture.monoSec += 15;
+    await sendProbe(hostRestAead, restSocket, 'p1');
+    expect(session.describeTrail()).not.toContain('UTC probe');
+
+    fp.setHidden(true);
+    fixture.monoSec += 15;
+    await sendProbe(hostRestAead, restSocket, 'p2');
+    expect(session.describeTrail()).toMatch(/UTC probe gap 15\.0s open \d+ms answered \d+ms/);
+
+    fp.setHidden(false);
+    fixture.monoSec += 25;
+    await sendProbe(hostRestAead, restSocket, 'p3');
+    expect(session.describeTrail()).toContain('probe gap 25.0s');
+    session.teardown('done');
+  });
+
+  it('records timer_late only when a timer fires more than a second after its due time', async () => {
+    const fp = fakePage();
+    const { fixture, session } = await activeSession(fp);
+
+    fixture.monoSec += CONSOLE_LIVENESS_TIMEOUT_SEC + 3;
+    await vi.advanceTimersByTimeAsync(CONSOLE_LIVENESS_TIMEOUT_SEC * 1000);
+    expect(session.describeTrail()).toContain('timer_late liveness +3000ms');
+    session.teardown('done');
+
+    const onTime = await activeSession(fakePage());
+    onTime.fixture.monoSec += CONSOLE_LIVENESS_TIMEOUT_SEC;
+    await vi.advanceTimersByTimeAsync(CONSOLE_LIVENESS_TIMEOUT_SEC * 1000);
+    expect(onTime.session.describeTrail()).not.toContain('timer_late');
+    onTime.session.teardown('done');
+  });
+
   it('records visibility, socket loss and the end reason, and stops listening once ended', async () => {
     const fp = fakePage();
     const { session, restSocket } = await activeSession(fp);
