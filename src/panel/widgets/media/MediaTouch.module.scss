@@ -114,6 +114,8 @@
   width: min(100%, 100cqh, 360px);
   aspect-ratio: 1;
   flex: 0 0 auto;
+  // Matches the art's corners: the lyrics box rounds with it and the toggle sits on it.
+  border-radius: var(--radius-lg);
 }
 
 .artwork,

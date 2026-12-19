@@ -1,0 +1,33 @@
+// The round badge centered on a card's top-right corner: the dashboard widget
+// menu badge and the media art's lyrics toggle. Mixins only - no class
+// selectors - so a .module.scss can @use it safely.
+@use 'interactions' as *;
+
+$corner-badge-size: 26px;
+
+// Look only; the host places it on its corner.
+@mixin corner-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: $corner-badge-size;
+  height: $corner-badge-size;
+  padding: 0;
+  border: var(--border-width) solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--text-dim);
+
+  // A touch screen keeps :hover after a tap, which would leave the badge lit.
+  @media (hover: hover) {
+    &:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--control-border-strong);
+      color: var(--text);
+    }
+  }
+
+  &:focus-visible { @include focus-ring; }
+
+  svg { width: 16px; height: 16px; }
+}
