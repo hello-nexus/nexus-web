@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react';
 import { Component, type ReactNode } from 'react';
 import { SupportAssistChunkBoundary } from '../ui/SupportAssistChunkBoundary';
 import { SdkAppIdContext } from '../appIdContext';
-import * as reporting from '../../telemetry/appErrorReporting';
+import * as reporting from '../../telemetry/errorReporting';
 import en from '../../locales/en.json';
 
 vi.mock('../../lib/i18n', () => ({
@@ -32,7 +32,7 @@ describe('SupportAssistChunkBoundary', () => {
   let reportSpy: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
     vi.restoreAllMocks();
-    reportSpy = vi.spyOn(reporting, 'reportAppError').mockImplementation(() => {});
+    reportSpy = vi.spyOn(reporting, 'reportError').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
@@ -53,7 +53,7 @@ describe('SupportAssistChunkBoundary', () => {
     );
     expect(screen.getByText(en['assist.error.unavailable'])).toBeTruthy();
     expect(screen.getByText('sibling')).toBeTruthy();
-    expect(reportSpy).toHaveBeenCalledWith('com.example.app', 'boundary', expect.any(Error));
+    expect(reportSpy).toHaveBeenCalledWith(expect.any(Error), 'render', 'support-assist');
   });
 
   it('propagates any other error to the parent boundary without reporting it here', () => {

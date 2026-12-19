@@ -2,8 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Notice } from '../../components/common/Notice/Notice';
 import { useTranslation } from '../../lib/i18n';
 import { isStaleChunkMessage } from '../../lib/staleChunkRecovery';
-import { reportAppError } from '../../telemetry/appErrorReporting';
-import { SdkAppIdContext } from '../appIdContext';
+import { reportError } from '../../telemetry/errorReporting';
 
 function UnavailableNotice() {
   const { t } = useTranslation();
@@ -19,9 +18,6 @@ export class SupportAssistChunkBoundary extends Component<
   { children: ReactNode },
   { error: Error | null }
 > {
-  static contextType = SdkAppIdContext;
-  declare context: React.ContextType<typeof SdkAppIdContext>;
-
   state: { error: Error | null } = { error: null };
 
   static getDerivedStateFromError(error: Error): { error: Error } {
@@ -31,7 +27,8 @@ export class SupportAssistChunkBoundary extends Component<
   componentDidCatch(error: Error, info: ErrorInfo): void {
     if (!isChunkLoadError(error)) return;
     console.error('[sdk:support-assist] chunk load failed', error, info.componentStack);
-    reportAppError(this.context ?? 'support-assist', 'boundary', error);
+    // A host render report goes through stale-chunk recovery, which reloads onto the new build after an update.
+    reportError(error, 'render', 'support-assist');
   }
 
   render(): ReactNode {
