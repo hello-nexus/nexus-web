@@ -598,9 +598,17 @@ export class SupportSession {
     const dueMonoSec = this.nowMonoSec() + delayMs / 1000;
     return setTimeout(() => {
       const lateMs = Math.round((this.nowMonoSec() - dueMonoSec) * 1000);
-      if (lateMs > TIMER_LATE_THRESHOLD_MS) this.trail.record('timer_late', `${name} +${lateMs}ms`);
+      if (lateMs > TIMER_LATE_THRESHOLD_MS) this.recordSafely('timer_late', `${name} +${lateMs}ms`);
       fn();
     }, delayMs);
+  }
+
+  private recordSafely(event: string, detail: string): void {
+    try {
+      this.trail.record(event, detail);
+    } catch {
+      // Diagnostics must never affect the session.
+    }
   }
 
   private sinceMs(monoSec: number): number {
@@ -635,7 +643,7 @@ export class SupportSession {
       this.lastProbeArrivedMonoSec = arrivedMonoSec;
       const answeredMs = this.sinceMs(arrivedMonoSec);
       const anomalous = (gapSec !== null && gapSec > PROBE_GAP_RECORD_SEC) || openMs + answeredMs > PROBE_SLOW_RECORD_MS;
-      // Hidden probes arrive every 15 s, so only the first few after each hide are kept as the baseline.
+      // Hidden probes are steady, so the first few after each hide are the baseline.
       const baseline = this.pageHidden() && this.hiddenProbesRecorded < HIDDEN_BASELINE_PROBES;
       if (!anomalous && !baseline) return;
       if (baseline) this.hiddenProbesRecorded += 1;
@@ -2227,7 +2235,7 @@ export class SupportSession {
       });
       relay.sendBinary(r1Frame);
       this.r1SentMonoSec = this.nowMonoSec();
-      this.trail.record('resume_r1', 'sent');
+      this.recordSafely('resume_r1', 'sent');
     } catch (err) {
       if (gen !== this.resumptionGeneration || this.isEnded()) return;
       this.handlePreDiscardResumptionRetry(
@@ -2255,7 +2263,7 @@ export class SupportSession {
       return;
     }
 
-    this.trail.record('resume_r2', `${Math.round((this.frameArrivedMonoSec - this.r1SentMonoSec) * 1000)}ms after R1`);
+    this.recordSafely('resume_r2', `${Math.round((this.frameArrivedMonoSec - this.r1SentMonoSec) * 1000)}ms after R1`);
     // Synchronously claim single R2 response transition before any await.
     const gen = this.resumptionGeneration;
     const ephemeral = this.pendingEphemeral;
@@ -2411,7 +2419,7 @@ export class SupportSession {
     relay: SupportRelayClient,
     obj: Record<string, unknown>,
   ): Promise<void> {
-    this.trail.record('resume_ack', `${Math.round((this.frameArrivedMonoSec - this.r3SentMonoSec) * 1000)}ms after R3`);
+    this.recordSafely('resume_ack', `${Math.round((this.frameArrivedMonoSec - this.r3SentMonoSec) * 1000)}ms after R3`);
     // Re-check combined deadline at final readiness (readiness at 59s succeeds vs 61s terminates).
     if (this.nowMonoSec() >= this.getCombinedResumptionDeadlineMonoSec()) {
       this.teardown('reconnect_deadline_expired', 'Combined deadline elapsed at resume_ack');
