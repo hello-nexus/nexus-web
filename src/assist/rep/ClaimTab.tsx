@@ -126,6 +126,18 @@ export function ClaimTab({ api, consoleOrigin }: ClaimTabProps) {
     }
   };
 
+  const keepAwake = frameActive || phase === 'claimed';
+  // Edge does not put a tab to sleep while its page holds a Web Lock, and a frozen rep page loses the session.
+  useEffect(() => {
+    if (!keepAwake || typeof navigator === 'undefined' || !navigator.locks) return undefined;
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    navigator.locks.request(`nexus-assist-rep-${crypto.randomUUID()}`, () => held).catch(() => undefined);
+    return () => release();
+  }, [keepAwake]);
+
   const frameClass = frameActive ? styles.consoleFrameActive : styles.consoleFrame;
 
   return (
@@ -148,6 +160,7 @@ export function ClaimTab({ api, consoleOrigin }: ClaimTabProps) {
             src={`${consoleOrigin}/`}
             title={t('assist.rep.connect.frameTitle')}
             referrerPolicy="no-referrer"
+            allow="clipboard-write"
           />
         ) : (
           <Notice tone="critical" role="alert">

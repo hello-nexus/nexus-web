@@ -207,6 +207,22 @@ describe('buildPanelDevices Nexus Link off state', () => {
   });
 });
 
+describe('buildPanelDevices touch state', () => {
+  it('carries the curated touchState onto the Y70 panel device', () => {
+    const build = (touchState: 'ok' | 'missing' | undefined) => buildPanelDevices({
+      curatedDevices: [{ id: 'y70', name: 'HYTE Y70 Touch', category: 'display', connected: true, firmwareVersion: '', touchState }],
+      phoneSessions: [],
+      records: [],
+      status: null,
+      simulatedPanels: [],
+      labels: LABELS,
+    });
+    expect(build('missing')[0].touchState).toBe('missing');
+    expect(build('ok')[0].touchState).toBe('ok');
+    expect(build(undefined)[0].touchState).toBeUndefined();
+  });
+});
+
 describe('buildPanelDevices streamed panels', () => {
   function krakenRecord(): PanelDeviceRecord {
     return {
