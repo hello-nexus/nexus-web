@@ -10,6 +10,8 @@ export interface OnboardingStatusResponse {
   featuresReplay?: boolean;
   /** Ids of one-time hints the user has acted on or closed. Absent on a service that predates hints. */
   dismissedHints?: string[];
+  /** True when the service kept this upgraded install's Lian Li devices off. Absent on a service that predates it. */
+  lianLiAvailableNotice?: boolean;
 }
 
 export async function fetchOnboardingStatus() {
