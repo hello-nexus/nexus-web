@@ -2210,6 +2210,8 @@
   "devices.y70.theme.accent": "Accentkleur",
   "devices.y70.theme.background": "Achtergrond",
   "devices.y70.title": "HYTE Y70 Touch Display",
+  "devices.y70.touchMissing.body": "Windows is de touchcontroller van dit scherm kwijtgeraakt. Start de pc opnieuw op om hem terug te krijgen. Als het blijft gebeuren, sluit je de touch-USB-kabel van het scherm aan op een andere USB-header van het moederbord.",
+  "devices.y70.touchMissing.title": "Touch werkt niet",
   "devices.y70.touchRepair": "Touch-toewijzing",
   "devices.y70.touchRepair.alreadyCorrect": "De touch-toewijzing is al correct.",
   "devices.y70.touchRepair.error.failed": "Automatisch herstel heeft het niet opgelost.",

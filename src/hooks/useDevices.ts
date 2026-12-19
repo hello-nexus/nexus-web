@@ -36,6 +36,9 @@ export interface DeviceListItem {
   bus?: 'usb' | 'smbus';
   // 'failing' while this controlled device's lighting writes keep failing; absent when healthy or on an older service.
   writeHealth?: 'failing';
+  // Touch digitizer state; absent when the device has no digitizer or its display is not attached.
+  // 'missing' means the controller has dropped off USB for a sustained period.
+  touchState?: 'ok' | 'missing';
 }
 
 export function useDevices(enabled: boolean) {

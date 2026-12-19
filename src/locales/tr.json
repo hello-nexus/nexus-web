@@ -2210,6 +2210,8 @@
   "devices.y70.theme.accent": "Vurgu Rengi",
   "devices.y70.theme.background": "Arka Plan",
   "devices.y70.title": "HYTE Y70 Dokunmatik Ekran",
+  "devices.y70.touchMissing.body": "Windows bu ekranın dokunmatik denetleyicisini kaybetti. Geri getirmek için bilgisayarı yeniden başlatın. Sorun devam ederse ekranın dokunmatik USB kablosunu anakartta başka bir USB konnektörüne takın.",
+  "devices.y70.touchMissing.title": "Dokunmatik çalışmıyor",
   "devices.y70.touchRepair": "Dokunmatik eşleme",
   "devices.y70.touchRepair.alreadyCorrect": "Dokunmatik eşleme zaten doğru.",
   "devices.y70.touchRepair.error.failed": "Otomatik onarım sorunu çözmedi.",
