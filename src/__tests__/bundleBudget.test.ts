@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 // @ts-expect-error ESM script without declaration file
 import { checkBundleBudget, measureServiceDist } from '../../scripts/check-bundle-budget.mjs';
 
@@ -57,6 +58,59 @@ describe('check-bundle-budget', () => {
       expect(res.message).toContain('TOTAL_BUDGET_BYTES');
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('counts relative and base-prefixed asset refs', () => {
+    const html = '<script src="./assets/a.js"></script><link href="/app/assets/b.css">';
+    const dir = makeTempDist({
+      'index.html': html,
+      'assets/a.js': 'x'.repeat(10),
+      'assets/b.css': 'y'.repeat(20),
+      'assets/en-1.js': 'z'.repeat(30),
+    });
+    try {
+      expect(measureServiceDist(dir).startupBytes).toBe(html.length + 10 + 20 + 30);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('throws when the startup set looks wrong', () => {
+    const noLocale = makeTempDist({
+      'index.html': '<script src="/assets/a.js"></script>',
+      'assets/a.js': 'x',
+    });
+    const noRefs = makeTempDist({
+      'index.html': '<p>empty</p>',
+      'assets/en-1.js': 'z',
+    });
+    try {
+      expect(() => measureServiceDist(noLocale)).toThrow(/English locale chunk/);
+      expect(() => measureServiceDist(noRefs)).toThrow(/references no assets/);
+    } finally {
+      rmSync(noLocale, { recursive: true, force: true });
+      rmSync(noRefs, { recursive: true, force: true });
+    }
+  });
+
+  it('runs the check when invoked through a symlink', () => {
+    const root = mkdtempSync(join(tmpdir(), 'nexus-budget-link-'));
+    try {
+      mkdirSync(join(root, 'scripts'));
+      mkdirSync(join(root, 'dist'));
+      const real = join(root, 'scripts', 'check-bundle-budget.mjs');
+      copyFileSync(resolve(__dirname, '../../scripts/check-bundle-budget.mjs'), real);
+      writeFileSync(join(root, 'dist', 'index.html'), '<p>no assets</p>');
+      const link = join(root, 'link.mjs');
+      symlinkSync(real, link);
+      const env = { ...process.env };
+      delete env.DEV_TOOLS;
+      const res = spawnSync(process.execPath, [link], { env, encoding: 'utf8' });
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain('references no assets');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });

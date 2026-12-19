@@ -2,7 +2,7 @@
 /**
  * Release bundle size guard for BUILD_TARGET=service (dev tools OFF).
  *
- * Budgets are set to the post-trim measured size plus 3% headroom:
+ * Budgets sit just above the trimmed release bundle's measured size:
  *   - Startup bundle: index.html + every static script/stylesheet/modulepreload
  *     referenced in index.html + the active English locale chunk (assets/en-*.js).
  *   - Total web size: every shipped file under dist/ (excluding *.map).
@@ -16,16 +16,22 @@
  *   shipped bundle grew in your commit message.
  */
 
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Measured after ra-trim: startup 4,556,498 B (+3% = 4,693,193 B),
-// total 15,380,794 B (+3% = 15,842,218 B).
 export const STARTUP_BUDGET_BYTES = 4_693_193;
 export const TOTAL_BUDGET_BYTES = 15_842_218;
 
-const STATIC_REF_RE = /(?:src|href)="(\/assets\/[^"]+)"/g;
+// Matches any src/href; refs are reduced to their assets/ path so a vite base
+// prefix or a relative ref is still counted.
+const STATIC_REF_RE = /(?:src|href)="([^"]+)"/g;
+
+function toAssetRel(ref) {
+  if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(ref)) return null;
+  const m = /(?:^|\/)(assets\/[^?#]+)/.exec(ref);
+  return m ? m[1] : null;
+}
 
 function walkFiles(dir, out = []) {
   for (const entry of readdirSync(dir)) {
@@ -48,9 +54,16 @@ export function measureServiceDist(distDir) {
 
   const startupSet = new Set(['index.html']);
   for (const match of html.matchAll(STATIC_REF_RE)) {
-    startupSet.add(match[1].replace(/^\//, ''));
+    const rel = toAssetRel(match[1]);
+    if (rel) startupSet.add(rel);
+  }
+  if (startupSet.size === 1) {
+    throw new Error('index.html references no assets/ files; the startup set cannot be measured.');
   }
   const enLocale = [...byRel.keys()].filter((rel) => /^assets\/en-[^/]+\.js$/.test(rel));
+  if (enLocale.length === 0) {
+    throw new Error('No English locale chunk (assets/en-*.js) in dist/; the startup set cannot be measured.');
+  }
   for (const rel of enLocale) {
     startupSet.add(rel);
   }
@@ -121,8 +134,17 @@ export function checkBundleBudget(
   };
 }
 
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMain) {
+// Compare real paths so a symlinked invocation still runs the check.
+function isInvokedAsScript() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isInvokedAsScript()) {
   if (process.env.DEV_TOOLS === '1') {
     console.log('Skipping release bundle budget check (DEV_TOOLS=1).');
     process.exit(0);

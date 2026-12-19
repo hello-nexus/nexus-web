@@ -19,6 +19,7 @@ import {
 } from './ui/richComponents';
 import { CurveHost } from './ui/CurveHost';
 import { CanvasComposite } from './ui/CanvasComposite';
+import { SupportAssistChunkBoundary } from './ui/SupportAssistChunkBoundary';
 
 const LazySupportAssistHost = lazy(() =>
   import('./ui/SupportAssistHost').then((m) => ({ default: m.SupportAssistHost })),
@@ -26,9 +27,11 @@ const LazySupportAssistHost = lazy(() =>
 
 function SupportAssistHostSlot(props: HostProps) {
   return (
-    <Suspense fallback={null}>
-      <LazySupportAssistHost {...props} />
-    </Suspense>
+    <SupportAssistChunkBoundary>
+      <Suspense fallback={null}>
+        <LazySupportAssistHost {...props} />
+      </Suspense>
+    </SupportAssistChunkBoundary>
   );
 }
 

@@ -19,14 +19,13 @@ import { isWindowsAppShell, isMacAppShell } from './app/windowActions';
 // then tree-shakes the dead branch's dynamic import so the chunk is never
 // emitted - same technique as the DEV_TOOLS-gated StorybookModal in
 // ToolsView.tsx.
-// /r/pair is the Universal Link target on hellonexus.com; the bundled service
-// never emits /r/pair URLs (its direct fallback goes to /panel/phone), so
-// service builds dead-code-eliminate PairRedirect.
+// /r/pair is the Universal Link target on hellonexus.com; the service bundle
+// never serves it, so service builds dead-code-eliminate PairRedirect.
 const PairRedirect = !__SERVICE_BUILD__
   ? lazy(() => import('./PairRedirect').then(m => ({ default: m.PairRedirect })))
   : null;
-// Opened only from the Dev tools page; dead-code-eliminated from release builds.
-const TelemetryReference = (import.meta.env.DEV || __DEV_TOOLS__)
+// Hosted on hellonexus.com; service builds keep it only with dev tools.
+const TelemetryReference = (!__SERVICE_BUILD__ || __DEV_TOOLS__)
   ? lazy(() => import('./telemetry/reference/TelemetryReference').then(m => ({ default: m.TelemetryReference })))
   : null;
 

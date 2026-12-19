@@ -332,7 +332,7 @@ function serviceLocaleFilterPlugin(): Plugin {
   }
 }
 
-// rrweb 2.4.0 pre-bundles rrweb-snapshot and rrdom, each embedding a full CJS
+// rrweb pre-bundles rrweb-snapshot and rrdom, each embedding a full CJS
 // copy of PostCSS followed by bare top-level property reads that look
 // side-effectful to Rolldown. Copy 2 (rrdom) is never referenced anywhere;
 // copy 1 (rrweb-snapshot) is only used by replay-only adaptCssForReplay().
@@ -343,12 +343,15 @@ function rrwebTreeshakePostcssPlugin(): Plugin {
   const barePostcssRead = /^[ \t]*import_postcss(?:\$\d+)?\.default(?:\.\w+)?;[ \t]*$/gm
   const postcssInit = /^(var import_postcss(?:\$\d+)? = \/\* @__PURE__ \*\/ __toESM(?:\$\d+)?\()(\(\/\* @__PURE__ \*\/ __commonJSMin(?:\$\d+)?\()/gm
   const postcssDefaultRead = /^var postcss_default = import_postcss\$1\.default;$/gm
+  const isRrwebModule = (id: string) =>
+    id.split('?')[0].replace(/\\/g, '/').endsWith('/node_modules/rrweb/dist/rrweb.js')
+  let sawRrweb = false
   return {
     name: 'nexus-rrweb-treeshake-postcss',
     apply: 'build',
     transform(code, id) {
-      const normalized = id.split('?')[0].replace(/\\/g, '/')
-      if (!normalized.endsWith('/node_modules/rrweb/dist/rrweb.js')) return null
+      if (!isRrwebModule(id)) return null
+      sawRrweb = true
       let next = code.replace(barePostcssRead, '')
       // Annotate the CJS wrapper call `((__commonJSMin(...))())` as pure so
       // Rolldown can eliminate the unreferenced PostCSS factory cleanly.
@@ -363,12 +366,18 @@ function rrwebTreeshakePostcssPlugin(): Plugin {
       return { code: next, map: null }
     },
     generateBundle(_options, bundle) {
-      if (!isServiceBuild) return
+      if (!isServiceBuild || !sawRrweb) return
+      let checked = 0
       for (const item of Object.values(bundle)) {
-        if (item.type !== 'chunk' || !item.fileName.includes('rrweb')) continue
+        if (item.type !== 'chunk') continue
+        if (!item.moduleIds.some(isRrwebModule)) continue
+        checked++
         if (item.code.includes('CssSyntaxError') || item.code.includes('LazyResult')) {
           this.error(`Dead PostCSS code survived in service chunk ${item.fileName}`)
         }
+      }
+      if (checked === 0) {
+        this.error('PostCSS leftover guard found no chunk containing rrweb; the guard cannot verify the bundle')
       }
     },
   }
