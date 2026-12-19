@@ -366,17 +366,22 @@ function rrwebTreeshakePostcssPlugin(): Plugin {
       return { code: next, map: null }
     },
     generateBundle(_options, bundle) {
-      if (!isServiceBuild || !sawRrweb) return
+      if (!isServiceBuild) return
+      const hasRrweb = (item: { moduleIds: string[] }) =>
+        item.moduleIds.some((id) => id.split('?')[0].replace(/\\/g, '/').includes('/node_modules/rrweb/'))
       let checked = 0
       for (const item of Object.values(bundle)) {
         if (item.type !== 'chunk') continue
-        if (!item.moduleIds.some(isRrwebModule)) continue
+        if (!hasRrweb(item)) continue
+        if (!sawRrweb) {
+          this.error('rrweb is in the service bundle but the PostCSS tree-shake transform never ran; its entry file may have moved')
+        }
         checked++
         if (item.code.includes('CssSyntaxError') || item.code.includes('LazyResult')) {
           this.error(`Dead PostCSS code survived in service chunk ${item.fileName}`)
         }
       }
-      if (checked === 0) {
+      if (sawRrweb && checked === 0) {
         this.error('PostCSS leftover guard found no chunk containing rrweb; the guard cannot verify the bundle')
       }
     },
