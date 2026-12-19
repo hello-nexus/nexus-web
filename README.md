@@ -70,12 +70,12 @@ The app routes a small set of top-level surfaces from the URL path:
 | `/` | **Host-dependent** in the standalone deployment: `my.*` hosts (my.hellonexus.com, my.localhost) get the dashboard; `assist.*` (`assist.hellonexus.com`, `assist.localhost`) serves the Remote Assist rep portal (`src/assist/rep/index.html`); `assist-console.*` (`assist-console.hellonexus.com`, `assist-console.localhost`) serves the isolated Remote Assist session console (`src/assist/console/index.html`); every other host gets the marketing page (`dist/site/index.html`). Embedded/dev builds always serve the dashboard. On a remote origin without a reachable local service the dashboard shows the launch/download gate (`app/ServiceGatePage.tsx`). |
 | `/panel/:deviceId` | Kiosk panel surface for embedded touchscreens. |
 | `/panel/phone` | Mobile remote surface (paired via QR). |
-| `/r/pair` | iOS Universal Link landing page (App Store / browser fallback). |
+| `/r/pair` | iOS Universal Link landing page (App Store / browser fallback). Hosted only. |
 | `/auth/verify` | Email verification landing page. Browser-only. |
 | `/auth/recover` | Lost-password magic-link landing page. Browser-only. |
 | `/auth/confirm-password` | Confirms a password change made without the current password (emailed link). Browser-only. |
 | `/login`, `/register`, `/recover`, `/account`, `/u/:username` | `server.js` 302-redirects these to the same path on `https://build.hellonexus.com`, which hosts sign-in, the account page and public profiles. |
-| `/telemetry-reference` | Dev reference view listing the analytics events the app emits. |
+| `/telemetry-reference` | Reference view listing the analytics events the app emits. Hosted, or dev-tools service builds. |
 
 `/touch` and `/panel/q60` are legacy aliases that land in the panel
 allocation flow.
@@ -92,10 +92,11 @@ resolved server-side via the GitHub releases API (latest stable, or the
 newest prerelease while no stable exists - GitHub's static `latest/download`
 alias 404s until then).
 
-`/auth/verify`, `/auth/recover` and `/auth/confirm-password` are
+`/auth/verify`, `/auth/recover`, `/auth/confirm-password` and `/r/pair` are
 dead-code-eliminated from `npm run build:service` (same `__SERVICE_BUILD__` build-define technique as the
 `__DEV_TOOLS__` gate) - they only ever ship in the standalone build served at
-hellonexus.com.
+hellonexus.com. `/telemetry-reference` is also dropped from `build:service`
+unless dev tools are on (`DEV_TOOLS=1`).
 
 The Build portal (build.hellonexus.com) renders its sign-in, account and
 profile pages from the same components as the in-app Settings > Account view

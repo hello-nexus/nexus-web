@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { tooltipOpenDelay, notifyTooltipOpen, notifyTooltipClose } from '../tooltipDelay';
 import { isRestoringModalFocus, onModalOpen } from '../Overlay/modalStack';
 import { useSkinPortalHost } from '../ThemeScope/PanelSkinScope';
+import { clampToViewport, VIEWPORT_MARGIN } from './placement';
 import styles from './HoverTooltip.module.scss';
 
 interface HoverTooltipProps {
@@ -22,8 +23,6 @@ interface HoverTooltipProps {
 
 const OFFSET = 8;
 
-// Minimum gap kept between the tooltip box and the viewport edge when clamping.
-const VIEWPORT_MARGIN = 8;
 // The pointer-rest delay before opening lives in ../tooltipDelay as a shared
 // "scan mode" coordinator: a lone hover pays the full delay, but scanning
 // across a cluster of tooltips opens each one instantly. See tooltipOpenDelay.
@@ -139,14 +138,19 @@ export function HoverTooltip({ title, body, side = 'bottom', children }: HoverTo
     else if (side === 'top') { top = r.top - OFFSET - th; left = r.left + r.width / 2 - tw / 2; }
     else if (side === 'right') { top = r.top + r.height / 2 - th / 2; left = r.right + OFFSET; }
     else { top = r.top + r.height / 2 - th / 2; left = r.left - OFFSET - tw; }
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
     const m = VIEWPORT_MARGIN;
-    const maxLeft = window.innerWidth - tw - m;
-    const maxTop = window.innerHeight - th - m;
-    // Math.min(m, maxLeft) guards the degenerate case where the tooltip is wider
-    // than the viewport - pin to the left/top margin rather than going negative.
-    left = Math.max(Math.min(m, maxLeft), Math.min(left, maxLeft));
-    top = Math.max(Math.min(m, maxTop), Math.min(top, maxTop));
-    setCoords({ top, left });
+    // Flip only when the preferred side overflows and the opposite side has more room.
+    const above = r.top - OFFSET - m;
+    const below = vh - m - (r.bottom + OFFSET);
+    const before = r.left - OFFSET - m;
+    const after = vw - m - (r.right + OFFSET);
+    if (side === 'bottom' && th > below && above > below) top = r.top - OFFSET - th;
+    else if (side === 'top' && th > above && below > above) top = r.bottom + OFFSET;
+    else if (side === 'right' && tw > after && before > after) left = r.left - OFFSET - tw;
+    else if (side === 'left' && tw > before && after > before) left = r.right + OFFSET;
+    setCoords(clampToViewport(left, top, tw, th, vw, vh));
   };
 
   // reposition is intentionally not a dep: it reads refs / closes over `side`

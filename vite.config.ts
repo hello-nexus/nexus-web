@@ -4,6 +4,7 @@ import hoverGuard from './scripts/hover-guard-postcss'
 import { createHash } from 'crypto'
 import { execFileSync } from 'child_process'
 import { buildInfoJson, resolveWebCommit } from './scripts/web-build-info'
+import { filterServiceLocale, findLeakedRepLocaleKey } from './scripts/service-locale-filter'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { dirname, resolve, sep } from 'path'
 
@@ -304,10 +305,95 @@ function webBuildInfoPlugin(): Plugin {
   }
 }
 
+// Drops rep-only locale keys from src/locales/*.json when building the bundled
+// service SPA so those strings never ship in wwwroot while staying intact for
+// the hosted rep site and console builds.
+function serviceLocaleFilterPlugin(): Plugin {
+  const localesRoot = resolve(__dirname, 'src/locales').replace(/\\/g, '/') + '/'
+  return {
+    name: 'nexus-service-locale-filter',
+    enforce: 'pre',
+    apply: 'build',
+    load(id) {
+      const normalized = id.split('?')[0].replace(/\\/g, '/')
+      if (!normalized.startsWith(localesRoot) || !normalized.endsWith('.json')) return null
+      const parsed = JSON.parse(readFileSync(normalized, 'utf8')) as Record<string, string>
+      return JSON.stringify(filterServiceLocale(parsed, { devTools }))
+    },
+    generateBundle(_options, bundle) {
+      for (const item of Object.values(bundle)) {
+        if (item.type !== 'chunk') continue
+        const leaked = findLeakedRepLocaleKey(item.code)
+        if (leaked) {
+          this.error(`Rep-only locale key (${leaked}*) leaked into service chunk ${item.fileName}`)
+        }
+      }
+    },
+  }
+}
+
+// rrweb pre-bundles rrweb-snapshot and rrdom, each embedding a full CJS
+// copy of PostCSS followed by bare top-level property reads that look
+// side-effectful to Rolldown. Copy 2 (rrdom) is never referenced anywhere;
+// copy 1 (rrweb-snapshot) is only used by replay-only adaptCssForReplay().
+// Removing those bare no-op reads and marking the lazy CJS factories pure lets
+// Rolldown drop both copies from the record-only service bundle (and dead copy
+// 2 from standalone builds) without touching node_modules or breaking Replayer.
+function rrwebTreeshakePostcssPlugin(): Plugin {
+  const barePostcssRead = /^[ \t]*import_postcss(?:\$\d+)?\.default(?:\.\w+)?;[ \t]*$/gm
+  const postcssInit = /^(var import_postcss(?:\$\d+)? = \/\* @__PURE__ \*\/ __toESM(?:\$\d+)?\()(\(\/\* @__PURE__ \*\/ __commonJSMin(?:\$\d+)?\()/gm
+  const postcssDefaultRead = /^var postcss_default = import_postcss\$1\.default;$/gm
+  const isRrwebModule = (id: string) =>
+    id.split('?')[0].replace(/\\/g, '/').endsWith('/node_modules/rrweb/dist/rrweb.js')
+  let sawRrweb = false
+  return {
+    name: 'nexus-rrweb-treeshake-postcss',
+    apply: 'build',
+    transform(code, id) {
+      if (!isRrwebModule(id)) return null
+      sawRrweb = true
+      let next = code.replace(barePostcssRead, '')
+      // Annotate the CJS wrapper call `((__commonJSMin(...))())` as pure so
+      // Rolldown can eliminate the unreferenced PostCSS factory cleanly.
+      next = next.replace(postcssInit, '$1/* @__PURE__ */ $2')
+      // Inline the default getter at its single call site inside adaptCssForReplay
+      // so the top-level property read does not retain import_postcss$1 when
+      // adaptCssForReplay itself is tree-shaken.
+      if (postcssDefaultRead.test(next)) {
+        next = next.replace(postcssDefaultRead, '')
+        next = next.replace(/\bpostcss_default\b/g, 'import_postcss$1.default')
+      }
+      return { code: next, map: null }
+    },
+    generateBundle(_options, bundle) {
+      if (!isServiceBuild) return
+      const hasRrweb = (item: { moduleIds: string[] }) =>
+        item.moduleIds.some((id) => id.split('?')[0].replace(/\\/g, '/').includes('/node_modules/rrweb/'))
+      let checked = 0
+      for (const item of Object.values(bundle)) {
+        if (item.type !== 'chunk') continue
+        if (!hasRrweb(item)) continue
+        if (!sawRrweb) {
+          this.error('rrweb is in the service bundle but the PostCSS tree-shake transform never ran; its entry file may have moved')
+        }
+        checked++
+        if (item.code.includes('CssSyntaxError') || item.code.includes('LazyResult')) {
+          this.error(`Dead PostCSS code survived in service chunk ${item.fileName}`)
+        }
+      }
+      if (sawRrweb && checked === 0) {
+        this.error('PostCSS leftover guard found no chunk containing rrweb; the guard cannot verify the bundle')
+      }
+    },
+  }
+}
+
 export default defineConfig({
   plugins: [
     react(),
     webBuildInfoPlugin(),
+    rrwebTreeshakePostcssPlugin(),
+    ...(isServiceBuild ? [serviceLocaleFilterPlugin()] : []),
     ...(!isServiceBuild ? [assistSriAndManifestPlugin()] : []),
     ...(releaseSourcemaps ? [moveSourcemapsOutOfDist()] : []),
   ],

@@ -310,6 +310,59 @@ describe('ConsoleApp one-code claim and failure paths', () => {
     }
   });
 
+  it('shows what happened on the session-ended screen and copies it', async () => {
+    let capturedDeps: SupportSessionDeps | null = null;
+    const startSpy = vi
+      .spyOn(SupportSession.prototype, 'startHandshake')
+      .mockImplementation(function (this: SupportSession) {
+        capturedDeps = (this as unknown as { deps: SupportSessionDeps }).deps;
+        capturedDeps.onStateChange?.({ ...this.getSnapshot(), state: 'ACTIVE_CONNECTED' });
+        capturedDeps.onActive?.(this.getTransport());
+      });
+    const trailSpy = vi
+      .spyOn(SupportSession.prototype, 'describeTrail')
+      .mockImplementation((header = []) => [...header, '17:36:40.000 UTC page_frozen'].join('\n'));
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const view = renderConsole({ parentWindow: parentWin, fetchImpl: makeConsoleFetch() });
+      await enterCode('4821 907 315');
+      await grantClaim(parentWin);
+      await waitFor(() => expect(screen.getByTestId('viewer-stub')).toBeInTheDocument(), { timeout: 4000 });
+
+      await act(async () => {
+        capturedDeps!.onStateChange?.({
+          state: 'ENDED',
+          epoch: 1,
+          consoleAttempts: 1,
+          leaseSeq: 1,
+          maxSessionExp: 0,
+          serviceVersion: '',
+          endReason: 'local_error',
+          lastError: 'Host ended session: local_error',
+        });
+      });
+
+      const details = await screen.findByTestId('console-session-details');
+      expect(details).toHaveTextContent('Session details');
+      expect(details).not.toHaveTextContent('page_frozen');
+      fireEvent.click(screen.getByRole('button', { name: /Session details/ }));
+      expect(details).toHaveTextContent('page_frozen');
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Copy details' }));
+      });
+      expect(writeText).toHaveBeenCalledWith(`browser ${navigator.userAgent}\n17:36:40.000 UTC page_frozen`);
+      expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+
+      view.unmount();
+    } finally {
+      startSpy.mockRestore();
+      trailSpy.mockRestore();
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('rejects a malformed customer code without posting anything to the rep page', async () => {
     renderConsole({ parentWindow: parentWin, fetchImpl: makeConsoleFetch() });
     await enterCode('4821 907');

@@ -32,6 +32,25 @@ describe('ConflictAppCard', () => {
     expect(screen.getByText('iCUE.exe')).toBeInTheDocument();
     expect(screen.getByText('conflicts.modal.pid:4212')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'conflicts.modal.endTask' })).toBeInTheDocument();
+    expect(screen.queryByText(/conflicts\.modal\.backgroundServiceHint/)).not.toBeInTheDocument();
+  });
+
+  it('explains why a background-service-only conflict is flagged and what to do', () => {
+    render(
+      <ConflictAppCard
+        conflict={{
+          id: 'lian-li-l-connect',
+          displayName: 'Lian Li L-Connect',
+          category: 'lighting',
+          processName: 'L-Connect-Service',
+          pid: 512,
+          serviceProcessOnly: true,
+        }}
+      />,
+    );
+
+    expect(screen.getByText('L-Connect-Service')).toBeInTheDocument();
+    expect(screen.getByText('conflicts.modal.backgroundServiceHint:Lian Li L-Connect')).toBeInTheDocument();
   });
 
   it('never shows a category', () => {

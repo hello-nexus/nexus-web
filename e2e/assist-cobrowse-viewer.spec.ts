@@ -315,6 +315,52 @@ test('rep controls are greyed and not operable where the customer marked them', 
   await ctx.close();
 });
 
+test('the blocked-control tip stays inside the window at every edge, wide and narrow', async ({ browser }) => {
+  for (const [width, stageHeight] of [[1280, 720], [480, 270]] as const) {
+    const { ctx, page } = await openViewer(browser, width, stageHeight);
+    await replay(page, recording);
+    // Marking the whole customer page as rep-blocked puts the tip under the pointer anywhere, corners included.
+    await page.evaluate(() => {
+      const d = (document.querySelector('[data-testid="cobrowse-host"] iframe') as HTMLIFrameElement).contentDocument!;
+      d.documentElement.setAttribute('data-assist-no-rep', '');
+    });
+    const overlay = await box(page, '[data-testid="cobrowse-overlay"]');
+    const vp = page.viewportSize()!;
+    const corners = [
+      ['top-left', overlay.x + 3, overlay.y + 3],
+      ['top-right', overlay.x + overlay.width - 3, overlay.y + 3],
+      ['bottom-left', overlay.x + 3, overlay.y + overlay.height - 3],
+      ['bottom-right', overlay.x + overlay.width - 3, overlay.y + overlay.height - 3],
+    ] as const;
+    for (const [name, x, y] of corners) {
+      await page.mouse.move(overlay.x + overlay.width / 2, overlay.y + overlay.height / 2);
+      await page.mouse.move(x, y);
+      const tip = page.getByTestId('cobrowse-blocked-tip');
+      await expect(tip).toBeVisible();
+      const t = (await tip.boundingBox())!;
+      const where = `${width} ${name}`;
+      expect(t.x, where).toBeGreaterThanOrEqual(0);
+      expect(t.y, where).toBeGreaterThanOrEqual(0);
+      expect(t.x + t.width, where).toBeLessThanOrEqual(vp.width);
+      expect(t.y + t.height, where).toBeLessThanOrEqual(vp.height);
+      const covers = t.x <= x && x <= t.x + t.width && t.y <= y && y <= t.y + t.height;
+      expect(covers, `${where} tip covers the pointer`).toBe(false);
+    }
+    await ctx.close();
+  }
+});
+
+test('the toolbar shows elapsed and remaining time and counts every second', async ({ browser }) => {
+  const { ctx, page } = await openViewer(browser, 1280, 720);
+  const elapsed = page.getByTestId('cobrowse-elapsed');
+  await expect(page.getByTestId('cobrowse-clock')).toContainText('Elapsed');
+  await expect(page.getByTestId('cobrowse-clock')).toContainText('Remaining');
+  const first = await elapsed.innerText();
+  await expect(elapsed).not.toHaveText(first, { timeout: 3000 });
+  expect(await page.getByTestId('cobrowse-remaining').innerText()).toMatch(/^\d+:\d{2}$/);
+  await ctx.close();
+});
+
 test('hover shows under the rep pointer without the replayer echoing a cursor', async ({ browser }) => {
   const { ctx, page } = await openViewer(browser, 1280, 720);
   await replay(page, recording);

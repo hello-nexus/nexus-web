@@ -15,6 +15,7 @@ const receiver = new CbReceiver();
 const sender = new CbSender();
 const sent: CbMessage[] = [];
 let ended = 0;
+const startedAt = performance.now();
 
 const transport: CobrowseTransport = {
   sessionId: 'harness',
@@ -36,6 +37,7 @@ const transport: CobrowseTransport = {
   endSession: async () => {
     ended += 1;
   },
+  clock: () => ({ elapsedSeconds: Math.floor((performance.now() - startedAt) / 1000), remainingSeconds: 3600 - Math.floor((performance.now() - startedAt) / 1000) }),
 };
 
 declare global {

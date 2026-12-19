@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { AuthBackend } from '../../api/authBackend';
 import { I18nProvider } from '../../lib/i18n';
@@ -166,6 +166,57 @@ describe('one-code claim through the embedded console frame', () => {
 
     post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
     await waitFor(() => expect(api.claim).toHaveBeenCalledTimes(2));
+  });
+
+  describe('Web Lock that keeps the rep tab awake', () => {
+    const released: string[] = [];
+    const request = vi.fn((name: string, cb: () => Promise<void>) => cb().then(() => { released.push(name); }));
+    const frameState = (state: string) => ({ type: 'nexus-assist/frame-state', state });
+
+    beforeEach(() => {
+      released.length = 0;
+      request.mockClear();
+      Object.defineProperty(navigator, 'locks', { configurable: true, value: { request } });
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, 'locks');
+    });
+
+    it('is held from the claim until the frame reports the session over', async () => {
+      const { frame } = renderClaim(makeApi());
+      expect(request).not.toHaveBeenCalled();
+
+      post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
+      await screen.findByRole('button', { name: /Cancel claimed session/i });
+      post(CONSOLE_ORIGIN, frame.contentWindow, frameState('active'));
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(released).toEqual([]);
+
+      post(CONSOLE_ORIGIN, frame.contentWindow, frameState('idle'));
+      await waitFor(() => expect(released).toEqual([request.mock.calls[0][0]]));
+    });
+
+    it('is released when the rep cancels the claim or leaves the page', async () => {
+      const first = renderClaim(makeApi());
+      post(CONSOLE_ORIGIN, first.frame.contentWindow, claimRequest);
+      fireEvent.click(await screen.findByRole('button', { name: /Cancel claimed session/i }));
+      await waitFor(() => expect(released).toHaveLength(1));
+      first.unmount();
+
+      const second = renderClaim(makeApi());
+      post(CONSOLE_ORIGIN, second.frame.contentWindow, claimRequest);
+      await screen.findByRole('button', { name: /Cancel claimed session/i });
+      second.unmount();
+      await waitFor(() => expect(released).toHaveLength(2));
+      expect(new Set(released).size).toBe(2);
+    });
+
+    it('is never taken for a refused claim', async () => {
+      const { frame } = renderClaim(makeApi({ claim: vi.fn().mockRejectedValue(new RepApiError(404, 'offer not found')) }));
+      post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
+      await screen.findByRole('alert');
+      expect(request).not.toHaveBeenCalled();
+    });
   });
 });
 

@@ -122,6 +122,15 @@
   @include text-body;
 }
 
+.detailsText {
+  @include text-numeric;
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: var(--text-dim);
+  user-select: text;
+}
+
 .list {
   display: flex;
   flex-direction: column;

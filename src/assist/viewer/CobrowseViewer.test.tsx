@@ -29,7 +29,7 @@ vi.mock('./viewerController', () => ({
 
 import { CobrowseViewer } from './CobrowseViewer';
 
-const transport = { brandName: 'Brand' } as unknown as CobrowseTransport;
+const transport = { brandName: 'Brand', clock: () => null } as unknown as CobrowseTransport;
 
 describe('CobrowseViewer input', () => {
   beforeEach(() => {
