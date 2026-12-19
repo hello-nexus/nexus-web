@@ -1639,10 +1639,11 @@ describe('SupportSession Section 11.2 Interrupted-Flow Resumption Traces (fake t
     expect(session.getSnapshot().state).toBe('RESUMING_AWAITING_ACK');
 
     // Host never sends resume_ack -> 10s stage timer fires -> terminal ENDED.
-    fixture.monoSec += 10;
+    fixture.monoSec += 13;
     await vi.advanceTimersByTimeAsync(10_000);
     expect(session.getSnapshot().state).toBe('ENDED');
     expect(fixture.sockets.length).toBe(socketsBefore);
+    expect(session.describeTrail()).toContain('timer_late ack_wait +3000ms');
   });
 
   it('lost resume_client_ready (local send failure) triggers immediate terminal teardown (ENDED)', async () => {
@@ -1740,6 +1741,10 @@ describe('SupportSession Section 11.2 Interrupted-Flow Resumption Traces (fake t
       await flushMicrotasks(20);
       expect(session.getSnapshot().state).toBe('ACTIVE_CONNECTED');
       expect(session.getSnapshot().epoch).toBe(1);
+      const trail = session.describeTrail();
+      expect(trail).toContain('resume_r1 sent');
+      expect(trail).toMatch(/resume_r2 \d+ms after R1/);
+      expect(trail).toMatch(/resume_ack \d+ms after R3/);
       session.teardown('done');
     }
 
@@ -2053,13 +2058,50 @@ describe('SupportSession page lifecycle and session trail', () => {
     await flushMicrotasks(10);
   }
 
-  it('records the relay legs as one line each with ms since connect', async () => {
-    const fp = fakePage();
-    const { session } = await activeSession(fp);
-    const trail = session.describeTrail();
-    expect(trail).toMatch(/UTC rest_relay connected \d+ms greeted \d+ms peer_up \d+ms/);
-    expect(trail).toMatch(/UTC live_relay connected \d+ms greeted \d+ms peer_up \d+ms/);
+  function manualSession(fixture: Awaited<ReturnType<typeof createTestFixture>>, fp: ReturnType<typeof fakePage>) {
+    return new SupportSession(fixture.handoff, {
+      webSocketFactory: (url, protos) => {
+        const ws = new FakeWebSocket(url, protos);
+        fixture.sockets.push(ws);
+        return ws;
+      },
+      nowMonoSec: () => fixture.monoSec,
+      pageLifecycle: fp.page,
+    });
+  }
+
+  async function connectToGreeted(fixture: Awaited<ReturnType<typeof createTestFixture>>, session: SupportSession) {
+    session.startHandshake('907315');
+    const socket = fixture.sockets[fixture.sockets.length - 1];
+    fixture.monoSec += 0.12;
+    socket.open(SUPPORT_RELAY_SUBPROTOCOL);
+    fixture.monoSec += 0.1;
+    socket.receiveText({ e: 'challenge', nonce: bytesToBase64Url(new Uint8Array(16).fill(0xaa)) });
+    await waitForCondition(() => socket.sentTexts.length >= 1, 'client hello');
+    await flushMicrotasks(5);
+    return socket;
+  }
+
+  it('records the relay leg as one line with exact ms since connect', async () => {
+    const fixture = await createTestFixture();
+    const session = manualSession(fixture, fakePage());
+    const socket = await connectToGreeted(fixture, session);
+    fixture.monoSec += 0.07;
+    socket.receiveText({ e: 'peer-up' });
+    await flushMicrotasks(5);
+    expect(session.describeTrail()).toContain('rest_relay connected 120ms greeted 220ms peer_up 290ms');
     session.teardown('done');
+  });
+
+  it('records a leg the session closes before peer_up', async () => {
+    const fixture = await createTestFixture();
+    const session = manualSession(fixture, fakePage());
+    await connectToGreeted(fixture, session);
+    fixture.monoSec += 5;
+    session.teardown('done');
+    const trail = session.describeTrail();
+    expect(trail).toContain('rest_relay connected 120ms greeted 220ms');
+    expect(trail).not.toContain('peer_up');
   });
 
   it('records a probe line only when hidden or late, with the gap since the previous probe', async () => {
@@ -2080,6 +2122,31 @@ describe('SupportSession page lifecycle and session trail', () => {
     fixture.monoSec += 25;
     await sendProbe(hostRestAead, restSocket, 'p3');
     expect(session.describeTrail()).toContain('probe gap 25.0s');
+    session.teardown('done');
+  });
+
+  it('keeps only the first 3 hidden probes per hide, plus slow or late ones', async () => {
+    const fp = fakePage();
+    const { fixture, session, hostRestAead, restSocket } = await activeSession(fp);
+    await flushMicrotasks(30);
+
+    fp.setHidden(true);
+    for (let i = 0; i < 6; i += 1) {
+      fixture.monoSec += 15;
+      await sendProbe(hostRestAead, restSocket, `h${i}`);
+    }
+    const count = () => (session.describeTrail().match(/UTC probe /g) ?? []).length;
+    expect(count()).toBe(3);
+
+    fixture.monoSec += 25;
+    await sendProbe(hostRestAead, restSocket, 'late');
+    expect(count()).toBe(4);
+
+    fp.setHidden(false);
+    fp.setHidden(true);
+    fixture.monoSec += 15;
+    await sendProbe(hostRestAead, restSocket, 'again');
+    expect(count()).toBe(5);
     session.teardown('done');
   });
 

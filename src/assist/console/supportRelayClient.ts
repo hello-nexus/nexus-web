@@ -49,6 +49,8 @@ export interface SupportRelayClientOptions {
   /** Milliseconds since connect() for the first open, greeted and peer_up of this socket. */
   readonly onMilestone?: (stage: 'connected' | 'greeted' | 'peer_up', sinceConnectMs: number) => void;
   readonly nowMs?: () => number;
+  /** The session closed this socket itself, so onClose will not fire. */
+  readonly onAbandon?: () => void;
   readonly onPeerUp?: () => void;
   readonly onPeerDown?: () => void;
   readonly onBinaryFrame?: (frame: Uint8Array<ArrayBuffer>) => void;
@@ -197,7 +199,11 @@ export class SupportRelayClient {
   }
 
   private mark(stage: 'connected' | 'greeted' | 'peer_up'): void {
-    this.opts.onMilestone?.(stage, this.nowMs() - this.connectStartMs);
+    try {
+      this.opts.onMilestone?.(stage, this.nowMs() - this.connectStartMs);
+    } catch {
+      // Diagnostics must never affect the relay protocol.
+    }
   }
 
   sendBinary(frame: Uint8Array): void {
@@ -224,6 +230,11 @@ export class SupportRelayClient {
 
   close(code = WS_CLOSE_NORMAL, reason = ''): void {
     if (this.state === 'closed') return;
+    try {
+      this.opts.onAbandon?.();
+    } catch {
+      // Diagnostics must never affect the relay protocol.
+    }
     this.generation += 1;
     this.state = 'closed';
     const ws = this.ws;

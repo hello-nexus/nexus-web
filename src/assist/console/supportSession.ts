@@ -94,6 +94,7 @@ export const MAX_PRE_DISCARD_R1_RETRIES = 3;
 const TIMER_LATE_THRESHOLD_MS = 1000;
 const PROBE_GAP_RECORD_SEC = 20;
 const PROBE_SLOW_RECORD_MS = 1000;
+const HIDDEN_BASELINE_PROBES = 3;
 export const MAX_PRE_PEER_UP_RECONNECT_ATTEMPTS = 5;
 export const RECONNECT_BACKOFF_BASE_MS = 250;
 export const RECONNECT_BACKOFF_MAX_MS = 4000;
@@ -307,6 +308,7 @@ export class SupportSession {
   private readonly pageLifecycle: SessionPageLifecycle | null;
   private lastLivenessMonoSec: number | null = null;
   private lastProbeArrivedMonoSec: number | null = null;
+  private hiddenProbesRecorded = 0;
   private frameArrivedMonoSec = 0;
   private lastOpenMs = 0;
   private r1SentMonoSec = 0;
@@ -618,6 +620,7 @@ export class SupportSession {
       flush,
       options: {
         nowMs: () => this.nowMonoSec() * 1000,
+        onAbandon: flush,
         onMilestone: (stage: string, ms: number) => {
           marks.push(`${stage} ${Math.round(ms)}ms`);
           if (stage === 'peer_up') flush();
@@ -627,22 +630,32 @@ export class SupportSession {
   }
 
   private recordProbe(arrivedMonoSec: number, openMs: number): void {
-    const gapSec = this.lastProbeArrivedMonoSec === null ? null : arrivedMonoSec - this.lastProbeArrivedMonoSec;
-    this.lastProbeArrivedMonoSec = arrivedMonoSec;
-    const answeredMs = this.sinceMs(arrivedMonoSec);
-    const lateGap = gapSec !== null && gapSec > PROBE_GAP_RECORD_SEC;
-    if (!this.pageHidden() && !lateGap && openMs + answeredMs <= PROBE_SLOW_RECORD_MS) return;
-    this.trail.record(
-      'probe',
-      `gap ${gapSec === null ? 'first' : `${gapSec.toFixed(1)}s`} open ${Math.round(openMs)}ms answered ${answeredMs}ms`,
-    );
+    try {
+      const gapSec = this.lastProbeArrivedMonoSec === null ? null : arrivedMonoSec - this.lastProbeArrivedMonoSec;
+      this.lastProbeArrivedMonoSec = arrivedMonoSec;
+      const answeredMs = this.sinceMs(arrivedMonoSec);
+      const anomalous = (gapSec !== null && gapSec > PROBE_GAP_RECORD_SEC) || openMs + answeredMs > PROBE_SLOW_RECORD_MS;
+      // Hidden probes arrive every 15 s, so only the first few after each hide are kept as the baseline.
+      const baseline = this.pageHidden() && this.hiddenProbesRecorded < HIDDEN_BASELINE_PROBES;
+      if (!anomalous && !baseline) return;
+      if (baseline) this.hiddenProbesRecorded += 1;
+      this.trail.record(
+        'probe',
+        `gap ${gapSec === null ? 'first' : `${gapSec.toFixed(1)}s`} open ${Math.round(openMs)}ms answered ${answeredMs}ms`,
+      );
+    } catch {
+      // Diagnostics must never affect the session.
+    }
   }
 
   private attachPageLifecycle(): void {
     const page = this.pageLifecycle;
     if (!page || this.detachPageLifecycle || this.state === 'ENDED') return;
     const doc = page.document;
-    const onVisibility = () => this.trail.record(doc.visibilityState === 'hidden' ? 'page_hidden' : 'page_visible');
+    const onVisibility = () => {
+      if (doc.visibilityState === 'hidden') this.hiddenProbesRecorded = 0;
+      this.trail.record(doc.visibilityState === 'hidden' ? 'page_hidden' : 'page_visible');
+    };
     const onFreeze = () => this.trail.record('page_frozen');
     const onResume = () => this.handlePageResumed();
     doc.addEventListener('visibilitychange', onVisibility);
@@ -1643,17 +1656,19 @@ export class SupportSession {
         const openMs = this.lastOpenMs;
         this.lastLivenessMonoSec = this.nowMonoSec();
         this.resetLivenessWatchdog();
+        let answered = false;
         try {
           await this.sendSealedRestFrame(
             serializeLivenessResponse(epoch, challengeId, nonce),
             false,
           );
-          this.recordProbe(arrivedMonoSec, openMs);
+          answered = true;
         } catch {
           if (this.state === 'ACTIVE_CONNECTED') {
             this.freezeForResumption('liveness_response_send_failed');
           }
         }
+        if (answered) this.recordProbe(arrivedMonoSec, openMs);
         return;
       }
 
