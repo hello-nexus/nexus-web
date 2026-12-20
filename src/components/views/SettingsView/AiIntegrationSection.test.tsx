@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiIntegrationSection } from './AiIntegrationSection';
 import {
-  fetchAiStatus, postAiConfig, rotateAiToken, type AiStatusResponse,
+  fetchAiStatus, postAiConfig, rotateAiToken, fetchAiCertificate, type AiStatusResponse,
   fetchAssistantStatus, installRuntime, removeRuntime, setUseSystemOllama, pullModel, removeModel, selectModel,
   type AiAssistantStatus, type AiAssistantProgressFrame, type AssistantCatalogModel,
 } from '../../../api/aiIntegration';
@@ -21,6 +21,7 @@ vi.mock('../../../api/aiIntegration', () => ({
   fetchAiStatus: vi.fn(),
   postAiConfig: vi.fn(),
   rotateAiToken: vi.fn(),
+  fetchAiCertificate: vi.fn(),
   fetchAssistantStatus: vi.fn(),
   installRuntime: vi.fn(),
   removeRuntime: vi.fn(),
@@ -49,6 +50,8 @@ function makeStatus(overrides: Partial<AiStatusResponse> = {}): AiStatusResponse
     running: false,
     port: 9420,
     endpoint: 'http://127.0.0.1:9420/mcp',
+    remoteEndpoints: [],
+    certificateSha256: '',
     token: '',
     lastError: null,
     capabilities: { telemetry: true, cooling: true, lighting: true, profiles: true, devices: true, history: true },
@@ -272,6 +275,52 @@ describe('AiIntegrationSection', () => {
     await screen.findByRole('switch', { name: 'settings.ai.master.label' });
     expect(screen.queryByRole('switch', { name: 'settings.ai.remote.label' })).toBeNull();
     expect(screen.queryByText('settings.ai.remote.warning')).toBeNull();
+  });
+
+  it('with remote on, lists the loopback and HTTPS addresses, the switch-once note and the trust steps', async () => {
+    vi.mocked(fetchAiStatus).mockResolvedValue(makeStatus({
+      enabled: true,
+      allowRemote: true,
+      remoteEndpoints: ['https://Y70:9420/mcp', 'https://192.168.1.20:9420/mcp'],
+      certificateSha256: 'AB:CD',
+    }));
+    render(<AiIntegrationSection serviceOnline />);
+
+    expect(await screen.findByText('settings.ai.remote.switchOnce')).toBeTruthy();
+    expect(screen.getByText('settings.ai.endpoint.localLabel')).toBeTruthy();
+    expect(screen.getByText('http://127.0.0.1:9420/mcp')).toBeTruthy();
+    expect(screen.getByText('https://Y70:9420/mcp')).toBeTruthy();
+    expect(screen.getByText('https://192.168.1.20:9420/mcp')).toBeTruthy();
+    expect(screen.getByText('AB:CD')).toBeTruthy();
+    expect(screen.getByText('settings.ai.remote.steps.windows')).toBeTruthy();
+    expect(screen.getByText('settings.ai.remote.steps.node')).toBeTruthy();
+  });
+
+  it('saves the certificate as a file and reports a failed save', async () => {
+    vi.mocked(fetchAiStatus).mockResolvedValue(makeStatus({ enabled: true, allowRemote: true, certificateSha256: 'AB:CD' }));
+    const createObjectURL = vi.fn(() => 'blob:cert');
+    const revokeObjectURL = vi.fn();
+    Object.assign(URL, { createObjectURL, revokeObjectURL });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    render(<AiIntegrationSection serviceOnline />);
+
+    vi.mocked(fetchAiCertificate).mockResolvedValueOnce(new Blob(['-----BEGIN CERTIFICATE-----']));
+    fireEvent.click(await screen.findByRole('button', { name: 'settings.ai.remote.cert.save' }));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    const anchor = click.mock.instances[0] as unknown as HTMLAnchorElement;
+    expect(anchor.download).toBe('nexus-local.crt');
+    expect(screen.queryByText('settings.ai.remote.cert.saveFailed')).toBeNull();
+
+    vi.mocked(fetchAiCertificate).mockResolvedValueOnce(null);
+    fireEvent.click(screen.getByRole('button', { name: 'settings.ai.remote.cert.save' }));
+    expect(await screen.findByText('settings.ai.remote.cert.saveFailed')).toBeTruthy();
+    click.mockRestore();
+  });
+
+  it('flags a missing remote address instead of listing none', async () => {
+    vi.mocked(fetchAiStatus).mockResolvedValue(makeStatus({ enabled: true, allowRemote: true }));
+    render(<AiIntegrationSection serviceOnline />);
+    expect(await screen.findByText('settings.ai.endpoint.remoteNone')).toBeTruthy();
   });
 
   it('locks every mutating control while one request is in flight, so a slow capability response can never be clobbered by an overlapping master toggle', async () => {

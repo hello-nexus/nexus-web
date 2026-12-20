@@ -313,8 +313,8 @@
     width: auto;
     aspect-ratio: 1;
   }
+  // Unclipped so the lyrics toggle can sit across the corner; the art rounds itself.
   border-radius: var(--radius);
-  overflow: hidden;
   background: var(--panel-element-bg);
 }
 
@@ -323,11 +323,13 @@
   height: 100%;
   object-fit: cover;
   display: block;
+  border-radius: inherit;
 }
 
 .artFallback {
   width: 100%;
   height: 100%;
+  border-radius: inherit;
   display: flex;
   align-items: center;
   justify-content: center;
