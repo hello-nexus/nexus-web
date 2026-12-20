@@ -76,6 +76,19 @@ describe('LianLiAvailableBanner', () => {
     expect(fetchStatus).not.toHaveBeenCalled();
   });
 
+  it('appears once a Lian Li device is plugged in after the upgrade', async () => {
+    devices = [device('cnvs')];
+    const { rerender } = render(<Harness />);
+    await waitFor(() => expect(fetchStatus).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(screen.queryByText('dashboard.banner.lianLi.title')).toBeNull();
+
+    devices = [device('cnvs'), device('lianli-wireless')];
+    rerender(<Harness />);
+
+    expect(await screen.findByText('dashboard.banner.lianLi.title')).toBeInTheDocument();
+  });
+
   it.each([
     ['the service did not flag the install', () => { flagged = false; }],
     ['a service that predates the flag', () => { flagged = undefined; }],

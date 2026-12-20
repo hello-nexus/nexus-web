@@ -4,6 +4,8 @@
 // DeckActionExecutor.ParseHotkey consumes on the service side.
 export interface HotkeyPreset {
   labelKey: string;
+  /** Interpolation values for labelKey, for one parameterized label per key family ("F{n}", "Numpad {key}"). */
+  labelVars?: Record<string, string>;
   keys: string;
 }
 
@@ -11,6 +13,10 @@ export interface HotkeyPresetCategory {
   key: string;
   labelKey: string;
   presets: HotkeyPreset[];
+}
+
+function numpadPreset(key: string, keys: string): HotkeyPreset {
+  return { labelKey: 'panel.settings.deck.hotkeyPreset.numpadKey', labelVars: { key }, keys };
 }
 
 export const HOTKEY_PRESET_CATEGORIES: HotkeyPresetCategory[] = [
@@ -65,6 +71,49 @@ export const HOTKEY_PRESET_CATEGORIES: HotkeyPresetCategory[] = [
       { labelKey: 'panel.settings.deck.hotkeyPreset.activeWindowClipboard', keys: 'alt+printscreen' },
       { labelKey: 'panel.settings.deck.hotkeyPreset.snipSketch', keys: 'meta+shift+s' },
       { labelKey: 'panel.settings.deck.hotkeyPreset.openGameBar', keys: 'meta+g' },
+    ],
+  },
+  {
+    key: 'functionKeys',
+    labelKey: 'panel.settings.deck.hotkeyPreset.category.functionKeys',
+    presets: Array.from({ length: 24 }, (_, i) => ({
+      labelKey: 'panel.settings.deck.hotkeyPreset.functionKey',
+      labelVars: { n: String(i + 1) },
+      keys: `f${i + 1}`,
+    })),
+  },
+  {
+    key: 'numpad',
+    labelKey: 'panel.settings.deck.hotkeyPreset.category.numpad',
+    presets: [
+      ...Array.from({ length: 10 }, (_, i) => numpadPreset(String(i), `numpad${i}`)),
+      numpadPreset('+', 'numpadadd'),
+      numpadPreset('-', 'numpadsubtract'),
+      numpadPreset('*', 'numpadmultiply'),
+      numpadPreset('/', 'numpaddivide'),
+      numpadPreset('.', 'numpaddecimal'),
+      numpadPreset('=', 'numpadequal'),
+      { labelKey: 'panel.settings.deck.hotkeyPreset.numpadEnter', keys: 'numpadenter' },
+      { labelKey: 'panel.settings.deck.hotkeyPreset.numLock', keys: 'numlock' },
+    ],
+  },
+  {
+    key: 'otherKeys',
+    labelKey: 'panel.settings.deck.hotkeyPreset.category.otherKeys',
+    presets: [
+      { labelKey: 'hotkeys.key.escape', keys: 'escape' },
+      { labelKey: 'hotkeys.key.tab', keys: 'tab' },
+      { labelKey: 'hotkeys.key.enter', keys: 'enter' },
+      { labelKey: 'hotkeys.key.insert', keys: 'insert' },
+      { labelKey: 'hotkeys.key.delete', keys: 'delete' },
+      { labelKey: 'hotkeys.key.home', keys: 'home' },
+      { labelKey: 'hotkeys.key.end', keys: 'end' },
+      { labelKey: 'hotkeys.key.pageup', keys: 'pageup' },
+      { labelKey: 'hotkeys.key.pagedown', keys: 'pagedown' },
+      { labelKey: 'panel.settings.deck.hotkeyPreset.arrowUp', keys: 'up' },
+      { labelKey: 'panel.settings.deck.hotkeyPreset.arrowDown', keys: 'down' },
+      { labelKey: 'panel.settings.deck.hotkeyPreset.arrowLeft', keys: 'left' },
+      { labelKey: 'panel.settings.deck.hotkeyPreset.arrowRight', keys: 'right' },
     ],
   },
 ];

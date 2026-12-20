@@ -1,10 +1,12 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { HOTKEY_PRESET_CATEGORIES, hotkeyPresetId, findHotkeyPreset } from './hotkeyPresets';
+import { parseHotkey } from './deckExecutor';
+import en from '../../../locales/en.json';
 
 describe('HOTKEY_PRESET_CATEGORIES shape', () => {
-  it('has four categories, each with a key, a labelKey, and at least one preset', () => {
-    expect(HOTKEY_PRESET_CATEGORIES).toHaveLength(4);
+  it('has seven categories, each with a key, a labelKey, and at least one preset', () => {
+    expect(HOTKEY_PRESET_CATEGORIES).toHaveLength(7);
     for (const category of HOTKEY_PRESET_CATEGORIES) {
       expect(typeof category.key).toBe('string');
       expect(category.key.length).toBeGreaterThan(0);
@@ -21,7 +23,8 @@ describe('HOTKEY_PRESET_CATEGORIES shape', () => {
   it('every preset has a labelKey under the hotkeyPreset namespace and a non-empty plus-joined keys string', () => {
     for (const category of HOTKEY_PRESET_CATEGORIES) {
       for (const preset of category.presets) {
-        expect(preset.labelKey).toMatch(/^panel\.settings\.deck\.hotkeyPreset\./);
+        expect(preset.labelKey).toMatch(/^(panel\.settings\.deck\.hotkeyPreset\.|hotkeys\.key\.)/);
+        expect((en as Record<string, string>)[preset.labelKey]).toBeTruthy();
         expect(preset.keys.length).toBeGreaterThan(0);
         expect(preset.keys).toBe(preset.keys.toLowerCase());
       }
@@ -45,6 +48,30 @@ describe('HOTKEY_PRESET_CATEGORIES shape', () => {
     expect(screenshots?.presets.map(p => p.keys)).toEqual([
       'meta+printscreen', 'printscreen', 'alt+printscreen', 'meta+shift+s', 'meta+g',
     ]);
+  });
+});
+
+describe('key presets', () => {
+  it('offers F1 to F24 with their number as the label value', () => {
+    const fkeys = HOTKEY_PRESET_CATEGORIES.find(c => c.key === 'functionKeys');
+    expect(fkeys?.presets.map(p => p.keys)).toEqual(Array.from({ length: 24 }, (_, i) => `f${i + 1}`));
+    expect(fkeys?.presets[12].labelVars).toEqual({ n: '13' });
+  });
+
+  it('offers every keypad key', () => {
+    const numpad = HOTKEY_PRESET_CATEGORIES.find(c => c.key === 'numpad');
+    expect(numpad?.presets.map(p => p.keys)).toEqual([
+      'numpad0', 'numpad1', 'numpad2', 'numpad3', 'numpad4', 'numpad5', 'numpad6', 'numpad7', 'numpad8', 'numpad9',
+      'numpadadd', 'numpadsubtract', 'numpadmultiply', 'numpaddivide', 'numpaddecimal', 'numpadequal', 'numpadenter', 'numlock',
+    ]);
+  });
+
+  it('every preset resolves on the widget dispatch path', () => {
+    for (const category of HOTKEY_PRESET_CATEGORIES) {
+      for (const preset of category.presets) {
+        expect(parseHotkey(preset.keys), preset.keys).not.toBeNull();
+      }
+    }
   });
 });
 
