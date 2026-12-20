@@ -1884,8 +1884,12 @@ describe('SupportSession Lease Renewal, Extension, Console End & Teardown', () =
     const extFrame = await hostRestAead.seal(
       utf8(JSON.stringify({ t: 'extension_approved', new_max_session_exp: extendedMaxExp })),
     );
+    const sentBeforeExtension = restSocket.sentBinaries.length;
     restSocket.receiveBinary(extFrame);
-    await waitForCondition(() => session.getSnapshot().leaseSeq === 3, 'extended seq=3 renewal');
+    await waitForCondition(
+      () => session.getSnapshot().leaseSeq === 3 && restSocket.sentBinaries.length > sentBeforeExtension,
+      'extended seq=3 renewal and lease_update',
+    );
 
     expect(fixture.fetchRenewChallengeSpy).toHaveBeenCalledTimes(1);
     expect(session.getSnapshot().leaseSeq).toBe(3);
@@ -1912,7 +1916,7 @@ describe('SupportSession Lease Renewal, Extension, Console End & Teardown', () =
       };
     });
 
-    // A liveness probe every 20s keeps the 30s watchdog from freezing the session across each 60s lease interval.
+    // A probe at every step keeps the liveness watchdog from freezing the session across each lease interval.
     for (const expectedSeq of [4, 5]) {
       for (let step = 0; step < 3; step += 1) {
         const sentBefore = restSocket.sentBinaries.length;

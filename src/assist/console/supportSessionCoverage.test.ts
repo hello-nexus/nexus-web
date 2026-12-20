@@ -170,11 +170,14 @@ async function flushMicrotasks(rounds = 8): Promise<void> {
 // deadline kept under the test timeout. performance.now is never faked here.
 const WAIT_DEADLINE_MS = 4000;
 
+// Captured before any test installs fake timers.
+const realSetTimeout = globalThis.setTimeout.bind(globalThis);
+
 async function waitForCondition(pred: () => boolean, label = 'condition'): Promise<void> {
   const deadline = performance.now() + WAIT_DEADLINE_MS;
   while (performance.now() < deadline) {
     if (pred()) return;
-    await yieldTick();
+    await new Promise<void>((resolve) => realSetTimeout(resolve, 2));
   }
   if (!pred()) throw new Error(`Timed out waiting for ${label}`);
 }
