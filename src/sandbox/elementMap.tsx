@@ -3,7 +3,7 @@
 // is not a key here renders nothing, so a forged worker bundle cannot draw raw DOM.
 // A unit test asserts these keys exactly equal the shared contract's element set.
 
-import type { FC } from 'react';
+import { lazy, Suspense, type FC } from 'react';
 import type { UiElementName } from './contract/elements';
 import type { HostProps } from './ui/components';
 import {
@@ -19,7 +19,21 @@ import {
 } from './ui/richComponents';
 import { CurveHost } from './ui/CurveHost';
 import { CanvasComposite } from './ui/CanvasComposite';
-import { SupportAssistHost } from './ui/SupportAssistHost';
+import { SupportAssistChunkBoundary } from './ui/SupportAssistChunkBoundary';
+
+const LazySupportAssistHost = lazy(() =>
+  import('./ui/SupportAssistHost').then((m) => ({ default: m.SupportAssistHost })),
+);
+
+function SupportAssistHostSlot(props: HostProps) {
+  return (
+    <SupportAssistChunkBoundary>
+      <Suspense fallback={null}>
+        <LazySupportAssistHost {...props} />
+      </Suspense>
+    </SupportAssistChunkBoundary>
+  );
+}
 
 export const ELEMENT_COMPONENTS: Record<UiElementName, FC<HostProps>> = {
   'ui-stack': Stack,
@@ -67,5 +81,5 @@ export const ELEMENT_COMPONENTS: Record<UiElementName, FC<HostProps>> = {
   'ui-collapsible': CollapsibleHost,
   'ui-tooltip': TooltipHost,
   'ui-copybutton': CopyButton,
-  'ui-support-assist': SupportAssistHost,
+  'ui-support-assist': SupportAssistHostSlot,
 };

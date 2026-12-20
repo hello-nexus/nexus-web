@@ -8,6 +8,28 @@ const TOKEN_KEY = 'nexus_token';
 const PHONE_TOKEN_KEY = 'nexus_phone_token';
 
 let cached: string | null = null;
+
+interface PairRefusal { code?: string; supportedBrowsers?: string[] }
+
+// Supported browser names from the service's last /pair refusal of this
+// browser; null while pairing has not been refused for that reason.
+let unsupportedBrowser: string[] | null = null;
+const unsupportedBrowserListeners = new Set<() => void>();
+
+function setUnsupportedBrowser(next: string[] | null): void {
+  if (next === unsupportedBrowser) return;
+  unsupportedBrowser = next;
+  unsupportedBrowserListeners.forEach(l => l());
+}
+
+export function getUnsupportedBrowser(): string[] | null {
+  return unsupportedBrowser;
+}
+
+export function subscribeUnsupportedBrowser(listener: () => void): () => void {
+  unsupportedBrowserListeners.add(listener);
+  return () => unsupportedBrowserListeners.delete(listener);
+}
 let pairingPromise: Promise<string> | null = null;
 
 export async function getToken(): Promise<string> {
@@ -42,6 +64,7 @@ export async function handleUnauthorized(): Promise<string> {
 }
 
 export function storePhoneToken(token: string): void {
+  setUnsupportedBrowser(null);
   cached = token;
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(PHONE_TOKEN_KEY, token);
@@ -92,7 +115,14 @@ async function doPair(): Promise<string> {
       const data = await response.json();
       cached = data.token;
       localStorage.setItem(TOKEN_KEY, cached!);
+      setUnsupportedBrowser(null);
       return cached!;
+    }
+    if (response.status === 403) {
+      const body = await response.json().catch(() => null) as PairRefusal | null;
+      if (body?.code === 'unsupported_browser') {
+        setUnsupportedBrowser(Array.isArray(body.supportedBrowsers) ? body.supportedBrowsers : []);
+      }
     }
   } catch {
     // Service not reachable yet.

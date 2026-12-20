@@ -64,7 +64,7 @@ import {
   SupportRelayClient,
   type RelaySocketLike,
 } from './supportRelayClient';
-import { SupportSession } from './supportSession';
+import { CONSOLE_LIVENESS_TIMEOUT_SEC, SupportSession, type SessionPageLifecycle } from './supportSession';
 
 // --- Test Helpers ---
 
@@ -179,14 +179,26 @@ async function flushMicrotasks(rounds = 15): Promise<void> {
   }
 }
 
+// WebCrypto settles on the libuv thread pool, so wait on a real deadline kept under the test timeout.
+const WAIT_DEADLINE_MS = 4000;
+
 async function waitForCondition(cond: () => boolean, label = 'condition'): Promise<void> {
-  for (let i = 0; i < 400; i += 1) {
+  const deadline = performance.now() + WAIT_DEADLINE_MS;
+  while (performance.now() < deadline) {
     if (cond()) return;
     await new Promise<void>((resolve) => realSetTimeout(resolve, 2));
   }
   if (!cond()) {
     throw new Error(`Timed out waiting for ${label}`);
   }
+}
+
+/** Delivers a host frame the session answers, and waits until that answer has been sent. */
+async function deliverAndAwaitReply(socket: FakeWebSocket, frame: Uint8Array, label: string): Promise<void> {
+  const before = socket.sentBinaries.length;
+  socket.receiveBinary(frame);
+  await waitForCondition(() => socket.sentBinaries.length > before, label);
+  await flushMicrotasks(5);
 }
 
 function encodeServerCPaceFrame(
@@ -816,9 +828,8 @@ describe('SupportRelayClient (Spec Section 5.3 & relay-host-wire.md)', () => {
 
     const relayNonce = new Uint8Array(16).fill(0x42);
     ws.receiveText({ e: 'challenge', nonce: bytesToBase64Url(relayNonce) });
-    await flushMicrotasks();
+    await waitForCondition(() => client.isGreeted, 'greeted');
 
-    expect(client.isGreeted).toBe(true);
     const hello = JSON.parse(ws.sentTexts[0]) as Record<string, string>;
     expect(hello.role).toBe('client');
     expect(hello.rid).toBe(fixture.handoff.ridRest);
@@ -866,7 +877,7 @@ describe('SupportRelayClient (Spec Section 5.3 & relay-host-wire.md)', () => {
     client.connect();
     ws.open(SUPPORT_RELAY_SUBPROTOCOL);
     ws.receiveText({ e: 'challenge', nonce: bytesToBase64Url(new Uint8Array(16).fill(1)) });
-    await flushMicrotasks();
+    await waitForCondition(() => client.isGreeted, 'greeted');
 
     ws.receiveBinary(new Uint8Array(MAX_FRAME_BYTES + 1));
     await flushMicrotasks();
@@ -1206,8 +1217,7 @@ describe('SupportSession Handshake, Interop Vectors, Liveness & Arrival Orders',
           }),
         ),
       );
-      restSocket.receiveBinary(chalFrame);
-      await flushMicrotasks(15);
+      await deliverAndAwaitReply(restSocket, chalFrame, 'liveness response ch-1');
       const respPlain = await hostRestAead.open(restSocket.sentBinaries[restSocket.sentBinaries.length - 1]);
       expect(JSON.parse(new TextDecoder().decode(respPlain))).toEqual({
         t: 'liveness_response',
@@ -1218,6 +1228,27 @@ describe('SupportSession Handshake, Interop Vectors, Liveness & Arrival Orders',
 
       session.teardown('done');
     }
+  });
+
+  it('reports the session clock from the moment the customer allows it, against the signed session limit', async () => {
+    const fixture = await createTestFixture();
+    const session = new SupportSession(fixture.handoff, {
+      webSocketFactory: (url, protos) => {
+        const ws = new FakeWebSocket(url, protos);
+        fixture.sockets.push(ws);
+        return ws;
+      },
+      nowMonoSec: () => fixture.monoSec,
+    });
+    expect(session.getTransport().clock()).toBeNull();
+    await driveFullInitialHandshake(fixture, session, '907315');
+    const start = session.getTransport().clock()!;
+    expect(start.elapsedSeconds).toBe(0);
+    fixture.monoSec += 75;
+    const later = session.getTransport().clock()!;
+    expect(later.elapsedSeconds).toBe(75);
+    expect(later.remainingSeconds).toBe(start.remainingSeconds - 75);
+    session.teardown('done');
   });
 
   it('rejects bad server_init_sig before CPace/KC_B and closes silently (no HandshakeAbort) on bad ServerFinish', async () => {
@@ -1618,10 +1649,11 @@ describe('SupportSession Section 11.2 Interrupted-Flow Resumption Traces (fake t
     expect(session.getSnapshot().state).toBe('RESUMING_AWAITING_ACK');
 
     // Host never sends resume_ack -> 10s stage timer fires -> terminal ENDED.
-    fixture.monoSec += 10;
+    fixture.monoSec += 13;
     await vi.advanceTimersByTimeAsync(10_000);
     expect(session.getSnapshot().state).toBe('ENDED');
     expect(fixture.sockets.length).toBe(socketsBefore);
+    expect(session.describeTrail()).toContain('timer_late ack_wait +3000ms');
   });
 
   it('lost resume_client_ready (local send failure) triggers immediate terminal teardown (ENDED)', async () => {
@@ -1664,8 +1696,7 @@ describe('SupportSession Section 11.2 Interrupted-Flow Resumption Traces (fake t
       ),
     );
     reconnectSocket.receiveBinary(ackFrame);
-    await flushMicrotasks(20);
-    expect(session.getSnapshot().state).toBe('ENDED');
+    await waitForCondition(() => session.getSnapshot().state === 'ENDED', 'ENDED after failed resume_client_ready');
   });
 
   it('readiness at second 59 succeeds while readiness at second 61 terminates ENDED via real 60s timer', async () => {
@@ -1716,9 +1747,12 @@ describe('SupportSession Section 11.2 Interrupted-Flow Resumption Traces (fake t
         ),
       );
       reconnectSocket.receiveBinary(ackFrame);
-      await flushMicrotasks(20);
-      expect(session.getSnapshot().state).toBe('ACTIVE_CONNECTED');
+      await waitForCondition(() => session.getSnapshot().state === 'ACTIVE_CONNECTED', 'ACTIVE_CONNECTED after resume_ack');
       expect(session.getSnapshot().epoch).toBe(1);
+      const trail = session.describeTrail();
+      expect(trail).toContain('resume_r1 sent');
+      expect(trail).toMatch(/resume_r2 \d+ms after R1/);
+      expect(trail).toMatch(/resume_ack \d+ms after R3/);
       session.teardown('done');
     }
 
@@ -1850,8 +1884,12 @@ describe('SupportSession Lease Renewal, Extension, Console End & Teardown', () =
     const extFrame = await hostRestAead.seal(
       utf8(JSON.stringify({ t: 'extension_approved', new_max_session_exp: extendedMaxExp })),
     );
+    const sentBeforeExtension = restSocket.sentBinaries.length;
     restSocket.receiveBinary(extFrame);
-    await waitForCondition(() => session.getSnapshot().leaseSeq === 3, 'extended seq=3 renewal');
+    await waitForCondition(
+      () => session.getSnapshot().leaseSeq === 3 && restSocket.sentBinaries.length > sentBeforeExtension,
+      'extended seq=3 renewal and lease_update',
+    );
 
     expect(fixture.fetchRenewChallengeSpy).toHaveBeenCalledTimes(1);
     expect(session.getSnapshot().leaseSeq).toBe(3);
@@ -1878,31 +1916,31 @@ describe('SupportSession Lease Renewal, Extension, Console End & Teardown', () =
       };
     });
 
-    // Send a liveness challenge before advancing 60s? No, advance 20s + liveness + 20s + liveness + 20s
-    // so the 30s liveness watchdog doesn't freeze the session during the 60s lease interval!
+    // A probe at every step keeps the liveness watchdog from freezing the session across each lease interval.
     for (const expectedSeq of [4, 5]) {
       for (let step = 0; step < 3; step += 1) {
+        const sentBefore = restSocket.sentBinaries.length;
         fixture.monoSec += 20;
         await vi.advanceTimersByTimeAsync(20_000);
-        if (step < 2) {
-          const livenessFrame = await hostRestAead.seal(
-            utf8(
-              JSON.stringify({
-                t: 'liveness_challenge',
-                epoch: 0,
-                challenge_id: `lc-${expectedSeq}-${step}`,
-                nonce: bytesToBase64Url(new Uint8Array(16).fill(expectedSeq + step)),
-              }),
-            ),
+        if (step === 2) {
+          // The renewal installs the lease, then sends the sealed lease_update to the PC.
+          await waitForCondition(
+            () => session.getSnapshot().leaseSeq === expectedSeq && restSocket.sentBinaries.length > sentBefore,
+            `periodic seq=${expectedSeq} renewal`,
           );
-          restSocket.receiveBinary(livenessFrame);
-          await flushMicrotasks(10);
         }
+        const livenessFrame = await hostRestAead.seal(
+          utf8(
+            JSON.stringify({
+              t: 'liveness_challenge',
+              epoch: 0,
+              challenge_id: `lc-${expectedSeq}-${step}`,
+              nonce: bytesToBase64Url(new Uint8Array(16).fill(expectedSeq + step)),
+            }),
+          ),
+        );
+        await deliverAndAwaitReply(restSocket, livenessFrame, `liveness response lc-${expectedSeq}-${step}`);
       }
-      await waitForCondition(
-        () => session.getSnapshot().leaseSeq === expectedSeq,
-        `periodic seq=${expectedSeq} renewal`,
-      );
       expect(session.getSnapshot().leaseSeq).toBe(expectedSeq);
     }
 
@@ -1930,5 +1968,234 @@ describe('SupportSession Lease Renewal, Extension, Console End & Teardown', () =
     await waitForCondition(() => session.getSnapshot().state === 'ENDED', '403 teardown');
     expect(session.getSnapshot().state).toBe('ENDED');
     expect(session.getSnapshot().endReason).toBe('lease_renewal_rejected');
+  });
+});
+
+describe('SupportSession page lifecycle and session trail', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function fakePage() {
+    const target = new EventTarget();
+    let visibility: DocumentVisibilityState = 'visible';
+    const page: SessionPageLifecycle = {
+      document: {
+        get visibilityState() {
+          return visibility;
+        },
+        addEventListener: target.addEventListener.bind(target),
+        removeEventListener: target.removeEventListener.bind(target),
+      } as SessionPageLifecycle['document'],
+    };
+    return {
+      page,
+      setHidden(hidden: boolean) {
+        visibility = hidden ? 'hidden' : 'visible';
+        target.dispatchEvent(new Event('visibilitychange'));
+      },
+      fire(type: 'freeze' | 'resume') {
+        target.dispatchEvent(new Event(type));
+      },
+    };
+  }
+
+  async function activeSession(fp: ReturnType<typeof fakePage>) {
+    const fixture = await createTestFixture();
+    const session = new SupportSession(fixture.handoff, {
+      webSocketFactory: (url, protos) => {
+        const ws = new FakeWebSocket(url, protos);
+        fixture.sockets.push(ws);
+        return ws;
+      },
+      nowMonoSec: () => fixture.monoSec,
+      pageLifecycle: fp.page,
+    });
+    const legs = await driveFullInitialHandshake(fixture, session);
+    await flushMicrotasks();
+    return { fixture, session, ...legs };
+  }
+
+  it('resumes at once when the page wakes from a freeze longer than the liveness timeout', async () => {
+    const fp = fakePage();
+    const { fixture, session } = await activeSession(fp);
+
+    fp.fire('freeze');
+    fixture.monoSec += CONSOLE_LIVENESS_TIMEOUT_SEC + 5;
+    fp.fire('resume');
+    await flushMicrotasks();
+
+    expect(session.getSnapshot().state).toBe('FROZEN_FOR_RESUMPTION');
+    expect(session.getSnapshot().lastError).toBe('page_resumed_after_freeze');
+    const trail = session.describeTrail();
+    expect(trail).toContain('page_frozen');
+    expect(trail).toContain(`page_resumed last probe ${CONSOLE_LIVENESS_TIMEOUT_SEC + 5}s ago`);
+    expect(trail).toContain('frozen_for_resumption page_resumed_after_freeze');
+    session.teardown('done');
+  });
+
+  it('keeps the session running after a freeze shorter than the liveness timeout', async () => {
+    const fp = fakePage();
+    const { fixture, session } = await activeSession(fp);
+
+    fp.fire('freeze');
+    fixture.monoSec += CONSOLE_LIVENESS_TIMEOUT_SEC - 10;
+    fp.fire('resume');
+    await flushMicrotasks();
+
+    expect(session.getSnapshot().state).toBe('ACTIVE_CONNECTED');
+    session.teardown('done');
+  });
+
+  async function sendProbe(
+    hostRestAead: AssistAeadChannel,
+    restSocket: FakeWebSocket,
+    id: string,
+  ): Promise<void> {
+    const frame = await hostRestAead.seal(
+      utf8(
+        JSON.stringify({
+          t: 'liveness_challenge',
+          epoch: 0,
+          challenge_id: id,
+          nonce: bytesToBase64Url(new Uint8Array(16).fill(7)),
+        }),
+      ),
+    );
+    await deliverAndAwaitReply(restSocket, frame, `liveness response ${id}`);
+  }
+
+  function manualSession(fixture: Awaited<ReturnType<typeof createTestFixture>>, fp: ReturnType<typeof fakePage>) {
+    return new SupportSession(fixture.handoff, {
+      webSocketFactory: (url, protos) => {
+        const ws = new FakeWebSocket(url, protos);
+        fixture.sockets.push(ws);
+        return ws;
+      },
+      nowMonoSec: () => fixture.monoSec,
+      pageLifecycle: fp.page,
+    });
+  }
+
+  async function connectToGreeted(fixture: Awaited<ReturnType<typeof createTestFixture>>, session: SupportSession) {
+    session.startHandshake('907315');
+    const socket = fixture.sockets[fixture.sockets.length - 1];
+    fixture.monoSec += 0.12;
+    socket.open(SUPPORT_RELAY_SUBPROTOCOL);
+    fixture.monoSec += 0.1;
+    socket.receiveText({ e: 'challenge', nonce: bytesToBase64Url(new Uint8Array(16).fill(0xaa)) });
+    await waitForCondition(() => socket.sentTexts.length >= 1, 'client hello');
+    await flushMicrotasks(5);
+    return socket;
+  }
+
+  it('records the relay leg as one line with exact ms since connect', async () => {
+    const fixture = await createTestFixture();
+    const session = manualSession(fixture, fakePage());
+    const socket = await connectToGreeted(fixture, session);
+    fixture.monoSec += 0.07;
+    socket.receiveText({ e: 'peer-up' });
+    await flushMicrotasks(5);
+    expect(session.describeTrail()).toContain('rest_relay connected 120ms greeted 220ms peer_up 290ms');
+    session.teardown('done');
+  });
+
+  it('records a leg the session closes before peer_up', async () => {
+    const fixture = await createTestFixture();
+    const session = manualSession(fixture, fakePage());
+    await connectToGreeted(fixture, session);
+    fixture.monoSec += 5;
+    session.teardown('done');
+    const trail = session.describeTrail();
+    expect(trail).toContain('rest_relay connected 120ms greeted 220ms');
+    expect(trail).not.toContain('peer_up');
+  });
+
+  it('records a probe line only when hidden or late, with the gap since the previous probe', async () => {
+    const fp = fakePage();
+    const { fixture, session, hostRestAead, restSocket } = await activeSession(fp);
+    await flushMicrotasks(30);
+
+    fixture.monoSec += 15;
+    await sendProbe(hostRestAead, restSocket, 'p1');
+    expect(session.describeTrail()).not.toContain('UTC probe');
+
+    fp.setHidden(true);
+    fixture.monoSec += 15;
+    await sendProbe(hostRestAead, restSocket, 'p2');
+    expect(session.describeTrail()).toMatch(/UTC probe gap 15\.0s open \d+ms answered \d+ms/);
+
+    fp.setHidden(false);
+    fixture.monoSec += 25;
+    await sendProbe(hostRestAead, restSocket, 'p3');
+    expect(session.describeTrail()).toContain('probe gap 25.0s');
+    session.teardown('done');
+  });
+
+  it('keeps only the first 3 hidden probes per hide, plus slow or late ones', async () => {
+    const fp = fakePage();
+    const { fixture, session, hostRestAead, restSocket } = await activeSession(fp);
+    await flushMicrotasks(30);
+
+    fp.setHidden(true);
+    for (let i = 0; i < 6; i += 1) {
+      fixture.monoSec += 15;
+      await sendProbe(hostRestAead, restSocket, `h${i}`);
+    }
+    const count = () => (session.describeTrail().match(/UTC probe /g) ?? []).length;
+    expect(count()).toBe(3);
+
+    fixture.monoSec += 25;
+    await sendProbe(hostRestAead, restSocket, 'late');
+    expect(count()).toBe(4);
+
+    fp.setHidden(false);
+    fp.setHidden(true);
+    fixture.monoSec += 15;
+    await sendProbe(hostRestAead, restSocket, 'again');
+    expect(count()).toBe(5);
+    session.teardown('done');
+  });
+
+  it('records timer_late only when a timer fires more than a second after its due time', async () => {
+    const fp = fakePage();
+    const { fixture, session } = await activeSession(fp);
+
+    fixture.monoSec += CONSOLE_LIVENESS_TIMEOUT_SEC + 3;
+    await vi.advanceTimersByTimeAsync(CONSOLE_LIVENESS_TIMEOUT_SEC * 1000);
+    expect(session.describeTrail()).toContain('timer_late liveness +3000ms');
+    session.teardown('done');
+
+    const onTime = await activeSession(fakePage());
+    onTime.fixture.monoSec += CONSOLE_LIVENESS_TIMEOUT_SEC;
+    await vi.advanceTimersByTimeAsync(CONSOLE_LIVENESS_TIMEOUT_SEC * 1000);
+    expect(onTime.session.describeTrail()).not.toContain('timer_late');
+    onTime.session.teardown('done');
+  });
+
+  it('records visibility, socket loss and the end reason, and stops listening once ended', async () => {
+    const fp = fakePage();
+    const { session, restSocket } = await activeSession(fp);
+
+    fp.setHidden(true);
+    fp.setHidden(false);
+    restSocket.serverClose(4403, 'revoked');
+    await flushMicrotasks();
+    expect(session.getSnapshot().state).toBe('ENDED');
+
+    const trail = session.describeTrail(['browser test']);
+    const lines = trail.split('\n');
+    expect(lines[0]).toBe('browser test');
+    expect(trail).toContain('session 550e8400-e29b-41d4-a716-446655440000');
+    expect(trail).toMatch(/UTC page_hidden\n.*UTC page_visible\n/);
+    expect(trail).toMatch(/UTC ended \S+ \(Relay closed with 4403 \(revoked\)\); last probe \d+s ago/);
+    expect(trail).not.toContain('907315');
+
+    fp.fire('resume');
+    expect(session.describeTrail(['browser test'])).toBe(trail);
   });
 });

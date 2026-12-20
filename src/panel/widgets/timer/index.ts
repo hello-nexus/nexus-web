@@ -13,6 +13,7 @@ export const timerApp: AppManifest = {
     supportsImmersive: { portrait: false, landscape: false },
     hasConfig: true,
     touch: true,
+    persistsFromTile: true,
   },
   Widget: TimerWidget,
   Settings: TimerSettings,

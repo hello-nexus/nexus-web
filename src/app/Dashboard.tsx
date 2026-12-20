@@ -9,7 +9,12 @@ import { SettingsView } from '../components/views/SettingsView/SettingsView';
 import { ProfilesView } from '../components/views/SettingsView/ProfilesView';
 import { AccountView } from '../components/views/SettingsView/Account/AccountView';
 import { AccountSignInModal } from '../components/views/SettingsView/Account/AccountSignInModal';
-import { ToolsView } from '../components/views/ToolsView';
+// Dev tools page is only reachable when dev tools are enabled; guard the lazy
+// import with the raw build defines so release bundles tree-shake ToolsView and
+// its simulator cards out of index.js completely.
+const ToolsView = (import.meta.env.DEV || __DEV_TOOLS__)
+  ? lazy(() => import('../components/views/ToolsView').then(m => ({ default: m.ToolsView })))
+  : null;
 import { DevicePage } from '../components/views/DevicePage/DevicePage';
 // Widget Pages are code-split: the dashboard only loads the immersive view
 // when the user navigates into it. Cuts ~500KB off the main bundle so the
@@ -1094,7 +1099,7 @@ export function Dashboard() {
       case 'settings':   return <SettingsView serviceOnline={online} connectionState={status.state} platform={status.ping?.platform ?? ''} tab={subtab} onTabChange={setSubtab} onOpenDeckEditor={target => handleOpenDeckEditor({ ...target, token: 0 })} onOpenDevices={() => navigate('system', 'devices')} />;
       case 'profiles':   return <ProfilesView serviceOnline={online} connectionState={status.state} profiles={visibleProfiles} tab={subtab} onTabChange={setSubtab} />;
       case 'account':    return OFFICIAL_BUILD ? <AccountView serviceOnline={online} connectionState={status.state} accounts={cloudAccounts} tab={subtab} onTabChange={setSubtab} onOpenStoreApp={appId => navigate('system', 'store', appId)} onOpenStoreEffect={id => navigate('system', 'store', `effects/${id}`)} /> : <Placeholder title={activeView} />;
-      case 'tools':      return DEV_TOOLS ? <ToolsView serviceOnline={online} connectionState={status.state} /> : <Placeholder title={activeView} />;
+      case 'tools':      return DEV_TOOLS && ToolsView ? <ToolsView serviceOnline={online} connectionState={status.state} /> : <Placeholder title={activeView} />;
       default: {
         // Page-capable marketplace (SDK) widget: render its bundle's page surface
         // as a section view (e.g. the clock's world map). The synthetic manifest
