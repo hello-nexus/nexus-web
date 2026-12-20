@@ -179,14 +179,26 @@ async function flushMicrotasks(rounds = 15): Promise<void> {
   }
 }
 
+// WebCrypto settles on the libuv thread pool, so wait on a real deadline kept under the test timeout.
+const WAIT_DEADLINE_MS = 4000;
+
 async function waitForCondition(cond: () => boolean, label = 'condition'): Promise<void> {
-  for (let i = 0; i < 400; i += 1) {
+  const deadline = performance.now() + WAIT_DEADLINE_MS;
+  while (performance.now() < deadline) {
     if (cond()) return;
     await new Promise<void>((resolve) => realSetTimeout(resolve, 2));
   }
   if (!cond()) {
     throw new Error(`Timed out waiting for ${label}`);
   }
+}
+
+/** Delivers a host frame the session answers, and waits until that answer has been sent. */
+async function deliverAndAwaitReply(socket: FakeWebSocket, frame: Uint8Array, label: string): Promise<void> {
+  const before = socket.sentBinaries.length;
+  socket.receiveBinary(frame);
+  await waitForCondition(() => socket.sentBinaries.length > before, label);
+  await flushMicrotasks(5);
 }
 
 function encodeServerCPaceFrame(
@@ -816,9 +828,8 @@ describe('SupportRelayClient (Spec Section 5.3 & relay-host-wire.md)', () => {
 
     const relayNonce = new Uint8Array(16).fill(0x42);
     ws.receiveText({ e: 'challenge', nonce: bytesToBase64Url(relayNonce) });
-    await flushMicrotasks();
+    await waitForCondition(() => client.isGreeted, 'greeted');
 
-    expect(client.isGreeted).toBe(true);
     const hello = JSON.parse(ws.sentTexts[0]) as Record<string, string>;
     expect(hello.role).toBe('client');
     expect(hello.rid).toBe(fixture.handoff.ridRest);
@@ -866,7 +877,7 @@ describe('SupportRelayClient (Spec Section 5.3 & relay-host-wire.md)', () => {
     client.connect();
     ws.open(SUPPORT_RELAY_SUBPROTOCOL);
     ws.receiveText({ e: 'challenge', nonce: bytesToBase64Url(new Uint8Array(16).fill(1)) });
-    await flushMicrotasks();
+    await waitForCondition(() => client.isGreeted, 'greeted');
 
     ws.receiveBinary(new Uint8Array(MAX_FRAME_BYTES + 1));
     await flushMicrotasks();
@@ -1206,8 +1217,7 @@ describe('SupportSession Handshake, Interop Vectors, Liveness & Arrival Orders',
           }),
         ),
       );
-      restSocket.receiveBinary(chalFrame);
-      await flushMicrotasks(15);
+      await deliverAndAwaitReply(restSocket, chalFrame, 'liveness response ch-1');
       const respPlain = await hostRestAead.open(restSocket.sentBinaries[restSocket.sentBinaries.length - 1]);
       expect(JSON.parse(new TextDecoder().decode(respPlain))).toEqual({
         t: 'liveness_response',
@@ -1686,8 +1696,7 @@ describe('SupportSession Section 11.2 Interrupted-Flow Resumption Traces (fake t
       ),
     );
     reconnectSocket.receiveBinary(ackFrame);
-    await flushMicrotasks(20);
-    expect(session.getSnapshot().state).toBe('ENDED');
+    await waitForCondition(() => session.getSnapshot().state === 'ENDED', 'ENDED after failed resume_client_ready');
   });
 
   it('readiness at second 59 succeeds while readiness at second 61 terminates ENDED via real 60s timer', async () => {
@@ -1738,8 +1747,7 @@ describe('SupportSession Section 11.2 Interrupted-Flow Resumption Traces (fake t
         ),
       );
       reconnectSocket.receiveBinary(ackFrame);
-      await flushMicrotasks(20);
-      expect(session.getSnapshot().state).toBe('ACTIVE_CONNECTED');
+      await waitForCondition(() => session.getSnapshot().state === 'ACTIVE_CONNECTED', 'ACTIVE_CONNECTED after resume_ack');
       expect(session.getSnapshot().epoch).toBe(1);
       const trail = session.describeTrail();
       expect(trail).toContain('resume_r1 sent');
@@ -1904,31 +1912,31 @@ describe('SupportSession Lease Renewal, Extension, Console End & Teardown', () =
       };
     });
 
-    // Send a liveness challenge before advancing 60s? No, advance 20s + liveness + 20s + liveness + 20s
-    // so the 30s liveness watchdog doesn't freeze the session during the 60s lease interval!
+    // A liveness probe every 20s keeps the 30s watchdog from freezing the session across each 60s lease interval.
     for (const expectedSeq of [4, 5]) {
       for (let step = 0; step < 3; step += 1) {
+        const sentBefore = restSocket.sentBinaries.length;
         fixture.monoSec += 20;
         await vi.advanceTimersByTimeAsync(20_000);
-        if (step < 2) {
-          const livenessFrame = await hostRestAead.seal(
-            utf8(
-              JSON.stringify({
-                t: 'liveness_challenge',
-                epoch: 0,
-                challenge_id: `lc-${expectedSeq}-${step}`,
-                nonce: bytesToBase64Url(new Uint8Array(16).fill(expectedSeq + step)),
-              }),
-            ),
+        if (step === 2) {
+          // The renewal installs the lease, then sends the sealed lease_update to the PC.
+          await waitForCondition(
+            () => session.getSnapshot().leaseSeq === expectedSeq && restSocket.sentBinaries.length > sentBefore,
+            `periodic seq=${expectedSeq} renewal`,
           );
-          restSocket.receiveBinary(livenessFrame);
-          await flushMicrotasks(10);
         }
+        const livenessFrame = await hostRestAead.seal(
+          utf8(
+            JSON.stringify({
+              t: 'liveness_challenge',
+              epoch: 0,
+              challenge_id: `lc-${expectedSeq}-${step}`,
+              nonce: bytesToBase64Url(new Uint8Array(16).fill(expectedSeq + step)),
+            }),
+          ),
+        );
+        await deliverAndAwaitReply(restSocket, livenessFrame, `liveness response lc-${expectedSeq}-${step}`);
       }
-      await waitForCondition(
-        () => session.getSnapshot().leaseSeq === expectedSeq,
-        `periodic seq=${expectedSeq} renewal`,
-      );
       expect(session.getSnapshot().leaseSeq).toBe(expectedSeq);
     }
 
@@ -2054,8 +2062,7 @@ describe('SupportSession page lifecycle and session trail', () => {
         }),
       ),
     );
-    restSocket.receiveBinary(frame);
-    await flushMicrotasks(10);
+    await deliverAndAwaitReply(restSocket, frame, `liveness response ${id}`);
   }
 
   function manualSession(fixture: Awaited<ReturnType<typeof createTestFixture>>, fp: ReturnType<typeof fakePage>) {

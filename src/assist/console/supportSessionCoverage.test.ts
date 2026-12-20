@@ -166,12 +166,17 @@ async function flushMicrotasks(rounds = 8): Promise<void> {
   }
 }
 
+// WebCrypto settles on the libuv thread pool, not within a fixed number of event-loop turns, so wait on a real
+// deadline kept under the test timeout. performance.now is never faked here.
+const WAIT_DEADLINE_MS = 4000;
+
 async function waitForCondition(pred: () => boolean, label = 'condition'): Promise<void> {
-  for (let i = 0; i < 400; i += 1) {
+  const deadline = performance.now() + WAIT_DEADLINE_MS;
+  while (performance.now() < deadline) {
     if (pred()) return;
     await yieldTick();
   }
-  throw new Error(`Timed out waiting for ${label}`);
+  if (!pred()) throw new Error(`Timed out waiting for ${label}`);
 }
 
 function encodeServerCPaceFrame(
@@ -1485,8 +1490,8 @@ describe('Group 3: Resumption Failures, Stale Async Guards (H1) & Bounded Pre-Pe
       });
       try {
         rWs.receiveBinary(encodeResumptionResponseFrame(sNonce, hostEph.publicKey, kcAN));
+        await waitForCondition(() => intercepted, 'KC_A_N HMAC sign');
         await flushMicrotasks(40);
-        expect(intercepted).toBe(true);
         expect(session.getSnapshot().state).toBe('ENDED');
         expect((session as unknown as { epochKeys: unknown }).epochKeys).toBeNull();
         expect(rWs.sentBinaries.length).toBe(1); // R3 was NOT sent!
@@ -1858,10 +1863,9 @@ describe('Group 4: Brand Policy Bounds, Lease Renewal Validation (H5), Expiry & 
 
     const p1 = session.endSession('rep_end');
     const p2 = session.endSession('rep_end'); // concurrent duplicate!
-    await flushMicrotasks(15);
 
     // BEFORE /end/console resolves, session MUST ALREADY be ENDED with sockets closed!
-    expect(session.getSnapshot().state).toBe('ENDED');
+    await waitForCondition(() => session.getSnapshot().state === 'ENDED', 'ENDED before /end/console');
     expect(restWs.closeCalls.length).toBeGreaterThanOrEqual(1);
     expect(liveWs.closeCalls.length).toBeGreaterThanOrEqual(1);
     expect(fixture.endSessionSpy).toHaveBeenCalledTimes(1);
