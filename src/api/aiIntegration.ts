@@ -12,7 +12,7 @@
 // query) plus the `aiAssistant` multiplex WS topic for live download/pull
 // progress.
 
-import { fetchService, postService } from './service';
+import { fetchService, fetchServiceBlob, postService } from './service';
 
 export interface AiCapabilities {
   telemetry: boolean;
@@ -27,7 +27,12 @@ export interface AiStatusResponse {
   enabled: boolean;
   running: boolean;
   port: number;
+  /** Plain-HTTP loopback address for AI tools on this PC. */
   endpoint: string;
+  /** HTTPS addresses for other devices; empty unless allowRemote. */
+  remoteEndpoints: string[];
+  /** SHA-256 of the certificate other devices trust, colon-separated hex. */
+  certificateSha256: string;
   /** Empty until a token has been minted (first enable). */
   token: string;
   lastError: string | null;
@@ -49,6 +54,8 @@ export const postAiConfig = (patch: AiConfigPatch) =>
 
 export const rotateAiToken = () =>
   postService<AiStatusResponse>('/ai/token/rotate', {});
+
+export const fetchAiCertificate = () => fetchServiceBlob('/ai/certificate');
 
 // ── Local AI assistant ──────────────────────────────────────────────────────
 

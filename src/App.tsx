@@ -8,6 +8,7 @@ import {
 import { RESERVED_PANEL_PATH_SEGMENTS, shouldForcePhonePanelRoute } from './app/panelRouting';
 import { panelSurfaceHint } from './panel/device/inferSurface';
 import { Dashboard } from './app/Dashboard';
+import { UnsupportedBrowserGate } from './app/UnsupportedBrowserGate';
 import { isRemoteOrigin, setForceLanMode } from './api/service';
 import { isWindowsAppShell, isMacAppShell } from './app/windowActions';
 
@@ -221,11 +222,18 @@ export default function App() {
   // iframe branch above repeats this same decision.
   if (isPublicWebsite()) {
     setForceLanMode(true);
+    return (
+      <I18nProvider>
+        <Dashboard />
+      </I18nProvider>
+    );
   }
 
   return (
     <I18nProvider>
-      <Dashboard />
+      <UnsupportedBrowserGate>
+        <Dashboard />
+      </UnsupportedBrowserGate>
     </I18nProvider>
   );
 }

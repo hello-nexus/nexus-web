@@ -8,6 +8,7 @@ import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { Badge } from '../../common/Badge/Badge';
 import { Notice } from '../../common/Notice/Notice';
 import { UsageBar } from '../../common/UsageBar/UsageBar';
+import { RemoteMcpTrust } from './RemoteMcpTrust';
 import {
   fetchAiStatus, postAiConfig, rotateAiToken,
   fetchAssistantStatus, installRuntime, removeRuntime, setUseSystemOllama,
@@ -387,7 +388,10 @@ export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUM
                 disabled={!serviceOnline || mutating}
               />
               {status.allowRemote && (
-                <Notice tone="warning" role="status">{t('settings.ai.remote.warning')}</Notice>
+                <>
+                  <Notice tone="warning" role="status">{t('settings.ai.remote.warning')}</Notice>
+                  <RemoteMcpTrust fingerprint={status.certificateSha256} disabled={!serviceOnline} />
+                </>
               )}
 
               <SettingRow
@@ -441,7 +445,16 @@ export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUM
                   value={t(status.running ? 'settings.ai.status.running' : 'settings.ai.status.notRunning')}
                   tone={status.running ? 'good' : 'warn'}
                 />
-                <InfoRow label={t('settings.ai.endpoint.label')} value={status.endpoint} />
+                <InfoRow
+                  label={t(status.allowRemote ? 'settings.ai.endpoint.localLabel' : 'settings.ai.endpoint.label')}
+                  value={status.endpoint}
+                />
+                {status.allowRemote && status.remoteEndpoints.map(address => (
+                  <InfoRow key={address} label={t('settings.ai.endpoint.remoteLabel')} value={address} />
+                ))}
+                {status.allowRemote && status.remoteEndpoints.length === 0 && (
+                  <InfoRow label={t('settings.ai.endpoint.remoteLabel')} value={t('settings.ai.endpoint.remoteNone')} tone="warn" />
+                )}
                 {status.lastError && (
                   <InfoRow label={t('settings.ai.error.label')} value={status.lastError} tone="bad" />
                 )}
