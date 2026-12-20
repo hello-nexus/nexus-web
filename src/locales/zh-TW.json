@@ -1294,6 +1294,7 @@
   "devices.galleon.saveColors.description": "保持 Fn 鍵和 Copilot 鍵可用。開啟期間燈光為靜態。",
   "devices.galleon.saveColors.failed": "無法變更此設定。",
   "devices.galleon.saveColors.label": "將顏色儲存到鍵盤",
+  "devices.galleon.saveColors.reason.animated": "動畫效果無法儲存到鍵盤。請選擇靜態顏色或靜止效果以進行儲存。",
   "devices.galleon.saveColors.reason.foreignHost": "另一個應用程式正在使用鍵盤，因此目前不會儲存顏色。",
   "devices.galleon.saveColors.reason.writeCap": "顏色變更過於頻繁。儲存將很快恢復。",
   "devices.galleon.saveColors.reason.writeFailed": "鍵盤未接受這些顏色。請關閉再重新開啟儲存以重試。",

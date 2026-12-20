@@ -1303,6 +1303,7 @@
   "devices.galleon.saveColors.description": "Клавиши Fn и Copilot продолжают работать. Пока параметр включён, подсветка статична.",
   "devices.galleon.saveColors.failed": "Не удалось изменить этот параметр.",
   "devices.galleon.saveColors.label": "Сохранять цвета на клавиатуре",
+  "devices.galleon.saveColors.reason.animated": "Анимированные эффекты нельзя сохранить в клавиатуре. Чтобы сохранить, выберите статичный цвет или неподвижный эффект.",
   "devices.galleon.saveColors.reason.foreignHost": "Клавиатуру использует другое приложение, поэтому цвета сейчас не сохраняются.",
   "devices.galleon.saveColors.reason.writeCap": "Слишком много смен цвета. Сохранение скоро возобновится.",
   "devices.galleon.saveColors.reason.writeFailed": "Клавиатура не приняла цвета. Выключите и снова включите сохранение, чтобы повторить попытку.",

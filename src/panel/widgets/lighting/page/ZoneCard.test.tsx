@@ -1370,6 +1370,13 @@ describe('ZoneCard save-colors strip', () => {
     expect(screen.queryByRole('button', { name: /saveStrip\.saved/ })).toBeNull();
   });
 
+  it('reads the service animated reason as the saved strip with the animated note, not a block', () => {
+    renderKeyboard({ ...keyboard, savedToDevice: true, savedToDeviceReason: 'animated' });
+    const strip = screen.getByRole('button', { name: /saveStrip\.saved/ });
+    expect(strip.textContent).toContain('lighting.devices.saveStrip.animated');
+    expect(screen.queryByRole('button', { name: /saveStrip\.blocked/ })).toBeNull();
+  });
+
   it('explains the color limit inside the strip only while the toggle is on', () => {
     const { unmount } = renderKeyboard({ ...keyboard, savedToDevice: true });
     const strip = screen.getByRole('button', { name: /saveStrip\.saved/ });

@@ -1303,6 +1303,7 @@
   "devices.galleon.saveColors.description": "Zachová funkčnost kláves Fn a Copilot. Při zapnutí je osvětlení statické.",
   "devices.galleon.saveColors.failed": "Toto nastavení se nepodařilo změnit.",
   "devices.galleon.saveColors.label": "Uložit barvy do klávesnice",
+  "devices.galleon.saveColors.reason.animated": "Animované efekty nelze uložit do klávesnice. Pro uložení zvolte statickou barvu nebo nepohyblivý efekt.",
   "devices.galleon.saveColors.reason.foreignHost": "Klávesnici právě používá jiná aplikace, proto se barvy teď neukládají.",
   "devices.galleon.saveColors.reason.writeCap": "Příliš mnoho změn barev. Ukládání se brzy obnoví.",
   "devices.galleon.saveColors.reason.writeFailed": "Klávesnice barvy nepřijala. Zkuste ukládání vypnout a znovu zapnout.",

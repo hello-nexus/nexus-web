@@ -504,7 +504,9 @@ export function ZoneCard({
   // The quietest strip: a conflict or a not-responding warning on the same card says more.
   const showSaveStrip = !showAppStrip && !showFailingStrip && !onOpenBinding && !!device.saveToDeviceSupported && !!onOpenSaveToDevice
     && !toggleMode && !selectOnly && !unavailable && !firmwareControlled;
-  const saveBlockedReason = device.savedToDevice && device.savedToDeviceReason ? device.savedToDeviceReason : null;
+  // The service's animated reason is the same state as an animated look picked here, so it reads like one, not as a block.
+  const showsAnimated = !!savedShowsAnimated || device.savedToDeviceReason === 'animated';
+  const saveBlockedReason = device.savedToDevice && device.savedToDeviceReason && device.savedToDeviceReason !== 'animated' ? device.savedToDeviceReason : null;
   const saveStripState = saveBlockedReason ? 'blocked' : device.savedToDevice ? 'saved' : 'keep';
   const clickable = zoneCardClickable(device, !!firmwareControlled)
     && (!selectOnly || zoneCardSelectable(device));
@@ -831,7 +833,7 @@ export function ZoneCard({
         )}
         {/* A dark device has nothing to read out, and firmware lighting does not
             come from our canvas, so the bar is absent rather than blank. */}
-        {!unavailable && !firmwareControlled && controlled && device.ledsOn && !(savedShowsAnimated && device.savedToDevice) && (
+        {!unavailable && !firmwareControlled && controlled && device.ledsOn && !(showsAnimated && device.savedToDevice) && (
           <DeviceLedStrip device={device} slot={stackSlot} pick={ledPick} fullscreen={ledFullscreen} pickOnly={ledPickOnly} />
         )}
         {/* Only a pinned card carries the button, in its mode's tab icon; hover
@@ -916,7 +918,7 @@ export function ZoneCard({
         <ControlledByStrip
           saveToDevice={saveStripState}
           note={saveBlockedReason ? t(SAVE_BLOCKED_NOTE_KEYS[saveBlockedReason])
-            : t(savedShowsAnimated ? 'lighting.devices.saveStrip.animated' : 'lighting.devices.saveStrip.limit')}
+            : t(showsAnimated ? 'lighting.devices.saveStrip.animated' : 'lighting.devices.saveStrip.limit')}
           onOpen={onOpenSaveToDevice}
         />
       )}

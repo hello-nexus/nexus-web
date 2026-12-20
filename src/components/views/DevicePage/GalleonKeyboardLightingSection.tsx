@@ -13,6 +13,7 @@ const SAVE_BLOCKED_KEYS = {
   'foreign-host': 'devices.galleon.saveColors.reason.foreignHost',
   'write-failed': 'devices.galleon.saveColors.reason.writeFailed',
   'write-cap': 'devices.galleon.saveColors.reason.writeCap',
+  animated: 'devices.galleon.saveColors.reason.animated',
 } as const;
 
 /**

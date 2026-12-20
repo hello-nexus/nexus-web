@@ -1294,6 +1294,7 @@
   "devices.galleon.saveColors.description": "FnキーとCopilotキーを使えるまま維持します。オンの間、ライティングは静的になります。",
   "devices.galleon.saveColors.failed": "この設定を変更できませんでした。",
   "devices.galleon.saveColors.label": "キーボードに色を保存",
+  "devices.galleon.saveColors.reason.animated": "アニメーション効果はキーボードに保存できません。保存するには静的な色または動かない効果を選んでください。",
   "devices.galleon.saveColors.reason.foreignHost": "別のアプリがキーボードを使用しているため、現在は色が保存されません。",
   "devices.galleon.saveColors.reason.writeCap": "色の変更が多すぎます。まもなく保存が再開されます。",
   "devices.galleon.saveColors.reason.writeFailed": "キーボードが色を受け付けませんでした。保存をオフにしてからオンにし直すと再試行できます。",

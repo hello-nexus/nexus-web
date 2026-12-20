@@ -1294,6 +1294,7 @@
   "devices.galleon.saveColors.description": "Fn ve Copilot tuşlarının çalışmaya devam etmesini sağlar. Açıkken aydınlatma statiktir.",
   "devices.galleon.saveColors.failed": "Bu ayar değiştirilemedi.",
   "devices.galleon.saveColors.label": "Renkleri klavyeye kaydet",
+  "devices.galleon.saveColors.reason.animated": "Animasyonlu efektler klavyeye kaydedilemez. Kaydetmek için statik bir renk veya hareketsiz bir efekt seçin.",
   "devices.galleon.saveColors.reason.foreignHost": "Klavyeyi başka bir uygulama kullandığı için renkler şu anda kaydedilmiyor.",
   "devices.galleon.saveColors.reason.writeCap": "Çok fazla renk değişikliği. Kaydetme kısa süre içinde devam edecek.",
   "devices.galleon.saveColors.reason.writeFailed": "Klavye renkleri kabul etmedi. Yeniden denemek için kaydetmeyi kapatıp tekrar açın.",

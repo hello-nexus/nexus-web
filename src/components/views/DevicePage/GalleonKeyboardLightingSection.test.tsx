@@ -69,6 +69,14 @@ describe('GalleonKeyboardLightingSection', () => {
     expect(await screen.findByText('devices.galleon.saveColors.reason.writeFailed')).toBeTruthy();
   });
 
+  it('explains that an animated effect is not saved while the toggle stays on', async () => {
+    h.fetch.mockResolvedValue({ devices: [kb({ savedToDevice: true, savedToDeviceReason: 'animated' })] });
+    render(<GalleonKeyboardLightingSection serial="S1" />);
+    const toggle = await screen.findByRole('switch', { name: /saveColors\.label/ });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText('devices.galleon.saveColors.reason.animated')).toBeTruthy();
+  });
+
   it('shows no reason line when the service reports none', async () => {
     h.fetch.mockResolvedValue({ devices: [kb({ savedToDevice: true })] });
     render(<GalleonKeyboardLightingSection serial="S1" />);

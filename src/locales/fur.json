@@ -1294,6 +1294,7 @@
   "devices.galleon.saveColors.description": "Al lasse in funzion i tascj Fn e Copilot. Il iluminament al è static fin che e je ative.",
   "devices.galleon.saveColors.failed": "Impussibil cambiâ cheste impostazion.",
   "devices.galleon.saveColors.label": "Salve i colôrs te tastiere",
+  "devices.galleon.saveColors.reason.animated": "I efiets animâts no si puedin salvâ te tastiere. Sielç un colôr static o un efiet fer par salvâlu.",
   "devices.galleon.saveColors.reason.foreignHost": "Une altre aplicazion e sta doprant la tastiere, par chel i colôrs no vegnin salvâts in chest moment.",
   "devices.galleon.saveColors.reason.writeCap": "Masse cambiaments di colôr. Il salvament al tornarà a partî ca di pôc.",
   "devices.galleon.saveColors.reason.writeFailed": "La tastiere no à acetât i colôrs. Disative e torne ative il salvament par provâ di gnûf.",

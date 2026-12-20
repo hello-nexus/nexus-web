@@ -1294,6 +1294,7 @@
   "devices.galleon.saveColors.description": "保持 Fn 键和 Copilot 键可用。开启期间灯光为静态。",
   "devices.galleon.saveColors.failed": "无法更改此设置。",
   "devices.galleon.saveColors.label": "将颜色保存到键盘",
+  "devices.galleon.saveColors.reason.animated": "动画效果无法保存到键盘。请选择静态颜色或静止效果以进行保存。",
   "devices.galleon.saveColors.reason.foreignHost": "另一个应用正在使用键盘，因此目前不会保存颜色。",
   "devices.galleon.saveColors.reason.writeCap": "颜色更改过于频繁。保存将很快恢复。",
   "devices.galleon.saveColors.reason.writeFailed": "键盘未接受这些颜色。请关闭再重新开启保存以重试。",

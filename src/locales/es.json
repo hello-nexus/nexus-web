@@ -1294,6 +1294,7 @@
   "devices.galleon.saveColors.description": "Mantiene operativas las teclas Fn y Copilot. La iluminación es estática mientras está activado.",
   "devices.galleon.saveColors.failed": "No se pudo cambiar este ajuste.",
   "devices.galleon.saveColors.label": "Guardar los colores en el teclado",
+  "devices.galleon.saveColors.reason.animated": "Los efectos animados no se pueden guardar en el teclado. Elige un color estático o un efecto fijo para guardarlo.",
   "devices.galleon.saveColors.reason.foreignHost": "Otra aplicación está usando el teclado, por lo que los colores no se están guardando ahora mismo.",
   "devices.galleon.saveColors.reason.writeCap": "Demasiados cambios de color. El guardado se reanudará en breve.",
   "devices.galleon.saveColors.reason.writeFailed": "El teclado no aceptó los colores. Desactiva y vuelve a activar el guardado para reintentarlo.",

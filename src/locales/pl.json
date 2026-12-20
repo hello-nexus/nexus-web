@@ -1303,6 +1303,7 @@
   "devices.galleon.saveColors.description": "Zachowuje działanie klawiszy Fn i Copilot. Gdy opcja jest włączona, podświetlenie jest statyczne.",
   "devices.galleon.saveColors.failed": "Nie udało się zmienić tego ustawienia.",
   "devices.galleon.saveColors.label": "Zapisz kolory w klawiaturze",
+  "devices.galleon.saveColors.reason.animated": "Animowanych efektów nie można zapisać na klawiaturze. Aby zapisać, wybierz statyczny kolor lub nieruchomy efekt.",
   "devices.galleon.saveColors.reason.foreignHost": "Klawiaturę używa inna aplikacja, więc kolory nie są teraz zapisywane.",
   "devices.galleon.saveColors.reason.writeCap": "Zbyt wiele zmian kolorów. Zapisywanie zostanie wkrótce wznowione.",
   "devices.galleon.saveColors.reason.writeFailed": "Klawiatura nie przyjęła kolorów. Wyłącz zapisywanie i włącz je ponownie, aby spróbować jeszcze raz.",

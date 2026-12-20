@@ -1294,6 +1294,7 @@
   "devices.galleon.saveColors.description": "Keeps the Fn and Copilot keys working. Lighting is static while on.",
   "devices.galleon.saveColors.failed": "Could not change this setting.",
   "devices.galleon.saveColors.label": "Save colors to the keyboard",
+  "devices.galleon.saveColors.reason.animated": "Animated effects can't be saved to the keyboard. Pick a static color or a still effect to save it.",
   "devices.galleon.saveColors.reason.foreignHost": "Another app is using the keyboard, so colors are not being saved right now.",
   "devices.galleon.saveColors.reason.writeCap": "Too many color changes. Saving resumes shortly.",
   "devices.galleon.saveColors.reason.writeFailed": "The keyboard did not accept the colors. Turn saving off and on to retry.",

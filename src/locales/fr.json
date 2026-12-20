@@ -1294,6 +1294,7 @@
   "devices.galleon.saveColors.description": "Garde les touches Fn et Copilot fonctionnelles. L'éclairage est statique tant que l'option est activée.",
   "devices.galleon.saveColors.failed": "Impossible de modifier ce réglage.",
   "devices.galleon.saveColors.label": "Enregistrer les couleurs sur le clavier",
+  "devices.galleon.saveColors.reason.animated": "Les effets animés ne peuvent pas être enregistrés sur le clavier. Choisissez une couleur statique ou un effet fixe pour l'enregistrer.",
   "devices.galleon.saveColors.reason.foreignHost": "Une autre application utilise le clavier, donc les couleurs ne sont pas enregistrées pour le moment.",
   "devices.galleon.saveColors.reason.writeCap": "Trop de changements de couleur. L'enregistrement reprendra sous peu.",
   "devices.galleon.saveColors.reason.writeFailed": "Le clavier n'a pas accepté les couleurs. Désactivez puis réactivez l'enregistrement pour réessayer.",

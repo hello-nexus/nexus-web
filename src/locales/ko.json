@@ -1294,6 +1294,7 @@
   "devices.galleon.saveColors.description": "Fn 키와 Copilot 키가 계속 작동합니다. 켜져 있는 동안 조명은 정적으로 유지됩니다.",
   "devices.galleon.saveColors.failed": "이 설정을 변경하지 못했습니다.",
   "devices.galleon.saveColors.label": "키보드에 색상 저장",
+  "devices.galleon.saveColors.reason.animated": "애니메이션 효과는 키보드에 저장할 수 없습니다. 저장하려면 정적 색상이나 움직이지 않는 효과를 선택하세요.",
   "devices.galleon.saveColors.reason.foreignHost": "다른 앱이 키보드를 사용 중이라 지금은 색상이 저장되지 않습니다.",
   "devices.galleon.saveColors.reason.writeCap": "색상 변경이 너무 많습니다. 곧 저장이 재개됩니다.",
   "devices.galleon.saveColors.reason.writeFailed": "키보드가 색상을 받아들이지 않았습니다. 저장을 껐다가 다시 켜서 재시도하세요.",

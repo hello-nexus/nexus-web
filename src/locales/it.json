@@ -1294,6 +1294,7 @@
   "devices.galleon.saveColors.description": "Mantiene funzionanti i tasti Fn e Copilot. L'illuminazione è statica finché è attivo.",
   "devices.galleon.saveColors.failed": "Impossibile modificare questa impostazione.",
   "devices.galleon.saveColors.label": "Salva i colori sulla tastiera",
+  "devices.galleon.saveColors.reason.animated": "Gli effetti animati non possono essere salvati sulla tastiera. Scegli un colore statico o un effetto fisso per salvarlo.",
   "devices.galleon.saveColors.reason.foreignHost": "Un'altra app sta usando la tastiera, quindi al momento i colori non vengono salvati.",
   "devices.galleon.saveColors.reason.writeCap": "Troppi cambi di colore. Il salvataggio riprenderà a breve.",
   "devices.galleon.saveColors.reason.writeFailed": "La tastiera non ha accettato i colori. Disattiva e riattiva il salvataggio per riprovare.",

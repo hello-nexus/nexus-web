@@ -1294,6 +1294,7 @@
   "devices.galleon.saveColors.description": "Houdt de Fn- en Copilot-toetsen werkend. De verlichting is statisch zolang dit aan staat.",
   "devices.galleon.saveColors.failed": "Deze instelling kon niet worden gewijzigd.",
   "devices.galleon.saveColors.label": "Kleuren op het toetsenbord opslaan",
+  "devices.galleon.saveColors.reason.animated": "Geanimeerde effecten kunnen niet op het toetsenbord worden opgeslagen. Kies een statische kleur of een stilstaand effect om het op te slaan.",
   "devices.galleon.saveColors.reason.foreignHost": "Een andere app gebruikt het toetsenbord, dus kleuren worden nu niet opgeslagen.",
   "devices.galleon.saveColors.reason.writeCap": "Te veel kleurwijzigingen. Opslaan wordt binnenkort hervat.",
   "devices.galleon.saveColors.reason.writeFailed": "Het toetsenbord heeft de kleuren niet geaccepteerd. Zet opslaan uit en weer aan om het opnieuw te proberen.",

@@ -549,7 +549,7 @@ export interface LightingDevice {
   savedToDeviceReason?: SavedToDeviceReason;
 }
 
-export type SavedToDeviceReason = 'foreign-host' | 'write-failed' | 'write-cap';
+export type SavedToDeviceReason = 'foreign-host' | 'write-failed' | 'write-cap' | 'animated';
 
 export interface LightingDevicesResponse {
   isInit: boolean;
