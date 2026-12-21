@@ -3,6 +3,7 @@ import type { PanelLayout, PanelWidget } from '../types';
 import { canonicalJson } from './usePanelLayout';
 import { findWidgetById } from './panelLayoutHelpers';
 import { sizeToSpan, type GridSpan } from './grid';
+import { shownWidget } from './shownWidget';
 import { tryResizeWidget } from './panelLayoutOps';
 import type { PaginateCapacity } from './paginate';
 import {
@@ -10,7 +11,6 @@ import {
   sameRect,
   spanToSize,
   stepRectFromCorner,
-  clampFreeformSize,
   type FreeformCorner,
   type FreeformRect,
 } from './freeformResize';
@@ -47,8 +47,9 @@ export function useFreeformResize({
   const begin = useCallback((): boolean => {
     const widget: PanelWidget | undefined = widgetId ? findWidgetById(layout, widgetId) : undefined;
     if (!widget) return false;
-    const span = sizeToSpan(clampFreeformSize(widget.size, { cols: boundCols, rows: boundRows }));
-    sessionRef.current = { base: layout, baseKey: canonicalJson(layout), cols: boundCols, rows: boundRows, start: { col: widget.col, row: widget.row, cols: span.cols, rows: span.rows } };
+    const shown = shownWidget(widget, layout.docked, { cols: boundCols, rows: boundRows });
+    const span = sizeToSpan(shown.size);
+    sessionRef.current = { base: layout, baseKey: canonicalJson(layout), cols: boundCols, rows: boundRows, start: { col: shown.col, row: shown.row, cols: span.cols, rows: span.rows } };
     return true;
   }, [layout, widgetId, boundCols, boundRows]);
 

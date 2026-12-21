@@ -142,6 +142,7 @@ import {
   type ForcedGrid,
   type ChromeGrid,
 } from './types';
+import { shownWidget } from './engine/shownWidget';
 import { recordWidgetSizeOf } from './engine/recordWidgetSize';
 import { kioskViewportSettled, recordCanvasOf } from './engine/recordCanvas';
 import { kioskViewportReporter } from './engine/kioskViewportReport';
@@ -1139,11 +1140,12 @@ export function PanelContent({
   const cornerRooms = useMemo(() => {
     const widget = cornerTargetId ? findWidgetById(paginatedLayout, cornerTargetId) : undefined;
     if (!widget) return null;
-    const span = sizeToSpan(clampFreeformSize(widget.size, resizeBounds));
+    const shown = shownWidget(widget, paginatedLayout.docked, resizeBounds);
+    const span = sizeToSpan(shown.size);
     const canPlace = (rect: FreeformRect) => tryResizeWidget(
       paginatedLayout, widget.id, spanToSize(rect), capacity, 1, { col: rect.col, row: rect.row }, { samePage: true },
     ) !== null;
-    return cornerRoom({ col: widget.col, row: widget.row, cols: span.cols, rows: span.rows }, freeformSpans, resizeBounds, canPlace);
+    return cornerRoom({ col: shown.col, row: shown.row, cols: span.cols, rows: span.rows }, freeformSpans, resizeBounds, canPlace);
   }, [paginatedLayout, cornerTargetId, freeformSpans, resizeBounds, capacity]);
   const handleFreeformReject = useCallback((id: string) => triggerFlash(id), [triggerFlash]);
   const freeform = useFreeformResize({
@@ -1357,11 +1359,7 @@ export function PanelContent({
     const filtered = pages.map(page => ({
       id: page.id,
       widgets: page.widgets
-        // A freeform span wider than this grid renders clamped; the stored size is untouched.
-        .map(w => {
-          const size = clampFreeformSize(w.size, fitBounds);
-          return size === w.size ? w : { ...w, size };
-        })
+        .map(w => shownWidget(w, dragLayout.docked, fitBounds))
         .filter(w => {
           const def = lookupApp(w.type);
           if (!def) return true;
@@ -1382,7 +1380,7 @@ export function PanelContent({
     return blankPageEligible && lastPage && lastPage.widgets.length > 0
       ? [...filtered, { id: blankPageId, widgets: [] }]
       : filtered;
-  }, [dragLayout.pages, capacity.gridCols, capacity.pageRows, surface, glassSurface, widgetTouch, displayBound, forcedGrid, transposedTile, isOffline, playlistEnabled, shownPlaylistWidget, blankPageEligible, blankPageId, restricted]);
+  }, [dragLayout.pages, dragLayout.docked, capacity.gridCols, capacity.pageRows, surface, glassSurface, widgetTouch, displayBound, forcedGrid, transposedTile, isOffline, playlistEnabled, shownPlaylistWidget, blankPageEligible, blankPageId, restricted]);
 
   // An opaque tile filling a single-widget panel hides the background, so it
   // stops animating.
