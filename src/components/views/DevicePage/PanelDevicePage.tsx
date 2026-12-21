@@ -155,7 +155,7 @@ import { applyPanelSkin, panelSkinScopeAttrs } from '../../../panel/theme/panelS
 import { buildPanelThemeVars, panelAccentColor, usePanelTheme, useResolvedPanelThemeMode, type PanelThemeHistory, type PanelThemeState, type TemplateSlotEdit } from '../../../panel/theme/panelTheme';
 import { resolveGaugeGradient } from '../../../panel/theme/gaugeGradient';
 import { PanelThemeSettings } from '../../../panel/editor/PanelThemeSettings';
-import { lookupApp, sizesForSurface, sizesWithinColumns } from '../../../panel/widgets/registry';
+import { lookupApp, sizesForSurface } from '../../../panel/widgets/registry';
 import type { DeckEditView } from '../../../panel/widgets/types';
 import { sizeToSpan } from '../../../panel/engine/grid';
 import { useDeckInstance, DeckInstanceProvider } from '../../../panel/widgets/deck/useDeckInstance';
@@ -1855,7 +1855,6 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                 surface={surface}
                 deviceTouch={registryTouch}
                 forcedGrid={forcedGrid}
-                gridCols={editorCapacity.gridCols}
                 transposedTile={transposedTile}
                 themeMode={desktopResolvedThemeMode}
                 themeStyle={panelPreviewThemeStyle}
@@ -2700,7 +2699,6 @@ interface InlineWidgetSettingsProps {
   surface: PanelSurface;
   deviceTouch?: boolean;
   forcedGrid?: ForcedGrid;
-  gridCols: number;
   transposedTile?: boolean;
   themeMode?: 'dark' | 'light';
   // The panel's Fit to space, so the preview tile is sized like the live one.
@@ -2730,11 +2728,11 @@ interface InlineWidgetSettingsProps {
   onSectionNavigate?: (section: string) => void;
 }
 
-function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, gridCols, transposedTile = false, themeMode = 'dark', themeStyle, skinAttrs, fitToSpace = false, docked, onBack, onUpdate, onResize, onRemove, initialDeckKey, panelDockAvailable = false, panelDocked, onTogglePanelDock, onPanelDockEdgeChange, immersiveOnLoadAvailable = false, immersiveOnLoad = false, onImmersiveOnLoadChange, onSectionNavigate }: InlineWidgetSettingsProps) {
+function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, transposedTile = false, themeMode = 'dark', themeStyle, skinAttrs, fitToSpace = false, docked, onBack, onUpdate, onResize, onRemove, initialDeckKey, panelDockAvailable = false, panelDocked, onTogglePanelDock, onPanelDockEdgeChange, immersiveOnLoadAvailable = false, immersiveOnLoad = false, onImmersiveOnLoadChange, onSectionNavigate }: InlineWidgetSettingsProps) {
   const { t } = useTranslation();
   const def = lookupApp(widget.type);
   const widgetLabel = def ? (t(def.meta.i18nKey) || widget.type) : widget.type;
-  const sizes = def ? sizesWithinColumns(sizesForSurface(def.meta, surface, deviceTouch, forcedGrid, transposedTile), gridCols) : [];
+  const sizes = def ? sizesForSurface(def.meta, surface, deviceTouch, forcedGrid, transposedTile) : [];
   const Settings = def?.Settings;
   const isMonitoringWidget = widget.type === 'monitoring';
   // Slot selection (clicking a sub-cell in the live preview to edit it) is a

@@ -147,10 +147,12 @@ export function appAvailableForSurface(
 
 /** Whether a stored size is a freeform span the widget keeps as it is, rather than one to snap to a declared size. */
 export function keepsFreeformSpan(meta: AppManifest['meta'], size: PanelWidgetSize): boolean {
-  if (!meta.freeform || !isFreeformWidgetSize(size)) return false;
+  if (!meta.freeform) return false;
+  // A fixed name the widget does not declare (2x4) is a plain span to a widget that sets its own minimum.
+  if (!isFreeformWidgetSize(size) && meta.freeformMinSide === undefined) return false;
   const span = parseWidgetSizeSpan(size);
   const min = meta.freeformMinSide ?? 0;
-  return span !== null && span.cols >= min && span.rows >= min;
+  return span !== null && span.cols >= min && span.rows >= min && span.cols * span.rows >= (meta.freeformMinCells ?? 0);
 }
 
 export function lookupApp(type: string): AppManifest | undefined {
@@ -297,11 +299,6 @@ export function sizesForSurface(meta: AppManifest['meta'], surface?: PanelSurfac
   }
   if (forcedGrid) return sizesForSlots(meta, forcedGrid);
   return (meta.gridSizes ?? meta.sizes).filter(s => !SINGLE_WIDGET_SIZES.has(s));
-}
-
-/** The sizes no wider than a grid of `cols` columns; a wider freeform size would render clamped to a smaller layout. */
-export function sizesWithinColumns(sizes: PanelWidgetSize[], cols: number): PanelWidgetSize[] {
-  return sizes.filter(s => sizeToSpan(s).cols <= cols);
 }
 
 // A grid with a forced short axis offers only sizes that fit it (columns in portrait,

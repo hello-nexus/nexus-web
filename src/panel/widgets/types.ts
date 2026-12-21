@@ -134,6 +134,8 @@ export interface AppMetadata {
   freeform?: boolean;
   /** With `freeform`: a stored span outside `sizes` whose sides are not both at least this keeps no span and snaps to the nearest declared size. Unset: any span is kept. */
   freeformMinSide?: number;
+  /** With `freeformMinSide`: the fewest cells a span outside `sizes` may cover, for a widget that fits a narrow or a short span but not both at once. */
+  freeformMinCells?: number;
   // When false, the app is hidden from the Add-a-Widget picker: it can't be
   // newly added, but already-placed instances keep rendering (lookupApp and the
   // layout reconciler ignore this flag). Defaults to listed. SDK apps derive it

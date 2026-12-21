@@ -150,61 +150,153 @@
   min-height: 0;
 }
 
-// 6x2: the display takes the left third, the keys five columns beside it.
-.sixWide {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  gap: 6px;
+// Every other size: the display beside or above the keys, sized from the space each one gets.
+.adaptive {
+  --calc-gap: 7px;
+  // Each line's share of the display's height.
+  --calc-history: 9cqh;
+  --calc-expression: 13.5cqh;
+  --calc-value: 38cqh;
   height: 100%;
   width: 100%;
-  padding: 10px;
+  padding: 8px;
   box-sizing: border-box;
   color: var(--text);
+  container-type: size;
+}
 
-  button { min-height: 0; }
+.adaptive,
+.above,
+.beside {
+  display: flex;
+  gap: var(--calc-gap);
+}
+
+.above {
+  flex-direction: column;
+  --calc-history: 15cqh;
+  --calc-expression: 19cqh;
+  --calc-value: 46cqh;
+
+  &:not([data-tape]) {
+    --calc-display: 1.1;
+    --calc-value: 78cqh;
+  }
 }
 
 .tape {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
   min-width: 0;
-  padding: 4px 8px;
-  container-type: inline-size;
-
-  > span {
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-  }
-
-  // The divisor is a digit's advance in ems with headroom, so --calc-chars characters fit the column.
-  .displayText {
-    font-size: min(3.2em, 100cqi / (var(--calc-chars, 4) * 0.68));
-  }
+  min-height: 0;
+  padding: 0 4px;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  container-type: size;
 }
 
 .history,
 .expression {
   color: var(--text-dim);
-  min-height: 1.2em;
+  font-weight: var(--weight-heading);
 }
 
 .history {
   flex: 1;
-  font-size: 0.85em;
+  font-size: var(--calc-history);
+  opacity: 0.8;
 }
 
-.expression {
-  font-size: 1.3em;
+.expression { font-size: var(--calc-expression); }
+
+.value {
+  font-size: var(--calc-value);
+  font-weight: var(--weight-display);
+  letter-spacing: -0.02em;
 }
 
-.sixKeypad {
+.above:not([data-tape]) .tape { justify-content: center; }
+
+.keys {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  grid-template-rows: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(var(--calc-cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--calc-rows), minmax(0, 1fr));
+  gap: var(--calc-gap);
+  min-width: 0;
   min-height: 0;
+  container-type: size;
+
+  // One key's box, from which its label is sized.
+  button {
+    --calc-key: min(
+      (100cqh - (var(--calc-rows) - 1) * var(--calc-gap)) / var(--calc-rows),
+      (100cqw - (var(--calc-cols) - 1) * var(--calc-gap)) / var(--calc-cols) * 0.8
+    );
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    font-size: calc(var(--calc-key) * 0.48);
+  }
+
+  .btnNum { font-size: calc(var(--calc-key) * 0.56); }
+
+  .btnOp,
+  .btnOpActive,
+  .btnEquals { font-size: calc(var(--calc-key) * 0.6); }
+
+  .btnIcon { width: 1.4em; height: 1.4em; }
+
+  sup { font-size: 0.6em; line-height: 0; }
 }
+
+.beside .keys { flex: 0 0 calc((100% - var(--calc-gap)) * 0.663); }
+
+// The keys take the room the display leaves, up to a third taller than wide on a narrow tall tile.
+.above .keys {
+  flex: 0 0 auto;
+  height: min(
+    (100cqh - var(--calc-gap)) * var(--calc-rows) / (var(--calc-rows) + var(--calc-display, 1.9)),
+    100cqw / var(--calc-cols) * var(--calc-rows) * 1.3
+  );
+}
+
+// Number keys: a wash of the ink, or solid white under the light theme's dark ink, on a tile a step darker.
+// A style skin keeps its own surfaces.
+@mixin wash-keys {
+  --calc-tile: transparent;
+  --calc-num: var(--text);
+  --calc-num-alpha: 0.1;
+  --calc-num-hover: 0.16;
+  --calc-num-press: 0.24;
+  --calc-func-alpha: 0.18;
+}
+
+.adaptive {
+  @include wash-keys;
+  background: var(--calc-tile);
+
+  .btnNum::before { background: var(--calc-num); opacity: var(--calc-num-alpha); }
+  .btnNum:hover:not(:disabled)::before { opacity: var(--calc-num-hover); }
+  .btnNum:active:not(:disabled)::before { opacity: var(--calc-num-press); }
+
+  .btnFunc::before,
+  .btnClear::before,
+  .btnOp::before { opacity: var(--calc-func-alpha); }
+
+  .btnFunc:hover:not(:disabled)::before,
+  .btnClear:hover:not(:disabled)::before,
+  .btnOp:hover:not(:disabled)::before { opacity: 0.24; }
+}
+
+:global(.panel-root[data-theme='light']:not([data-panel-skin])) .adaptive {
+  --calc-tile: rgba(26, 26, 46, 0.05);
+  --calc-num: var(--panel-ink-key, #fff);
+  --calc-num-alpha: 1;
+  --calc-num-hover: 0.8;
+  --calc-num-press: 0.6;
+  --calc-func-alpha: 0.1;
+}
+
+:global(.panel-root[data-theme='light']:not([data-panel-skin]) [data-ink='light']) .adaptive { @include wash-keys; }

@@ -11,7 +11,8 @@ export function normalizeTextColorMode(value?: string | null): TextColorMode {
 
 /**
  * Widget-grid variables for 'custom' mode: every text tier takes the colour,
- * and --panel-ink-accent(-shadow) repaints the widget text that is otherwise accent.
+ * --panel-ink-accent(-shadow) repaints the widget text that is otherwise accent,
+ * and --panel-ink-key fills a key that is otherwise white, which the colour may not read on.
  */
 export function customTextVars(hex: string): CSSProperties {
   const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim()) ?? /^#?([0-9a-f]{6})$/i.exec(DEFAULT_CUSTOM_TEXT_COLOR)!;
@@ -25,6 +26,7 @@ export function customTextVars(hex: string): CSSProperties {
     '--gauge-track': `rgba(${r}, ${g}, ${b}, 0.2)`,
     '--panel-ink-accent': color,
     '--panel-ink-accent-shadow': `rgba(${r}, ${g}, ${b}, 0.45)`,
+    '--panel-ink-key': `rgba(${r}, ${g}, ${b}, 0.1)`,
   } as CSSProperties;
 }
 

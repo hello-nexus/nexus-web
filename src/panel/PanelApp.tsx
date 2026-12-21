@@ -90,7 +90,7 @@ import {
   widgetSupportsImmersiveOnLoad,
 } from './engine/immersiveOnLoad';
 import { immersiveTeachesSwipeDown } from './overlays/immersiveSwipeHint';
-import { lookupApp, sizesForSurface, sizesWithinColumns, appAvailableForSurface } from './widgets/registry';
+import { lookupApp, sizesForSurface, appAvailableForSurface } from './widgets/registry';
 import type { DeckEditView } from './widgets/types';
 import { WidgetContextMenu } from './widgets/common/WidgetContextMenu';
 import { useDeckInstance, DeckInstanceProvider } from './widgets/deck/useDeckInstance';
@@ -263,7 +263,7 @@ function resizeSpansForType(
   const meta = lookupApp(type)?.meta;
   if (!meta || isSingleWidgetSurface(surface)) return [];
   const declared = sizesForSurface(meta, surface, deviceTouch, forcedGrid).filter(size => size !== '2x2round');
-  return freeformSnapSpans(declared, bounds, Boolean(meta.freeform), meta.freeformMinSide);
+  return freeformSnapSpans(declared, bounds, Boolean(meta.freeform), meta.freeformMinSide, meta.freeformMinCells);
 }
 // A press that stays this close and ends within a hold is a tap, not the start of a drag.
 const FREEFORM_TAP_SLOP_PX = 4;
@@ -2973,7 +2973,7 @@ export function PanelContent({
             x={ctxPoint.x}
             y={ctxPoint.y}
             currentSize={ctxWidget.size}
-            sizes={sizesWithinColumns(sizesForSurface(def.meta, surface, widgetTouch, forcedGrid, transposedTile), Math.max(1, capacity.gridCols))}
+            sizes={sizesForSurface(def.meta, surface, widgetTouch, forcedGrid, transposedTile)}
             hasConfig
             title={t(def.meta.i18nKey) || ctxWidget.type}
             surface={surface}

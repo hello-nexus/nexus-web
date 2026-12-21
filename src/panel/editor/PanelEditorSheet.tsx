@@ -4,7 +4,7 @@ import { usePanelSheetSwipe } from '../engine/usePanelSheetSwipe';
 import { sizeToSpan } from '../engine/grid';
 import { dockEdge, type DockEdge } from '../engine/paginate';
 import { DockSettings } from './DockSettings';
-import { lookupApp, sizesForSurface, sizesWithinColumns } from '../widgets/registry';
+import { lookupApp, sizesForSurface } from '../widgets/registry';
 import type { DeckEditView } from '../widgets/types';
 import type { DashboardSectionNavigate } from '../engine/panelLayoutHelpers';
 import { Notice } from '../../components/common/Notice/Notice';
@@ -250,7 +250,7 @@ export function PanelEditorSheet({
   const Settings = def?.Settings;
   const isMonitoringWidget = editingWidget?.type === 'monitoring';
   const usesSlotSelection = !!def?.meta.usesSlotSelection;
-  const widgetSizes = editingWidget && def ? sizesWithinColumns(sizesForSurface(def.meta, surface, deviceTouch, forcedGrid, transposedTile), gridColumns) : [];
+  const widgetSizes = editingWidget && def ? sizesForSurface(def.meta, surface, deviceTouch, forcedGrid, transposedTile) : [];
   const slotLayoutOptions = editingWidget && isMonitoringWidget ? slotLayoutOptionsForSize(editingWidget.size) : [];
   const slotLayout = editingWidget && isMonitoringWidget
     ? resolvedSlotLayout(editingWidget.size, editingWidget.config)

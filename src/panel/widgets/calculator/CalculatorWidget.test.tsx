@@ -30,28 +30,24 @@ describe('CalculatorWidget sizes', () => {
     expect(display(container)).toBe('0');
   });
 
-  it('offers the same keys at 6x2, in the mockup\'s five-column order', () => {
-    const { rerender } = render(<CalculatorWidget widget={widget('4x4')} />);
-    const square = labels();
-    rerender(<CalculatorWidget widget={widget('6x2')} />);
-    expect(labels()).toEqual(['AC', '7', '8', '9', '÷', 'common.delete', '4', '5', '6', '×', '±', '1', '2', '3', '−', '%', '0', '.', '=', '+']);
-    expect([...labels()].sort()).toEqual([...square].sort());
+  it.each(['6x2', '8x2'] as const)('orders the keys as the mockup does at %s', size => {
+    render(<CalculatorWidget widget={widget(size)} />);
+    expect(labels()).toEqual([
+      '√x', 'AC', '7', '8', '9', '÷',
+      'x²', 'CE', '4', '5', '6', '×',
+      '1/x', 'common.delete', '1', '2', '3', '−',
+      '%', '±', '0', '.', '=', '+',
+    ]);
   });
 
-  it('shows the last calculation and the one before it at 6x2', () => {
-    const { container } = render(<CalculatorWidget widget={widget('6x2')} />);
-    const tape = () => [styles.history, styles.expression, styles.displayText].map(c => container.querySelector(`.${c}`)?.textContent);
-    press('5', '6', '+', '7', '2', '=');
-    expect(tape()).toEqual(['', '56 + 72', '128']);
-    press('×', '3');
-    expect(tape()).toEqual(['56 + 72 = 128', '128 × 3', '3']);
-    press('=');
-    expect(tape()).toEqual(['56 + 72 = 128', '128 × 3', '384']);
-    press('±');
-    expect(tape()).toEqual(['128 × 3 = 384', '', '-384']);
-    press('9');
-    expect(tape()).toEqual(['128 × 3 = 384', '', '9']);
-    press('AC');
-    expect(tape()).toEqual(['', '', '0']);
+  it('shows the past calculation, the expression and the result, and keeps them when resized', () => {
+    const { container, rerender } = render(<CalculatorWidget widget={widget('8x2')} />);
+    const lines = () => [styles.history, styles.expression, styles.value].map(c => container.querySelector(`.${c}`)?.textContent);
+    press('1', '2', '5', '0', '×', '1', '2', '=', '×', '8', '%', '=');
+    expect(lines()).toEqual(['1,250 × 12 = 15,000', '15,000 × 8%', '1,200']);
+    rerender(<CalculatorWidget widget={widget('2x3')} />);
+    expect(lines()).toEqual([undefined, undefined, '1,200']);
+    rerender(<CalculatorWidget widget={widget('4x4')} />);
+    expect(display(container)).toBe('1200');
   });
 });
