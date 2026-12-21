@@ -27,6 +27,7 @@ function fakeTransport() {
     onResume: (l) => { resume = l; return () => {}; },
     onSuspend: (l) => { suspend = l; return () => {}; },
     endSession: () => Promise.resolve(),
+    clock: () => null,
   };
   return {
     transport,

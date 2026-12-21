@@ -4,6 +4,8 @@
 // file is the single source of truth for both ends; keep it in lockstep
 // with HandleWindowAction in nexus-overlay/src/DashboardWindow.cs.
 
+import { getInputSource } from './cobrowse/attribution';
+
 export const NEXUS_WINDOW_ACTIONS = {
   minimize: 'nexus:window-minimize',
   toggleMaximize: 'nexus:window-toggle-maximize',
@@ -165,7 +167,9 @@ export function postResolvedTheme(dark: boolean): void {
   mac?.postMessage?.(msg);
 }
 
+// The native host acts on these without the service, so rep input is refused here: closing the window ends the session.
 export function postWindowAction(action: NexusWindowAction): void {
+  if (getInputSource() === 'rep') return;
   const wv = (window as Window & { chrome?: { webview?: NexusShellWebView } }).chrome?.webview;
   // postMessage's argument shape varies by host; the shell expects a plain
   // string sentinel. JSON.stringify would defeat WebMsgArgs_TryGetWebMessageAsString
@@ -174,11 +178,13 @@ export function postWindowAction(action: NexusWindowAction): void {
 }
 
 export function postResizeStart(edge: NexusResizeEdge): void {
+  if (getInputSource() === 'rep') return;
   const wv = (window as Window & { chrome?: { webview?: NexusShellWebView } }).chrome?.webview;
   wv?.postMessage?.(edge);
 }
 
 export function postWindowDragStart(): void {
+  if (getInputSource() === 'rep') return;
   const wv = (window as Window & { chrome?: { webview?: NexusShellWebView } }).chrome?.webview;
   wv?.postMessage?.(NEXUS_WINDOW_DRAG);
 }

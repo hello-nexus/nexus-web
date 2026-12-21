@@ -864,7 +864,7 @@ const accountExtra: SearchSource = (ctx) => {
 
 const diagnostics: SearchSource = (ctx) => [
   // "/logs" is the shortcut support hands out, so the bundle owns "logs"
-  // outright and the folder entry answers to folder/data/files only.
+  // outright and must outrank the folder entry, which is named after logs on Windows.
   ...(ctx.online ? [
     act('diag:support-bundle', {
       title: ctx.t('settings.diagnostics.supportBundleButton'),
@@ -877,7 +877,7 @@ const diagnostics: SearchSource = (ctx) => [
   ] : []),
   act('diag:open-data-folder', {
     noRep: true,
-    title: ctx.t('settings.diagnostics.openDataFolderButton'),
+    title: ctx.t(ctx.platform === 'windows' ? 'settings.diagnostics.openLogsFolderButton' : 'settings.diagnostics.openDataFolderButton'),
     subtitle: ctx.t('settings.diagnostics.title'),
     icon: <FolderOpen size={18} />,
     keywords: ['folder', 'data', 'files', 'programdata', 'app data', 'settings.json', 'diagnostics'],

@@ -109,12 +109,20 @@
 // loading, missing, and loaded. Sizing off the smaller axis keeps it square; a
 // max-height cap instead would clamp the height while the width stayed,
 // squashing the frame into a wide rectangle.
-.artwork,
-.artworkPlaceholder {
+.artFrame {
+  position: relative;
   width: min(100%, 100cqh, 360px);
-  height: auto;
   aspect-ratio: 1;
   flex: 0 0 auto;
+  // Matches the art's corners: the lyrics box rounds with it and the toggle sits on it.
+  border-radius: var(--radius-lg);
+}
+
+.artwork,
+.artworkPlaceholder {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   border-radius: var(--radius-lg);
   background: var(--panel-element-bg, rgba(255, 255, 255, 0.05));

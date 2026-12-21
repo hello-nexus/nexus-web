@@ -92,8 +92,8 @@ export interface UpdateDeckPresetBody {
   rows?: number;
 }
 
-export async function updateDeckPreset(id: string, patch: UpdateDeckPresetBody): Promise<DeckPresetFull | null> {
-  const res = await putService<DeckPresetResponse>(`/deck/presets/${encodeURIComponent(id)}`, patch);
+export async function updateDeckPreset(id: string, patch: UpdateDeckPresetBody, headers?: Record<string, string>): Promise<DeckPresetFull | null> {
+  const res = await putService<DeckPresetResponse>(`/deck/presets/${encodeURIComponent(id)}`, patch, headers);
   return res?.preset ?? null;
 }
 

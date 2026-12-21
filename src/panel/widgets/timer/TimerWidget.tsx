@@ -5,6 +5,7 @@ import { useCountdown } from '../common/useCountdown';
 import { useFitWidth } from '../common/useFitWidth';
 import { StableDigits } from '../common/StableDigits';
 import { useTranslation } from '../../../lib/i18n';
+import type { PanelConfigValue } from '../../types';
 import type { WidgetProps } from '../types';
 import { readTimerAlarm, useTimerAlarm } from './timerAlarm';
 import styles from './TimerWidget.module.scss';
@@ -23,14 +24,26 @@ function formatMs(ms: number): { h: string; m: string; s: string } {
 
 type Phase = 'setup' | 'running';
 
-export function TimerWidget({ widget }: WidgetProps) {
+const DEFAULT_DURATION_SECONDS = 5 * 60;
+const MAX_DURATION_SECONDS = 23 * 3600 + 59 * 60 + 59;
+
+// The last started duration, saved as config.duration (seconds) so the
+// picker survives a reload; absent or invalid falls back to the default.
+function readTimerDuration(config: Record<string, PanelConfigValue> | undefined): number {
+  const v = config?.duration;
+  return typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= MAX_DURATION_SECONDS
+    ? v : DEFAULT_DURATION_SECONDS;
+}
+
+export function TimerWidget({ widget, onUpdate }: WidgetProps) {
   const { t } = useTranslation();
   const { ms, isRunning, isComplete, start, pause, resume, stop, reset } = useCountdown();
   const { boxRef, contentRef, scale } = useFitWidth();
   const [phase, setPhase] = useState<Phase>('setup');
-  const [hours, setHours] = useState(0);
-  const [minutes, setMinutes] = useState(5);
-  const [seconds, setSeconds] = useState(0);
+  const savedDuration = readTimerDuration(widget.config);
+  const [hours, setHours] = useState(() => Math.floor(savedDuration / 3600));
+  const [minutes, setMinutes] = useState(() => Math.floor((savedDuration % 3600) / 60));
+  const [seconds, setSeconds] = useState(() => savedDuration % 60);
   const primeAlarm = useTimerAlarm(isComplete, readTimerAlarm(widget.config));
 
   const isWide = widget.size === '4x2' || widget.size === '4x4';
@@ -41,7 +54,9 @@ export function TimerWidget({ widget }: WidgetProps) {
     primeAlarm();
     start(hours, minutes, seconds);
     setPhase('running');
-  }, [canStart, hours, minutes, seconds, start, primeAlarm]);
+    const duration = hours * 3600 + minutes * 60 + seconds;
+    if (duration !== savedDuration) onUpdate?.({ duration });
+  }, [canStart, hours, minutes, seconds, start, primeAlarm, savedDuration, onUpdate]);
 
   const handleStop = useCallback(() => {
     stop();

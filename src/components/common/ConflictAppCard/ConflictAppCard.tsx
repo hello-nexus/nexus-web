@@ -4,6 +4,7 @@ import type { ConflictAutostartEntry, DetectedConflict } from '../../../api/conf
 import type { ConflictDevice } from '../../../hooks/useConflictDevices';
 import { Button } from '../Button/Button';
 import { ChipGroup } from '../ChipGroup/ChipGroup';
+import { ConflictServiceHint } from '../ConflictServiceHint/ConflictServiceHint';
 import { EndTaskButton } from '../EndTaskButton/EndTaskButton';
 import { ExperimentalBadge } from '../ExperimentalBadge/ExperimentalBadge';
 import { ExperimentalEnableModal } from '../ExperimentalEnableModal/ExperimentalEnableModal';
@@ -205,6 +206,8 @@ export function ConflictAppCard({
           )}
         </div>
       </div>
+
+      {conflict.serviceProcessOnly && <ConflictServiceHint appName={conflict.displayName} />}
 
       {showAutostart && (
         <ul className={styles.autostartTargets}>

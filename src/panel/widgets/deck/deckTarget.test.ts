@@ -528,3 +528,43 @@ describe('makePresetDeckTarget - page add/remove/goto on a re-chunking deck (NEX
     expect(deck.pages[1].slots[0].action).toEqual({ type: 'page', op: 'goto', target: 1 });
   });
 });
+
+describe('one key per panel page', () => {
+  const goto = (pageId: string, deviceId?: string): DeckSlot => ({ action: { type: 'panelPage', op: 'goto', pageId, ...(deviceId ? { deviceId } : {}) } });
+  const pageOf = (s: DeckSlot | undefined) => (s?.action as { pageId?: string } | undefined)?.pageId;
+  const edit = (deck: DeckConfig) => {
+    const save = vi.fn();
+    return { target: makePresetDeckTarget(preset(deck), IDENTITY_GRID, 'widget', save), saved: () => save.mock.lastCall![0] as DeckConfig };
+  };
+
+  it('a plain write onto a page another key goes to leaves the written key without a page', () => {
+    const { target, saved } = edit({ pages: [{ slots: [goto('a'), goto('b')] }] });
+    target.updateSlot(0, [], 0, goto('b'));
+    expect(saved().pages[0].slots.slice(0, 2).map(pageOf)).toEqual(['', 'b']);
+  });
+
+  it('a write onto the same page on another panel, or a step key, is left alone', () => {
+    const { target, saved } = edit({ pages: [{ slots: [goto('a'), goto('b')] }] });
+    target.updateSlot(0, [], 0, goto('b', 'other-panel'));
+    expect(saved().pages[0].slots.slice(0, 2).map(pageOf)).toEqual(['b', 'b']);
+  });
+
+  it('a swap reaches a key inside a folder on another page', () => {
+    const { target, saved } = edit({ pages: [{ slots: [goto('a')] }, { slots: [{ folder: { slots: [goto('b')] } }] }] });
+    target.swapPanelPage(0, [], 0, goto('b'));
+    expect(pageOf(saved().pages[0].slots[0])).toBe('b');
+    expect(pageOf(saved().pages[1].slots[0].folder!.slots[0])).toBe('a');
+  });
+
+  it('a swap hands the other key this key\'s previous target, panel included', () => {
+    const { target, saved } = edit({ pages: [{ slots: [goto('a', 'other-panel'), goto('b')] }] });
+    target.swapPanelPage(0, [], 0, goto('b'));
+    expect(saved().pages[0].slots.slice(0, 2)).toEqual([goto('b'), goto('a', 'other-panel')]);
+  });
+
+  it('a key naming the panel showing the Deck and a key naming none go to the same page', () => {
+    const { target, saved } = edit({ pages: [{ slots: [goto('a'), goto('b', 'this-panel')] }] });
+    target.swapPanelPage(0, [], 0, goto('b'), 'this-panel');
+    expect(saved().pages[0].slots.slice(0, 2)).toEqual([goto('b'), goto('a')]);
+  });
+});

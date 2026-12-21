@@ -21,7 +21,8 @@ import { SettingsSection, SettingsRow, SettingsToggle, SettingsSelect } from '..
 import { AppPicker } from '../common/AppPicker';
 import { IconPicker } from '../common/IconPicker';
 import { DesktopOnlyBadge } from '../../../components/common/DesktopOnlyBadge/DesktopOnlyBadge';
-import { Notice } from '../../../components/common/Notice/Notice';
+import { ConfirmModal } from '../../../components/common/ConfirmModal/ConfirmModal';
+import { panelPageOwner, panelPageTarget } from './deckPanelPageKeys';
 import { fetchPanelDevices, type PanelDeviceRecord } from '../../../api/panel';
 import { usePanelPagesSafe } from '../../engine/PanelPagesContext';
 import { canEditFreeText, isGenericDisplayPanel, surfaceAllowsDock } from '../../types';
@@ -343,6 +344,7 @@ export function ActionEditor({ action, onChange, showType, allowed, surface, des
 
 interface ActionFieldsProps {
   action: DeckAction; onChange: (a: DeckAction) => void; allowed: DeckPickerKind[]; surface?: PanelSurface; desktopEditor?: boolean; pageCount?: number; pageStarts?: number[];
+  claim?: PanelPageClaim;
 }
 
 function ActionFields(props: ActionFieldsProps) {
@@ -351,7 +353,7 @@ function ActionFields(props: ActionFieldsProps) {
     : <ActionFieldsBody {...props} />;
 }
 
-function ActionFieldsBody({ action, onChange, allowed, surface, desktopEditor, pageCount, pageStarts }: ActionFieldsProps) {
+function ActionFieldsBody({ action, onChange, allowed, surface, desktopEditor, pageCount, pageStarts, claim }: ActionFieldsProps) {
   const { t } = useTranslation();
   const audioOut = useServiceOptions('/system/audio/devices', d => ((d as { outputs?: { id: string; name: string }[] })?.outputs ?? []).map(x => ({ value: x.id, label: x.name })));
   const audioIn = useServiceOptions('/system/audio/devices', d => ((d as { inputs?: { id: string; name: string }[] })?.inputs ?? []).map(x => ({ value: x.id, label: x.name })));
@@ -531,7 +533,7 @@ function ActionFieldsBody({ action, onChange, allowed, surface, desktopEditor, p
     case 'pageIndicator':
       return null;
     case 'panelPage':
-      return <PanelPageFields action={action} onChange={onChange} />;
+      return <PanelPageFields action={action} onChange={onChange} claim={claim} />;
     default:
       return null;
   }
@@ -546,7 +548,14 @@ function panelRecordAllowsPages(record: PanelDeviceRecord): boolean {
 
 const PANEL_PAGE_OPS = ['goto', 'next', 'prev'] as const;
 
-function PanelPageFields({ action, onChange }: { action: Extract<DeckAction, { type: 'panelPage' }>; onChange: (a: DeckAction) => void }) {
+/** Lets the selected key's Panel page fields see the other keys on its Deck; sequence and toggle steps get none. */
+export interface PanelPageClaim {
+  /** The name of the other key on this Deck that already goes to the page, or null. */
+  ownerOf: (deviceId: string | undefined, pageId: string) => string | null;
+  swap: (action: DeckAction) => void;
+}
+
+function PanelPageFields({ action, onChange, claim }: { action: Extract<DeckAction, { type: 'panelPage' }>; onChange: (a: DeckAction) => void; claim?: PanelPageClaim }) {
   const { t } = useTranslation();
   const panelPages = usePanelPagesSafe();
   const { freezeSeed } = useContext(DeckEditContext);
@@ -557,6 +566,7 @@ function PanelPageFields({ action, onChange }: { action: Extract<DeckAction, { t
     [records, action.deviceId],
   );
   const [devicesLoaded, setDevicesLoaded] = useState(false);
+  const [pending, setPending] = useState<{ action: DeckAction; page: string; owner: string } | null>(null);
 
   useEffect(() => {
     if (useOwnPanel) return;
@@ -569,24 +579,56 @@ function PanelPageFields({ action, onChange }: { action: Extract<DeckAction, { t
     return () => { cancelled = true; };
   }, [useOwnPanel]);
 
-  // Seed own panel's first page only when creating a fresh goto key; a stored deleted pageId stays flagged.
+  // The first page no other key on this Deck goes to; empty when every page is taken.
+  const firstFreePage = (deviceId: string | undefined, pages: readonly { id: string }[]) =>
+    pages.find(p => !claim?.ownerOf(deviceId, p.id))?.id ?? '';
+
+  // Seeds only a fresh goto key (no pageId at all); an empty pageId is a key left on "Choose a page".
   useEffect(() => {
     if (freezeSeed || !useOwnPanel || !panelPages) return;
-    if (action.op === 'goto' && !action.pageId && panelPages.pages.length > 0) {
-      onChange({ type: 'panelPage', op: 'goto', pageId: panelPages.pages[0].id });
+    if (action.op === 'goto' && action.pageId === undefined && panelPages.pages.length > 0) {
+      onChange({ type: 'panelPage', op: 'goto', pageId: firstFreePage(undefined, panelPages.pages) });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [freezeSeed, useOwnPanel, panelPages, action, onChange]);
 
-  // Seed a fresh goto key only: one with a page or a step op and no panel was set up on a panel sharing this preset.
   useEffect(() => {
     if (freezeSeed || useOwnPanel || !devicesLoaded || devices.length === 0) return;
-    if (action.op !== 'goto' || action.deviceId || action.pageId) return;
+    if (action.op !== 'goto' || action.deviceId || action.pageId !== undefined) return;
     const first = devices[0];
-    onChange({ type: 'panelPage', op: 'goto', deviceId: first.id, pageId: first.layout?.pages?.[0]?.id });
+    onChange({ type: 'panelPage', op: 'goto', deviceId: first.id, pageId: firstFreePage(first.id, first.layout?.pages ?? []) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [freezeSeed, useOwnPanel, devicesLoaded, action, devices, onChange]);
 
   // Kept on the own panel too: a Stream Deck sharing the preset has no panel of its own to fall back on.
   const target = action.deviceId ? { deviceId: action.deviceId } : {};
+  const choosePage = { value: '', label: t('panel.settings.deck.panelPage.choosePage') };
+
+  const pickPage = (pageId: string, pages: readonly { id: string; label?: string }[]) => {
+    const next: DeckAction = { type: 'panelPage', op: 'goto', ...target, pageId };
+    const owner = pageId ? claim?.ownerOf(action.deviceId, pageId) : null;
+    if (!owner) {
+      onChange(next);
+      return;
+    }
+    const idx = pages.findIndex(p => p.id === pageId);
+    setPending({ action: next, owner, page: pages[idx]?.label || t('panel.page.numbered', { n: idx + 1 }) });
+  };
+
+  const swapPrompt = (
+    <ConfirmModal
+      open={!!pending}
+      title={t('panel.settings.deck.panelPage.inUse.title')}
+      message={pending ? t('panel.settings.deck.panelPage.inUse.body', { page: pending.page, key: pending.owner }) : ''}
+      confirmLabel={t('panel.settings.deck.panelPage.inUse.swap')}
+      destructive={false}
+      onConfirm={() => {
+        if (pending) claim?.swap(pending.action);
+        setPending(null);
+      }}
+      onCancel={() => setPending(null)}
+    />
+  );
 
   const opSelect = (
     <SelectField
@@ -602,33 +644,30 @@ function PanelPageFields({ action, onChange }: { action: Extract<DeckAction, { t
         const pagesList = useOwnPanel
           ? (panelPages?.pages ?? [])
           : (devices.find(d => d.id === action.deviceId)?.layout?.pages ?? []);
-        const nextPageId = action.pageId || pagesList[0]?.id;
-        onChange({ type: 'panelPage', op: 'goto', ...target, pageId: nextPageId });
+        onChange({ type: 'panelPage', op: 'goto', ...target, pageId: firstFreePage(action.deviceId, pagesList) });
       }}
     />
   );
 
   if (useOwnPanel && panelPages) {
     const pages = panelPages.pages;
-    const pageMissing = action.op === 'goto' && !!action.pageId && !pages.some(p => p.id === action.pageId);
+    const pageMissing = action.op === 'goto' && !pages.some(p => p.id === action.pageId);
     const pageOptions = [
+      ...(pageMissing ? [choosePage] : []),
       ...pages.map((p, idx) => ({ value: p.id, label: p.label || t('panel.page.numbered', { n: idx + 1 }) })),
-      ...(pageMissing && action.pageId ? [{ value: action.pageId, label: t('panel.settings.deck.panelPage.deletedOption') }] : []),
     ];
     return (
       <>
         {opSelect}
         {action.op === 'goto' && (
-          <>
-            <SelectField
-              label={t('panel.settings.deck.targetPage')}
-              value={action.pageId ?? ''}
-              options={pageOptions}
-              onChange={pageId => onChange({ type: 'panelPage', op: 'goto', ...target, pageId })}
-            />
-            {pageMissing && <Notice tone="warning">{t('panel.settings.deck.panelPage.deletedHint')}</Notice>}
-          </>
+          <SelectField
+            label={t('panel.settings.deck.targetPage')}
+            value={pageMissing ? '' : action.pageId ?? ''}
+            options={pageOptions}
+            onChange={pageId => pickPage(pageId, pages)}
+          />
         )}
+        {swapPrompt}
       </>
     );
   }
@@ -640,10 +679,10 @@ function PanelPageFields({ action, onChange }: { action: Extract<DeckAction, { t
     ...(panelMissing && action.deviceId ? [{ value: action.deviceId, label: t('panel.settings.deck.panelPage.missingPanel') }] : []),
   ];
   const remotePages = chosenPanel?.layout?.pages ?? [];
-  const remotePageMissing = action.op === 'goto' && !!chosenPanel && !!action.pageId && !remotePages.some(p => p.id === action.pageId);
+  const remotePageMissing = action.op === 'goto' && !!chosenPanel && !remotePages.some(p => p.id === action.pageId);
   const remotePageOptions = [
+    ...(remotePageMissing ? [choosePage] : []),
     ...remotePages.map((p, idx) => ({ value: p.id, label: p.label || t('panel.page.numbered', { n: idx + 1 }) })),
-    ...(remotePageMissing && action.pageId ? [{ value: action.pageId, label: t('panel.settings.deck.panelPage.deletedOption') }] : []),
   ];
 
   return (
@@ -659,25 +698,22 @@ function PanelPageFields({ action, onChange }: { action: Extract<DeckAction, { t
           options={panelOptions}
           onChange={deviceId => {
             const next = devices.find(d => d.id === deviceId);
-            const firstPageId = next?.layout?.pages?.[0]?.id;
             onChange(action.op === 'goto'
-              ? { type: 'panelPage', op: 'goto', deviceId, pageId: firstPageId }
+              ? { type: 'panelPage', op: 'goto', deviceId, pageId: firstFreePage(deviceId, next?.layout?.pages ?? []) }
               : { ...action, deviceId });
           }}
         />
       )}
       {opSelect}
       {action.op === 'goto' && chosenPanel && (
-        <>
-          <SelectField
-            label={t('panel.settings.deck.targetPage')}
-            value={action.pageId ?? ''}
-            options={remotePageOptions}
-            onChange={pageId => onChange({ type: 'panelPage', op: 'goto', deviceId: action.deviceId, pageId })}
-          />
-          {remotePageMissing && <Notice tone="warning">{t('panel.settings.deck.panelPage.deletedHint')}</Notice>}
-        </>
+        <SelectField
+          label={t('panel.settings.deck.targetPage')}
+          value={remotePageMissing ? '' : action.pageId ?? ''}
+          options={remotePageOptions}
+          onChange={pageId => pickPage(pageId, remotePages)}
+        />
       )}
+      {swapPrompt}
     </>
   );
 }
@@ -1914,6 +1950,18 @@ export function DeckKeyInspector({ target, page, folderPath, onFolderPathChange,
   const slotKey = `${page}:${folderPath.join('.')}:${selSlot}`;
 
   const writeSlot = (next: DeckSlot) => target.updateSlot(page, folderPath, selSlot, next);
+  const ownPanelId = usePanelPagesSafe()?.deviceId ?? undefined;
+  const panelPageClaim: PanelPageClaim = {
+    ownerOf: (deviceId, pageId) => {
+      const owner = panelPageOwner(target.config, panelPageTarget({ type: 'panelPage', op: 'goto', deviceId, pageId }, ownPanelId)!, { page, folderPath, slot: selSlot }, ownPanelId);
+      if (!owner) return null;
+      const { at } = owner;
+      return owner.slot.label?.trim() || (at.folderPath.length === 0
+        ? t('panel.settings.deck.panelPage.keyAt', { n: at.slot + 1, page: at.page + 1 })
+        : t('panel.settings.deck.panelPage.keyInFolder', { n: at.slot + 1, page: at.page + 1 }));
+    },
+    swap: action => target.swapPanelPage(page, folderPath, selSlot, { ...slot, action }, ownPanelId),
+  };
 
   const kind = actionToPickerKind(slot);
   const appIdForIcon = slot.action?.type === 'launchApp' ? slot.action.appId : undefined;
@@ -2045,7 +2093,7 @@ export function DeckKeyInspector({ target, page, folderPath, onFolderPathChange,
                     <FolderInput size={14} /> {t('panel.settings.deck.enterFolder')}
                   </button>
                 ) : slot.action ? (
-                  <ActionFields action={slot.action} onChange={a => writeSlot({ ...slot, action: a })} allowed={nestedAllowed} surface={surface} desktopEditor={desktopEditor} pageCount={pageCount} pageStarts={target.authoredPageStarts} />
+                  <ActionFields action={slot.action} onChange={a => writeSlot({ ...slot, action: a })} allowed={nestedAllowed} surface={surface} desktopEditor={desktopEditor} pageCount={pageCount} pageStarts={target.authoredPageStarts} claim={panelPageClaim} />
                 ) : null}
               </div>
             </SettingsSection>

@@ -1,6 +1,6 @@
 import { fetchService, isTunnelActive, postServiceFormResult, putService } from './service';
 
-export type RyujinRotation = 0 | 90;
+export type RyujinRotation = 0 | 90 | 180 | 270;
 export type RyujinSensorCount = 2 | 3;
 /** The White Edition has no hardware-monitor screen: its non-image mode is the built-in animation, 'default'. */
 export type RyujinScreenMode = 'monitor' | 'image' | 'default';
@@ -8,11 +8,14 @@ export type RyujinUploadPhase = 'idle' | 'uploading' | 'done' | 'failed';
 
 export interface RyujinDisplayState {
   isConnected: boolean;
-  /** Which model the service drives: extreme (readings, rotation), white (stored GIF, brightness), ryujin2 (cooling only), or strix-lc3 (stored JPEG). */
+  /** Which model the service drives: extreme (readings, rotation), white (stored GIF, brightness), ryujin2 (cooling only), or strix-lc3 (stored JPEG/GIF, brightness, rotation). */
   model?: 'extreme' | 'white' | 'ryujin2' | 'strix-lc3';
   /** The brightness the screen last reported, else the stored setting. */
   brightness: number;
-  rotation: number;
+  /** Null when a connected STRIX LC III shows an unknown angle, or one the page does not offer. */
+  rotation: number | null;
+  /** STRIX LC III "Screen off during sleep"; false on every other model. */
+  screenOffDuringSleep: boolean;
   sensorCount: RyujinSensorCount;
   /** Sensor ids per reading position; the unused third slot is still sent. */
   slots: string[];
@@ -34,6 +37,7 @@ export interface RyujinDisplayState {
 export interface RyujinDisplayPatch {
   brightness?: number;
   rotation?: RyujinRotation;
+  screenOffDuringSleep?: boolean;
   sensorCount?: RyujinSensorCount;
   slots?: string[];
   screenMode?: RyujinScreenMode;

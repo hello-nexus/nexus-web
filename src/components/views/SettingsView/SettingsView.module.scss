@@ -382,3 +382,26 @@
 .cloudRefresh:disabled {
   cursor: default;
 }
+
+.trustSteps {
+  @include text-button;
+  color: var(--text-dim);
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+
+  li + li {
+    margin-top: 0.35rem;
+  }
+
+  ul {
+    margin: 0.35rem 0 0;
+    padding-left: 1.1rem;
+  }
+}
+
+.fingerprint {
+  @include text-numeric;
+  display: block;
+  color: var(--text);
+  word-break: break-all;
+}

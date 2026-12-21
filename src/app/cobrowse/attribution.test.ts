@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ACTOR_HEADER, getInputSource, markRepInput, shouldRefuseRepRequest, startAttribution } from './attribution';
+import { ACTOR_HEADER, getInputSource, holdRepSave, markRepInput, saveActor, shouldRefuseRepRequest, startAttribution } from './attribution';
 
 const own = new Set(['http://localhost:3000']);
 
@@ -140,5 +140,43 @@ describe('xhr attribution', () => {
       proto.setRequestHeader = saved.set;
       proto.abort = saved.abort;
     }
+  });
+});
+
+describe('holdRepSave', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('marks saves as the rep until the held save settles', async () => {
+    const stop = startAttribution({ isTrusted: () => false });
+    let settle: () => void = () => {};
+    holdRepSave(new Promise<void>(resolve => { settle = resolve; }));
+    expect(saveActor()).toBe('rep');
+    settle();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(saveActor()).toBe('customer');
+    stop();
+  });
+
+  it('stops marking after its bound when the service never answers', () => {
+    vi.useFakeTimers();
+    const stop = startAttribution({ isTrusted: () => false });
+    holdRepSave(new Promise(() => {}));
+    expect(saveActor()).toBe('rep');
+    vi.advanceTimersByTime(9_000);
+    expect(saveActor()).toBe('rep');
+    vi.advanceTimersByTime(1_000);
+    expect(saveActor()).toBe('customer');
+    stop();
+  });
+
+  it('ends every hold when the session ends', () => {
+    const stop = startAttribution({ isTrusted: () => false });
+    holdRepSave(new Promise(() => {}));
+    holdRepSave(new Promise(() => {}));
+    expect(saveActor()).toBe('rep');
+    stop();
+    expect(saveActor()).toBe('customer');
+    expect(saveActor('rep')).toBe('rep');
   });
 });

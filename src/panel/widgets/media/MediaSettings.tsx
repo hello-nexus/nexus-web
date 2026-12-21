@@ -6,6 +6,7 @@ import { SettingsSection, SettingsSelect, SettingsToggle, SettingsHint } from '.
 import { MEDIA_VISUALIZER_EFFECTS, normalizeVisualizerEffect, visualizerLabelKey } from './mediaVisualizers';
 import { MEDIA_VOLUME_MODES, mediaShowsVolume, normalizeVolumeMode } from './mediaVolumeTarget';
 import { mediaAppName, mediaPreferredApp } from './mediaActiveSession';
+import { setLyricsEnabled, useLyricsEnabled } from './mediaLyrics';
 import styles from './MediaSettings.module.scss';
 
 export function MediaSettings({ widget, onUpdate }: WidgetSettingsProps) {
@@ -19,6 +20,7 @@ export function MediaSettings({ widget, onUpdate }: WidgetSettingsProps) {
   const { outputs } = useAudioDevices(showVolume && volumeMode === 'output');
   const { sessions } = useMedia(true);
   const preferredApp = mediaPreferredApp(widget);
+  const lyricsEnabled = useLyricsEnabled();
 
   const openApps = [...new Set(Object.values(sessions).map(mediaAppName))]
     .filter(name => name.length > 0)
@@ -104,6 +106,21 @@ export function MediaSettings({ widget, onUpdate }: WidgetSettingsProps) {
           onChange={value => onUpdate({ visualizerEffect: value })}
         />
         <SettingsHint>{t('panel.media.visualizer.hint')}</SettingsHint>
+      </SettingsSection>
+      <SettingsSection title={t('panel.media.lyrics.label')}>
+        <SettingsToggle
+          label={t('panel.media.lyrics.show')}
+          checked={lyricsEnabled}
+          onChange={value => { void setLyricsEnabled(value); }}
+        />
+        <SettingsHint>{t('panel.media.lyrics.hint')}</SettingsHint>
+        {lyricsEnabled && (widget.size === '2x4' || widget.size === '4x4') && (
+          <SettingsToggle
+            label={t('panel.media.lyrics.view')}
+            checked={widget.config?.lyricsView === true}
+            onChange={value => onUpdate({ lyricsView: value })}
+          />
+        )}
       </SettingsSection>
     </div>
   );

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { endReasonKey, errorKey } from '../shared/userMessages';
 import { Button } from '../../components/common/Button/Button';
+import { CollapsibleSection } from '../../components/common/CollapsibleSection/CollapsibleSection';
 import { Notice, NoticeHeadline, NoticeSecondary } from '../../components/common/Notice/Notice';
 import { TextInput } from '../../components/common/TextInput/TextInput';
 import { useTranslation } from '../../lib/i18n';
@@ -84,6 +85,9 @@ export function ConsoleApp({
   const [submittingCode, setSubmittingCode] = useState(false);
   const [sessionSnap, setSessionSnap] = useState<SupportSessionSnapshot | null>(null);
   const [activeTransport, setActiveTransport] = useState<CobrowseTransport | null>(null);
+  const [endedDetails, setEndedDetails] = useState<string | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsCopied, setDetailsCopied] = useState(false);
 
   const kConRef = useRef<ConsoleKeyHandle | null>(null);
   const sessionRef = useRef<SupportSession | null>(null);
@@ -115,6 +119,9 @@ export function ConsoleApp({
     setSecretDigits('');
     setSessionSnap(null);
     setActiveTransport(null);
+    setEndedDetails(null);
+    setDetailsOpen(false);
+    setDetailsCopied(false);
     sessionRef.current?.teardown('restarted');
     sessionRef.current = null;
     disposeConsoleKey();
@@ -254,6 +261,7 @@ export function ConsoleApp({
                 setPhase('code_entry');
               } else if (snap.state === 'ENDED') {
                 if (snap.lastError) setError(t(endReasonKey(snap.endReason)));
+                setEndedDetails(session?.describeTrail([`browser ${navigator.userAgent}`]) ?? null);
                 setActiveTransport(null);
                 if (!endingSessionRef.current) {
                   disposeConsoleKey();
@@ -355,6 +363,17 @@ export function ConsoleApp({
       setSubmittingCode(false);
     }
   }, [disposeConsoleKey, handoff, t]);
+
+  const copyDetails = useCallback(async () => {
+    if (!endedDetails) return;
+    try {
+      await navigator.clipboard.writeText(endedDetails);
+      setDetailsCopied(true);
+    } catch {
+      // The text stays on screen to select by hand.
+      setDetailsOpen(true);
+    }
+  }, [endedDetails]);
 
   const showCard = (children: ReactNode, testId?: string) => (
     <section className={styles.card} data-testid={testId}>
@@ -520,6 +539,23 @@ export function ConsoleApp({
                 {t('assist.console.newSessionButton')}
               </Button>
             </div>
+            {endedDetails && (
+              <div data-testid="console-session-details">
+                <CollapsibleSection
+                  title={t('assist.console.details.title')}
+                  open={detailsOpen}
+                  onToggle={() => setDetailsOpen((o) => !o)}
+                  rightInteractive
+                  right={
+                    <Button type="button" size="sm" onClick={() => void copyDetails()}>
+                      {detailsCopied ? t('assist.console.details.copied') : t('assist.console.details.copy')}
+                    </Button>
+                  }
+                >
+                  <pre className={styles.detailsText}>{endedDetails}</pre>
+                </CollapsibleSection>
+              </div>
+            )}
           </>
         )}
 

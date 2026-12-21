@@ -1,0 +1,98 @@
+@use '../../../styles/text' as *;
+@use '../../styles/flexGap' as *;
+@use '../../../styles/corner-badge' as *;
+
+// Pulls the toggle in from the corner point: a narrow tile's card clips a few px
+// inside its padding, which would cut a badge centered exactly on the corner.
+$toggle-inset: 4px;
+
+// The host's art box is the positioning frame; the art stays under the lines, faded.
+.art > :first-child {
+  transition: opacity var(--ease-slow) ease;
+}
+
+.lyricsOn > :first-child {
+  opacity: 0.18;
+}
+
+.scroll {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  // The toggle reaches this far into the art; centered rows keep out of its column.
+  padding: 0 max(6%, calc(#{$corner-badge-size} / 2 + #{$toggle-inset} + 6px));
+  text-align: center;
+  @include vgap(0.6em);
+
+  &[data-placed='true'] { transition: transform var(--ease-slow) ease; }
+}
+
+.line,
+.current {
+  @include text-body;
+  overflow-wrap: anywhere;
+}
+
+.line {
+  color: var(--text);
+  opacity: 0.45;
+}
+
+.current {
+  color: var(--text);
+  font-weight: var(--weight-strong);
+}
+
+.toggle {
+  @include corner-badge;
+
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  transform: translate(calc(50% - #{$toggle-inset}), calc(-50% + #{$toggle-inset}));
+
+  &[data-active='true'] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+}
+
+// IconLabelButton's own rules match .toggle's specificity; the panel-root scope keeps the resting badge look ahead of them whatever the CSS load order.
+:global(.panel-root) button.toggle {
+  @include corner-badge;
+
+  --icon-label-button-height: #{$corner-badge-size};
+  --icon-label-button-min-width: #{$corner-badge-size};
+  --icon-label-button-padding-x: 0;
+  --icon-label-button-padding-y: 0;
+  --icon-label-icon-size: 16px;
+  // IconLabelButton's active hover and press rules outrank this one and read these.
+  --icon-label-button-active-bg: var(--accent);
+  --icon-label-button-active-bg-hover: var(--accent);
+  --icon-label-button-active-text: var(--accent-text);
+  --icon-label-button-active-border: var(--accent);
+
+  &[data-active='true'] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list[data-placed='true'],
+  .art > :first-child { transition: none; }
+}
