@@ -142,7 +142,7 @@ import {
   type ForcedGrid,
   type ChromeGrid,
 } from './types';
-import { shownWidget } from './engine/shownWidget';
+import { keepStoredSizes, shownWidget, shrinkToGrid } from './engine/shownWidget';
 import { recordWidgetSizeOf } from './engine/recordWidgetSize';
 import { kioskViewportSettled, recordCanvasOf } from './engine/recordCanvas';
 import { kioskViewportReporter } from './engine/kioskViewportReport';
@@ -1067,10 +1067,10 @@ export function PanelContent({
     [gridColumns, pageRows],
   );
   const latestLayoutRef = useRef<PanelLayout | null>(null);
-  // What reaches storage for a layout the view drew: squeezed positions go back to where they were.
+  // What reaches storage for a layout the view drew: squeezed positions and shrunk sizes go back to what they were.
   const toStoredLayout = useCallback(
-    (next: PanelLayout) => (fittedLayout !== layout ? restoreOverflowPositions(next, layout, fittedLayout) : next),
-    [fittedLayout, layout],
+    (next: PanelLayout) => (fittedLayout !== layout ? restoreOverflowPositions(next, layout, fittedLayout) : keepStoredSizes(next, layout, capacity)),
+    [fittedLayout, layout, capacity],
   );
   const setLayout = useCallback((next: PanelLayout) => {
     latestLayoutRef.current = next;
@@ -1098,7 +1098,7 @@ export function PanelContent({
   // and repackToFit does not round-trip a transpose - written back, a 4x2
   // between 4x4s re-fits to the bottom (PanelApp.layoutWriteback.test.tsx).
   const paginatedLayout = useMemo(
-    () => (fitColumns ? fittedLayout : repaginatePanelLayout(layout, capacity)),
+    () => (fitColumns ? fittedLayout : repaginatePanelLayout(shrinkToGrid(layout, capacity), capacity)),
     [fittedLayout, fitColumns, layout, capacity],
   );
 
@@ -1108,8 +1108,8 @@ export function PanelContent({
   const foldPersists = kioskBehavior && displayBound && panelHostAvailable() && kioskViewportSettled(recordState.record?.kioskViewport, window);
   useEffect(() => {
     if (!genericOnePage || !hydrated || !foldPersists || fullLayout.pages.length <= 1) return;
-    const folded = foldIntoFirstPage(fullLayout, capacity);
-    if (folded.changed) setFullLayout(folded.layout);
+    const folded = foldIntoFirstPage(shrinkToGrid(fullLayout, capacity), capacity);
+    if (folded.changed) setFullLayout(keepStoredSizes(folded.layout, fullLayout, capacity));
   }, [capacity, foldPersists, fullLayout, genericOnePage, hydrated, setFullLayout]);
 
   // Resize mode is entered from the widget context menu.
@@ -1140,7 +1140,7 @@ export function PanelContent({
   const cornerRooms = useMemo(() => {
     const widget = cornerTargetId ? findWidgetById(paginatedLayout, cornerTargetId) : undefined;
     if (!widget) return null;
-    const shown = shownWidget(widget, paginatedLayout.docked, resizeBounds);
+    const shown = shownWidget(widget, resizeBounds);
     const span = sizeToSpan(shown.size);
     const canPlace = (rect: FreeformRect) => tryResizeWidget(
       paginatedLayout, widget.id, spanToSize(rect), capacity, 1, { col: rect.col, row: rect.row }, { samePage: true },
@@ -1359,7 +1359,7 @@ export function PanelContent({
     const filtered = pages.map(page => ({
       id: page.id,
       widgets: page.widgets
-        .map(w => shownWidget(w, dragLayout.docked, fitBounds))
+        .map(w => shownWidget(w, fitBounds))
         .filter(w => {
           const def = lookupApp(w.type);
           if (!def) return true;
@@ -1380,7 +1380,7 @@ export function PanelContent({
     return blankPageEligible && lastPage && lastPage.widgets.length > 0
       ? [...filtered, { id: blankPageId, widgets: [] }]
       : filtered;
-  }, [dragLayout.pages, dragLayout.docked, capacity.gridCols, capacity.pageRows, surface, glassSurface, widgetTouch, displayBound, forcedGrid, transposedTile, isOffline, playlistEnabled, shownPlaylistWidget, blankPageEligible, blankPageId, restricted]);
+  }, [dragLayout.pages, capacity.gridCols, capacity.pageRows, surface, glassSurface, widgetTouch, displayBound, forcedGrid, transposedTile, isOffline, playlistEnabled, shownPlaylistWidget, blankPageEligible, blankPageId, restricted]);
 
   // An opaque tile filling a single-widget panel hides the background, so it
   // stops animating.

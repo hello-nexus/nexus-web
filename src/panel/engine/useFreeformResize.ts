@@ -47,7 +47,7 @@ export function useFreeformResize({
   const begin = useCallback((): boolean => {
     const widget: PanelWidget | undefined = widgetId ? findWidgetById(layout, widgetId) : undefined;
     if (!widget) return false;
-    const shown = shownWidget(widget, layout.docked, { cols: boundCols, rows: boundRows });
+    const shown = shownWidget(widget, { cols: boundCols, rows: boundRows });
     const span = sizeToSpan(shown.size);
     sessionRef.current = { base: layout, baseKey: canonicalJson(layout), cols: boundCols, rows: boundRows, start: { col: shown.col, row: shown.row, cols: span.cols, rows: span.rows } };
     return true;
