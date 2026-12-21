@@ -26,7 +26,13 @@ export function shrinkToGrid(layout: PanelLayout, capacity: PaginateCapacity): P
   const cols = Math.max(1, Math.floor(capacity.gridCols));
   const rows = Math.max(1, Math.floor(capacity.pageRows));
   const docked = layout.docked && snapDock(layout.docked, cols, rows);
-  const free = { cols, rows: rows - (docked ? sizeToSpan(docked.size).rows : 0) };
+  const dockRows = docked ? sizeToSpan(docked.size).rows : 0;
+  // Same test as the pager's settleDock: a widget that is not shrunk and does not fit beside the dock undocks it.
+  const undocks = layout.pages.some(p => p.widgets.some(w => {
+    const span = sizeToSpan(w.size).rows;
+    return span <= rows && span > rows - dockRows;
+  }));
+  const free = { cols, rows: undocks ? rows : rows - dockRows };
   let changed = false;
   const pages = layout.pages.map(page => {
     const widgets = page.widgets.map(w => (sizeToSpan(w.size).rows > rows ? shownWidget(w, free) : w));

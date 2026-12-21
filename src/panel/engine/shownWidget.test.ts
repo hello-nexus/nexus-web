@@ -27,6 +27,15 @@ describe('shrinkToGrid', () => {
     expect(calc).toMatchObject({ size, row });
   });
 
+  it('uses the whole grid when another widget leaves the dock no room', () => {
+    const layout = layoutOf([w('calc', 'calculator', '4x4'), w('web', 'web-view', '4x3', 4)], deck(2));
+    const shown = drawn(layout, LOW);
+    expect(shown.docked).toBeUndefined();
+    expect(shown.pages[0].widgets.find(o => o.id === 'calc')?.size).toBe('4x3');
+    const once = repaginateKeepingSizes(layout, LOW);
+    expect(repaginateKeepingSizes(once, LOW)).toBe(once);
+  });
+
   it('leaves a widget with fixed sizes, and a layout that fits, alone', () => {
     const fits = layoutOf([w('b', 'media', '4x4'), w('c', 'calculator', '4x2', 4)]);
     expect(shrinkToGrid(fits, LOW)).toBe(fits);
