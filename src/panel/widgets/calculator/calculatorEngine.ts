@@ -115,16 +115,18 @@ function applyFunction(s: CalcState, fn: string): CalcState {
 
 const negateRaw = (raw: string) => (raw.startsWith('-') ? raw.slice(1) : raw === '0' ? raw : `-${raw}`);
 
+function negateTerm(term: Term): Term {
+  const { raw, pre = '' } = term;
+  if (pre.startsWith('−')) return { ...term, pre: pre.slice(1) };
+  return !pre && raw.startsWith('-') ? { ...term, raw: raw.slice(1) } : { ...term, pre: `−${pre}` };
+}
+
 function negate(s: CalcState): CalcState {
   const onSecond = Boolean(s.operator && s.second);
   const value = onSecond ? s.second : s.operand;
   if (value === ERROR) return s;
   const term = onSecond ? s.secondTerm : s.operandTerm;
-  const pre = term?.pre ?? '';
-  const next = term && (term.pre || term.post)
-    ? { ...term, pre: pre.startsWith('−') ? pre.slice(1) : `−${pre}` }
-    : null;
-  return withEntry(s, negateRaw(value), next, s.settled);
+  return withEntry(s, negateRaw(value), term && (term.pre || term.post) ? negateTerm(term) : null, s.settled);
 }
 
 /** The significant digits a computed number shows. */
@@ -132,19 +134,25 @@ const digitsShown = (n: number) => (Number.isInteger(n) ? 12 : 10);
 /** Too large or too small for plain digits. */
 const showsExponent = (n: number) => Math.abs(n) >= 1e12 || (n !== 0 && Math.abs(n) < 1e-6);
 
+/** The digits a backspace edits: the ones on show, never those a rounded display hides. Empty when it shows none. */
+function editableDigits(s: CalcState, value: string, exact: boolean): string {
+  const n = Number(value);
+  if (Number.isNaN(n)) return '';
+  if (!exact) {
+    const shown = plainDisplay(s);
+    if (!shown.includes('e')) return shown;
+    return value.includes('e') ? '' : value.split('.')[0];
+  }
+  if (!s.settled && !value.includes('e')) return value;
+  return showsExponent(n) ? '' : String(Number(n.toPrecision(digitsShown(n))));
+}
+
 function backspace(s: CalcState, exact: boolean): CalcState {
   if (s.operator && !s.second) return s;
-  const value = s.operator ? s.second : s.operand;
-  if (!exact) {
-    if (s.operator) return { ...s, second: value.length <= 1 ? '' : value.slice(0, -1) };
-    return { ...s, operand: value.length <= 1 || (value.length === 2 && value.startsWith('-')) ? '0' : value.slice(0, -1) };
-  }
-  const n = Number(value);
-  // An error or an exponent has no last digit to remove, so it clears.
-  if (Number.isNaN(n) || showsExponent(n)) return withEntry(s, '0', null, false);
-  // Edits the digits on show, so the one the user sees last goes.
-  const rest = (s.settled ? String(Number(n.toPrecision(digitsShown(n)))) : value).slice(0, -1);
-  return withEntry(s, rest === '' || rest === '-' || rest === '-0' ? '0' : rest, null, false);
+  const rest = editableDigits(s, s.operator ? s.second : s.operand, exact).slice(0, -1);
+  if (rest !== '' && rest !== '-' && rest !== '-0') return withEntry(s, rest, null, false);
+  // An emptied second number is not a 0, so the operator can still change.
+  return s.operator ? { ...s, second: '', secondTerm: null, settled: false } : withEntry(s, '0', null, false);
 }
 
 /**
@@ -161,7 +169,7 @@ export function pressKey(s: CalcState, key: string, exact: boolean): CalcState {
   }
   switch (key) {
     case '.': {
-      if (exact && s.settled) return withEntry(s, '0.', null, false);
+      if (s.settled) return withEntry(s, '0.', null, false);
       const value = s.operator ? s.second : s.operand;
       if (value.includes('.')) return s;
       const next = value === '' ? '0.' : `${value}.`;
@@ -211,11 +219,11 @@ function formatTyped(raw: string, fmt: NumberFormat): string {
   return minus(formatNumber(Number(int), fmt)) + (fraction === undefined ? '' : decimalSeparator(fmt) + fraction);
 }
 
-/** The 4x2 and 4x4 display: the plain digits, cut or shortened to what it holds. */
+/** The 4x2 and 4x4 display: the plain digits, with decimals cut and long whole numbers shortened to what it holds. */
 export function plainDisplay(s: CalcState): string {
   const shown = s.second || s.operand;
   if (shown.length <= MAX_DIGITS) return shown;
-  return shown.includes('e') || Math.abs(Number(shown)) >= 1e9 ? formatResult(Number(shown)) : shown.slice(0, MAX_DIGITS);
+  return shown.includes('e') || shown.split('.')[0].length > MAX_DIGITS ? formatResult(Number(shown)) : shown.slice(0, MAX_DIGITS);
 }
 
 export interface Tape { history: string; expression: string; value: string }
@@ -225,7 +233,8 @@ export function tapeOf(s: CalcState, fmt: NumberFormat, error: string): Tape {
   const term = ({ raw, pre = '', post = '' }: Term) => `${pre}${formatValue(raw, fmt, error)}${post}`;
   const operation = (a: Term, op: string, b: Term | null) => {
     const right = b ? term(b) : '';
-    return `${term(a)} ${OPERATOR_SYMBOL[op]}${right && ` ${right.startsWith(MINUS) ? `(${right})` : right}`}`;
+    const group = right.startsWith(MINUS) || (op === '/' && b?.pre?.startsWith('1/'));
+    return `${term(a)} ${OPERATOR_SYMBOL[op]}${right && ` ${group ? `(${right})` : right}`}`;
   };
   const last = s.calcs.at(-1);
   // ±, backspace and the functions change a result in place, after which its calculation moves up to history.

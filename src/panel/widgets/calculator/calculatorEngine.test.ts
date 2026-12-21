@@ -71,6 +71,19 @@ describe('calculator function keys', () => {
     expect(value('5 +/- DEL')).toBe('0');
     expect(value('123456789 x 999 = DEL')).toBe('12,333,333,221');
     expect(value('99999999 x 99999999 = DEL')).toBe('0');
+    expect(value('0.0000005 DEL')).toBe('0.000000');
+  });
+});
+
+describe('calculator edits while an operator waits', () => {
+  it('lets the operator change once the second number is deleted', () => {
+    expect(tape(run('8 / 4 DEL +'))).toEqual(['', '8 +', '8']);
+    expect(value('8 / 4 DEL + 2 =')).toBe('10');
+  });
+
+  it('writes a second number so the line reads as calculated', () => {
+    expect(tape(run('8 / 4 reciprocal ='))).toEqual(['', '8 ÷ (1/4)', '32']);
+    expect(tape(run('5 +/- % +/-'))).toEqual(['', '5%', '0.05']);
   });
 });
 
@@ -102,6 +115,21 @@ describe('4x2 and 4x4 rules', () => {
 
   it('keep the exponent of a long negative result', () => {
     expect(plain('123456789 +/- x 1000 =')).toBe('-1.23e+11');
+  });
+
+  it('never show a whole number with digits missing', () => {
+    expect(plain('123456789 +/-')).toBe('-1.235e+8');
+    expect(plain('123456789 +/- DEL')).toBe('-12345678');
+  });
+
+  it('start a new number with the decimal point, and clear an error', () => {
+    expect(plain('5 + 3 = . 5')).toBe('0.5');
+    expect(plain('1 / 0 = DEL + 2 =')).toBe('2');
+  });
+
+  it('edit what they show after a resize', () => {
+    expect(plainDisplay(run('DEL', false, run('1 / 3 =')))).toBe('0.333333');
+    expect(tape(run('DEL 7', false, run('5 + 9 sqrt')))).toEqual(['', '5 + 7', '7']);
   });
 
   it('show a full-precision result carried over from another size', () => {
