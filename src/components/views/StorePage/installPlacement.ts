@@ -253,7 +253,7 @@ export async function loadTarget(target: PlacementTarget): Promise<LoadedTarget 
   }
   const laidOut = layoutOf(target, record);
   const layout = normalizePanelLayout(
-    record?.layout ?? defaultLayoutForSurface(laidOut.surface, record?.capabilities?.family ?? target.family),
+    record?.layout ?? defaultLayoutForSurface(laidOut.surface, record?.capabilities?.family ?? target.family, laidOut.forcedGrid?.landscape),
     laidOut.surface,
     laidOut.deviceTouch,
     laidOut.forcedGrid,

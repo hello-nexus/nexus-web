@@ -73,7 +73,7 @@ import {
   isImmersiveOnLoadWidget,
   setImmersiveOnLoadWidgetId,
 } from '../../../panel/engine/immersiveOnLoad';
-import { allLayoutWidgets, canDockWidget, isWidgetDocked, largeChromeGrid, previewChromeGrid, forcedGridOf, isSingleWidgetSurface, PANEL_WIDGET_SIZE_MODES, panelExactGrid, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, singleWidgetSurfaceSize, surfaceAllowsDock, surfaceAllowsPages, isGenericDisplayPanel, genericSinglePage, surfaceSupportsMountOrientation, surfaceDisplayShape, surfaceSupportsTouch, widgetSizeExactGrid, widgetSizeShortSideSlots, type ForcedGrid, type PanelWidgetSizeMode } from '../../../panel/types';
+import { MERIDIAN_FAMILY, allLayoutWidgets, canDockWidget, isWidgetDocked, largeChromeGrid, previewChromeGrid, forcedGridOf, isSingleWidgetSurface, PANEL_WIDGET_SIZE_MODES, panelExactGrid, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, singleWidgetSurfaceSize, surfaceAllowsDock, surfaceAllowsPages, isGenericDisplayPanel, genericSinglePage, surfaceSupportsMountOrientation, surfaceDisplayShape, surfaceSupportsTouch, widgetSizeExactGrid, widgetSizeShortSideSlots, type ForcedGrid, type PanelWidgetSizeMode } from '../../../panel/types';
 import { supportsDesktopWallpaper } from '../../../panel/device/wiredPanel';
 import { fetchService, postService } from '../../../api/service';
 import {
@@ -235,6 +235,13 @@ export { DDC_PROBE_MS } from '../../../hooks/useDdcBrightness';
 // had a realistic chance to bring adb back.
 const QSERIES_LINK_REPAIR_POLL_INTERVAL_MS = 3_000;
 const QSERIES_LINK_REPAIR_POLL_TIMEOUT_MS = 60_000;
+
+// The orientation a record reports. The Meridian is a landscape panel, so an unreported one follows its canvas instead of the Y70's portrait default.
+function recordOrientation(caps: PanelDeviceRecord['capabilities'] | null): Y70Orientation | undefined {
+  if (caps?.orientation) return normalizeOrientation(caps.orientation);
+  if (caps?.family !== MERIDIAN_FAMILY) return undefined;
+  return (caps.cssHeight ?? 0) > (caps.cssWidth ?? 0) ? 'Portrait' : 'Landscape';
+}
 
 function normalizeOrientation(value: string | undefined | null): Y70Orientation {
   // The Y70 panel is a fixed portrait strip; an unset/unknown value defaults to
@@ -838,10 +845,11 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       setRecordFpsCap(match?.fpsCap ?? null);
       setMatchedFamily(match?.capabilities?.family);
       setRecordWidgetSize(recordWidgetSizeOf(match, glassSurface) ?? null);
-      if (match?.capabilities?.orientation) setOrientation(normalizeOrientation(match.capabilities.orientation));
+      const loadedOrientation = recordOrientation(match?.capabilities);
+      if (loadedOrientation) setOrientation(loadedOrientation);
       setRecordTouch(match?.capabilities?.touch);
       const loaded = layoutSurfaceOf(match, match?.capabilities?.touch ?? device?.capabilities.touch);
-      const savedLayout = match?.layout ?? defaultLayoutForSurface(loaded.surface, match?.capabilities?.family ?? device?.family);
+      const savedLayout = match?.layout ?? defaultLayoutForSurface(loaded.surface, match?.capabilities?.family ?? device?.family, loaded.forcedGrid?.landscape);
       if (match?.layout) {
         // A layout written while this page was closed is not the one the kept history ended on.
         const ended = panelEnd.get(device.id)?.layout;
@@ -995,7 +1003,8 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       // orientation and broadcasts here. Without this the page keeps its
       // mount-time value, so the rotation picker and the landscape preview
       // dock never track a panel the user turns in their hands.
-      if (record.capabilities?.orientation) setOrientation(normalizeOrientation(record.capabilities.orientation));
+      const syncedOrientation = recordOrientation(record.capabilities);
+      if (syncedOrientation) setOrientation(syncedOrientation);
       // secondaryMonitor/secondaryMonitorState can change from another client
       // or a hardware-settings reset, not just a write from this page, so both
       // must track every broadcast rather than only the initial load.
@@ -1019,7 +1028,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       // A layout that is not the one this page last read or wrote came from the service, the panel or another window.
       if (record.layout && knownLayoutRef.current && layoutEditsDiffer(knownLayoutRef.current, record.layout)) resetHistoryRef.current();
       if (record.layout) setKnownLayout(record.layout);
-      setLayout(normalizePanelLayout(record.layout ?? defaultLayoutForSurface(synced.surface, record.capabilities?.family ?? device?.family), synced.surface, synced.touch, synced.forcedGrid, !!record.displayId, synced.transposedTile));
+      setLayout(normalizePanelLayout(record.layout ?? defaultLayoutForSurface(synced.surface, record.capabilities?.family ?? device?.family, synced.forcedGrid?.landscape), synced.surface, synced.touch, synced.forcedGrid, !!record.displayId, synced.transposedTile));
     }).catch(() => {});
   }, [editingDeviceId, glassSurface, glassTouch, layoutSurfaceOf, setKnownLayout, device?.family]);
 

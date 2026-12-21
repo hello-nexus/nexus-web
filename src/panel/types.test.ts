@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   canEditFreeText, hostedDisplayKeyboard, surfaceSupportsTextInput, isGenericDisplayPanel, isStreamedPanelSurface, normalizeGridSlots, panelCanvasEditable, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, surfaceAllowsPages, genericSinglePage, isSingleWidgetSurface, LIANLI_SCREEN88_FAMILY,
-  cellInputOf, HORIZON_FAMILY, PANEL_FAMILY_PREVIEW_CORNER_RATIO, panelPreviewCornerRadius, surfaceDisplayShape, surfaceInputMode, surfaceSupportsTouch, widgetDisplayShape, widgetInputOf, largeChromeGrid, type PanelSurface,
+  cellInputOf, HORIZON_FAMILY, PANEL_FAMILY_PREVIEW_CORNER_RATIO, panelFamilyDefaultWidgetPadding, panelPreviewCornerRadius, surfaceDisplayShape, surfaceInputMode, surfaceSupportsTouch, widgetDisplayShape, widgetInputOf, largeChromeGrid, type PanelSurface,
 } from './types';
 import { panelGridCapacityForCanvas } from './engine/grid';
 import { DEFAULT_SURFACE_DPI } from './engine/panelGrid';
@@ -161,6 +161,12 @@ describe('Widget size', () => {
     expect(['medium', 'small', 'midlarge'].map(size => panelShortSideSlots('monitor', 'horizon', size))).toEqual([6, 4, 2]);
     expect(panelShortSideSlots('monitor', 'horizon', undefined)).toBe(4);
     expect(Object.keys(options.layoutSurface).sort()).toEqual(['medium', 'midlarge', 'small']);
+  });
+
+  it('gives the Meridian the Horizon sizes and padding, with a square preview', () => {
+    expect(panelWidgetSizeOptions('monitor', 'meridian')).toEqual(panelWidgetSizeOptions('monitor', 'horizon'));
+    expect(panelFamilyDefaultWidgetPadding('meridian')).toBe(panelFamilyDefaultWidgetPadding('horizon'));
+    expect(panelPreviewCornerRadius('meridian', 1920, 440)).toBeUndefined();
   });
 
   it('keeps a stored coarse Large at two columns on the Lian Li 8.8 and HYTE Y60, and adds a doubled-columns 50%', () => {

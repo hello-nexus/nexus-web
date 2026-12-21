@@ -1,7 +1,7 @@
 import type { PanelConfigValue, PanelLayout, PanelWidget, PanelWidgetSize } from '../types';
 import { createUuid } from '../../lib/uuid';
 import { getInstallDefaults } from '../../api/installDefaultsCache';
-import { PANEL_FAMILY_DEFAULT_WIDGETS } from './familyDefaultLayouts';
+import { familyDefaultWidgets } from './familyDefaultLayouts';
 
 // Synchronous accessor for the canonical surface layouts. Pulls from
 // the install-defaults cache populated by `preloadInstallDefaults()` at
@@ -13,8 +13,8 @@ import { PANEL_FAMILY_DEFAULT_WIDGETS } from './familyDefaultLayouts';
 // Canonical values live in nexus-service/data/install-defaults.json under
 // panel.layouts.{desktop,y70,phone,q60}.
 
-function buildLayout(surface: PanelLayout['surface'], family?: string): PanelLayout {
-  const familyWidgets = family ? PANEL_FAMILY_DEFAULT_WIDGETS[family] : undefined;
+function buildLayout(surface: PanelLayout['surface'], family?: string, landscape?: boolean): PanelLayout {
+  const familyWidgets = familyDefaultWidgets(family, landscape);
   if (familyWidgets) {
     return {
       layoutSchemaVersion: 2,
@@ -57,6 +57,6 @@ function buildLayout(surface: PanelLayout['surface'], family?: string): PanelLay
 
 export const defaultLayoutForDashboard = (): PanelLayout => buildLayout('desktop');
 
-export function defaultLayoutForSurface(surface: PanelLayout['surface'], family?: string): PanelLayout {
-  return buildLayout(surface, family);
+export function defaultLayoutForSurface(surface: PanelLayout['surface'], family?: string, landscape?: boolean): PanelLayout {
+  return buildLayout(surface, family, landscape);
 }
