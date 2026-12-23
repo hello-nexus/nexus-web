@@ -156,8 +156,8 @@ function backspace(s: CalcState, exact: boolean): CalcState {
 }
 
 /**
- * One key press. `exact` is off at 4x2 and 4x4, which round every step to their display and take % as a plain
- * hundredth; the other sizes keep full precision and record how each number was made.
+ * One key press. `exact` is off at 4x2 and 4x4, which round every step to their display; the other sizes keep
+ * full precision.
  */
 export function pressKey(s: CalcState, key: string, exact: boolean): CalcState {
   if (/^\d$/.test(key)) {
@@ -187,13 +187,7 @@ export function pressKey(s: CalcState, key: string, exact: boolean): CalcState {
         : { ...s, operand: '0', operandTerm: null, settled: false };
     case 'DEL': return backspace(s, exact);
     case '+/-': return negate(s);
-    case '%': {
-      if (exact) return applyFunction(s, 'percent');
-      const value = s.operator && s.second ? s.second : s.operand;
-      if (value === ERROR) return s;
-      return withEntry(s, formatResult(parseFloat(value) / 100), null, s.settled);
-    }
-    case 'sqrt': case 'square': case 'reciprocal': return applyFunction(s, key);
+    case '%': case 'sqrt': case 'square': case 'reciprocal': return applyFunction(s, key === '%' ? 'percent' : key);
     default: return s;
   }
 }

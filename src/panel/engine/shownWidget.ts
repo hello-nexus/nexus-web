@@ -10,14 +10,22 @@ const keepsSpan = (widget: PanelWidget): boolean => {
   return meta !== undefined && keepsFreeformSpan(meta, widget.size);
 };
 
-/** The page widget as this grid draws it: a kept span the grid cannot hold shrinks. The stored size is untouched. */
+const NO_MIN = { cols: 1, rows: 1 };
+const minSpanOf = (widget: PanelWidget) => lookupApp(widget.type)?.meta.freeformMinSpan ?? NO_MIN;
+
+/**
+ * The page widget as this grid draws it: a kept span the grid cannot hold shrinks, never below the widget's
+ * minimum span, which a smaller grid handles as it does that size. The stored size is untouched.
+ */
 export function shownWidget(widget: PanelWidget, bounds: { cols: number; rows: number }): PanelWidget {
   if (!keepsSpan(widget)) return widget;
   const span = sizeToSpan(widget.size);
   if (span.cols <= bounds.cols && span.rows <= bounds.rows) return widget;
-  const size = isFreeformWidgetSize(widget.size)
+  const min = minSpanOf(widget);
+  const fit = (side: number, room: number, floor: number) => Math.max(floor, Math.min(side, room));
+  const size = isFreeformWidgetSize(widget.size) && min === NO_MIN
     ? clampFreeformSize(widget.size, bounds)
-    : spanToSize({ cols: Math.min(span.cols, bounds.cols), rows: Math.min(span.rows, bounds.rows) });
+    : spanToSize({ cols: fit(span.cols, bounds.cols, min.cols), rows: fit(span.rows, bounds.rows, min.rows) });
   return size === widget.size ? widget : { ...widget, size };
 }
 
@@ -27,10 +35,10 @@ export function shrinkToGrid(layout: PanelLayout, capacity: PaginateCapacity): P
   const rows = Math.max(1, Math.floor(capacity.pageRows));
   const docked = layout.docked && snapDock(layout.docked, cols, rows);
   const dockRows = docked ? sizeToSpan(docked.size).rows : 0;
-  // Same test as the pager's settleDock: a widget that is not shrunk and does not fit beside the dock undocks it.
+  // Same test as the pager's settleDock: a widget that does not fit beside the dock, shrunk as far as it goes, undocks it.
   const undocks = layout.pages.some(p => p.widgets.some(w => {
     const span = sizeToSpan(w.size).rows;
-    return span <= rows && span > rows - dockRows;
+    return span <= rows ? span > rows - dockRows : keepsSpan(w) && minSpanOf(w).rows > rows - dockRows;
   }));
   const free = { cols, rows: undocks ? rows : rows - dockRows };
   let changed = false;

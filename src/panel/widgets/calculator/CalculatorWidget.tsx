@@ -73,12 +73,11 @@ export function CalculatorWidget({ widget }: WidgetProps) {
     return (
       <div
         className={`${styles.adaptive} ${layout.side ? styles.beside : styles.above}`}
-        data-tape={layout.tape ? '' : undefined}
         style={{ '--calc-cols': layout.cols, '--calc-rows': layout.keys.length / layout.cols } as CSSProperties}
       >
         <div className={styles.tape}>
-          {layout.tape && <FitLine className={styles.history} align="end" text={tape.history} />}
-          {layout.tape && <FitLine className={styles.expression} align="end" text={tape.expression} />}
+          <FitLine className={styles.history} align="end" text={tape.history} />
+          <FitLine className={styles.expression} align="end" text={tape.expression} />
           <FitLine className={styles.value} align="end" text={tape.value} />
         </div>
         <div className={styles.keys}>{renderKeys(layout.keys)}</div>

@@ -75,6 +75,27 @@ describe('calculator function keys', () => {
   });
 });
 
+describe.each([['new sizes', true], ['4x2 and 4x4', false]] as const)('percent key at the %s', (_, exact) => {
+  const shown = (keys: string) => {
+    const s = run(keys, exact);
+    return exact ? tape(s)[2] : plainDisplay(s);
+  };
+
+  it.each([
+    ['100 + 10 % =', '110'],
+    ['100 - 10 % =', '90'],
+    ['200 x 10 % =', '20'],
+    ['200 / 10 % =', exact ? '2,000' : '2000'],
+    ['50 %', '0.5'],
+    ['15000 x 8 % =', exact ? '1,200' : '1200'],
+    ['50 % %', '0.005'],
+    ['100 + 10 % % =', '110'],
+    ['100 + 10 = %', '1.1'],
+    ['100 + 10 = % x 2 =', '2.2'],
+    ['100 + 10 % = 5', '5'],
+  ])('%s shows %s', (keys, value) => expect(shown(keys)).toBe(value));
+});
+
 describe('calculator edits while an operator waits', () => {
   it('lets the operator change once the second number is deleted', () => {
     expect(tape(run('8 / 4 DEL +'))).toEqual(['', '8 +', '8']);
@@ -106,11 +127,9 @@ describe('calculator number formatting', () => {
 describe('4x2 and 4x4 rules', () => {
   const plain = (keys: string) => plainDisplay(run(keys, false));
 
-  it('round every step and take % as a plain hundredth', () => {
+  it('round every step to the display', () => {
     expect(plain('1 / 3 =')).toBe('0.3333333');
     expect(plain('1 / 3 = x 3 =')).toBe('0.9999999');
-    expect(plain('100 + 10 % =')).toBe('100.1');
-    expect(plain('15000 x 8 % =')).toBe('1200');
   });
 
   it('keep the exponent of a long negative result', () => {

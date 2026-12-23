@@ -177,11 +177,6 @@
   --calc-history: 15cqh;
   --calc-expression: 19cqh;
   --calc-value: 46cqh;
-
-  &:not([data-tape]) {
-    --calc-display: 1.1;
-    --calc-value: 78cqh;
-  }
 }
 
 .tape {
@@ -216,8 +211,6 @@
   font-weight: var(--weight-display);
   letter-spacing: -0.02em;
 }
-
-.above:not([data-tape]) .tape { justify-content: center; }
 
 .keys {
   display: grid;
@@ -257,7 +250,7 @@
 .above .keys {
   flex: 0 0 auto;
   height: min(
-    (100cqh - var(--calc-gap)) * var(--calc-rows) / (var(--calc-rows) + var(--calc-display, 1.9)),
+    (100cqh - var(--calc-gap)) * var(--calc-rows) / (var(--calc-rows) + 1.9),
     100cqw / var(--calc-cols) * var(--calc-rows) * 1.3
   );
 }

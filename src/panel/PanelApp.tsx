@@ -90,7 +90,7 @@ import {
   widgetSupportsImmersiveOnLoad,
 } from './engine/immersiveOnLoad';
 import { immersiveTeachesSwipeDown } from './overlays/immersiveSwipeHint';
-import { lookupApp, sizesForSurface, appAvailableForSurface } from './widgets/registry';
+import { freeformMinSpanOf, lookupApp, sizesForSurface, appAvailableForSurface } from './widgets/registry';
 import type { DeckEditView } from './widgets/types';
 import { WidgetContextMenu } from './widgets/common/WidgetContextMenu';
 import { useDeckInstance, DeckInstanceProvider } from './widgets/deck/useDeckInstance';
@@ -239,7 +239,7 @@ import { isRoomyFreeRect, largestFreeRect, splitOrientation, type HintRect } fro
 import { useBackgroundHoverIntent } from './engine/useBackgroundHoverIntent';
 import { FreeformResizeFrame } from './dnd/FreeformResizeFrame';
 import { useFreeformResize } from './engine/useFreeformResize';
-import { clampFreeformSize, cornerRoom, freeformSnapSpans, spanToSize, type FreeformRect } from './engine/freeformResize';
+import { clampFreeformSize, cornerRoom, FREEFORM_MIN_SIDE, freeformSnapSpans, spanToSize, type FreeformRect } from './engine/freeformResize';
 import { hoverResizeAllowed, hoverTargetId } from './engine/hoverResize';
 import { deckKeyAt } from './widgets/deck/deckKeyAt';
 
@@ -253,7 +253,7 @@ const NO_SPANS: readonly GridSpan[] = [];
 const EMPTY_IMPORT_LAYOUT: PanelLayout = { layoutSchemaVersion: 2, surface: 'monitor', pages: [{ id: 'page-1', widgets: [] }] };
 const NO_ROOM = { tl: false, tr: false, bl: false, br: false };
 
-// Corners snap to a widget's declared sizes that fit; opted-in widgets also get every span down to their freeformMinSide and freeformMinCells (4x4 when unset).
+// Corners snap to a widget's declared sizes that fit; opted-in widgets also get every span down to their minimum span or side (4x4 when unset).
 function resizeSpansForType(
   type: string,
   surface: PanelSurface,
@@ -264,7 +264,7 @@ function resizeSpansForType(
   const meta = lookupApp(type)?.meta;
   if (!meta || isSingleWidgetSurface(surface)) return [];
   const declared = sizesForSurface(meta, surface, deviceTouch, forcedGrid).filter(size => size !== '2x2round');
-  return freeformSnapSpans(declared, bounds, Boolean(meta.freeform), meta.freeformMinSide, meta.freeformMinCells);
+  return freeformSnapSpans(declared, bounds, Boolean(meta.freeform), freeformMinSpanOf(meta, FREEFORM_MIN_SIDE));
 }
 // A press that stays this close and ends within a hold is a tap, not the start of a drag.
 const FREEFORM_TAP_SLOP_PX = 4;

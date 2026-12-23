@@ -45,8 +45,8 @@ describe('CalculatorWidget sizes', () => {
     const lines = () => [styles.history, styles.expression, styles.value].map(c => container.querySelector(`.${c}`)?.textContent);
     press('1', '2', '5', '0', '×', '1', '2', '=', '×', '8', '%', '=');
     expect(lines()).toEqual(['1,250 × 12 = 15,000', '15,000 × 8%', '1,200']);
-    rerender(<CalculatorWidget widget={widget('2x3')} />);
-    expect(lines()).toEqual([undefined, undefined, '1,200']);
+    rerender(<CalculatorWidget widget={widget('4x6')} />);
+    expect(lines()).toEqual(['1,250 × 12 = 15,000', '15,000 × 8%', '1,200']);
     rerender(<CalculatorWidget widget={widget('4x4')} />);
     expect(display(container)).toBe('1200');
   });

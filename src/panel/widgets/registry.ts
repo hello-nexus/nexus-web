@@ -149,10 +149,16 @@ export function appAvailableForSurface(
 export function keepsFreeformSpan(meta: AppManifest['meta'], size: PanelWidgetSize): boolean {
   if (!meta.freeform) return false;
   // A fixed name the widget does not declare (2x4) is a plain span to a widget that sets its own minimum.
-  if (!isFreeformWidgetSize(size) && meta.freeformMinSide === undefined) return false;
+  if (!isFreeformWidgetSize(size) && meta.freeformMinSide === undefined && meta.freeformMinSpan === undefined) return false;
   const span = parseWidgetSizeSpan(size);
-  const min = meta.freeformMinSide ?? 0;
-  return span !== null && span.cols >= min && span.rows >= min && span.cols * span.rows >= (meta.freeformMinCells ?? 0);
+  const min = freeformMinSpanOf(meta, 0);
+  return span !== null && span.cols >= min.cols && span.rows >= min.rows;
+}
+
+/** The smallest span a freeform widget keeps: its own minimum span, else its minimum side on both axes, else `fallback`. */
+export function freeformMinSpanOf(meta: AppManifest['meta'], fallback: number): { cols: number; rows: number } {
+  const side = meta.freeformMinSide ?? fallback;
+  return meta.freeformMinSpan ?? { cols: side, rows: side };
 }
 
 export function lookupApp(type: string): AppManifest | undefined {
