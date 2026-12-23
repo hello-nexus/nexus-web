@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import type { GalleonStillKey } from '../../../api/lighting';
 import styles from './GalleonStillPreview.module.scss';
@@ -7,7 +8,7 @@ const H = 84;
 const PAD = 6;
 const KEY = 8.5;
 
-function Keys({ keys, pick, label }: { keys: GalleonStillKey[]; pick: (k: GalleonStillKey) => string; label: string }) {
+function Keys({ keys, pick, label, children }: { keys: GalleonStillKey[]; pick: (k: GalleonStillKey) => string; label: string; children?: ReactNode }) {
   return (
     <figure className={styles.panel}>
       <svg viewBox={`0 0 ${W} ${H}`} className={styles.board} role="img" aria-label={label}>
@@ -16,6 +17,7 @@ function Keys({ keys, pick, label }: { keys: GalleonStillKey[]; pick: (k: Galleo
         ))}
       </svg>
       <figcaption className={styles.caption}>{label}</figcaption>
+      {children}
     </figure>
   );
 }
@@ -24,14 +26,13 @@ function Keys({ keys, pick, label }: { keys: GalleonStillKey[]; pick: (k: Galleo
 export function GalleonStillPreview({ keys, colors }: { keys: GalleonStillKey[]; colors: string[] }) {
   const { t } = useTranslation();
   return (
-    <div className={styles.root}>
-      <div className={styles.boards}>
-        <Keys keys={keys} pick={k => k.live} label={t('devices.galleon.saveStill.now')} />
-        <Keys keys={keys} pick={k => k.saved} label={t('devices.galleon.saveStill.saved')} />
-      </div>
-      <div className={styles.swatches} role="list" aria-label={t('devices.galleon.saveStill.colors')}>
-        {colors.map(c => <span key={c} role="listitem" className={styles.swatch} style={{ background: c }} />)}
-      </div>
+    <div className={styles.boards}>
+      <Keys keys={keys} pick={k => k.live} label={t('devices.galleon.saveStill.now')} />
+      <Keys keys={keys} pick={k => k.saved} label={t('devices.galleon.saveStill.saved')}>
+        <div className={styles.swatches} role="list" aria-label={t('devices.galleon.saveStill.colors')}>
+          {colors.map(c => <span key={c} role="listitem" className={styles.swatch} style={{ background: c }} />)}
+        </div>
+      </Keys>
     </div>
   );
 }
