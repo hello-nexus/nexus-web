@@ -123,6 +123,9 @@ export function GalleonKeyboardLightingSection({ serial, className }: { serial: 
         if (res && !res.error) {
           setPreview(null);
           push({ title: t(res.unchanged ? 'devices.galleon.saveStill.unchanged' : 'devices.galleon.saveStill.done') });
+        } else if (res?.error === 'not-live') {
+          setPreview(null);
+          push({ title: t(stillErrorKey(res)) });
         } else {
           setStillError(t(stillErrorKey(res)));
         }
