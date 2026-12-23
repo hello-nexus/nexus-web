@@ -130,6 +130,8 @@ describe('4x2 and 4x4 rules', () => {
   it('round every step to the display', () => {
     expect(plain('1 / 3 =')).toBe('0.3333333');
     expect(plain('1 / 3 = x 3 =')).toBe('0.9999999');
+    expect(plain('2 / 3 = %')).toBe('0.0066667');
+    expect(plain('2 / 3 = % x 3 =')).toBe('0.0200001');
   });
 
   it('keep the exponent of a long negative result', () => {

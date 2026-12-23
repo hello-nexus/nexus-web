@@ -92,7 +92,7 @@ function wrapTerm(term: Term, value: string, fn: string): Term {
   }
 }
 
-function applyFunction(s: CalcState, fn: string): CalcState {
+function applyFunction(s: CalcState, fn: string, exact: boolean): CalcState {
   const onSecond = Boolean(s.operator && s.second);
   const value = onSecond ? s.second : s.operand;
   if (value === ERROR) return s;
@@ -105,7 +105,7 @@ function applyFunction(s: CalcState, fn: string): CalcState {
     // After + or − a percentage is a share of the first number: 100 + 10% is 110.
     default: out = onSecond && (s.operator === '+' || s.operator === '-') ? parseFloat(s.operand) * n / 100 : n / 100;
   }
-  const result = exactResult(out);
+  const result = (exact ? exactResult : formatResult)(out);
   const term = wrapTerm((onSecond ? s.secondTerm : s.operandTerm) ?? { raw: value }, value, fn);
   if (result !== ERROR) return withEntry(s, result, term, true);
   if (!onSecond) return { ...s, operand: ERROR, operandTerm: term, operator: null, settled: true };
@@ -187,7 +187,7 @@ export function pressKey(s: CalcState, key: string, exact: boolean): CalcState {
         : { ...s, operand: '0', operandTerm: null, settled: false };
     case 'DEL': return backspace(s, exact);
     case '+/-': return negate(s);
-    case '%': case 'sqrt': case 'square': case 'reciprocal': return applyFunction(s, key === '%' ? 'percent' : key);
+    case '%': case 'sqrt': case 'square': case 'reciprocal': return applyFunction(s, key === '%' ? 'percent' : key, exact);
     default: return s;
   }
 }

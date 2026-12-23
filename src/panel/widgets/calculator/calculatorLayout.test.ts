@@ -5,8 +5,9 @@ import { APP_REGISTRY, freeformMinSpanOf, keepsFreeformSpan, sizesForSurface } f
 import { snapLegacySize } from '../../engine/legacySize';
 import { freeformSnapSpans, spanToSize } from '../../engine/freeformResize';
 import { sizeToSpan } from '../../engine/grid';
-import { repaginatePanelLayout } from '../../engine/paginate';
-import { shownWidget } from '../../engine/shownWidget';
+import { repaginatePanelLayout, type PaginateCapacity } from '../../engine/paginate';
+import { placedSize, shownWidget } from '../../engine/shownWidget';
+import { tryResizeWidget } from '../../engine/panelLayoutOps';
 import { normalizePanelLayout } from '../../engine/usePanelLayout';
 import { adaptiveLayout } from './calculatorLayout';
 
@@ -67,6 +68,15 @@ describe('calculator sizes', () => {
     expect(shownWidget(calc('8x6'), { cols: 8, rows: 3 }).size).toBe('8x3');
     expect(shownWidget(calc('6x2'), { cols: 2, rows: 8 }).size).toBe('4x2');
     expect(shownWidget(calc('4x2'), { cols: 2, rows: 8 }).size).toBe('4x2');
+    expect(shownWidget(calc('3x2'), { cols: 8, rows: 8 }).size).toBe('4x2');
+  });
+
+  it('is placed at the size it is drawn, so a grid lower than 2 rows refuses it as it does the 4x2', () => {
+    const calc = (size: PanelWidgetSize): PanelWidget => ({ id: 'c', type: 'calculator', size, col: 0, row: 0, config: {} });
+    expect(placedSize(calc('6x4'), { cols: 8, rows: 1 })).toBe('6x2');
+    expect(placedSize(calc('8x2'), { cols: 3, rows: 4 })).toBe('4x2');
+    const layout: PanelLayout = { layoutSchemaVersion: 2, surface: 'monitor', pages: [{ id: 'p', widgets: [calc('4x2')] }] };
+    expect(tryResizeWidget(layout, 'c', '6x4', { gridCols: 8, pageRows: 1 } as PaginateCapacity, 4)).toBeNull();
   });
 });
 

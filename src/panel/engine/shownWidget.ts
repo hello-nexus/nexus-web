@@ -1,4 +1,4 @@
-import { isFreeformWidgetSize, type PanelLayout, type PanelWidget } from '../types';
+import { isFreeformWidgetSize, type PanelLayout, type PanelWidget, type PanelWidgetSize } from '../types';
 import { keepsFreeformSpan, lookupApp } from '../widgets/registry';
 import { clampFreeformSize, spanToSize } from './freeformResize';
 import { sizeToSpan } from './grid';
@@ -13,20 +13,19 @@ const keepsSpan = (widget: PanelWidget): boolean => {
 const NO_MIN = { cols: 1, rows: 1 };
 const minSpanOf = (widget: PanelWidget) => lookupApp(widget.type)?.meta.freeformMinSpan ?? NO_MIN;
 
-/**
- * The page widget as this grid draws it: a kept span the grid cannot hold shrinks, never below the widget's
- * minimum span, which a smaller grid handles as it does that size. The stored size is untouched.
- */
+/** The page widget as this grid draws it: a kept span shrinks to the grid but never below the widget's minimum span; the stored size is untouched. */
 export function shownWidget(widget: PanelWidget, bounds: { cols: number; rows: number }): PanelWidget {
   if (!keepsSpan(widget)) return widget;
   const span = sizeToSpan(widget.size);
-  if (span.cols <= bounds.cols && span.rows <= bounds.rows) return widget;
   const min = minSpanOf(widget);
   const fit = (side: number, room: number, floor: number) => Math.max(floor, Math.min(side, room));
-  const size = isFreeformWidgetSize(widget.size) && min === NO_MIN
-    ? clampFreeformSize(widget.size, bounds)
-    : spanToSize({ cols: fit(span.cols, bounds.cols, min.cols), rows: fit(span.rows, bounds.rows, min.rows) });
-  return size === widget.size ? widget : { ...widget, size };
+  const shown = { cols: fit(span.cols, bounds.cols, min.cols), rows: fit(span.rows, bounds.rows, min.rows) };
+  return shown.cols === span.cols && shown.rows === span.rows ? widget : { ...widget, size: spanToSize(shown) };
+}
+
+/** The size layout operations place a widget at on this grid, matching the tile `shownWidget` draws. */
+export function placedSize(widget: PanelWidget, bounds: { cols: number; rows: number }): PanelWidgetSize {
+  return minSpanOf(widget) === NO_MIN ? clampFreeformSize(widget.size, bounds) : shownWidget(widget, bounds).size;
 }
 
 /** Gives a kept span taller than the grid the rows the dock leaves free, so layout operations see the tile that is drawn. Write back through `keepStoredSizes`. */

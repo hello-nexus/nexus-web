@@ -142,7 +142,7 @@ import {
   type ForcedGrid,
   type ChromeGrid,
 } from './types';
-import { keepStoredSizes, shownWidget, shrinkToGrid } from './engine/shownWidget';
+import { keepStoredSizes, placedSize, shownWidget, shrinkToGrid } from './engine/shownWidget';
 import { recordWidgetSizeOf } from './engine/recordWidgetSize';
 import { kioskViewportSettled, recordCanvasOf } from './engine/recordCanvas';
 import { kioskViewportReporter } from './engine/kioskViewportReport';
@@ -239,7 +239,7 @@ import { isRoomyFreeRect, largestFreeRect, splitOrientation, type HintRect } fro
 import { useBackgroundHoverIntent } from './engine/useBackgroundHoverIntent';
 import { FreeformResizeFrame } from './dnd/FreeformResizeFrame';
 import { useFreeformResize } from './engine/useFreeformResize';
-import { clampFreeformSize, cornerRoom, FREEFORM_MIN_SIDE, freeformSnapSpans, spanToSize, type FreeformRect } from './engine/freeformResize';
+import { cornerRoom, FREEFORM_MIN_SIDE, freeformSnapSpans, spanToSize, type FreeformRect } from './engine/freeformResize';
 import { hoverResizeAllowed, hoverTargetId } from './engine/hoverResize';
 import { deckKeyAt } from './widgets/deck/deckKeyAt';
 
@@ -1397,7 +1397,7 @@ export function PanelContent({
     if (!docked || isSingleWidgetSurface(surface)) return null;
     const def = lookupApp(docked.type);
     if (def && !appAvailableForSurface(def.meta, surface, { deviceTouch: widgetTouch, forcedGrid, displayBound, transposedTile })) return null;
-    const size = clampFreeformSize(docked.size, { cols: Math.max(1, capacity.gridCols), rows: Math.max(1, capacity.pageRows) });
+    const size = placedSize(docked, { cols: Math.max(1, capacity.gridCols), rows: Math.max(1, capacity.pageRows) });
     return size === docked.size ? docked : { ...docked, size };
   }, [dragLayout, capacity.gridCols, capacity.pageRows, surface, widgetTouch, displayBound, forcedGrid, transposedTile]);
 
