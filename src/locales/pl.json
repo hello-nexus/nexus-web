@@ -2075,6 +2075,8 @@
   "devices.streamdeck.sleepAfterMinutes": "{n} min",
   "devices.streamdeck.sleepAfterNever": "Nigdy",
   "devices.streamdeck.sleepWhenLocked": "Uśpij, gdy komputer jest zablokowany",
+  "devices.streamdeck.pageKeys": "Klawisze stron",
+  "devices.streamdeck.pageKeys.description": "Wyłącz, aby użyć miejsc strzałek na własne klawisze. Przesunięcie palcem lub pokrętło Strona nadal zmienia strony",
   "devices.streamdeck.tab.customize": "Dostosuj",
   "devices.streamdeck.tab.settings": "Ustawienia",
   "devices.strimer.cable24": "Kabel 24-pin",

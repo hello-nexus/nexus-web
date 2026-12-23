@@ -156,6 +156,7 @@ const mockSetOrientation = vi.fn();
 const mockSetSleepAfterSeconds = vi.fn();
 const mockSetSleepWhenLocked = vi.fn();
 const mockSetInfoScreen = vi.fn();
+const mockSetPageKeys = vi.fn();
 const mockRefresh = vi.fn();
 const mockControlDevice = vi.fn();
 const mockActivate = vi.fn();
@@ -199,6 +200,7 @@ function decksReturn(decks: StreamDeckSummary[], loaded = true) {
     setOrientation: mockSetOrientation, setSleepAfterSeconds: mockSetSleepAfterSeconds,
     setSleepWhenLocked: mockSetSleepWhenLocked,
     setInfoScreen: mockSetInfoScreen,
+    setPageKeys: mockSetPageKeys,
     refresh: mockRefresh,
   };
 }
@@ -1167,6 +1169,54 @@ describe('StreamDeckDevicePage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'devices.streamdeck.infoScreen' }));
       fireEvent.click(screen.getByRole('option', { name: 'devices.streamdeck.infoScreen.off' }));
       expect(mockSetInfoScreen).toHaveBeenCalledWith('SN1', 'off');
+    });
+
+    it('offers Page keys on a Plus, on by default, and turns it off through setPageKeys', async () => {
+      mockUseStreamDecks.mockReturnValue(decksReturn([makeDeck(PLUS)]));
+      plusInstance();
+      await renderPage();
+      switchToSettingsTab();
+
+      const toggle = screen.getByRole('switch', { name: 'devices.streamdeck.pageKeys' });
+      expect(toggle).toBeChecked();
+      fireEvent.click(toggle);
+      expect(mockSetPageKeys).toHaveBeenCalledWith('SN1', 'off');
+    });
+
+    it('passes Off to the fit only on a deck that can page another way', async () => {
+      mockUseStreamDecks.mockReturnValue(decksReturn([makeDeck({ ...PLUS, pageKeys: 'off' })]));
+      plusInstance();
+      const { unmount } = await renderPage();
+      expect(mockUseDeckInstance.mock.calls.at(-1)?.[2]).toMatchObject({ pageKeysOff: { swipe: true, encoders: 4 } });
+      unmount();
+
+      mockUseStreamDecks.mockReturnValue(decksReturn([makeDeck({ pageKeys: 'off' })]));
+      await renderPage();
+      expect(mockUseDeckInstance.mock.calls.at(-1)?.[2]).toMatchObject({ pageKeysOff: undefined });
+    });
+
+    it('offers Page keys on a Galleon only while a dial is set to Page', async () => {
+      const galleon = { model: 'Galleon K100 SD', rows: 4, cols: 3, keyCount: 12, encoders: 2, dialPlacement: 'above' as const, screen: { width: 720, height: 384, kind: 'dialScreen' as const } };
+      mockUseStreamDecks.mockReturnValue(decksReturn([makeDeck(galleon)]));
+      const preset = (dials: NonNullable<DeckTarget['config']['pages'][number]['dials']>) => ({ id: 'p1', name: 'A', cols: 3, rows: 4, pageCount: 2, deck: { pages: [{ slots: [], dials }, { slots: [] }] } });
+      mockUseDeckInstance.mockReturnValue(deckInstanceReturn({ preset: preset([{ action: { type: 'volume' } }]) }));
+      const { unmount } = await renderPage();
+      switchToSettingsTab();
+      expect(screen.queryByRole('switch', { name: 'devices.streamdeck.pageKeys' })).toBeNull();
+      unmount();
+
+      mockUseDeckInstance.mockReturnValue(deckInstanceReturn({ preset: preset([{ action: { type: 'page' } }]) }));
+      await renderPage();
+      switchToSettingsTab();
+      expect(screen.getByRole('switch', { name: 'devices.streamdeck.pageKeys' })).toBeInTheDocument();
+    });
+
+    it('offers no Page keys setting on a deck with keys only', async () => {
+      mockUseStreamDecks.mockReturnValue(decksReturn([makeDeck()]));
+      await renderPage();
+      switchToSettingsTab();
+
+      expect(screen.queryByRole('switch', { name: 'devices.streamdeck.pageKeys' })).toBeNull();
     });
 
     it('offers no info-screen setting on a deck without one', async () => {

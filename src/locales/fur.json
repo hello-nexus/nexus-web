@@ -2066,6 +2066,8 @@
   "devices.streamdeck.sleepAfterMinutes": "{n}m",
   "devices.streamdeck.sleepAfterNever": "Mai",
   "devices.streamdeck.sleepWhenLocked": "Met in polse cuant che il PC al è blocât",
+  "devices.streamdeck.pageKeys": "Tascj des pagjinis",
+  "devices.streamdeck.pageKeys.description": "Distude par doprâ i puescj des frecis pes tôs tascj. Il scori o une manopule Pagjine a cambiin ancjemò pagjine",
   "devices.streamdeck.tab.customize": "Personalize",
   "devices.streamdeck.tab.settings": "Impostazions",
   "devices.strimer.cable24": "Cable a 24 pin",

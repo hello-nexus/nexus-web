@@ -2066,6 +2066,8 @@
   "devices.streamdeck.sleepAfterMinutes": "{n}m",
   "devices.streamdeck.sleepAfterNever": "Mai",
   "devices.streamdeck.sleepWhenLocked": "Sospendi quando il PC è bloccato",
+  "devices.streamdeck.pageKeys": "Tasti pagina",
+  "devices.streamdeck.pageKeys.description": "Disattiva per usare il posto delle frecce per i tuoi tasti. Lo scorrimento o una manopola Pagina cambiano ancora pagina",
   "devices.streamdeck.tab.customize": "Personalizza",
   "devices.streamdeck.tab.settings": "Impostazioni",
   "devices.strimer.cable24": "Cavo a 24 pin",

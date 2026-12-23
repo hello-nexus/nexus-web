@@ -2066,6 +2066,8 @@
   "devices.streamdeck.sleepAfterMinutes": "{n}dk",
   "devices.streamdeck.sleepAfterNever": "Asla",
   "devices.streamdeck.sleepWhenLocked": "PC kilitliyken uyku moduna geç",
+  "devices.streamdeck.pageKeys": "Sayfa tuşları",
+  "devices.streamdeck.pageKeys.description": "Ok tuşlarının yerini kendi tuşlarınız için kullanmak üzere kapatın. Kaydırma veya Sayfa kadranı sayfaları değiştirmeye devam eder",
   "devices.streamdeck.tab.customize": "Özelleştir",
   "devices.streamdeck.tab.settings": "Ayarlar",
   "devices.strimer.cable24": "24 pin kablo",

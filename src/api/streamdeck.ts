@@ -13,6 +13,7 @@ export type StreamDeckTransform = 'none' | 'flipBoth' | 'mirrorXRot90' | 'rot90C
 export type StreamDeckDialPlacement = 'below' | 'above' | 'sides';
 export type StreamDeckScreenKind = 'touchStrip' | 'infoScreen' | 'dialScreen';
 export type StreamDeckInfoScreen = 'clock' | 'page' | 'off';
+export type StreamDeckPageKeys = 'auto' | 'off';
 
 export interface StreamDeckScreen {
   width: number;
@@ -64,6 +65,8 @@ export interface StreamDeckSummary {
   keyHeight?: number;
   /** Neo info screen mode, default 'clock'. */
   infoScreen?: StreamDeckInfoScreen | null;
+  /** "Page keys" as persisted; absent on an older service, which reads as 'auto'. */
+  pageKeys?: StreamDeckPageKeys;
   /**
    * The physical deck's live page/folder, same semantics as the 'nav'
    * multiplex frame (see StreamDeckDevicePage's topic subscription). Seeds
@@ -99,7 +102,7 @@ export async function getStreamDecks(): Promise<StreamDeckSummary[]> {
 
 export async function updateStreamDeck(
   serial: string,
-  patch: { name?: string; brightness?: number; orientation?: number; sleepAfterSeconds?: number; sleepWhenLocked?: boolean; infoScreen?: StreamDeckInfoScreen },
+  patch: { name?: string; brightness?: number; orientation?: number; sleepAfterSeconds?: number; sleepWhenLocked?: boolean; infoScreen?: StreamDeckInfoScreen; pageKeys?: StreamDeckPageKeys },
 ): Promise<boolean> {
   return acked(await postService<ApiResponseWrapper>(`/streamdeck/decks/${encodeURIComponent(serial)}`, patch));
 }

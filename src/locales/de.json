@@ -2066,6 +2066,8 @@
   "devices.streamdeck.sleepAfterMinutes": "{n} Min",
   "devices.streamdeck.sleepAfterNever": "Nie",
   "devices.streamdeck.sleepWhenLocked": "Ruhezustand, wenn der PC gesperrt ist",
+  "devices.streamdeck.pageKeys": "Seitentasten",
+  "devices.streamdeck.pageKeys.description": "Ausschalten, um die Plätze der Pfeiltasten für eigene Tasten zu nutzen. Wischen oder ein Seiten-Drehregler blättert weiterhin",
   "devices.streamdeck.tab.customize": "Anpassen",
   "devices.streamdeck.tab.settings": "Einstellungen",
   "devices.strimer.cable24": "24-Pin-Kabel",

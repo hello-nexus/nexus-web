@@ -2066,6 +2066,8 @@
   "devices.streamdeck.sleepAfterMinutes": "{n}분",
   "devices.streamdeck.sleepAfterNever": "안 함",
   "devices.streamdeck.sleepWhenLocked": "PC가 잠겨 있을 때 절전",
+  "devices.streamdeck.pageKeys": "페이지 키",
+  "devices.streamdeck.pageKeys.description": "끄면 화살표 키 자리를 내 키로 사용할 수 있습니다. 스와이프나 페이지 다이얼로 계속 페이지를 넘길 수 있습니다",
   "devices.streamdeck.tab.customize": "사용자 지정",
   "devices.streamdeck.tab.settings": "설정",
   "devices.strimer.cable24": "24핀 케이블",

@@ -2066,6 +2066,8 @@
   "devices.streamdeck.sleepAfterMinutes": "{n}m",
   "devices.streamdeck.sleepAfterNever": "Nunca",
   "devices.streamdeck.sleepWhenLocked": "Suspender cuando el PC está bloqueado",
+  "devices.streamdeck.pageKeys": "Teclas de página",
+  "devices.streamdeck.pageKeys.description": "Desactívalo para usar el lugar de las flechas con tus propias teclas. Deslizar o un dial de Página sigue cambiando de página",
   "devices.streamdeck.tab.customize": "Personalizar",
   "devices.streamdeck.tab.settings": "Ajustes",
   "devices.strimer.cable24": "Cable de 24 pines",

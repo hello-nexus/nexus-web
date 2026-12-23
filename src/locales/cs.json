@@ -2075,6 +2075,8 @@
   "devices.streamdeck.sleepAfterMinutes": "{n} min",
   "devices.streamdeck.sleepAfterNever": "Nikdy",
   "devices.streamdeck.sleepWhenLocked": "Uspat při uzamčení PC",
+  "devices.streamdeck.pageKeys": "Klávesy stránek",
+  "devices.streamdeck.pageKeys.description": "Vypněte, chcete-li místa šipek použít pro vlastní klávesy. Přejetí prstem nebo otočný ovladač Stránka stále přepíná stránky",
   "devices.streamdeck.tab.customize": "Přizpůsobit",
   "devices.streamdeck.tab.settings": "Nastavení",
   "devices.strimer.cable24": "Kabel 24 pin",

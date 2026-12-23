@@ -2066,6 +2066,8 @@
   "devices.streamdeck.sleepAfterMinutes": "{n}分鐘",
   "devices.streamdeck.sleepAfterNever": "永不",
   "devices.streamdeck.sleepWhenLocked": "鎖定電腦時休眠",
+  "devices.streamdeck.pageKeys": "翻頁鍵",
+  "devices.streamdeck.pageKeys.description": "關閉後可將箭頭鍵的位置用於你自己的按鍵。滑動或「頁面」旋鈕仍可翻頁",
   "devices.streamdeck.tab.customize": "自訂",
   "devices.streamdeck.tab.settings": "設定",
   "devices.strimer.cable24": "24 針線材",

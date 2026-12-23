@@ -2066,6 +2066,8 @@
   "devices.streamdeck.sleepAfterMinutes": "{n} min",
   "devices.streamdeck.sleepAfterNever": "Nooit",
   "devices.streamdeck.sleepWhenLocked": "Slaapstand wanneer de pc vergrendeld is",
+  "devices.streamdeck.pageKeys": "Paginatoetsen",
+  "devices.streamdeck.pageKeys.description": "Zet uit om de plekken van de pijltoetsen voor je eigen toetsen te gebruiken. Vegen of een Pagina-draaiknop wisselt nog steeds van pagina",
   "devices.streamdeck.tab.customize": "Aanpassen",
   "devices.streamdeck.tab.settings": "Instellingen",
   "devices.strimer.cable24": "24-pins kabel",

@@ -421,8 +421,22 @@ export function countConfiguredSlots(slots: readonly DeckSlot[]): number {
 export const AUTO_SAVE_DEBOUNCE_MS = 1000;
 
 export interface FitGridPreset { cols: number; rows: number; deck: DeckConfig; }
-/** `pageNav: false` (a display-less surface such as a pedal) skips the multi-page auto nav keys, so its keys keep their authored meaning; overflow chunking still gets its own nav. */
-export interface FitGridTarget { cols: number; rows: number; kind: 'physical' | 'widget'; pageNav?: boolean; }
+/** A deck's "Page keys: Off": `swipe` when a touch strip or touch keys always turn pages, `encoders` bounding which of a page's dials exist on the deck. */
+export interface PageKeysOff { swipe: boolean; encoders: number; }
+/** `pageNav: false` (a display-less surface such as a pedal) skips the multi-page auto nav keys, so its keys keep their authored meaning; overflow chunking still gets its own nav. `pageKeysOff` skips them only on pages that turnsWithoutPageKeys. */
+export interface FitGridTarget { cols: number; rows: number; kind: 'physical' | 'widget'; pageNav?: boolean; pageKeysOff?: PageKeysOff; }
+
+/** The deck's "Page keys: Off" for the fit, or undefined when the auto keys stay (Automatic, no key images, or no swipe and no dial). Mirrors StreamDeckModel.PageKeysOffFor. */
+export function pageKeysOffFor(deck: { format: string; encoders?: number; touchKeys?: number; screen?: { kind: string } | null; pageKeys?: string }): PageKeysOff | undefined {
+  const encoders = deck.encoders ?? 0;
+  const swipe = (deck.touchKeys ?? 0) > 0 || (deck.screen?.kind === 'touchStrip' && encoders > 0);
+  return deck.pageKeys === 'off' && deck.format !== '' && (swipe || encoders > 0) ? { swipe, encoders } : undefined;
+}
+
+/** The deck swipes, or this page has an unstacked Page dial the deck has (a stack can cycle away from Page). Mirrors DeckConfigNavigation.TurnsWithoutPageKeys. */
+export function turnsWithoutPageKeys(page: DeckPage, off: PageKeysOff): boolean {
+  return off.swipe || (page.dials ?? []).slice(0, off.encoders).some(d => !!d && (d.stack?.length ?? 0) < 2 && d.action?.type === 'page');
+}
 
 /** Goto dropdown entries, one per AUTHORED page: the value is the page's first fitted chunk and the number is that chunk's number in the page strip. */
 export function gotoPageOptions(pageStarts: readonly number[]): { value: string; n: number }[] {
@@ -618,12 +632,12 @@ export function fitToGridWithOrigins(preset: FitGridPreset, target: FitGridTarge
   // these keys. Nav does not wrap (the first page has no prev, the last no
   // next), same as overflow chunks. A target without pageNav skips this.
   const pageNav = target.pageNav !== false;
-  const perAuthoredPage = preset.deck.pages.map((p, authoredPage) => fitPageWithOrigins(
-    p.slots, authoredPage, target.kind, keyCount,
-    pageNav && authoredPage > 0,
-    pageNav && authoredPage < lastPage,
-  )
-    .map(r => (p.dials ? { ...r, page: { ...r.page, dials: p.dials } } : r)));
+  const off = target.pageKeysOff;
+  const perAuthoredPage = preset.deck.pages.map((p, authoredPage) => {
+    const nav = pageNav && !(off && turnsWithoutPageKeys(p, off));
+    return fitPageWithOrigins(p.slots, authoredPage, target.kind, keyCount, nav && authoredPage > 0, nav && authoredPage < lastPage)
+      .map(r => (p.dials ? { ...r, page: { ...r.page, dials: p.dials } } : r));
+  });
   const flat = perAuthoredPage.flat();
   if (flat.length === 0) {
     return {
