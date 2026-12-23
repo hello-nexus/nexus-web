@@ -77,11 +77,17 @@ export function GalleonKeyboardLightingSection({ serial, className }: { serial: 
   useTopicCallback('lighting', true, () => { void load(); });
 
   const card = keyboardCardForDeck(cards, serial, deckKey ? deckKey.split('|') : []);
+  const checked = pending ?? card?.savedToDevice === true;
+  const showsStill = !!card && checked && card.savedToDevice === true && card.savedToDeviceReason === 'animated' && card.saveStillSupported === true;
+  // A look that turned static while the preview was open would be overwritten by a stale still.
+  useEffect(() => {
+    if (showsStill || saving) return;
+    setPreview(null);
+    setStillError(null);
+  }, [showsStill, saving]);
+
   if (!card?.deviceId) return null;
   const deviceId = card.deviceId;
-  const checked = pending ?? card.savedToDevice === true;
-
-  const showsStill = checked && card.savedToDevice === true && card.savedToDeviceReason === 'animated' && card.saveStillSupported === true;
   const reasonKey = checked && card.savedToDeviceReason && !showsStill ? SAVE_BLOCKED_KEYS[card.savedToDeviceReason] : undefined;
 
   const openStill = () => {

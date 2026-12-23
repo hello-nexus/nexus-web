@@ -214,4 +214,15 @@ describe('GalleonKeyboardLightingSection', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'devices.galleon.saveStill.confirm' }));
     await waitFor(() => expect(h.push).toHaveBeenCalledWith({ title: 'devices.galleon.saveStill.unchanged' }));
   });
+  it('closes the preview when the effect turns static meanwhile', async () => {
+    h.fetch.mockResolvedValue({ devices: [animatedKb()] });
+    render(<GalleonKeyboardLightingSection serial="S1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'devices.galleon.saveStill.button' }));
+    expect(await screen.findByText('devices.galleon.saveStill.title')).toBeTruthy();
+
+    h.fetch.mockResolvedValue({ devices: [kb({ savedToDevice: true, saveStillSupported: true })] });
+    h.topic?.({});
+    await waitFor(() => expect(screen.queryByText('devices.galleon.saveStill.title')).toBeNull());
+    expect(h.saveStill).not.toHaveBeenCalled();
+  });
 });
