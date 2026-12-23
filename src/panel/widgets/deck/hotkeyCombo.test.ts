@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { HotkeyBinding } from '../../../api/hotkeys';
 import type { DeckConfig } from './types';
 import {
-  bindingName, checkCombo, describeAction, describeSlot, editorTargetFor, findDuplicate, findTag, formatCombo, hotkeyErrorText, normalizeCombo,
+  bindingName, checkCombo, describeAction, describeSlot, editorTargetFor, findDuplicate, findTag, formatCombo, hotkeyErrorText, hotkeyFace, hotkeyFaceSizes, normalizeCombo,
 } from './hotkeyCombo';
 
 const t = (key: string, vars?: Record<string, string | number>) => (vars ? `${key}:${JSON.stringify(vars)}` : key);
@@ -54,6 +54,37 @@ describe('formatCombo', () => {
 
   it('is empty for an unbound combo', () => {
     expect(formatCombo(null, 'macos', t)).toBe('');
+  });
+});
+
+describe('hotkeyFace', () => {
+  const t = (k: string) => k;
+  it('shows a lone key as the keyboard prints it', () => {
+    expect(hotkeyFace('numpad0', 'windows', t)).toEqual({ mods: [], key: '0' });
+    expect(hotkeyFace('f13', 'windows', t)).toEqual({ mods: [], key: 'F13' });
+    expect(hotkeyFace('numpadadd', 'windows', t)).toEqual({ mods: [], key: '+' });
+    expect(hotkeyFace('up', 'windows', t)).toEqual({ mods: [], key: '↑' });
+    expect(hotkeyFace('numpadenter', 'windows', t)).toEqual({ mods: [], key: 'hotkeys.key.enter' });
+    expect(hotkeyFace('numlock', 'windows', t)).toEqual({ mods: [], key: 'panel.settings.deck.hotkeyPreset.numLock' });
+  });
+  it('puts modifiers on their own line, in the UI language off macOS', () => {
+    expect(hotkeyFace('ctrl+shift+m', 'windows', t)).toEqual({ mods: ['hotkeys.key.ctrl', 'hotkeys.key.shift'], key: 'M' });
+    expect(hotkeyFace('meta+d', 'windows', t)).toEqual({ mods: ['Win'], key: 'D' });
+    expect(hotkeyFace('meta+d', 'linux', t)).toEqual({ mods: ['Super'], key: 'D' });
+  });
+  it('prefixes macOS glyphs to the key on one line', () => {
+    expect(hotkeyFace('ctrl+shift+escape', 'macos', t)).toEqual({ mods: [], key: '⌃⇧⎋' });
+  });
+  it('sizes every line to fit inside the key', () => {
+    for (const face of [{ mods: [], key: '0' }, { mods: ['Strg', 'Umschalt'], key: 'M' }, { mods: ['Ctrl', 'Alt', 'Shift', 'Win'], key: 'Num Lock' }]) {
+      const { mods, key } = hotkeyFaceSizes(face);
+      expect(face.mods.length * mods + (face.mods.length ? 0.04 : 0) + key).toBeLessThanOrEqual(0.88);
+    }
+    expect(hotkeyFaceSizes({ mods: [], key: '0' })).toEqual({ mods: 0, key: 0.44 });
+  });
+  it('has no face for an empty or unparsable combo', () => {
+    expect(hotkeyFace('', 'windows', t)).toBeNull();
+    expect(hotkeyFace('a+b', 'windows', t)).toBeNull();
   });
 });
 

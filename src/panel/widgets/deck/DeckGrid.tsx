@@ -13,6 +13,9 @@ import { DeckMonitoringCell } from './DeckMonitoringCell';
 import { DeckWeatherCell } from './DeckWeatherCell';
 import { DECK_MONITORING_TILE_BG } from './deckMonitoring';
 import { slotPathAt } from './deckTarget';
+import { hotkeyFace, hotkeyFaceSizes } from './hotkeyCombo';
+import { useServicePlatform } from '../../../hooks/useServicePlatform';
+import type { HotkeyPlatform } from '../../../api/hotkeys';
 import { useSquareCell } from './useSquareCell';
 import type { DeckSlot } from './types';
 import styles from './DeckGrid.module.scss';
@@ -37,7 +40,8 @@ const LABEL_ALIGN_CLASS = {
  * construction; a monitoring/weather slot falls back to its own live CSS
  * tile until the first frame arrives.
  */
-function useCellVisual(slot: DeckSlot, liveSrc?: string): { accent: string; content: ReactNode; empty: boolean } {
+function useCellVisual(slot: DeckSlot, liveSrc?: string, platform: HotkeyPlatform = 'windows'): { accent: string; content: ReactNode; empty: boolean } {
+  const { t } = useTranslation();
   const action = slot.action;
   const isFolder = !!slot.folder;
   const icon = slot.icon;
@@ -79,6 +83,7 @@ function useCellVisual(slot: DeckSlot, liveSrc?: string): { accent: string; cont
   }
 
   let iconEl: ReactNode;
+  let face: ReturnType<typeof hotkeyFace> = null;
   // A loaded image or app icon is the key face: no accent unless slot.color (DeckKeyRenderer iconOnBlack).
   let faceFills = false;
   if (icon?.kind === 'emoji') {
@@ -100,6 +105,18 @@ function useCellVisual(slot: DeckSlot, liveSrc?: string): { accent: string; cont
     }
   } else if (siteIconUrl) {
     iconEl = <img src={siteIconUrl} className={styles.appIcon} alt="" />;
+  } else if (action?.type === 'hotkey' && (face = hotkeyFace(action.keys, platform, t))) {
+    const sizes = hotkeyFaceSizes(face);
+    iconEl = (
+      <span className={styles.keyFace}>
+        {face.mods.length > 0 && (
+          <span className={styles.keyFaceMods} style={{ fontSize: `${sizes.mods * 100}cqmin` }}>
+            {face.mods.map(m => <span key={m}>{m}</span>)}
+          </span>
+        )}
+        <span className={styles.keyFaceKey} style={{ fontSize: `${sizes.key * 100}cqmin` }}>{face.key}</span>
+      </span>
+    );
   } else if (!empty) {
     iconEl = <span className={styles.icon}>{renderLucide(autoIconName(action, isFolder))}</span>;
   } else {
@@ -147,11 +164,12 @@ interface CellProps {
   onCellContextMenu?: (e: ReactMouseEvent<HTMLButtonElement>, index: number, empty: boolean) => void;
   /** See useCellVisual's liveSrc param. */
   liveSrc?: string;
+  platform?: HotkeyPlatform;
 }
 
 /** Run/select cell (no drag). */
-function StaticCell({ slot, index, selectable, selected, slotState, ariaLabel, hideEmptyFrames, onClick, onCellContextMenu, liveSrc }: CellProps) {
-  const { accent, content, empty } = useCellVisual(slot, liveSrc);
+function StaticCell({ slot, index, selectable, selected, slotState, ariaLabel, hideEmptyFrames, onClick, onCellContextMenu, liveSrc, platform }: CellProps) {
+  const { accent, content, empty } = useCellVisual(slot, liveSrc, platform);
   if (empty && hideEmptyFrames) {
     return <div className={`${styles.cell} ${styles.blank}`} data-deck-slot-index={index} aria-hidden="true" />;
   }
@@ -188,8 +206,8 @@ function StaticCell({ slot, index, selectable, selected, slotState, ariaLabel, h
  *  A synthesized page-nav key (slot.auto) is read-only - fitToGrid inserted
  *  it, and DeckTarget.updateSlot/swapSlots silently refuse to touch it, so
  *  neither drag nor the delete context menu is offered on it. */
-function DraggableCell({ slot, index, selected, slotState, ariaLabel, onClick, onCellContextMenu, liveSrc }: CellProps) {
-  const { accent, content, empty } = useCellVisual(slot, liveSrc);
+function DraggableCell({ slot, index, selected, slotState, ariaLabel, onClick, onCellContextMenu, liveSrc, platform }: CellProps) {
+  const { accent, content, empty } = useCellVisual(slot, liveSrc, platform);
   const id = String(index);
   const drag = useDraggable({ id, disabled: empty || !!slot.auto });
   const drop = useDroppable({ id });
@@ -300,6 +318,8 @@ export function DeckGrid({ slots, cols, rows, selectable, dragEnabled, selectedI
   const fillCell = useSquareCell(gridRef, cols, rows, !square);
   const colSize = square ? 'var(--deck-cell)' : fillCell ? `${fillCell}px` : '1fr';
   const rowSize = square && keyAspect !== 1 ? `calc(var(--deck-cell) * ${keyAspect})` : colSize;
+  const pingedPlatform = useServicePlatform(slots.some(s => !s.icon && s.action?.type === 'hotkey'));
+  const platform: HotkeyPlatform = pingedPlatform === 'macos' || pingedPlatform === 'linux' ? pingedPlatform : 'windows';
   const liveSrcFor = (index: number): string | undefined =>
     liveTiles && page != null && folderPath ? liveTiles.get(`${page}:${slotPathAt(folderPath, index)}`) : undefined;
 
@@ -355,6 +375,7 @@ export function DeckGrid({ slots, cols, rows, selectable, dragEnabled, selectedI
           onClick={() => onCell(i)}
           onCellContextMenu={handleCellContextMenu}
           liveSrc={liveSrcFor(i)}
+          platform={platform}
         />
       ))}
       {ctxMenu && onDeleteSlot && (

@@ -55,6 +55,37 @@ export function formatCombo(combo: string | null | undefined, platform: HotkeyPl
   return [...mods.map(modLabel), word(key)].join(' + ');
 }
 
+const NUMPAD_SYMBOLS: Record<string, string> = {
+  numpadadd: '+', numpadsubtract: '-', numpadmultiply: '*', numpaddivide: '/', numpaddecimal: '.', numpadequal: '=',
+};
+
+export interface HotkeyFace { mods: string[]; key: string }
+
+/** A hotkey key's default face: one line per modifier (none on macOS, where glyphs prefix the key) over the key as the keyboard prints it. Mirrored by nexus-service DeckHotkeyFace. */
+export function hotkeyFace(combo: string | null | undefined, platform: HotkeyPlatform, t: Translate): HotkeyFace | null {
+  const norm = normalizeCombo(combo);
+  if (!norm) return null;
+  const mods = norm.split('+');
+  let key = mods.pop()!;
+  if (key === 'numpadenter') key = 'enter';
+  const keyText = /^numpad[0-9]$/.test(key) ? key.slice(6)
+    : NUMPAD_SYMBOLS[key] ?? (key === 'numlock' ? t('panel.settings.deck.hotkeyPreset.numLock')
+      : platform === 'macos' && MAC_KEYS[key] ? MAC_KEYS[key]
+        : WORD_KEYS.has(key) ? t(`hotkeys.key.${key}`) : (ARROWS[key] ?? key.toUpperCase()));
+  if (platform === 'macos') return { mods: [], key: `${mods.map(m => MAC_MODS[m]).join('')}${keyText}` };
+  const modLabel = (m: string) => (m === 'Meta' ? (platform === 'windows' ? 'Win' : 'Super') : t(MOD_LABEL_KEY[m]));
+  return { mods: mods.map(modLabel), key: keyText };
+}
+
+/** Font sizes as fractions of the key's side, so the longest line and every line together fit the key; DeckHotkeyFace.Sizes uses the same numbers. */
+export function hotkeyFaceSizes(face: HotkeyFace): { mods: number; key: number } {
+  const lines = face.mods.length;
+  const longest = Math.max(1, ...face.mods.map(m => [...m].length));
+  const mods = lines ? Math.min(0.18, 1.3 / longest, 0.54 / lines) : 0;
+  const key = Math.min(0.44, 1.39 / Math.max(1, [...face.key].length), 0.88 - lines * mods - (lines ? 0.04 : 0));
+  return { mods, key };
+}
+
 export type ComboCheck = 'ok' | 'invalid' | 'needsModifier';
 
 /** The service's own rule: one key, and a Ctrl, Alt or Meta unless it is a function key. */
