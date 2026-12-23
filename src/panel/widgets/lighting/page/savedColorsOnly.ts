@@ -3,10 +3,11 @@ import type { LightingMode } from '../../../../types/lighting';
 
 /**
  * A card whose colors are written to the keyboard's own memory can only keep a
- * still frame, so an animated look would never settle enough to be saved.
+ * still frame, so an animated look would never settle enough to be saved. A
+ * card that streams animated looks live and saves a still on request is free.
  */
-export function savesColorsToDevice(device: Pick<LightingDevice, 'saveToDeviceSupported' | 'savedToDevice'>): boolean {
-  return device.saveToDeviceSupported === true && device.savedToDevice === true;
+export function savesColorsToDevice(device: Pick<LightingDevice, 'saveToDeviceSupported' | 'savedToDevice' | 'saveStillSupported'>): boolean {
+  return device.saveToDeviceSupported === true && device.savedToDevice === true && device.saveStillSupported !== true;
 }
 
 /** The selected cards that keep their colors on the device. */

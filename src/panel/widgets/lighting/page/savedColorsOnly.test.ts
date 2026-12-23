@@ -12,6 +12,12 @@ describe('savedColorsOnly', () => {
     expect(savesColorsToDevice(card('a', { savedToDevice: true }))).toBe(false);
   });
 
+  it('leaves animated looks free on a card that streams them live and saves a still on request', () => {
+    const still = card('kb', { saveToDeviceSupported: true, savedToDevice: true, saveStillSupported: true });
+    expect(savesColorsToDevice(still)).toBe(false);
+    expect(selectionSavesColors([still], new Set(['kb']))).toBe(false);
+  });
+
   it('limits the picker when any selected card saves colors', () => {
     const devices = [saved('kb'), card('fan')];
     expect(selectionSavesColors(devices, new Set(['kb']))).toBe(true);

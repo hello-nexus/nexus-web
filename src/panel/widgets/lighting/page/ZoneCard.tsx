@@ -833,7 +833,7 @@ export function ZoneCard({
         )}
         {/* A dark device has nothing to read out, and firmware lighting does not
             come from our canvas, so the bar is absent rather than blank. */}
-        {!unavailable && !firmwareControlled && controlled && device.ledsOn && !(showsAnimated && device.savedToDevice) && (
+        {!unavailable && !firmwareControlled && controlled && device.ledsOn && !(showsAnimated && device.savedToDevice && !device.saveStillSupported) && (
           <DeviceLedStrip device={device} slot={stackSlot} pick={ledPick} fullscreen={ledFullscreen} pickOnly={ledPickOnly} />
         )}
         {/* Only a pinned card carries the button, in its mode's tab icon; hover
@@ -918,7 +918,7 @@ export function ZoneCard({
         <ControlledByStrip
           saveToDevice={saveStripState}
           note={saveBlockedReason ? t(SAVE_BLOCKED_NOTE_KEYS[saveBlockedReason])
-            : t(showsAnimated ? 'lighting.devices.saveStrip.animated' : 'lighting.devices.saveStrip.limit')}
+            : t(showsAnimated ? (device.saveStillSupported ? 'lighting.devices.saveStrip.animatedLive' : 'lighting.devices.saveStrip.animated') : 'lighting.devices.saveStrip.limit')}
           onOpen={onOpenSaveToDevice}
         />
       )}

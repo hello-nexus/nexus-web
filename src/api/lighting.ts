@@ -547,9 +547,35 @@ export interface LightingDevice {
   savedToDevice?: boolean;
   /** Why saving is enabled but not applying right now; omitted when saving is not blocked. */
   savedToDeviceReason?: SavedToDeviceReason;
+  /** True when an animated effect streams live while the keyboard keeps a still saved on request (Galleon 100 SD keyboard); omitted otherwise. */
+  saveStillSupported?: boolean;
 }
 
 export type SavedToDeviceReason = 'foreign-host' | 'write-failed' | 'write-cap' | 'animated';
+
+export type GalleonStillError =
+  | 'not-connected' | 'saving-off' | 'blackout' | 'not-live' | 'all-off'
+  | 'busy' | 'expired' | 'foreign-host' | 'write-cap' | 'write-failed';
+
+export interface GalleonStillKey { u: number; v: number; live: string; saved: string }
+
+export interface GalleonStillResponse {
+  error?: GalleonStillError | null;
+  token?: string | null;
+  /** The saved colors, most keys first. */
+  colors?: string[] | null;
+  keys?: GalleonStillKey[] | null;
+  /** The keyboard already held these colors; nothing was written. */
+  unchanged?: boolean;
+}
+
+/** Reduces the frame on the keyboard now to the colors a still would save; nothing is written. */
+export const previewGalleonStill = (id: string) =>
+  postService<GalleonStillResponse>('/devices/lighting-devices/still/preview', { id });
+
+/** Writes the previewed still (by its token) to the keyboard once. */
+export const saveGalleonStill = (id: string, token: string) =>
+  postService<GalleonStillResponse>('/devices/lighting-devices/still/save', { id, token });
 
 export interface LightingDevicesResponse {
   isInit: boolean;
