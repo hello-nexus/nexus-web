@@ -13,7 +13,7 @@ import { DeckMonitoringCell } from './DeckMonitoringCell';
 import { DeckWeatherCell } from './DeckWeatherCell';
 import { DECK_MONITORING_TILE_BG } from './deckMonitoring';
 import { slotPathAt } from './deckTarget';
-import { hotkeyFace, hotkeyFaceSizes } from './hotkeyCombo';
+import { hotkeyFace, hotkeyFaceLayout } from './hotkeyCombo';
 import { useServicePlatform } from '../../../hooks/useServicePlatform';
 import type { HotkeyPlatform } from '../../../api/hotkeys';
 import { useSquareCell } from './useSquareCell';
@@ -105,16 +105,18 @@ function useCellVisual(slot: DeckSlot, liveSrc?: string, platform: HotkeyPlatfor
     }
   } else if (siteIconUrl) {
     iconEl = <img src={siteIconUrl} className={styles.appIcon} alt="" />;
-  } else if (action?.type === 'hotkey' && (face = hotkeyFace(action.keys, platform, t))) {
-    const sizes = hotkeyFaceSizes(face);
+  } else if (action?.type === 'hotkey' && !(slot.label && resolveDeckTitleStyle(slot.title).show) && (face = hotkeyFace(action.keys, platform, t))) {
+    const layout = hotkeyFaceLayout(face);
     iconEl = (
       <span className={styles.keyFace}>
-        {face.mods.length > 0 && (
-          <span className={styles.keyFaceMods} style={{ fontSize: `${sizes.mods * 100}cqmin` }}>
-            {face.mods.map(m => <span key={m}>{m}</span>)}
+        {layout.mods.length > 0 && (
+          <span className={styles.keyFaceLines} data-face="mods" style={{ fontSize: `${layout.modsSize * 100}cqmin` }}>
+            {layout.mods.map(m => <span key={m}>{m}</span>)}
           </span>
         )}
-        <span className={styles.keyFaceKey} style={{ fontSize: `${sizes.key * 100}cqmin` }}>{face.key}</span>
+        <span className={styles.keyFaceLines} data-face="key" style={{ fontSize: `${layout.keySize * 100}cqmin` }}>
+          {layout.key.map(k => <span key={k}>{k}</span>)}
+        </span>
       </span>
     );
   } else if (!empty) {

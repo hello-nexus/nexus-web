@@ -506,21 +506,27 @@ describe('DeckGrid hotkey key face', () => {
 
   it('shows the key itself for a hotkey key on the default icon', () => {
     const { container } = grid([{ action: { type: 'hotkey', keys: 'numpad0' } }, { action: { type: 'hotkey', keys: 'f13' } }]);
-    const keys = [...container.querySelectorAll(`.${styles.keyFaceKey}`)].map(e => e.textContent);
+    const keys = [...container.querySelectorAll('[data-face="key"]')].map(e => e.textContent);
     expect(keys).toEqual(['0', 'F13']);
     expect(container.querySelector(`.${styles.icon}`)).toBeNull();
   });
 
   it('puts each of a combination\'s modifiers on its own line', () => {
     const { container } = grid([{ action: { type: 'hotkey', keys: 'ctrl+shift+m' } }]);
-    expect([...container.querySelectorAll(`.${styles.keyFaceMods} > span`)].map(e => e.textContent)).toEqual(['hotkeys.key.ctrl', 'hotkeys.key.shift']);
-    expect(container.querySelector(`.${styles.keyFaceKey}`)?.textContent).toBe('M');
+    expect([...container.querySelectorAll('[data-face="mods"] > span')].map(e => e.textContent)).toEqual(['hotkeys.key.ctrl', 'hotkeys.key.shift']);
+    expect(container.querySelector('[data-face="key"]')?.textContent).toBe('M');
   });
 
   it('keeps an icon the user chose', () => {
     const { container } = grid([{ action: { type: 'hotkey', keys: 'numpad0' }, icon: { kind: 'emoji', value: '🎮' } }]);
     expect(container.querySelector(`.${styles.keyFace}`)).toBeNull();
     expect(screen.getByText('🎮')).toBeTruthy();
+  });
+
+  it('keeps the keyboard glyph under a title the user shows', () => {
+    const { container } = grid([{ action: { type: 'hotkey', keys: 'ctrl+m' }, label: 'Mute', title: { show: true } }]);
+    expect(container.querySelector(`.${styles.keyFace}`)).toBeNull();
+    expect(container.querySelector(`.${styles.icon} svg`)).not.toBeNull();
   });
 
   it('keeps the keyboard glyph when the hotkey has no keys yet', () => {

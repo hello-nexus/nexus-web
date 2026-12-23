@@ -183,7 +183,7 @@
   line-height: 1;
 }
 
-// Font sizes come from hotkeyFaceSizes, shared with DeckKeyRenderer.PaintHotkeyFace (nexus-service).
+// Font sizes come from hotkeyFaceLayout, shared with DeckKeyRenderer.PaintHotkeyFace (nexus-service).
 .keyFace {
   display: flex;
   flex-direction: column;
@@ -192,19 +192,15 @@
   gap: 4cqmin;
   max-width: 86%;
   color: #fff;
-  font-weight: 700;
-  line-height: 1;
+  font-weight: var(--weight-heading);
+  line-height: var(--leading-tight);
   white-space: nowrap;
 }
 
-.keyFaceMods {
+.keyFaceLines {
   display: flex;
   flex-direction: column;
   align-items: center;
-}
-
-.keyFaceKey {
-  display: block;
 }
 
 .appIcon {

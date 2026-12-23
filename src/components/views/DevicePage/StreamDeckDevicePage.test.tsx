@@ -13,6 +13,8 @@ vi.mock('../../../api/service', () => ({
   // DeckRecentAppsSection resolves excluded-chip display names from
   // GET /shortcuts; no chips are exercised in this file's Recent Apps tests.
   fetchService: () => Promise.resolve({ shortcuts: [] }),
+  // DeckGrid pings for the host platform to label hotkey keys.
+  pingService: () => Promise.resolve(null),
 }));
 vi.mock('../../../panel/widgets/common/AppPicker', () => ({ useAppIcon: () => null, AppPicker: () => null }));
 
