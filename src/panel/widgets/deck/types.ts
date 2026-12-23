@@ -226,6 +226,8 @@ export type DeckDialAction =
   | { type: 'lightingBrightness'; step?: number }
   | { type: 'y70Brightness'; step?: number }
   | { type: 'page' }
+  // Turn right is the next track, turn left the previous, press plays or pauses.
+  | { type: 'media' }
   | { type: 'monitoring'; category: DeckMonitoringCategory; sensor: string; press?: DeckMonitoringPress; labelText?: string }
   | {
       type: 'custom'; turnRight?: DeckAction; turnLeft?: DeckAction; push?: DeckAction; touch?: DeckAction;

@@ -68,7 +68,7 @@ export function DeckDialDragPreview({ type }: { type: DeckDialActionType }) {
   );
 }
 
-type SteppedAction = Exclude<DeckDialAction, { type: 'page' | 'monitoring' | 'custom' }>;
+type SteppedAction = Exclude<DeckDialAction, { type: 'page' | 'media' | 'monitoring' | 'custom' }>;
 
 function StepField({ action, onChange }: { action: SteppedAction; onChange: (a: DeckDialAction) => void }) {
   const { t } = useTranslation();
@@ -275,6 +275,8 @@ function DialActionFields({ action, onChange, target, surface, desktopEditor, in
       return <StepField action={action} onChange={onChange} />;
     case 'page':
       return <p className={keyStyles.description}>{t('panel.settings.deck.dial.pageHint')}</p>;
+    case 'media':
+      return <p className={keyStyles.description}>{t('panel.settings.deck.dial.mediaHint')}</p>;
     case 'monitoring':
       return <MonitoringDialFields action={action} onChange={onChange} surface={surface} desktopEditor={desktopEditor} inherited={inherited} />;
     case 'custom':

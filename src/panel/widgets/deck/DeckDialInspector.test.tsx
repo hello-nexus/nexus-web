@@ -80,7 +80,7 @@ const dialsOf = () => saved.config.pages[0].dials!;
 describe('DeckDialInspector picker', () => {
   it('lists every dial action under the Audio, Display, Navigation, Nexus and Custom groups', () => {
     render(<Harness dials={[]} part="picker" />);
-    for (const type of ['volume', 'micVolume', 'appVolume', 'displayBrightness', 'deckBrightness', 'y70Brightness', 'page', 'lightingBrightness', 'monitoring', 'custom']) {
+    for (const type of ['volume', 'micVolume', 'appVolume', 'media', 'displayBrightness', 'deckBrightness', 'y70Brightness', 'page', 'lightingBrightness', 'monitoring', 'custom']) {
       expect(screen.getByRole('option', { name: `panel.settings.deck.dial.action.${type}` })).toBeInTheDocument();
     }
   });
@@ -89,6 +89,16 @@ describe('DeckDialInspector picker', () => {
     render(<Harness dials={[{ label: 'Keep', color: '#fff' }]} part="picker" />);
     fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.dial.action.volume' }));
     expect(dialsOf()[0]).toEqual({ label: 'Keep', color: '#fff', action: { type: 'volume' } });
+  });
+
+  it('Media binds the media dial in one pick and its editor explains turn and press', () => {
+    render(<Harness dials={[{}]} part="picker" />);
+    const audio = screen.getByRole('listbox', { name: 'panel.settings.deck.dial.category.audio' });
+    fireEvent.click(within(audio).getByRole('option', { name: 'panel.settings.deck.dial.action.media' }));
+    expect(dialsOf()[0]).toEqual({ action: { type: 'media' } });
+    cleanup();
+    render(<Harness dials={[{ action: { type: 'media' } }]} part="editor" />);
+    expect(screen.getByText('panel.settings.deck.dial.mediaHint')).toBeInTheDocument();
   });
 
   it('marks the selected dial\'s action type active', () => {
