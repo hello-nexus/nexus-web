@@ -77,7 +77,7 @@ export function hotkeyFace(combo: string | null | undefined, platform: HotkeyPla
   return { mods: mods.map(modLabel), key: keyText };
 }
 
-// East Asian and arrow/keyboard-symbol glyphs run about 1.6x a Latin letter's width.
+// East Asian and arrow/keyboard-symbol glyphs are weighted wider than a Latin letter.
 const glyphWidth = (text: string) => [...text].reduce((w, c) => {
   const cp = c.codePointAt(0)!;
   return w + ((cp >= 0x2190 && cp <= 0x23ff) || cp >= 0x2e80 ? 1.6 : 1);
@@ -94,7 +94,7 @@ function keyLines(key: string): string[] {
 
 export interface HotkeyFaceLayout { mods: string[]; key: string[]; modsSize: number; keySize: number }
 
-/** Lines and font sizes (fractions of the key's side) that fit the face in the key at the 1.25 line height (--leading-tight); DeckHotkeyFace.Layout matches it. */
+/** Lines and font sizes (fractions of the key's side) that fit the face in the key at the --leading-tight line height; DeckHotkeyFace.Layout matches it. */
 export function hotkeyFaceLayout(face: HotkeyFace): HotkeyFaceLayout {
   const key = keyLines(face.key);
   const lines = face.mods.length;

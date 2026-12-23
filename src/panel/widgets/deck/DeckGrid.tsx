@@ -111,11 +111,11 @@ function useCellVisual(slot: DeckSlot, liveSrc?: string, platform: HotkeyPlatfor
       <span className={styles.keyFace}>
         {layout.mods.length > 0 && (
           <span className={styles.keyFaceLines} data-face="mods" style={{ fontSize: `${layout.modsSize * 100}cqmin` }}>
-            {layout.mods.map(m => <span key={m}>{m}</span>)}
+            {layout.mods.map((m, i) => <span key={i}>{m}</span>)}
           </span>
         )}
         <span className={styles.keyFaceLines} data-face="key" style={{ fontSize: `${layout.keySize * 100}cqmin` }}>
-          {layout.key.map(k => <span key={k}>{k}</span>)}
+          {layout.key.map((k, i) => <span key={i}>{k}</span>)}
         </span>
       </span>
     );
