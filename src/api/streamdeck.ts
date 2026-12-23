@@ -64,6 +64,8 @@ export interface StreamDeckSummary {
   keyHeight?: number;
   /** Neo info screen mode, default 'clock'. */
   infoScreen?: StreamDeckInfoScreen | null;
+  /** Touch strip or dial screen background "#rrggbb"; absent or null is the default dark background. */
+  dialScreenBackground?: string | null;
   /**
    * The physical deck's live page/folder, same semantics as the 'nav'
    * multiplex frame (see StreamDeckDevicePage's topic subscription). Seeds
@@ -99,7 +101,7 @@ export async function getStreamDecks(): Promise<StreamDeckSummary[]> {
 
 export async function updateStreamDeck(
   serial: string,
-  patch: { name?: string; brightness?: number; orientation?: number; sleepAfterSeconds?: number; sleepWhenLocked?: boolean; infoScreen?: StreamDeckInfoScreen },
+  patch: { name?: string; brightness?: number; orientation?: number; sleepAfterSeconds?: number; sleepWhenLocked?: boolean; infoScreen?: StreamDeckInfoScreen; dialScreenBackground?: string },
 ): Promise<boolean> {
   return acked(await postService<ApiResponseWrapper>(`/streamdeck/decks/${encodeURIComponent(serial)}`, patch));
 }

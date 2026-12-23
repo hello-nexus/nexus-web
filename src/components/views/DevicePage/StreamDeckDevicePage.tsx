@@ -37,6 +37,7 @@ import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { EditableText } from '../../common/Editable/EditableText';
 import { SettingRow, SettingSelect, SettingSlider, SettingToggle } from '../../common/SettingRow/SettingRow';
 import { SettingsBlock, SettingsSection } from '../../common/SettingsSection/SettingsSection';
+import { StreamDeckDialScreenSection } from './StreamDeckDialScreenSection';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import { ConflictAppCard } from '../../common/ConflictAppCard/ConflictAppCard';
 import { Button } from '../../common/Button/Button';
@@ -105,7 +106,7 @@ interface StreamDeckDevicePageProps {
 export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
   const { t } = useTranslation();
   const { numberFormat } = useUnitPrefs();
-  const { decks, loaded, rename, setBrightness, setOrientation, setSleepAfterSeconds, setSleepWhenLocked, setInfoScreen } = useStreamDecks(true);
+  const { decks, loaded, rename, setBrightness, setOrientation, setSleepAfterSeconds, setSleepWhenLocked, setInfoScreen, setDialScreenBackground } = useStreamDecks(true);
   const serial = device.streamdeckSerial ?? null;
   const [page, setPageState] = useState(0);
   const [folderPath, setFolderPathState] = useState<number[]>([]);
@@ -804,6 +805,7 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
                 <span className={styles.readOnlyValue}>{deck.serial}</span>
               </SettingRow>
             </SettingsSection>
+            <StreamDeckDialScreenSection deck={deck} onBackgroundChange={hex => void setDialScreenBackground(deck.serial, hex)} />
             {target && <DeckDefaultTitleSettings target={target} />}
           </div>
         )}

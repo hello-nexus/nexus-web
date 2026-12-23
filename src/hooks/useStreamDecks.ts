@@ -77,5 +77,13 @@ export function useStreamDecks(enabled: boolean) {
     return ok;
   }, [refresh]);
 
-  return { decks, loaded, rename, setBrightness, setOrientation, setSleepAfterSeconds, setSleepWhenLocked, setInfoScreen, refresh };
+  /** '' restores the default background. */
+  const setDialScreenBackground = useCallback(async (serial: string, dialScreenBackground: string) => {
+    setDecks(prev => prev.map(d => (d.serial === serial ? { ...d, dialScreenBackground: dialScreenBackground || null } : d)));
+    const ok = await updateStreamDeck(serial, { dialScreenBackground });
+    if (!ok) await refresh();
+    return ok;
+  }, [refresh]);
+
+  return { decks, loaded, rename, setBrightness, setOrientation, setSleepAfterSeconds, setSleepWhenLocked, setInfoScreen, setDialScreenBackground, refresh };
 }
