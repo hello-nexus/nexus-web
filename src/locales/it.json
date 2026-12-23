@@ -5115,6 +5115,7 @@
   "panel.settings.deck.dial.stack.add": "Aggiungi alla pila",
   "panel.settings.deck.dial.stack.entry": "Voce {n}",
   "panel.settings.deck.dial.stack.hint": "Impila più azioni su una manopola. Premendo la manopola si passa dall'una all'altra.",
+  "panel.settings.deck.dial.stack.hintHold": "Impila più azioni su una manopola. Premi la manopola per eseguire quella mostrata; tienila premuta per passare alla successiva.",
   "panel.settings.deck.dial.stack.moveDown": "Sposta giù",
   "panel.settings.deck.dial.stack.moveUp": "Sposta su",
   "panel.settings.deck.dial.stack.remove": "Rimuovi voce",

@@ -5115,6 +5115,7 @@
   "panel.settings.deck.dial.stack.add": "Adicionar à pilha",
   "panel.settings.deck.dial.stack.entry": "Entrada {n}",
   "panel.settings.deck.dial.stack.hint": "Empilhe várias ações em um dial. Pressionar o dial alterna entre elas.",
+  "panel.settings.deck.dial.stack.hintHold": "Empilhe várias ações em um dial. Pressione o dial para executar a ação exibida; mantenha pressionado para passar para a próxima.",
   "panel.settings.deck.dial.stack.moveDown": "Mover para baixo",
   "panel.settings.deck.dial.stack.moveUp": "Mover para cima",
   "panel.settings.deck.dial.stack.remove": "Remover entrada",

@@ -43,6 +43,7 @@ vi.mock('../../../hooks/useSensors', async (importOriginal) => {
   };
 });
 
+import type { StreamDeckScreen } from '../../../api/streamdeck';
 import { DeckDialInspector } from './DeckDialInspector';
 
 function preset(deck: DeckConfig): DeckPresetFull {
@@ -51,7 +52,7 @@ function preset(deck: DeckConfig): DeckPresetFull {
 
 const saved: { config: DeckConfig } = { config: { pages: [] } };
 
-function Harness({ dials, part, selected = 0, base }: { dials: DeckDial[]; part: 'picker' | 'editor'; selected?: number; base?: DeckConfig }) {
+function Harness({ dials, part, selected = 0, base, deckScreen }: { dials: DeckDial[]; part: 'picker' | 'editor'; selected?: number; base?: DeckConfig; deckScreen?: StreamDeckScreen | null }) {
   const [config, setConfig] = useState<DeckConfig>(base ?? { pages: [{ slots: [], dials }] });
   const [entry, setEntry] = useState(0);
   const save = (next: DeckConfig) => { saved.config = next; setConfig(next); };
@@ -68,6 +69,7 @@ function Harness({ dials, part, selected = 0, base }: { dials: DeckDial[]; part:
         surface="desktop"
         desktopEditor
         part={part}
+        deckScreen={deckScreen}
       />
     </DndContext>
   );
@@ -102,6 +104,17 @@ describe('DeckDialInspector editor', () => {
     expect(screen.getByText('panel.settings.deck.dial.emptyHint')).toBeInTheDocument();
     cleanup();
     render(<Harness dials={[{}]} part="editor" />);
+    expect(screen.getByText('panel.settings.deck.dial.stack.hint')).toBeInTheDocument();
+  });
+
+  it('says a hold switches stack entries on a deck without a touch strip', () => {
+    render(<Harness dials={[{}]} part="editor" deckScreen={{ width: 720, height: 384, kind: 'dialScreen' }} />);
+    expect(screen.getByText('panel.settings.deck.dial.stack.hintHold')).toBeInTheDocument();
+    cleanup();
+    render(<Harness dials={[{}]} part="editor" deckScreen={null} />);
+    expect(screen.getByText('panel.settings.deck.dial.stack.hintHold')).toBeInTheDocument();
+    cleanup();
+    render(<Harness dials={[{}]} part="editor" deckScreen={{ width: 800, height: 100, kind: 'touchStrip' }} />);
     expect(screen.getByText('panel.settings.deck.dial.stack.hint')).toBeInTheDocument();
   });
 

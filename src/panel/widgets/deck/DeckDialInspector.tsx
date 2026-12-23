@@ -24,6 +24,7 @@ import {
 } from './deckDials';
 import { dialsInherited } from './deckLayout';
 import { resolveTargetDials, type DeckTarget } from './deckTarget';
+import type { StreamDeckScreen } from '../../../api/streamdeck';
 import type { DeckAction, DeckDial, DeckDialAction, DeckDialActionType, DeckMonitoringCategory, DeckMonitoringPress } from './types';
 import keyStyles from './DeckKeyInspector.module.scss';
 import styles from './DeckDialInspector.module.scss';
@@ -308,10 +309,12 @@ export interface DeckDialInspectorProps {
   part: 'picker' | 'editor';
   /** Trailing control on the action list's header row (part='picker'). */
   pickerHeaderAction?: ReactNode;
+  /** The physical deck's dial screen (null: none); undefined when unknown. Without a touch strip a stacked dial switches entries on a hold. */
+  deckScreen?: StreamDeckScreen | null;
 }
 
 /** Dial counterpart of DeckKeyInspector: the dial action list and the selected dial's action, look and stack editor. */
-export function DeckDialInspector({ target, page, folderPath, selectedDial, entryIndex, onEntryIndexChange, surface, desktopEditor, part, pickerHeaderAction }: DeckDialInspectorProps) {
+export function DeckDialInspector({ target, page, folderPath, selectedDial, entryIndex, onEntryIndexChange, surface, desktopEditor, part, pickerHeaderAction, deckScreen }: DeckDialInspectorProps) {
   const { t } = useTranslation();
   const dials = resolveTargetDials(target, page, folderPath);
   const index = Math.min(selectedDial, Math.max(0, dials.length - 1));
@@ -358,7 +361,7 @@ export function DeckDialInspector({ target, page, folderPath, selectedDial, entr
   const stackSection: ReactNode = (
     <SettingsSection
       title={t('panel.settings.deck.dial.stack.title')}
-      description={t('panel.settings.deck.dial.stack.hint')}
+      description={t(deckScreen !== undefined && deckScreen?.kind !== 'touchStrip' ? 'panel.settings.deck.dial.stack.hintHold' : 'panel.settings.deck.dial.stack.hint')}
     >
       {stacked && (
         <div className={styles.stackList}>

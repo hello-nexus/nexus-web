@@ -5115,6 +5115,7 @@
   "panel.settings.deck.dial.stack.add": "Add to stack",
   "panel.settings.deck.dial.stack.entry": "Entry {n}",
   "panel.settings.deck.dial.stack.hint": "Stack several actions on one dial. Pressing the dial cycles through them.",
+  "panel.settings.deck.dial.stack.hintHold": "Stack several actions on one dial. Press the dial to run the shown one; hold it to switch to the next.",
   "panel.settings.deck.dial.stack.moveDown": "Move down",
   "panel.settings.deck.dial.stack.moveUp": "Move up",
   "panel.settings.deck.dial.stack.remove": "Remove entry",

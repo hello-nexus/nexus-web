@@ -5115,6 +5115,7 @@
   "panel.settings.deck.dial.stack.add": "スタックに追加",
   "panel.settings.deck.dial.stack.entry": "項目 {n}",
   "panel.settings.deck.dial.stack.hint": "1つのダイヤルに複数のアクションを重ねられます。ダイヤルを押すと順に切り替わります。",
+  "panel.settings.deck.dial.stack.hintHold": "1つのダイヤルに複数のアクションを重ねられます。押すと表示中のアクションを実行し、長押しで次に切り替わります。",
   "panel.settings.deck.dial.stack.moveDown": "下へ移動",
   "panel.settings.deck.dial.stack.moveUp": "上へ移動",
   "panel.settings.deck.dial.stack.remove": "項目を削除",

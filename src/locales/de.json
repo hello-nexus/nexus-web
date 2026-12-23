@@ -5115,6 +5115,7 @@
   "panel.settings.deck.dial.stack.add": "Zum Stapel hinzufügen",
   "panel.settings.deck.dial.stack.entry": "Eintrag {n}",
   "panel.settings.deck.dial.stack.hint": "Lege mehrere Aktionen auf einen Drehregler. Beim Drücken des Reglers wechselt er durch die Einträge.",
+  "panel.settings.deck.dial.stack.hintHold": "Lege mehrere Aktionen auf einen Drehregler. Drücken führt die angezeigte aus, Gedrückthalten wechselt zur nächsten.",
   "panel.settings.deck.dial.stack.moveDown": "Nach unten",
   "panel.settings.deck.dial.stack.moveUp": "Nach oben",
   "panel.settings.deck.dial.stack.remove": "Eintrag entfernen",

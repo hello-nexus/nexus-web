@@ -5115,6 +5115,7 @@
   "panel.settings.deck.dial.stack.add": "Ajouter à la pile",
   "panel.settings.deck.dial.stack.entry": "Entrée {n}",
   "panel.settings.deck.dial.stack.hint": "Empilez plusieurs actions sur une molette. Appuyer sur la molette les fait défiler.",
+  "panel.settings.deck.dial.stack.hintHold": "Empilez plusieurs actions sur une molette. Appuyez sur la molette pour lancer celle affichée ; maintenez-la pour passer à la suivante.",
   "panel.settings.deck.dial.stack.moveDown": "Descendre",
   "panel.settings.deck.dial.stack.moveUp": "Monter",
   "panel.settings.deck.dial.stack.remove": "Retirer l'entrée",

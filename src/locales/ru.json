@@ -5165,6 +5165,7 @@
   "panel.settings.deck.dial.stack.add": "Добавить в стек",
   "panel.settings.deck.dial.stack.entry": "Запись {n}",
   "panel.settings.deck.dial.stack.hint": "Объедините несколько действий на одном регуляторе. Нажатие на регулятор переключает их по очереди.",
+  "panel.settings.deck.dial.stack.hintHold": "Объедините несколько действий на одном регуляторе. Нажатие запускает показанное действие, удержание переключает на следующее.",
   "panel.settings.deck.dial.stack.moveDown": "Вниз",
   "panel.settings.deck.dial.stack.moveUp": "Вверх",
   "panel.settings.deck.dial.stack.remove": "Удалить запись",

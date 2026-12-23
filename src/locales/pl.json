@@ -5165,6 +5165,7 @@
   "panel.settings.deck.dial.stack.add": "Dodaj do stosu",
   "panel.settings.deck.dial.stack.entry": "Pozycja {n}",
   "panel.settings.deck.dial.stack.hint": "Ułóż kilka akcji na jednym pokrętle. Naciśnięcie pokrętła przełącza je po kolei.",
+  "panel.settings.deck.dial.stack.hintHold": "Ułóż kilka akcji na jednym pokrętle. Naciśnij pokrętło, aby uruchomić wyświetlaną akcję; przytrzymaj je, aby przejść do następnej.",
   "panel.settings.deck.dial.stack.moveDown": "Przesuń w dół",
   "panel.settings.deck.dial.stack.moveUp": "Przesuń w górę",
   "panel.settings.deck.dial.stack.remove": "Usuń pozycję",

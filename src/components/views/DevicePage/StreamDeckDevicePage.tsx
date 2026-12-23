@@ -654,6 +654,7 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
                       desktopEditor
                       // eslint-disable-next-line i18next/no-literal-string -- render-part enum value
                       part="editor"
+                      deckScreen={deck.screen}
                     />
                   ) : target ? (
                     <DeckKeyInspector

@@ -5165,6 +5165,7 @@
   "panel.settings.deck.dial.stack.add": "Přidat do zásobníku",
   "panel.settings.deck.dial.stack.entry": "Položka {n}",
   "panel.settings.deck.dial.stack.hint": "Seskupte několik akcí na jedno kolečko. Stiskem kolečka mezi nimi procházíte.",
+  "panel.settings.deck.dial.stack.hintHold": "Seskupte několik akcí na jedno kolečko. Stiskem kolečka spustíte zobrazenou akci, podržením přepnete na další.",
   "panel.settings.deck.dial.stack.moveDown": "Posunout dolů",
   "panel.settings.deck.dial.stack.moveUp": "Posunout nahoru",
   "panel.settings.deck.dial.stack.remove": "Odebrat položku",

@@ -5115,6 +5115,7 @@
   "panel.settings.deck.dial.stack.add": "스택에 추가",
   "panel.settings.deck.dial.stack.entry": "항목 {n}",
   "panel.settings.deck.dial.stack.hint": "한 다이얼에 여러 동작을 쌓을 수 있습니다. 다이얼을 누르면 순서대로 전환됩니다.",
+  "panel.settings.deck.dial.stack.hintHold": "한 다이얼에 여러 동작을 쌓을 수 있습니다. 누르면 표시된 동작을 실행하고, 길게 누르면 다음 동작으로 전환됩니다.",
   "panel.settings.deck.dial.stack.moveDown": "아래로 이동",
   "panel.settings.deck.dial.stack.moveUp": "위로 이동",
   "panel.settings.deck.dial.stack.remove": "항목 제거",

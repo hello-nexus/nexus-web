@@ -5115,6 +5115,7 @@
   "panel.settings.deck.dial.stack.add": "Zonte ae pile",
   "panel.settings.deck.dial.stack.entry": "Vôs {n}",
   "panel.settings.deck.dial.stack.hint": "Impile plui azions suntune manopule. Frachant la manopule a passin une par une.",
+  "panel.settings.deck.dial.stack.hintHold": "Impile plui azions suntune manopule. Frache la manopule par fâ lâ chê mostrade; tegnile fracade par passâ ae prossime.",
   "panel.settings.deck.dial.stack.moveDown": "Môf in jù",
   "panel.settings.deck.dial.stack.moveUp": "Môf in sù",
   "panel.settings.deck.dial.stack.remove": "Gjave vôs",

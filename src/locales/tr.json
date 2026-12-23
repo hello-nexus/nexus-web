@@ -5115,6 +5115,7 @@
   "panel.settings.deck.dial.stack.add": "Yığına ekle",
   "panel.settings.deck.dial.stack.entry": "Girdi {n}",
   "panel.settings.deck.dial.stack.hint": "Bir kadranda birden çok eylemi üst üste ekleyin. Kadrana basmak bunlar arasında geçiş yapar.",
+  "panel.settings.deck.dial.stack.hintHold": "Bir kadranda birden çok eylemi üst üste ekleyin. Gösterilen eylemi çalıştırmak için kadrana basın; sonrakine geçmek için basılı tutun.",
   "panel.settings.deck.dial.stack.moveDown": "Aşağı taşı",
   "panel.settings.deck.dial.stack.moveUp": "Yukarı taşı",
   "panel.settings.deck.dial.stack.remove": "Girdiyi kaldır",

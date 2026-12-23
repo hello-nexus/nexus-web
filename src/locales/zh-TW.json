@@ -5115,6 +5115,7 @@
   "panel.settings.deck.dial.stack.add": "加入堆疊",
   "panel.settings.deck.dial.stack.entry": "項目 {n}",
   "panel.settings.deck.dial.stack.hint": "可在一個旋鈕上堆疊多個動作，按下旋鈕即可依序切換。",
+  "panel.settings.deck.dial.stack.hintHold": "可在一個旋鈕上堆疊多個動作。按下旋鈕執行目前顯示的動作，長按切換到下一個。",
   "panel.settings.deck.dial.stack.moveDown": "下移",
   "panel.settings.deck.dial.stack.moveUp": "上移",
   "panel.settings.deck.dial.stack.remove": "移除項目",
