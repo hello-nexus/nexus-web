@@ -1,34 +1,86 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StreamDeckSummary } from '../../../api/streamdeck';
+
+vi.mock('../../../panel/widgets/deck/useDeckImage', () => ({ useDeckImage: (id?: string) => ({ url: id ? 'blob:bg' : null, isVideo: false }) }));
+vi.mock('../../../panel/widgets/deck/resizeDeckImage', () => ({ resizeDeckImage: vi.fn(async () => new Blob(['jpg'])) }));
+vi.mock('../../../api/deckImages', () => ({ uploadDeckImage: vi.fn(async () => 'bg-id') }));
+
+import { resizeDeckImage } from '../../../panel/widgets/deck/resizeDeckImage';
+import { uploadDeckImage } from '../../../api/deckImages';
 import { StreamDeckDialScreenSection } from './StreamDeckDialScreenSection';
 
+const { createObjectURL, revokeObjectURL } = URL;
+beforeAll(() => {
+  URL.createObjectURL = vi.fn(() => 'blob:picked');
+  URL.revokeObjectURL = vi.fn();
+});
+afterAll(() => {
+  URL.createObjectURL = createObjectURL;
+  URL.revokeObjectURL = revokeObjectURL;
+});
+beforeEach(() => { vi.clearAllMocks(); });
+
+const galleon = { width: 720, height: 384, kind: 'dialScreen' as const };
 const deck = (over: Partial<StreamDeckSummary>): StreamDeckSummary => ({
-  serial: 's', name: 'Deck', model: 'Galleon K100 SD', productId: 0x2b18, cols: 4, rows: 3, keyPixels: 160, connected: true, ...over,
+  serial: 's', name: 'Deck', model: 'Galleon K100 SD', cols: 4, rows: 3, keyPixels: 160, connected: true, ...over,
 } as StreamDeckSummary);
+
+function renderSection(over: Partial<StreamDeckSummary>) {
+  const handlers = { onBackgroundChange: vi.fn(), onBackgroundImageChange: vi.fn(), onSplitChange: vi.fn() };
+  const utils = render(<StreamDeckDialScreenSection deck={deck(over)} {...handlers} />);
+  return { ...utils, ...handlers };
+}
 
 describe('StreamDeckDialScreenSection', () => {
   it('is absent on a deck without a touch strip or dial screen', () => {
-    const { container } = render(<StreamDeckDialScreenSection deck={deck({ screen: null })} onBackgroundChange={() => {}} />);
+    const { container } = renderSection({ screen: null });
     expect(container).toBeEmptyDOMElement();
-    render(<StreamDeckDialScreenSection deck={deck({ screen: { width: 248, height: 58, kind: 'infoScreen' } })} onBackgroundChange={() => {}} />);
+    renderSection({ screen: { width: 248, height: 58, kind: 'infoScreen' } });
     expect(screen.queryByText('devices.streamdeck.dialScreen.title')).not.toBeInTheDocument();
   });
 
   it('starts on the default and commits a picked color or a reset', () => {
-    const onChange = vi.fn();
-    render(<StreamDeckDialScreenSection deck={deck({ screen: { width: 720, height: 384, kind: 'dialScreen' } })} onBackgroundChange={onChange} />);
+    const { onBackgroundChange } = renderSection({ screen: galleon });
     expect(screen.getByText('devices.streamdeck.dialScreen.title')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'devices.streamdeck.dialScreen.backgroundDefault' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('button', { name: '#581c87' }));
-    expect(onChange).toHaveBeenLastCalledWith('#581c87');
+    expect(onBackgroundChange).toHaveBeenLastCalledWith('#581c87');
     fireEvent.click(screen.getByRole('button', { name: 'devices.streamdeck.dialScreen.backgroundDefault' }));
-    expect(onChange).toHaveBeenLastCalledWith('');
+    expect(onBackgroundChange).toHaveBeenLastCalledWith('');
   });
 
-  it('names the Stream Deck+ screen a touch strip', () => {
-    render(<StreamDeckDialScreenSection deck={deck({ screen: { width: 800, height: 100, kind: 'touchStrip' }, dialScreenBackground: '#581c87' })} onBackgroundChange={() => {}} />);
+  it('names the Stream Deck+ screen a touch strip and offers no split there', () => {
+    renderSection({ screen: { width: 800, height: 100, kind: 'touchStrip' }, dialScreenBackground: '#581c87', dialScreenSplit: null });
     expect(screen.getByText('devices.streamdeck.dialScreen.touchStripTitle')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'devices.streamdeck.dialScreen.backgroundDefault' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByText('devices.streamdeck.dialScreen.split')).not.toBeInTheDocument();
+  });
+
+  it('shows the two-actions switch off on a Galleon and reports a change', () => {
+    const { onSplitChange } = renderSection({ screen: galleon, dialScreenSplit: false });
+    const toggle = screen.getByRole('switch', { name: 'devices.streamdeck.dialScreen.split' });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(onSplitChange).toHaveBeenCalledWith(true);
+  });
+
+  it('crops a picked image to the screen shape, uploads it as a JPEG and reports its id', async () => {
+    const { container, onBackgroundImageChange } = renderSection({ screen: galleon });
+    expect(screen.queryByRole('button', { name: 'devices.streamdeck.dialScreen.imageRemove' })).not.toBeInTheDocument();
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(['x'], 'photo.jpg', { type: 'image/jpeg' })] } });
+    fireEvent.click(await screen.findByRole('button', { name: 'cropper.confirm' }));
+
+    await waitFor(() => expect(onBackgroundImageChange).toHaveBeenCalledWith('bg-id'));
+    expect(resizeDeckImage).toHaveBeenCalledWith('blob:picked', expect.anything(), false, { width: 720, height: 384, type: 'image/jpeg' });
+    expect(uploadDeckImage).toHaveBeenCalled();
+  });
+
+  it('removes a set image', () => {
+    const { onBackgroundImageChange } = renderSection({ screen: galleon, dialScreenBackgroundImage: 'bg-id' });
+    expect(screen.getByRole('button', { name: 'devices.streamdeck.dialScreen.imageReplace' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'devices.streamdeck.dialScreen.imageRemove' }));
+    expect(onBackgroundImageChange).toHaveBeenCalledWith('');
   });
 });

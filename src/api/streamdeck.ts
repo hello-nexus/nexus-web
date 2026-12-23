@@ -66,6 +66,10 @@ export interface StreamDeckSummary {
   infoScreen?: StreamDeckInfoScreen | null;
   /** Touch strip or dial screen background "#rrggbb"; absent or null is the default dark background. */
   dialScreenBackground?: string | null;
+  /** Deck image id drawn across the touch strip or dial screen; absent or null for none. */
+  dialScreenBackgroundImage?: string | null;
+  /** Two actions per stacked dial; absent or null on a deck that cannot show them (only the Galleon can). */
+  dialScreenSplit?: boolean | null;
   /**
    * The physical deck's live page/folder, same semantics as the 'nav'
    * multiplex frame (see StreamDeckDevicePage's topic subscription). Seeds
@@ -101,7 +105,7 @@ export async function getStreamDecks(): Promise<StreamDeckSummary[]> {
 
 export async function updateStreamDeck(
   serial: string,
-  patch: { name?: string; brightness?: number; orientation?: number; sleepAfterSeconds?: number; sleepWhenLocked?: boolean; infoScreen?: StreamDeckInfoScreen; dialScreenBackground?: string },
+  patch: { name?: string; brightness?: number; orientation?: number; sleepAfterSeconds?: number; sleepWhenLocked?: boolean; infoScreen?: StreamDeckInfoScreen; dialScreenBackground?: string; dialScreenBackgroundImage?: string; dialScreenSplit?: boolean },
 ): Promise<boolean> {
   return acked(await postService<ApiResponseWrapper>(`/streamdeck/decks/${encodeURIComponent(serial)}`, patch));
 }

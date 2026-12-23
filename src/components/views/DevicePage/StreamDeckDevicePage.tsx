@@ -106,7 +106,10 @@ interface StreamDeckDevicePageProps {
 export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
   const { t } = useTranslation();
   const { numberFormat } = useUnitPrefs();
-  const { decks, loaded, rename, setBrightness, setOrientation, setSleepAfterSeconds, setSleepWhenLocked, setInfoScreen, setDialScreenBackground } = useStreamDecks(true);
+  const {
+    decks, loaded, rename, setBrightness, setOrientation, setSleepAfterSeconds, setSleepWhenLocked, setInfoScreen,
+    setDialScreenBackground, setDialScreenBackgroundImage, setDialScreenSplit,
+  } = useStreamDecks(true);
   const serial = device.streamdeckSerial ?? null;
   const [page, setPageState] = useState(0);
   const [folderPath, setFolderPathState] = useState<number[]>([]);
@@ -805,7 +808,12 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
                 <span className={styles.readOnlyValue}>{deck.serial}</span>
               </SettingRow>
             </SettingsSection>
-            <StreamDeckDialScreenSection deck={deck} onBackgroundChange={hex => void setDialScreenBackground(deck.serial, hex)} />
+            <StreamDeckDialScreenSection
+              deck={deck}
+              onBackgroundChange={hex => void setDialScreenBackground(deck.serial, hex)}
+              onBackgroundImageChange={id => void setDialScreenBackgroundImage(deck.serial, id)}
+              onSplitChange={split => void setDialScreenSplit(deck.serial, split)}
+            />
             {target && <DeckDefaultTitleSettings target={target} />}
           </div>
         )}
