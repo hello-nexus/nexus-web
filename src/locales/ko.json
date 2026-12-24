@@ -2057,6 +2057,8 @@
   "devices.streamdeck.orientation": "화면 방향",
   "devices.streamdeck.orientationDegrees": "{n}°",
   "devices.streamdeck.orientationStandard": "표준",
+  "devices.streamdeck.pageKeys": "페이지 키",
+  "devices.streamdeck.pageKeys.description": "끄면 화살표 키 자리를 내 키로 사용할 수 있습니다. 스와이프나 페이지 다이얼로 계속 페이지를 넘길 수 있습니다",
   "devices.streamdeck.presets.importOption": "프리셋 가져오기...",
   "devices.streamdeck.presets.reset": "Deck 초기화",
   "devices.streamdeck.presets.resetConfirm": "Deck을 빈 페이지 하나로 초기화할까요?",

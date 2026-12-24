@@ -2057,6 +2057,8 @@
   "devices.streamdeck.orientation": "Görsel Yön",
   "devices.streamdeck.orientationDegrees": "{n}°",
   "devices.streamdeck.orientationStandard": "Standart",
+  "devices.streamdeck.pageKeys": "Sayfa tuşları",
+  "devices.streamdeck.pageKeys.description": "Ok tuşlarının yerini kendi tuşlarınız için kullanmak üzere kapatın. Kaydırma veya Sayfa kadranı sayfaları değiştirmeye devam eder",
   "devices.streamdeck.presets.importOption": "Önayar aktar...",
   "devices.streamdeck.presets.reset": "Deck'i Sıfırla",
   "devices.streamdeck.presets.resetConfirm": "Deck tek boş bir sayfaya sıfırlansın mı?",

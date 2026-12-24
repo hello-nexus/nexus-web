@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { fitToGrid, fitPageCount, type FitGridPreset, type FitGridTarget } from './deckLayout';
+import { fitToGrid, fitPageCount, pageKeysOffFor, type FitGridPreset, type FitGridTarget, type PageKeysOff } from './deckLayout';
 import type { DeckConfig } from './types';
 import vectorsFile from './fitToGrid.vectors.json';
 
@@ -12,6 +12,7 @@ interface FitToGridVectorCase {
   targetRows: number;
   targetKind: FitGridTarget['kind'];
   pageNav?: boolean;
+  pageKeysOff?: PageKeysOff;
   preset: DeckConfig;
   expected: DeckConfig;
 }
@@ -19,10 +20,10 @@ interface FitToGridVectorCase {
 const { cases } = vectorsFile as { description: string; cases: FitToGridVectorCase[] };
 
 describe('fitToGrid (shared vectors, mirrored in nexus-service/tests/Deck/fitToGrid.vectors.json)', () => {
-  it.each(cases)('$name', ({ presetCols, presetRows, targetCols, targetRows, targetKind, pageNav, preset, expected }) => {
+  it.each(cases)('$name', ({ presetCols, presetRows, targetCols, targetRows, targetKind, pageNav, pageKeysOff, preset, expected }) => {
     const result = fitToGrid(
       { cols: presetCols, rows: presetRows, deck: preset },
-      { cols: targetCols, rows: targetRows, kind: targetKind, pageNav },
+      { cols: targetCols, rows: targetRows, kind: targetKind, pageNav, pageKeysOff },
     );
     expect(result).toEqual(expected);
   });
@@ -67,5 +68,35 @@ describe('fitPageCount', () => {
       deck: { pages: [{ slots: [{ label: 'a' }, { label: 'b' }, { label: 'c' }, { label: 'd' }, { label: 'e' } ] }] },
     };
     expect(fitPageCount(preset, { cols: 3, rows: 1, kind: 'physical' })).toBe(3);
+  });
+});
+
+describe('pageKeysOffFor (mirrors StreamDeckModel.PageKeysOffFor)', () => {
+  const strip = { width: 800, height: 100, kind: 'touchStrip' };
+  it.each([
+    ['Plus (touch strip)', { format: 'jpeg', encoders: 4, screen: strip }, { swipe: true, encoders: 4 }],
+    ['Neo (touch keys)', { format: 'jpeg', encoders: 0, touchKeys: 2, screen: { width: 248, height: 58, kind: 'infoScreen' } }, { swipe: true, encoders: 0 }],
+    ['Galleon (dials, no touch strip)', { format: 'jpeg', encoders: 2, screen: { width: 720, height: 384, kind: 'dialScreen' } }, { swipe: false, encoders: 2 }],
+    ['Studio (dials, no screen)', { format: 'jpeg', encoders: 2, screen: null }, { swipe: false, encoders: 2 }],
+  ])('%s with Off', (_name, deck, expected) => {
+    expect(pageKeysOffFor({ ...deck, pageKeys: 'off' })).toEqual(expected);
+    expect(pageKeysOffFor({ ...deck, pageKeys: 'auto' })).toBeUndefined();
+    expect(pageKeysOffFor(deck)).toBeUndefined();
+  });
+
+  it.each([
+    ['MK.2 (keys only)', { format: 'jpeg', encoders: 0, screen: null }],
+    ['Pedal (no key images)', { format: '', encoders: 0, screen: null }],
+  ])('never applies on %s', (_name, deck) => {
+    expect(pageKeysOffFor({ ...deck, pageKeys: 'off' })).toBeUndefined();
+  });
+
+  it('gives a Galleon page its arrows back when its Page dial is changed', () => {
+    const deck: DeckConfig = { pages: [{ slots: [{ label: 'a' }], dials: [{ action: { type: 'page' } }] }, { slots: [{ label: 'b' }] }] };
+    const target: FitGridTarget = { cols: 3, rows: 4, kind: 'physical', pageKeysOff: { swipe: false, encoders: 2 } };
+    expect(fitToGrid({ cols: 3, rows: 4, deck }, target).pages[0].slots.some(s => s.auto)).toBe(false);
+
+    const changed: DeckConfig = { pages: [{ ...deck.pages[0], dials: [{ action: { type: 'volume' } }] }, deck.pages[1]] };
+    expect(fitToGrid({ cols: 3, rows: 4, deck: changed }, target).pages[0].slots[11]).toEqual({ action: { type: 'page', op: 'next' }, auto: true });
   });
 });

@@ -2066,6 +2066,8 @@
   "devices.streamdeck.orientation": "Orientace zobrazení",
   "devices.streamdeck.orientationDegrees": "{n}°",
   "devices.streamdeck.orientationStandard": "Standardní",
+  "devices.streamdeck.pageKeys": "Klávesy stránek",
+  "devices.streamdeck.pageKeys.description": "Vypněte, chcete-li místa šipek použít pro vlastní klávesy. Přejetí prstem nebo otočný ovladač Stránka stále přepíná stránky",
   "devices.streamdeck.presets.importOption": "Importovat předvolbu...",
   "devices.streamdeck.presets.reset": "Obnovit deck",
   "devices.streamdeck.presets.resetConfirm": "Obnovit deck na jednu prázdnou stránku?",

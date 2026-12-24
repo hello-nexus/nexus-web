@@ -8,7 +8,7 @@ import { actorHeaders, holdRepSave, saveActor, type InputSource } from '../../..
 import { useMultiplex, useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { useUndoRedo } from '../../../hooks/useUndoRedo';
 import { makePresetDeckTarget, type DeckTarget } from './deckTarget';
-import { AUTO_SAVE_DEBOUNCE_MS, emptyDeck, normalizeDeckConfig } from './deckLayout';
+import { AUTO_SAVE_DEBOUNCE_MS, emptyDeck, normalizeDeckConfig, type PageKeysOff } from './deckLayout';
 import type { DeckConfig } from './types';
 
 const MAX_UNDO_DEPTH = 50;
@@ -114,7 +114,7 @@ export const DeckInstanceProvider = DeckInstanceContext.Provider;
 export function useDeckInstance(
   instanceId: string | null,
   kind: 'physical' | 'widget',
-  instanceGrid: { cols: number; rows: number; dials?: number; pageNav?: boolean },
+  instanceGrid: { cols: number; rows: number; dials?: number; pageNav?: boolean; pageKeysOff?: PageKeysOff },
   editing = false,
   historyScopeTag?: string,
 ): UseDeckInstanceResult {
@@ -127,7 +127,7 @@ export function useDeckInstance(
 function useOwnDeckInstance(
   instanceId: string | null,
   kind: 'physical' | 'widget',
-  instanceGrid: { cols: number; rows: number; dials?: number; pageNav?: boolean },
+  instanceGrid: { cols: number; rows: number; dials?: number; pageNav?: boolean; pageKeysOff?: PageKeysOff },
   editing: boolean,
   historyScopeTag?: string,
 ): UseDeckInstanceResult {
@@ -311,7 +311,7 @@ function useOwnDeckInstance(
     if (!preset) return null;
     return makePresetDeckTarget(preset, instanceGrid, kind, commitDeck);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset, kind, commitDeck, instanceGrid.cols, instanceGrid.rows, instanceGrid.dials, instanceGrid.pageNav]);
+  }, [preset, kind, commitDeck, instanceGrid.cols, instanceGrid.rows, instanceGrid.dials, instanceGrid.pageNav, instanceGrid.pageKeysOff?.swipe, instanceGrid.pageKeysOff?.encoders]);
 
   const setMode = useCallback((mode: DeckInstanceMode) => {
     if (!instanceId) return;

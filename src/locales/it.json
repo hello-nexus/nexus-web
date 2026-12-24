@@ -2057,6 +2057,8 @@
   "devices.streamdeck.orientation": "Orientamento visivo",
   "devices.streamdeck.orientationDegrees": "{n}°",
   "devices.streamdeck.orientationStandard": "Standard",
+  "devices.streamdeck.pageKeys": "Tasti pagina",
+  "devices.streamdeck.pageKeys.description": "Disattiva per usare il posto delle frecce per i tuoi tasti. Lo scorrimento o una manopola Pagina cambiano ancora pagina",
   "devices.streamdeck.presets.importOption": "Importa preset...",
   "devices.streamdeck.presets.reset": "Reimposta Deck",
   "devices.streamdeck.presets.resetConfirm": "Reimpostare il Deck su un'unica pagina vuota?",
