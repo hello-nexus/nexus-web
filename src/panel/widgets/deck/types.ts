@@ -213,6 +213,7 @@ export interface DeckFolder {
 export interface DeckPage {
   slots: DeckSlot[];
   dials?: DeckDial[];
+  keptDials?: DeckDial[]; // this page's own dials, set aside while the deck shares page 1's
 }
 
 // ── Dials (Stream Deck Plus, Plus XL, Studio, Galleon) ──
@@ -250,4 +251,5 @@ export interface DeckConfig {
   // Deck-wide default title style seeded onto a key when an action is first
   // assigned to it (see slotForPickerKind). Edited on the Settings tab.
   defaultTitleStyle?: DeckTitleStyle;
+  dialsPerPage?: boolean; // unset = derived by dialsShared
 }

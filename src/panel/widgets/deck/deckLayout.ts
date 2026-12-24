@@ -71,9 +71,11 @@ function normalizePage(raw: unknown): DeckPage {
   if (!raw || typeof raw !== 'object') return { slots: [] };
   const slots = (raw as { slots?: unknown }).slots;
   const dials = (raw as { dials?: unknown }).dials;
+  const keptDials = (raw as { keptDials?: unknown }).keptDials;
   return {
     slots: Array.isArray(slots) ? (slots as DeckSlot[]).map(stripLegacySlot) : [],
     ...(Array.isArray(dials) ? { dials: dials as DeckDial[] } : {}),
+    ...(Array.isArray(keptDials) ? { keptDials: keptDials as DeckDial[] } : {}),
   };
 }
 
@@ -86,13 +88,14 @@ function normalizePage(raw: unknown): DeckPage {
  */
 export function normalizeDeckConfig(raw: unknown): DeckConfig {
   if (!raw || typeof raw !== 'object') return emptyDeck();
-  const obj = raw as { pages?: unknown; slots?: unknown; defaultTitleStyle?: unknown };
+  const obj = raw as { pages?: unknown; slots?: unknown; defaultTitleStyle?: unknown; dialsPerPage?: unknown };
   const defaultTitleStyle = obj.defaultTitleStyle && typeof obj.defaultTitleStyle === 'object'
     ? (obj.defaultTitleStyle as DeckConfig['defaultTitleStyle'])
     : undefined;
   if (Array.isArray(obj.pages)) {
     const pages = obj.pages.map(normalizePage);
-    return { pages: pages.length > 0 ? pages : [{ slots: [] }], defaultTitleStyle };
+    const dialsPerPage = typeof obj.dialsPerPage === 'boolean' ? obj.dialsPerPage : undefined;
+    return { pages: pages.length > 0 ? pages : [{ slots: [] }], defaultTitleStyle, ...(dialsPerPage !== undefined ? { dialsPerPage } : {}) };
   }
   if (Array.isArray(obj.slots)) {
     return { pages: [{ slots: (obj.slots as DeckSlot[]).map(stripLegacySlot) }], defaultTitleStyle };
@@ -339,10 +342,73 @@ function mapLevel(
 /** Upper bound on pages per deck; bounds page-strip and folder-nav growth. */
 export const MAX_DECK_PAGES = 10;
 
-/** Appends a fresh empty page, up to MAX_DECK_PAGES (no-op at the cap). */
-export function addPage(deck: DeckConfig): DeckConfig {
+/** Appends a page, up to MAX_DECK_PAGES (no-op at the cap); with `sharedDials` it gets the deck's shared dials. */
+export function addPage(deck: DeckConfig, sharedDials = false): DeckConfig {
   if (deck.pages.length >= MAX_DECK_PAGES) return deck;
-  return { ...deck, pages: [...deck.pages, { slots: [] }] };
+  const dials = sharedDials ? deck.pages[0]?.dials : undefined;
+  return { ...deck, pages: [...deck.pages, dials ? { slots: [], dials: dials.map(cloneDial) } : { slots: [] }] };
+}
+
+function cloneDial(dial: DeckDial): DeckDial {
+  return structuredClone(dial);
+}
+
+function trimDials(dials: readonly DeckDial[] | undefined): DeckDial[] {
+  const out = [...(dials ?? [])];
+  while (out.length > 0 && !dialHasContent(out[out.length - 1])) out.pop();
+  return out;
+}
+
+function sameDials(a: readonly DeckDial[] | undefined, b: readonly DeckDial[] | undefined): boolean {
+  return JSON.stringify(trimDials(a)) === JSON.stringify(trimDials(b));
+}
+
+/** Same dials on every page: the stored choice, else whether every page's dials already match (a page without dials differs from one with). */
+export function dialsShared(deck: DeckConfig): boolean {
+  if (deck.dialsPerPage !== undefined) return !deck.dialsPerPage;
+  const first = deck.pages[0]?.dials;
+  return deck.pages.every(p => sameDials(p.dials, first));
+}
+
+/** Whether a page holds its own dials, set aside while the deck shares page 1's. */
+export function hasKeptDials(deck: DeckConfig): boolean {
+  return deck.pages.some(p => p.keptDials !== undefined);
+}
+
+function withDials(page: DeckPage, dials: readonly DeckDial[] | undefined): DeckPage {
+  const next: DeckPage = { ...page };
+  if (dials) next.dials = dials.map(cloneDial); else delete next.dials;
+  return next;
+}
+
+/**
+ * Shared: every page takes page 1's dials and a page whose own differ keeps
+ * them in keptDials. Per page: a page gets its kept dials back, any other
+ * page starts with the shared ones. Every page always stores its dials, so
+ * a Nexus without this setting reads the same deck.
+ */
+export function setDialsShared(deck: DeckConfig, shared: boolean): DeckConfig {
+  if (shared) {
+    const source = deck.pages[0]?.dials;
+    const pages = deck.pages.map((page, i) => {
+      const next = withDials(page, source);
+      if (i > 0 && page.keptDials === undefined && !sameDials(page.dials, source)) next.keptDials = page.dials ?? [];
+      return next;
+    });
+    return { ...deck, pages, dialsPerPage: false };
+  }
+  const pages = deck.pages.map(page => {
+    const next = withDials(page, page.keptDials ?? page.dials);
+    delete next.keptDials;
+    return next;
+  });
+  return { ...deck, pages, dialsPerPage: true };
+}
+
+/** Copies one page's dials onto every page and records the deck as shared. */
+export function syncSharedDials(deck: DeckConfig, fromPage: number): DeckConfig {
+  const source = deck.pages[fromPage]?.dials;
+  return { ...deck, pages: deck.pages.map(page => withDials(page, source)), dialsPerPage: false };
 }
 
 /** Removes the page at `page`. No-op when it's the deck's only page. */
@@ -433,9 +499,14 @@ export function pageKeysOffFor(deck: { format: string; encoders?: number; touchK
   return deck.pageKeys === 'off' && deck.format !== '' && (swipe || encoders > 0) ? { swipe, encoders } : undefined;
 }
 
-/** The deck swipes, or this page has an unstacked Page dial the deck has (a stack can cycle away from Page). Mirrors DeckConfigNavigation.TurnsWithoutPageKeys. */
+/** The deck swipes, or this page has a Page dial the deck has, alone or in a stack (every dial deck can cycle a stack to it). Mirrors DeckConfigNavigation.TurnsWithoutPageKeys. */
 export function turnsWithoutPageKeys(page: DeckPage, off: PageKeysOff): boolean {
-  return off.swipe || (page.dials ?? []).slice(0, off.encoders).some(d => !!d && (d.stack?.length ?? 0) < 2 && d.action?.type === 'page');
+  return off.swipe || (page.dials ?? []).slice(0, off.encoders).some(hasPageDial);
+}
+
+function hasPageDial(d: DeckDial | undefined): boolean {
+  if (!d) return false;
+  return d.stack && d.stack.length >= 2 ? d.stack.some(e => e?.action?.type === 'page') : d.action?.type === 'page';
 }
 
 /** Goto dropdown entries, one per AUTHORED page: the value is the page's first fitted chunk and the number is that chunk's number in the page strip. */

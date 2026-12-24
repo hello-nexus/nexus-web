@@ -793,6 +793,14 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
                   onChange={v => void setPageKeys(deck.serial, v ? 'auto' : 'off')}
                 />
               )}
+              {target && target.dialCount > 0 && (
+                <SettingToggle
+                  label={t('devices.streamdeck.sameDials')}
+                  description={target.hasKeptDials ? t('devices.streamdeck.sameDials.kept') : t('devices.streamdeck.sameDials.description')}
+                  checked={target.dialsShared}
+                  onChange={v => target.setDialsShared(v)}
+                />
+              )}
               <SettingToggle
                 label={t('devices.streamdeck.sleepWhenLocked')}
                 checked={deck.sleepWhenLocked ?? true}

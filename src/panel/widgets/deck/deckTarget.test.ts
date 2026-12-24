@@ -419,6 +419,41 @@ describe('makePresetDeckTarget - dials', () => {
     expect((save.mock.calls[1][0] as DeckConfig).pages[0].dials).toEqual(dialDeck.pages[0].dials);
   });
 
+  it('with shared dials, a dial edit lands on every page and Add page copies them; per page keeps edits on their page', () => {
+    const deck: DeckConfig = { pages: [{ slots: [{ label: 'a' }], dials: [{ action: { type: 'volume' } }] }, { slots: [{ label: 'b' }], dials: [{ action: { type: 'volume' } }] }] };
+    const save = vi.fn();
+    const target = makePresetDeckTarget(preset(deck), { ...IDENTITY_GRID, dials: 2 }, 'physical', save);
+    expect(target.dialsShared).toBe(true);
+    target.updateDial(1, [], 1, { action: { type: 'page' } });
+    const edited = save.mock.calls[0][0] as DeckConfig;
+    expect(edited.pages[0].dials).toEqual(edited.pages[1].dials);
+    expect(edited.pages[0].dials?.[1]).toEqual({ action: { type: 'page' } });
+    target.addPage();
+    expect((save.mock.calls[1][0] as DeckConfig).pages[2].dials).toEqual(deck.pages[0].dials);
+
+    const perPage = { ...deck, dialsPerPage: true };
+    const perSave = vi.fn();
+    const perTarget = makePresetDeckTarget(preset(perPage), { ...IDENTITY_GRID, dials: 2 }, 'physical', perSave);
+    expect(perTarget.dialsShared).toBe(false);
+    perTarget.updateDial(1, [], 1, { action: { type: 'page' } });
+    expect((perSave.mock.calls[0][0] as DeckConfig).pages[0].dials).toEqual(deck.pages[0].dials);
+    perTarget.addPage();
+    expect((perSave.mock.calls[1][0] as DeckConfig).pages[2]).toEqual({ slots: [] });
+  });
+
+  it('setDialsShared saves the switch, and a widget never shares dials', () => {
+    const deck: DeckConfig = { pages: [{ slots: [], dials: [{ action: { type: 'volume' } }] }, { slots: [] }] };
+    const save = vi.fn();
+    const target = makePresetDeckTarget(preset(deck), { ...IDENTITY_GRID, dials: 2 }, 'physical', save);
+    expect(target.dialsShared).toBe(false);
+    target.setDialsShared(true);
+    const next = save.mock.calls[0][0] as DeckConfig;
+    expect(next.dialsPerPage).toBe(false);
+    expect(next.pages[1]).toEqual({ slots: [], dials: [{ action: { type: 'volume' } }], keptDials: [] });
+    const widget = makePresetDeckTarget(preset(deck), IDENTITY_GRID, 'widget', vi.fn());
+    expect(widget.dialsShared).toBe(false);
+  });
+
   it('removePageKeyCount counts the page\'s configured dials', () => {
     const target = makePresetDeckTarget(preset({ pages: [{ slots: [{ label: 'a' }], dials: [{ label: 'd' }, {}] }] }), { ...IDENTITY_GRID, dials: 2 }, 'physical', vi.fn());
     expect(target.removePageKeyCount(0)).toBe(2);

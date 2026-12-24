@@ -4,7 +4,7 @@ import {
   innerGridForSize, normalizeDeckConfig, padSlots, resolveViewSlots, updateSlotAt, swapSlots, emptyDeck,
   addPage, removePage, pageHasContent, countBoundSlots, countConfiguredSlots,
   resolveViewDials, updateDialAt, swapDialsAt, padDials, dialsInherited, countBoundFolder,
-  authoredToFitted, authoredPageToFitted, gotoPageOptions,
+  authoredToFitted, authoredPageToFitted, gotoPageOptions, turnsWithoutPageKeys, dialsShared, hasKeptDials, setDialsShared, syncSharedDials,
 } from './deckLayout';
 import type { DeckConfig } from './types';
 
@@ -280,6 +280,88 @@ describe('addPage / removePage / pageHasContent', () => {
   it('pageHasContent is true when a nested folder slot has content', () => {
     const page = { slots: [{ folder: { slots: [{ label: 'nested' }] } }] };
     expect(pageHasContent(page)).toBe(true);
+  });
+});
+
+describe('Page keys Off: turnsWithoutPageKeys', () => {
+  const galleonOff = { swipe: false, encoders: 2 };
+  const stackedPage = { slots: [], dials: [{}, { stack: [{ action: { type: 'volume' as const } }, { label: 'Pg', action: { type: 'page' as const } }] }] };
+
+  it('a stacked Page dial turns pages, a stack without one or a dial past the deck does not', () => {
+    expect(turnsWithoutPageKeys(stackedPage, galleonOff)).toBe(true);
+    expect(turnsWithoutPageKeys({ slots: [], dials: [{ action: { type: 'page' } }] }, galleonOff)).toBe(true);
+    expect(turnsWithoutPageKeys({ slots: [], dials: [{ action: { type: 'page' }, stack: [{ action: { type: 'volume' } }, { action: { type: 'micVolume' } }] }] }, galleonOff)).toBe(false);
+    expect(turnsWithoutPageKeys(stackedPage, { swipe: false, encoders: 1 })).toBe(false);
+    expect(turnsWithoutPageKeys({ slots: [] }, galleonOff)).toBe(false);
+    expect(turnsWithoutPageKeys({ slots: [] }, { swipe: true, encoders: 4 })).toBe(true);
+  });
+});
+
+describe('same dials on every page', () => {
+  const vol = { action: { type: 'volume' as const } };
+  const page = { action: { type: 'page' as const } };
+
+  it('an existing deck is shared only when every page already has the same dials, one page, or no dials', () => {
+    expect(dialsShared({ pages: [{ slots: [] }] })).toBe(true);
+    expect(dialsShared({ pages: [{ slots: [], dials: [vol] }] })).toBe(true);
+    expect(dialsShared({ pages: [{ slots: [] }, { slots: [] }] })).toBe(true);
+    expect(dialsShared({ pages: [{ slots: [], dials: [vol, {}] }, { slots: [], dials: [vol] }] })).toBe(true);
+    expect(dialsShared({ pages: [{ slots: [], dials: [vol] }, { slots: [], dials: [page] }] })).toBe(false);
+    expect(dialsShared({ pages: [{ slots: [], dials: [vol] }, { slots: [] }] })).toBe(false);
+  });
+
+  it('the stored choice wins over the derived one', () => {
+    expect(dialsShared({ pages: [{ slots: [], dials: [vol] }], dialsPerPage: true })).toBe(false);
+    expect(dialsShared({ pages: [{ slots: [], dials: [vol] }, { slots: [] }], dialsPerPage: false })).toBe(true);
+  });
+
+  it('a saved deck reads back its choice and kept dials, and a deck saved without them stays derived', () => {
+    const saved = normalizeDeckConfig(JSON.parse(JSON.stringify({ pages: [{ slots: [], dials: [vol] }, { slots: [], dials: [vol], keptDials: [page] }], dialsPerPage: false })));
+    expect(saved.dialsPerPage).toBe(false);
+    expect(saved.pages[1].keptDials).toEqual([page]);
+    const legacy = normalizeDeckConfig({ pages: [{ slots: [], dials: [vol] }, { slots: [], dials: [page] }] });
+    expect(legacy.dialsPerPage).toBeUndefined();
+    expect(dialsShared(legacy)).toBe(false);
+  });
+
+  it('switching to shared uses page 1\'s dials on every page and keeps the pages whose own differ', () => {
+    const deck: DeckConfig = { pages: [{ slots: [], dials: [vol] }, { slots: [], dials: [page] }, { slots: [] }, { slots: [], dials: [vol] }] };
+    const next = setDialsShared(deck, true);
+    expect(next.dialsPerPage).toBe(false);
+    expect(next.pages.map(p => p.dials)).toEqual([[vol], [vol], [vol], [vol]]);
+    expect(next.pages.map(p => p.keptDials)).toEqual([undefined, [page], [], undefined]);
+    expect(hasKeptDials(next)).toBe(true);
+  });
+
+  it('switching back to per page restores kept dials and starts every other page with the shared ones', () => {
+    const shared = setDialsShared({ pages: [{ slots: [], dials: [vol] }, { slots: [], dials: [page] }, { slots: [] }] }, true);
+    const added = addPage(shared, true);
+    const next = setDialsShared(added, false);
+    expect(next.dialsPerPage).toBe(true);
+    expect(next.pages.map(p => p.dials)).toEqual([[vol], [page], [], [vol]]);
+    expect(hasKeptDials(next)).toBe(false);
+  });
+
+  it('a shared write copies one page\'s dials to every page and leaves kept dials alone', () => {
+    const deck: DeckConfig = { pages: [{ slots: [], dials: [vol] }, { slots: [], dials: [page], keptDials: [vol] }] };
+    const next = syncSharedDials(deck, 1);
+    expect(next.pages.map(p => p.dials)).toEqual([[page], [page]]);
+    expect(next.pages[1].keptDials).toEqual([vol]);
+    expect(next.pages[0].dials).not.toBe(next.pages[1].dials);
+  });
+
+  it('a new page gets the shared dials, and starts empty without them', () => {
+    const deck: DeckConfig = { pages: [{ slots: [{ label: 'a' }], dials: [vol, page] }] };
+    expect(addPage(deck, true).pages[1]).toEqual({ slots: [], dials: [vol, page] });
+    expect(addPage(deck).pages[1]).toEqual({ slots: [] });
+    expect(addPage(deck, false).pages[1]).toEqual({ slots: [] });
+  });
+
+  it('with Page keys Off and a shared Page dial, every page turns without arrows', () => {
+    const off = { swipe: false, encoders: 2 };
+    let deck: DeckConfig = { pages: [{ slots: [], dials: [{}, page] }] };
+    deck = addPage(addPage(deck, true), true);
+    expect(deck.pages.every(p => turnsWithoutPageKeys(p, off))).toBe(true);
   });
 });
 
