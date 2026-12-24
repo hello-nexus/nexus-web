@@ -419,6 +419,19 @@ describe('makePresetDeckTarget - dials', () => {
     expect((save.mock.calls[1][0] as DeckConfig).pages[0].dials).toEqual(dialDeck.pages[0].dials);
   });
 
+  it('addPage carries the Page dial only when the deck\'s Page keys is Off', () => {
+    const deck: DeckConfig = { pages: [{ slots: [{ label: 'a' }], dials: [{ stack: [{ action: { type: 'page' } }, { action: { type: 'volume' } }] }] }] };
+    const offSave = vi.fn();
+    makePresetDeckTarget(preset(deck), { ...IDENTITY_GRID, dials: 2, pageKeysOff: { swipe: false, encoders: 2 } }, 'physical', offSave).addPage();
+    expect((offSave.mock.calls[0][0] as DeckConfig).pages[1]).toEqual({ slots: [], dials: [{ action: { type: 'page' } }] });
+    const autoSave = vi.fn();
+    makePresetDeckTarget(preset(deck), { ...IDENTITY_GRID, dials: 2 }, 'physical', autoSave).addPage();
+    expect((autoSave.mock.calls[0][0] as DeckConfig).pages[1]).toEqual({ slots: [] });
+    const widgetSave = vi.fn();
+    makePresetDeckTarget(preset(deck), IDENTITY_GRID, 'widget', widgetSave).addPage();
+    expect((widgetSave.mock.calls[0][0] as DeckConfig).pages[1]).toEqual({ slots: [] });
+  });
+
   it('removePageKeyCount counts the page\'s configured dials', () => {
     const target = makePresetDeckTarget(preset({ pages: [{ slots: [{ label: 'a' }], dials: [{ label: 'd' }, {}] }] }), { ...IDENTITY_GRID, dials: 2 }, 'physical', vi.fn());
     expect(target.removePageKeyCount(0)).toBe(2);

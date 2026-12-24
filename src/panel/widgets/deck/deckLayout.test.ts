@@ -4,7 +4,7 @@ import {
   innerGridForSize, normalizeDeckConfig, padSlots, resolveViewSlots, updateSlotAt, swapSlots, emptyDeck,
   addPage, removePage, pageHasContent, countBoundSlots, countConfiguredSlots,
   resolveViewDials, updateDialAt, swapDialsAt, padDials, dialsInherited, countBoundFolder,
-  authoredToFitted, authoredPageToFitted, gotoPageOptions,
+  authoredToFitted, authoredPageToFitted, gotoPageOptions, turnsWithoutPageKeys,
 } from './deckLayout';
 import type { DeckConfig } from './types';
 
@@ -280,6 +280,49 @@ describe('addPage / removePage / pageHasContent', () => {
   it('pageHasContent is true when a nested folder slot has content', () => {
     const page = { slots: [{ folder: { slots: [{ label: 'nested' }] } }] };
     expect(pageHasContent(page)).toBe(true);
+  });
+});
+
+describe('Page keys Off: turnsWithoutPageKeys and the add-page carry', () => {
+  const galleonOff = { swipe: false, encoders: 2 };
+  const stackedPage = { slots: [], dials: [{}, { stack: [{ action: { type: 'volume' as const } }, { label: 'Pg', action: { type: 'page' as const } }] }] };
+
+  it('a stacked Page dial turns pages, a stack without one or a dial past the deck does not', () => {
+    expect(turnsWithoutPageKeys(stackedPage, galleonOff)).toBe(true);
+    expect(turnsWithoutPageKeys({ slots: [], dials: [{ action: { type: 'page' } }] }, galleonOff)).toBe(true);
+    expect(turnsWithoutPageKeys({ slots: [], dials: [{ action: { type: 'page' }, stack: [{ action: { type: 'volume' } }, { action: { type: 'micVolume' } }] }] }, galleonOff)).toBe(false);
+    expect(turnsWithoutPageKeys(stackedPage, { swipe: false, encoders: 1 })).toBe(false);
+    expect(turnsWithoutPageKeys({ slots: [] }, galleonOff)).toBe(false);
+    expect(turnsWithoutPageKeys({ slots: [] }, { swipe: true, encoders: 4 })).toBe(true);
+  });
+
+  it('with Off, a new page carries the last page\'s stacked Page dial alone at the same position', () => {
+    const deck: DeckConfig = { pages: [{ slots: [{ label: 'a' }] }, { ...stackedPage, slots: [{ label: 'b' }] }] };
+    const next = addPage(deck, galleonOff);
+    expect(next.pages[2]).toEqual({ slots: [], dials: [{}, { label: 'Pg', action: { type: 'page' } }] });
+    expect(turnsWithoutPageKeys(next.pages[2], galleonOff)).toBe(true);
+  });
+
+  it('with Off, an unstacked Page dial is carried as is', () => {
+    const deck: DeckConfig = { pages: [{ slots: [], dials: [{ color: '#ff0000', action: { type: 'page' } }, { action: { type: 'volume' } }] }] };
+    expect(addPage(deck, galleonOff).pages[1]).toEqual({ slots: [], dials: [{ color: '#ff0000', action: { type: 'page' } }] });
+  });
+
+  it('with Off, a last page without a Page dial gives an empty page, even when an earlier page has one', () => {
+    const deck: DeckConfig = { pages: [{ slots: [], dials: [{ action: { type: 'page' } }] }, { slots: [], dials: [{ action: { type: 'volume' } }] }] };
+    expect(addPage(deck, galleonOff).pages[2]).toEqual({ slots: [] });
+  });
+
+  it('with Off, a Page dial past the deck\'s dials or a swipe-only deck gives an empty page', () => {
+    const deck: DeckConfig = { pages: [{ slots: [], dials: [{}, {}, { action: { type: 'page' } }] }] };
+    expect(addPage(deck, galleonOff).pages[1]).toEqual({ slots: [] });
+    expect(addPage(deck, { swipe: true, encoders: 0 }).pages[1]).toEqual({ slots: [] });
+  });
+
+  it('with Automatic, a new page starts empty', () => {
+    const deck: DeckConfig = { pages: [stackedPage, { slots: [], dials: [{ action: { type: 'page' } }] }] };
+    expect(addPage(deck).pages[2]).toEqual({ slots: [] });
+    expect(addPage(deck, undefined).pages[2]).toEqual({ slots: [] });
   });
 });
 

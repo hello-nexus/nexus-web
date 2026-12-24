@@ -2067,7 +2067,7 @@
   "devices.streamdeck.orientationDegrees": "{n}°",
   "devices.streamdeck.orientationStandard": "Standardowa",
   "devices.streamdeck.pageKeys": "Klawisze stron",
-  "devices.streamdeck.pageKeys.description": "Wyłącz, aby użyć miejsc strzałek na własne klawisze. Przesunięcie palcem lub pokrętło Strona nadal zmienia strony",
+  "devices.streamdeck.pageKeys.description": "Wyłącz, aby użyć miejsc strzałek na własne klawisze. Przesunięcie palcem lub pokrętło Strona nadal zmienia strony. Strona bez żadnego z nich zachowuje strzałki",
   "devices.streamdeck.presets.importOption": "Importuj preset...",
   "devices.streamdeck.presets.reset": "Zresetuj Deck",
   "devices.streamdeck.presets.resetConfirm": "Zresetować Deck do jednej pustej strony?",

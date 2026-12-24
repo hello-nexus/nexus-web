@@ -2058,7 +2058,7 @@
   "devices.streamdeck.orientationDegrees": "{n}°",
   "devices.streamdeck.orientationStandard": "Estándar",
   "devices.streamdeck.pageKeys": "Teclas de página",
-  "devices.streamdeck.pageKeys.description": "Desactívalo para usar el lugar de las flechas con tus propias teclas. Deslizar o un dial de Página sigue cambiando de página",
+  "devices.streamdeck.pageKeys.description": "Desactívalo para usar el lugar de las flechas con tus propias teclas. Deslizar o un dial de Página sigue cambiando de página. Una página sin ninguno de los dos conserva sus flechas",
   "devices.streamdeck.presets.importOption": "Importar preset...",
   "devices.streamdeck.presets.reset": "Restablecer Deck",
   "devices.streamdeck.presets.resetConfirm": "¿Restablecer el Deck a una sola página vacía?",

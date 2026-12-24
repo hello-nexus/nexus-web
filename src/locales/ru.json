@@ -2067,7 +2067,7 @@
   "devices.streamdeck.orientationDegrees": "{n}°",
   "devices.streamdeck.orientationStandard": "Стандартная",
   "devices.streamdeck.pageKeys": "Клавиши страниц",
-  "devices.streamdeck.pageKeys.description": "Отключите, чтобы использовать места стрелок для своих клавиш. Свайп или регулятор «Страница» по-прежнему листает страницы",
+  "devices.streamdeck.pageKeys.description": "Отключите, чтобы использовать места стрелок для своих клавиш. Свайп или регулятор «Страница» по-прежнему листает страницы. На странице без них стрелки остаются",
   "devices.streamdeck.presets.importOption": "Импортировать пресет...",
   "devices.streamdeck.presets.reset": "Сбросить Deck",
   "devices.streamdeck.presets.resetConfirm": "Сбросить Deck до одной пустой страницы?",

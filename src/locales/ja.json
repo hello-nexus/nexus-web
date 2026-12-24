@@ -2058,7 +2058,7 @@
   "devices.streamdeck.orientationDegrees": "{n}°",
   "devices.streamdeck.orientationStandard": "標準",
   "devices.streamdeck.pageKeys": "ページキー",
-  "devices.streamdeck.pageKeys.description": "オフにすると矢印キーの位置を自分のキーに使えます。スワイプまたはページダイヤルで引き続きページを切り替えられます",
+  "devices.streamdeck.pageKeys.description": "オフにすると矢印キーの位置を自分のキーに使えます。スワイプまたはページダイヤルで引き続きページを切り替えられます。どちらもないページでは矢印が残ります",
   "devices.streamdeck.presets.importOption": "プリセットをインポート...",
   "devices.streamdeck.presets.reset": "Deck をリセット",
   "devices.streamdeck.presets.resetConfirm": "Deck を単一の空のページにリセットしますか？",

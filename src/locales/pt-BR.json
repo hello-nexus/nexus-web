@@ -2058,7 +2058,7 @@
   "devices.streamdeck.orientationDegrees": "{n}°",
   "devices.streamdeck.orientationStandard": "Padrão",
   "devices.streamdeck.pageKeys": "Teclas de página",
-  "devices.streamdeck.pageKeys.description": "Desative para usar o lugar das setas com suas próprias teclas. Deslizar ou um dial de Página continua trocando de página",
+  "devices.streamdeck.pageKeys.description": "Desative para usar o lugar das setas com suas próprias teclas. Deslizar ou um dial de Página continua trocando de página. Uma página sem nenhum dos dois mantém suas setas",
   "devices.streamdeck.presets.importOption": "Importar preset...",
   "devices.streamdeck.presets.reset": "Redefinir Deck",
   "devices.streamdeck.presets.resetConfirm": "Redefinir o Deck para uma única página vazia?",

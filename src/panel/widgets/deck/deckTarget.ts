@@ -231,7 +231,7 @@ export function makePresetDeckTarget(
     },
     addPage() {
       if (preset.deck.pages.length >= MAX_DECK_PAGES) return -1;
-      const nextDeck = addPage(preset.deck);
+      const nextDeck = addPage(preset.deck, instanceGrid.pageKeysOff);
       save(nextDeck);
       const after = fitToGridWithOrigins({ cols: preset.cols, rows: preset.rows, deck: nextDeck }, { cols: instanceGrid.cols, rows: instanceGrid.rows, kind, pageNav: instanceGrid.pageNav, pageKeysOff: instanceGrid.pageKeysOff });
       return after.pageStarts[nextDeck.pages.length - 1] ?? 0;

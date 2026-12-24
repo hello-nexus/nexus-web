@@ -2058,7 +2058,7 @@
   "devices.streamdeck.orientationDegrees": "{n}°",
   "devices.streamdeck.orientationStandard": "Standard",
   "devices.streamdeck.pageKeys": "Page keys",
-  "devices.streamdeck.pageKeys.description": "Turn off to use the arrow keys' spots for your own keys. Swiping or a Page dial still turns pages",
+  "devices.streamdeck.pageKeys.description": "Turn off to use the arrow keys' spots for your own keys. Swiping or a Page dial still turns pages. A page with neither keeps its arrows",
   "devices.streamdeck.presets.importOption": "Import preset...",
   "devices.streamdeck.presets.reset": "Reset Deck",
   "devices.streamdeck.presets.resetConfirm": "Reset the Deck to a single empty page?",

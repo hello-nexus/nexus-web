@@ -339,10 +339,19 @@ function mapLevel(
 /** Upper bound on pages per deck; bounds page-strip and folder-nav growth. */
 export const MAX_DECK_PAGES = 10;
 
-/** Appends a fresh empty page, up to MAX_DECK_PAGES (no-op at the cap). */
-export function addPage(deck: DeckConfig): DeckConfig {
+/** Appends a page, up to MAX_DECK_PAGES (no-op at the cap); with `pageKeysOff` it carries the last page's Page dial alone, at the same position. */
+export function addPage(deck: DeckConfig, pageKeysOff?: PageKeysOff): DeckConfig {
   if (deck.pages.length >= MAX_DECK_PAGES) return deck;
-  return { ...deck, pages: [...deck.pages, { slots: [] }] };
+  const page: DeckPage = { slots: [] };
+  const dials = pageKeysOff ? deck.pages[deck.pages.length - 1]?.dials?.slice(0, pageKeysOff.encoders) : undefined;
+  const at = dials ? dials.findIndex(hasPageDial) : -1;
+  if (dials && at >= 0) {
+    const d = dials[at];
+    const carried = { ...(d.stack && d.stack.length >= 2 ? d.stack.find(e => e?.action?.type === 'page') : d) };
+    delete carried.stack;
+    page.dials = [...padDials([], at), carried];
+  }
+  return { ...deck, pages: [...deck.pages, page] };
 }
 
 /** Removes the page at `page`. No-op when it's the deck's only page. */
@@ -433,9 +442,14 @@ export function pageKeysOffFor(deck: { format: string; encoders?: number; touchK
   return deck.pageKeys === 'off' && deck.format !== '' && (swipe || encoders > 0) ? { swipe, encoders } : undefined;
 }
 
-/** The deck swipes, or this page has an unstacked Page dial the deck has (a stack can cycle away from Page). Mirrors DeckConfigNavigation.TurnsWithoutPageKeys. */
+/** The deck swipes, or this page has a Page dial the deck has, alone or in a stack (every dial deck can cycle a stack to it). Mirrors DeckConfigNavigation.TurnsWithoutPageKeys. */
 export function turnsWithoutPageKeys(page: DeckPage, off: PageKeysOff): boolean {
-  return off.swipe || (page.dials ?? []).slice(0, off.encoders).some(d => !!d && (d.stack?.length ?? 0) < 2 && d.action?.type === 'page');
+  return off.swipe || (page.dials ?? []).slice(0, off.encoders).some(hasPageDial);
+}
+
+function hasPageDial(d: DeckDial | undefined): boolean {
+  if (!d) return false;
+  return d.stack && d.stack.length >= 2 ? d.stack.some(e => e?.action?.type === 'page') : d.action?.type === 'page';
 }
 
 /** Goto dropdown entries, one per AUTHORED page: the value is the page's first fitted chunk and the number is that chunk's number in the page strip. */

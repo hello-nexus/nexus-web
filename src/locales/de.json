@@ -2058,7 +2058,7 @@
   "devices.streamdeck.orientationDegrees": "{n}°",
   "devices.streamdeck.orientationStandard": "Standard",
   "devices.streamdeck.pageKeys": "Seitentasten",
-  "devices.streamdeck.pageKeys.description": "Ausschalten, um die Plätze der Pfeiltasten für eigene Tasten zu nutzen. Wischen oder ein Seiten-Drehregler blättert weiterhin",
+  "devices.streamdeck.pageKeys.description": "Ausschalten, um die Plätze der Pfeiltasten für eigene Tasten zu nutzen. Wischen oder ein Seiten-Drehregler blättert weiterhin. Seiten ohne beides behalten ihre Pfeile",
   "devices.streamdeck.presets.importOption": "Preset importieren...",
   "devices.streamdeck.presets.reset": "Deck zurücksetzen",
   "devices.streamdeck.presets.resetConfirm": "Das Deck auf eine einzelne leere Seite zurücksetzen?",
