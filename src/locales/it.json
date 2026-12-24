@@ -3733,6 +3733,7 @@
   "lighting.devices.unpinCount.one": "Stacca ({count} dispositivo)",
   "lighting.devices.unpinCount.other": "Stacca ({count} dispositivi)",
   "lighting.devices.unstack": "Separa pila",
+  "lighting.devices.volumeDialOff": "La manopola del volume non funziona mentre Nexus controlla l'illuminazione.",
   "lighting.devices.zoneFixed": "12V RGB (fisso)",
   "lighting.devices.zoneFixedTooltip": "Header 12V RGB: singolo colore, non indirizzabile, il numero di LED non è impostabile.",
   "lighting.editor.options": "Opzioni",

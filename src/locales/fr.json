@@ -3733,6 +3733,7 @@
   "lighting.devices.unpinCount.one": "Désépingler ({count} appareil)",
   "lighting.devices.unpinCount.other": "Désépingler ({count} appareils)",
   "lighting.devices.unstack": "Désempiler",
+  "lighting.devices.volumeDialOff": "La molette de volume ne fonctionne pas tant que Nexus contrôle l'éclairage.",
   "lighting.devices.zoneFixed": "12V RGB (fixe)",
   "lighting.devices.zoneFixedTooltip": "Connecteur 12V RGB : une seule couleur, non adressable, le nombre de LEDs n'est pas réglable.",
   "lighting.editor.options": "Options",

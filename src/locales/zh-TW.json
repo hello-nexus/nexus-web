@@ -3733,6 +3733,7 @@
   "lighting.devices.unpinCount.one": "取消釘選（{count} 台裝置）",
   "lighting.devices.unpinCount.other": "取消釘選（{count} 台裝置）",
   "lighting.devices.unstack": "取消堆疊",
+  "lighting.devices.volumeDialOff": "Nexus 控制燈光時，音量旋鈕無法使用。",
   "lighting.devices.zoneFixed": "12V RGB (固定)",
   "lighting.devices.zoneFixedTooltip": "這是 12V RGB 接頭,僅支援單色,非可定址,無法設定 LED 數量。",
   "lighting.editor.options": "選項",

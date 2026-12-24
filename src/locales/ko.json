@@ -3733,6 +3733,7 @@
   "lighting.devices.unpinCount.one": "고정 해제 ({count}개 장치)",
   "lighting.devices.unpinCount.other": "고정 해제 ({count}개 장치)",
   "lighting.devices.unstack": "스택 해제",
+  "lighting.devices.volumeDialOff": "Nexus가 조명을 제어하는 동안에는 볼륨 다이얼이 작동하지 않습니다.",
   "lighting.devices.zoneFixed": "12V RGB (고정)",
   "lighting.devices.zoneFixedTooltip": "12V RGB 헤더입니다. 단색만 지원하며 주소 지정이 불가능해 LED 수를 설정할 수 없습니다.",
   "lighting.editor.options": "옵션",

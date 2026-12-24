@@ -149,7 +149,9 @@ export function useConflictDevices(conflicts: readonly DetectedConflict[], enabl
     // off already stops the frame writer and drops the cards, and an ignore
     // written now would survive the round trip and keep them dark once the
     // hub comes back.
-    const lightingIds = groups.flatMap(g => (g.handlerId && !controlled ? [] : g.lightingIds));
+    // Handing the app's devices to Nexus must not turn on a keyboard held off for its volume dial: only its own card does.
+    const heldOff = new Set(lighting.filter(c => c.lightingStopsVolumeDial && c.controlled === false).map(c => c.id));
+    const lightingIds = groups.flatMap(g => (g.handlerId && !controlled ? [] : g.lightingIds)).filter(id => !controlled || !heldOff.has(id));
     const lightingSet = new Set(lightingIds);
     setLighting(prev => prev.map(d => (lightingSet.has(d.id) ? { ...d, controlled } : d)));
     const whitelist = setConflictWhitelisted(conflictId, !controlled).catch(() => null);
@@ -162,7 +164,7 @@ export function useConflictDevices(conflicts: readonly DetectedConflict[], enabl
     // A failed device write leaves the devices disagreeing with the whitelist, so the card must not hold the pick.
     const devicesLanded = writes.every(w => w.status === 'fulfilled' && w.value !== null && w.value !== false);
     return !!res && !res.error && devicesLanded;
-  }, [allByApp, controlDevice, refreshLighting]);
+  }, [allByApp, lighting, controlDevice, refreshLighting]);
 
   return { devicesByApp: byApp, setOwner };
 }

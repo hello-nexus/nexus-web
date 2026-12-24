@@ -539,6 +539,8 @@ export interface LightingDevice {
   conflictAppIds?: string[];
   /** 'failing' while Nexus controls this card but its hardware writes keep failing; absent when healthy or on an older service. */
   writeHealth?: 'failing';
+  /** True on a keyboard whose volume dial is dead while Nexus drives its lighting; omitted otherwise. */
+  lightingStopsVolumeDial?: boolean;
   /** Curated handler whose Nexus Control gate claims this card's hardware (Lian Li / Corsair hubs); the conflict UI folds the card into that handler's row. */
   controlHandlerId?: string;
   /** True on a card whose device can keep its colors in onboard memory (Galleon 100 SD keyboard); omitted otherwise. */

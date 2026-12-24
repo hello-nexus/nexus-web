@@ -3770,6 +3770,7 @@
   "lighting.devices.unpinCount.one": "Odepnout ({count} zařízení)",
   "lighting.devices.unpinCount.other": "Odepnout ({count} zařízení)",
   "lighting.devices.unstack": "Rozdělit",
+  "lighting.devices.volumeDialOff": "Otočný ovladač hlasitosti nefunguje, dokud osvětlení ovládá Nexus.",
   "lighting.devices.zoneFixed": "12V RGB (pevné)",
   "lighting.devices.zoneFixedTooltip": "Toto je 12V RGB konektor: jen jedna barva, LED nejsou adresovatelné, takže počet LED nelze nastavit.",
   "lighting.editor.options": "Možnosti",

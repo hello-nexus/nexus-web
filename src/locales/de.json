@@ -3733,6 +3733,7 @@
   "lighting.devices.unpinCount.one": "Lösen ({count} Gerät)",
   "lighting.devices.unpinCount.other": "Lösen ({count} Geräte)",
   "lighting.devices.unstack": "Stapel auflösen",
+  "lighting.devices.volumeDialOff": "Der Lautstärke-Drehregler funktioniert nicht, solange Nexus die Beleuchtung steuert.",
   "lighting.devices.zoneFixed": "12V RGB (fest)",
   "lighting.devices.zoneFixedTooltip": "Dies ist ein 12V-RGB-Anschluss - nur eine Farbe, nicht adressierbar; LED-Anzahl nicht einstellbar.",
   "lighting.editor.options": "Optionen",

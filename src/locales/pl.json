@@ -3770,6 +3770,7 @@
   "lighting.devices.unpinCount.one": "Odepnij ({count} urządzenie)",
   "lighting.devices.unpinCount.other": "Odepnij ({count} urządzeń)",
   "lighting.devices.unstack": "Rozłóż stos",
+  "lighting.devices.volumeDialOff": "Pokrętło głośności nie działa, gdy Nexus steruje podświetleniem.",
   "lighting.devices.zoneFixed": "12V RGB (stały)",
   "lighting.devices.zoneFixedTooltip": "To jest złącze 12V RGB - jednokolorowe, nieadresowalne, liczby LEDów nie da się ustawić.",
   "lighting.editor.options": "Opcje",

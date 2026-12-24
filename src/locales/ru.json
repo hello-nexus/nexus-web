@@ -3770,6 +3770,7 @@
   "lighting.devices.unpinCount.one": "Открепить ({count} устройство)",
   "lighting.devices.unpinCount.other": "Открепить ({count} устройств)",
   "lighting.devices.unstack": "Разобрать стопку",
+  "lighting.devices.volumeDialOff": "Регулятор громкости не работает, пока подсветкой управляет Nexus.",
   "lighting.devices.zoneFixed": "12V RGB (фикс.)",
   "lighting.devices.zoneFixedTooltip": "Это 12V RGB разъем - только одна цвет, не адресуемый, количество светодиодов задать нельзя.",
   "lighting.editor.options": "Параметры",

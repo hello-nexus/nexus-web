@@ -68,6 +68,16 @@ describe('DevicesPage OpenRGB section', () => {
     expect(setControlled).toHaveBeenCalledWith('a2', false);
   });
 
+  it('notes on the row of a keyboard whose lighting stops its volume dial, and on no other row', async () => {
+    cards = [
+      card({ id: 'k', deviceId: 'openrgb-k', name: 'K70 Core SE', controlled: false, lightingStopsVolumeDial: true }),
+      card({ id: 'a1', deviceId: 'openrgb-d', name: 'Board' }),
+    ];
+    renderPage();
+    const note = await screen.findByRole('img', { name: 'lighting.devices.volumeDialOff' });
+    expect(note.closest('[class*="card"]')?.textContent).toContain('K70 Core SE');
+  });
+
   it('dims the identity of a card whose Nexus Control is off, not its switch', async () => {
     cards = [card({ id: 'a1', deviceId: 'openrgb-d', name: 'Board', controlled: false })];
     renderPage();

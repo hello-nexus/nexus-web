@@ -3733,6 +3733,7 @@
   "lighting.devices.unpinCount.one": "Losmaken ({count} apparaat)",
   "lighting.devices.unpinCount.other": "Losmaken ({count} apparaten)",
   "lighting.devices.unstack": "Stapel opheffen",
+  "lighting.devices.volumeDialOff": "De volumeknop werkt niet zolang Nexus de verlichting bestuurt.",
   "lighting.devices.zoneFixed": "12V RGB (vast)",
   "lighting.devices.zoneFixedTooltip": "Dit is een 12V RGB-header - alleen één kleur, niet adresseerbaar, dus het aantal LEDs kan niet worden ingesteld.",
   "lighting.editor.options": "Opties",

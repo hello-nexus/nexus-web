@@ -10,6 +10,7 @@ import { groupOpenRgbDevices, openRgbNoticeShown, type OpenRgbDevice } from './o
 import { zoneDeviceFor } from './zoneSizeUtils';
 import { OpenRgbZoneSizes } from './OpenRgbZoneSizes';
 import { OpenRgbDpiStages } from './OpenRgbDpiStages';
+import { DeviceNotice } from '../lighting/page/DeviceNotice';
 import { DeviceGroupIcon } from '../../../components/common/DeviceGroupIcon/DeviceGroupIcon';
 import { useConflictApps } from '../../../hooks/useConflictApps';
 import { useConflictGuardedEnable } from '../../../hooks/useConflictGuardedEnable';
@@ -150,6 +151,7 @@ export function DevicesPage({ serviceOnline, connectionState, onDeviceSelect, ta
           device={device}
           icon={<DeviceGroupIcon id={o.deviceId} iconType={o.iconType} className={styles.rowGlyph} />}
           runningConflict={runningConflict}
+          notice={o.lightingStopsVolumeDial ? t('lighting.devices.volumeDialOff') : undefined}
           onClick={() => undefined}
           onFixLighting={() => setFixLightingFor(o.name)}
           onToggleControl={next => {
@@ -353,13 +355,15 @@ function ConnectedDevicesModal({ open, onClose, devices, loading, onRefresh }: C
 }
 
 function DeviceCard({
-  device, icon, runningConflict, updateAvailable, onClick, onToggleControl, onFixLighting,
+  device, icon, runningConflict, notice, updateAvailable, onClick, onToggleControl, onFixLighting,
 }: {
   device: UnifiedDevice;
   /** Replaces the mask icon for rows whose art is a component, not an SVG url. */
   icon?: ReactNode;
   /** The device's competing app, when the watcher reports it running. */
   runningConflict?: DetectedConflict;
+  /** Advisory shown as an (i) before the row's chips. */
+  notice?: string;
   updateAvailable?: boolean;
   onClick: () => void;
   onToggleControl?: (next: boolean) => void;
@@ -396,6 +400,7 @@ function DeviceCard({
         <span className={styles.rowName}>{device.shortName}</span>
         {meta && <span className={styles.rowMeta}>{meta}</span>}
       </div>
+      {notice && <DeviceNotice notice={notice} />}
       {device.warning && !(runningConflict && isRunningAppWarning(device.warning)) && <DeviceWarningIcon code={device.warning} chip />}
       {updateAvailable && <DeviceUpdateIcon chip />}
       {runningConflict && <ConflictRunningBadge appName={runningConflict.displayName} />}

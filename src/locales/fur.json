@@ -3733,6 +3733,7 @@
   "lighting.devices.unpinCount.one": "Sfisse ({count} dispositîf)",
   "lighting.devices.unpinCount.other": "Sfisse ({count} dispositîfs)",
   "lighting.devices.unstack": "Disfâ la tasse",
+  "lighting.devices.volumeDialOff": "La manopule dal volum no funzione intant che Nexus al controle la iluminazion.",
   "lighting.devices.zoneFixed": "12V RGB (fis)",
   "lighting.devices.zoneFixedTooltip": "Chest al è un header RGB a 12V - dome un colôr, no indirizzabil, cussì no si pues stabilî il numar di LED.",
   "lighting.editor.options": "Opzions",

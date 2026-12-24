@@ -58,6 +58,12 @@ describe('deriveConflictDevices', () => {
     ]);
   });
 
+  it('lists a keyboard held off for its volume dial as driven by the app', () => {
+    const keyboard = card({ id: 'openrgb-gamepad-k70', name: 'K70 Core SE', conflictAppIds: ['icue'], lightingStopsVolumeDial: true, controlled: false });
+
+    expect(deriveConflictDevices([icue], [], [keyboard]).get('icue')).toMatchObject([{ name: 'K70 Core SE', owner: 'app' }]);
+  });
+
   it('folds a hub\'s own lighting cards into the hub row instead of listing them', () => {
     const cards = [
       card({ id: 'corsair:ch1', deviceId: 'corsair-hub', name: 'Channel 1', controlled: true, controlHandlerId: 'corsair' }),
@@ -144,6 +150,21 @@ describe('useConflictDevices.setOwner', () => {
     // Only the OpenRGB card is ignored; the hub's channel is not written.
     expect(mockSetLightingDeviceControlled.mock.calls).toEqual([['openrgb-s-RAM1', false]]);
     expect(mockSetConflictWhitelisted).toHaveBeenCalledWith('icue', true);
+  });
+
+  it('handing to Nexus leaves a keyboard held off for its volume dial alone, handing to the app still turns a lit one off', async () => {
+    const keyboard = card({ id: 'openrgb-gamepad-k70', deviceId: 'openrgb-gamepad-k70', name: 'K70 Core SE', conflictAppIds: ['icue'], lightingStopsVolumeDial: true, controlled: false });
+    mockFetchLightingDevices.mockResolvedValue({ isInit: true, devices: [ram, keyboard] });
+    const { result } = renderHook(() => useConflictDevices([icue], true));
+    await waitFor(() => expect(result.current.devicesByApp.get('icue')).toHaveLength(3));
+
+    await act(async () => { await result.current.setOwner('icue', 'nexus'); });
+    expect(mockSetLightingDeviceControlled.mock.calls).toEqual([['openrgb-s-RAM1', true]]);
+
+    mockSetLightingDeviceControlled.mockClear();
+    mockFetchLightingDevices.mockResolvedValue({ isInit: true, devices: [ram, { ...keyboard, controlled: true }] });
+    await act(async () => { await result.current.setOwner('icue', 'app'); });
+    expect(mockSetLightingDeviceControlled.mock.calls).toEqual([['openrgb-s-RAM1', false], ['openrgb-gamepad-k70', false]]);
   });
 
   it('writes hidden OpenRGB cards while OpenRGB is off, though the list shows none', async () => {

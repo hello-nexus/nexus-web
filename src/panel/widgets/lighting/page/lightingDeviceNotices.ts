@@ -17,5 +17,6 @@ export function lightingDeviceNoticeKey(device: LightingDevice): string | null {
   if (device.id.startsWith('lianli-hydroshift2:')) return 'lighting.devices.partialStreaming';
   // The MEK 4 drops keystrokes above the service's per-model lighting rate cap.
   if (device.id.startsWith('ibp:mek4-keyboard:')) return 'lighting.devices.partialStreaming';
+  if (device.lightingStopsVolumeDial) return 'lighting.devices.volumeDialOff';
   return null;
 }

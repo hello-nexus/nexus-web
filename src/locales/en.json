@@ -3733,6 +3733,7 @@
   "lighting.devices.unpinCount.one": "Unpin ({count} device)",
   "lighting.devices.unpinCount.other": "Unpin ({count} devices)",
   "lighting.devices.unstack": "Unstack",
+  "lighting.devices.volumeDialOff": "The volume dial does not work while Nexus controls the lighting.",
   "lighting.devices.zoneFixed": "12V RGB (fixed)",
   "lighting.devices.zoneFixedTooltip": "This is a 12V RGB header - single colour only, not addressable, so the LED count can't be set.",
   "lighting.editor.options": "Options",

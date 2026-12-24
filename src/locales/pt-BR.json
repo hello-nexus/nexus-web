@@ -3733,6 +3733,7 @@
   "lighting.devices.unpinCount.one": "Desafixar ({count} dispositivo)",
   "lighting.devices.unpinCount.other": "Desafixar ({count} dispositivos)",
   "lighting.devices.unstack": "Desempilhar",
+  "lighting.devices.volumeDialOff": "O botão giratório de volume não funciona enquanto o Nexus controla a iluminação.",
   "lighting.devices.zoneFixed": "12V RGB (fixo)",
   "lighting.devices.zoneFixedTooltip": "Este é um header 12V RGB: cor única, não endereçável, a contagem de LEDs não pode ser definida.",
   "lighting.editor.options": "Opções",

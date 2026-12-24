@@ -3733,6 +3733,7 @@
   "lighting.devices.unpinCount.one": "Sabitlemeyi kaldır ({count} cihaz)",
   "lighting.devices.unpinCount.other": "Sabitlemeyi kaldır ({count} cihaz)",
   "lighting.devices.unstack": "Yığını çöz",
+  "lighting.devices.volumeDialOff": "Aydınlatmayı Nexus kontrol ederken ses düzeyi kadranı çalışmaz.",
   "lighting.devices.zoneFixed": "12V RGB (sabit)",
   "lighting.devices.zoneFixedTooltip": "Bu 12V RGB başlık: tek renk, adreslenemez, LED sayısı ayarlanamaz.",
   "lighting.editor.options": "Seçenekler",

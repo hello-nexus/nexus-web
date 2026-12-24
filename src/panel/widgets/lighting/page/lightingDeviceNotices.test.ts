@@ -12,6 +12,12 @@ describe('lightingDeviceNoticeKey', () => {
     }
   });
 
+  it('says the volume dial stops on a keyboard the service flags, whether Nexus controls it or not', () => {
+    const keyboard = { ...dev('openrgb-s-K70'), lightingStopsVolumeDial: true };
+    expect(lightingDeviceNoticeKey({ ...keyboard, controlled: false })).toBe('lighting.devices.volumeDialOff');
+    expect(lightingDeviceNoticeKey({ ...keyboard, controlled: true })).toBe('lighting.devices.volumeDialOff');
+  });
+
   it('returns null for controllers that stream every frame', () => {
     for (const id of ['openrgb-0', 'hue:bridge:rid:7', 'np50:abc', 'ibp:km7-keyboard:KB1:leds']) {
       expect(lightingDeviceNoticeKey(dev(id))).toBeNull();

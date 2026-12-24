@@ -210,5 +210,10 @@
 // Simple drives everything, so it does not offer the cards as a choice.
 .deviceGridLocked {
   pointer-events: none;
+
+  // A card's (i) note still opens on hover.
+  [role='img'] {
+    pointer-events: auto;
+  }
 }
 

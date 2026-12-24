@@ -108,6 +108,17 @@ describe('LightingOnboardingScreen - device grid', () => {
     expect(screen.getByRole('switch', { name: 'Test Hub' })).toHaveAttribute('aria-checked', 'false');
   });
 
+  it('shows a keyboard held off for its volume dial as off in both modes, with the note', async () => {
+    seed([strip, { ...hub, name: 'Test Keyboard', lightingStopsVolumeDial: true }]);
+    renderScreen();
+
+    expect(await screen.findByRole('switch', { name: /Test Keyboard/ })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getAllByRole('img', { name: 'lighting.devices.volumeDialOff' })).toHaveLength(1);
+
+    chooseAdvanced();
+    expect(screen.getByRole('switch', { name: /Test Keyboard/ })).toHaveAttribute('aria-checked', 'false');
+  });
+
   it('Enter on a focused card toggles it without firing the Overlay Continue handler', async () => {
     seed([strip]);
     vi.mocked(completeLightingOnboarding).mockResolvedValue({ completed: true, lightingCompleted: true });

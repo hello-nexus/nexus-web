@@ -3733,6 +3733,7 @@
   "lighting.devices.unpinCount.one": "ピン留めを解除（{count} 台）",
   "lighting.devices.unpinCount.other": "ピン留めを解除（{count} 台）",
   "lighting.devices.unstack": "スタック解除",
+  "lighting.devices.volumeDialOff": "Nexus がライティングを制御している間、音量ダイヤルは使えません。",
   "lighting.devices.zoneFixed": "12V RGB (固定)",
   "lighting.devices.zoneFixedTooltip": "12V RGBヘッダーです。単色のみで、アドレッサブルではないためLED数は設定できません。",
   "lighting.editor.options": "オプション",

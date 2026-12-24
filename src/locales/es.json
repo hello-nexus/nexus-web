@@ -3733,6 +3733,7 @@
   "lighting.devices.unpinCount.one": "Desfijar ({count} dispositivo)",
   "lighting.devices.unpinCount.other": "Desfijar ({count} dispositivos)",
   "lighting.devices.unstack": "Desapilar",
+  "lighting.devices.volumeDialOff": "La rueda de volumen no funciona mientras Nexus controla la iluminación.",
   "lighting.devices.zoneFixed": "12V RGB (fijo)",
   "lighting.devices.zoneFixedTooltip": "Este es un conector 12V RGB: un solo color, no direccionable, el número de LEDs no se puede configurar.",
   "lighting.editor.options": "Opciones",
