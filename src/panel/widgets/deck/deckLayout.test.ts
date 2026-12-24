@@ -342,6 +342,14 @@ describe('same dials on every page', () => {
     expect(hasKeptDials(next)).toBe(false);
   });
 
+  it('switching to per page drops hotkey bindings from the copies, so page 1 keeps its own', () => {
+    const custom = { action: { type: 'custom' as const, push: { type: 'hotkey' as const, keys: 'A' }, hotkeyTags: { push: 'hk1' } } };
+    const shared: DeckConfig = { pages: [{ slots: [], dials: [custom] }, { slots: [], dials: [custom] }], dialsPerPage: false };
+    const next = setDialsShared(shared, false);
+    expect(next.pages[0].dials?.[0].action).toHaveProperty('hotkeyTags');
+    expect(next.pages[1].dials?.[0].action).not.toHaveProperty('hotkeyTags');
+  });
+
   it('a shared write copies one page\'s dials to every page and leaves kept dials alone', () => {
     const deck: DeckConfig = { pages: [{ slots: [], dials: [vol] }, { slots: [], dials: [page], keptDials: [vol] }] };
     const next = syncSharedDials(deck, 1);

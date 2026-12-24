@@ -397,8 +397,10 @@ export function setDialsShared(deck: DeckConfig, shared: boolean): DeckConfig {
     });
     return { ...deck, pages, dialsPerPage: false };
   }
-  const pages = deck.pages.map(page => {
-    const next = withDials(page, page.keptDials ?? page.dials);
+  // A copy of page 1's dials must not share its hotkey bindings once the pages edit separately.
+  const pages = deck.pages.map((page, i) => {
+    const own = page.keptDials ?? (i > 0 && page.dials ? stripDialHotkeyTags(page.dials) : page.dials);
+    const next = withDials(page, own);
     delete next.keptDials;
     return next;
   });
