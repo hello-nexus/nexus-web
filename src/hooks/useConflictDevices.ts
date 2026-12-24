@@ -149,7 +149,7 @@ export function useConflictDevices(conflicts: readonly DetectedConflict[], enabl
     // off already stops the frame writer and drops the cards, and an ignore
     // written now would survive the round trip and keep them dark once the
     // hub comes back.
-    // Handing the app's devices to Nexus must not turn on a keyboard held off for its volume dial: only its own card does.
+    // Handing the app's devices to Nexus must not turn on a keyboard held off for its volume dial.
     const heldOff = new Set(lighting.filter(c => c.lightingStopsVolumeDial && c.controlled === false).map(c => c.id));
     const lightingIds = groups.flatMap(g => (g.handlerId && !controlled ? [] : g.lightingIds)).filter(id => !controlled || !heldOff.has(id));
     const lightingSet = new Set(lightingIds);
