@@ -27,7 +27,7 @@ const deck = (over: Partial<StreamDeckSummary>): StreamDeckSummary => ({
 } as StreamDeckSummary);
 
 function renderSection(over: Partial<StreamDeckSummary>) {
-  const handlers = { onBackgroundChange: vi.fn(), onBackgroundImageChange: vi.fn(), onSplitChange: vi.fn() };
+  const handlers = { onBackgroundChange: vi.fn(), onBackgroundImageChange: vi.fn(async () => true), onSplitChange: vi.fn() };
   const utils = render(<StreamDeckDialScreenSection deck={deck(over)} {...handlers} />);
   return { ...utils, ...handlers };
 }
@@ -75,6 +75,27 @@ describe('StreamDeckDialScreenSection', () => {
     await waitFor(() => expect(onBackgroundImageChange).toHaveBeenCalledWith('bg-id'));
     expect(resizeDeckImage).toHaveBeenCalledWith('blob:picked', expect.anything(), false, { width: 720, height: 384, type: 'image/jpeg' });
     expect(uploadDeckImage).toHaveBeenCalled();
+  });
+
+  async function uploadPicked(container: HTMLElement) {
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(['x'], 'photo.jpg', { type: 'image/jpeg' })] } });
+    fireEvent.click(await screen.findByRole('button', { name: 'cropper.confirm' }));
+  }
+
+  it('shows the upload alert when the service refuses the image', async () => {
+    const { container, onBackgroundImageChange } = renderSection({ screen: galleon });
+    onBackgroundImageChange.mockResolvedValueOnce(false);
+    await uploadPicked(container);
+    expect(await screen.findByRole('alert')).toHaveTextContent('panel.iconPicker.uploadFailed');
+  });
+
+  it('shows the upload alert without reporting an id when the upload itself fails', async () => {
+    vi.mocked(uploadDeckImage).mockResolvedValueOnce(null);
+    const { container, onBackgroundImageChange } = renderSection({ screen: galleon });
+    await uploadPicked(container);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(onBackgroundImageChange).not.toHaveBeenCalled();
   });
 
   it('removes a set image', () => {

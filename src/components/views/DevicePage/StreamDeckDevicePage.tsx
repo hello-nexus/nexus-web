@@ -829,7 +829,7 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
             <StreamDeckDialScreenSection
               deck={deck}
               onBackgroundChange={hex => void setDialScreenBackground(deck.serial, hex)}
-              onBackgroundImageChange={id => void setDialScreenBackgroundImage(deck.serial, id)}
+              onBackgroundImageChange={id => setDialScreenBackgroundImage(deck.serial, id)}
               onSplitChange={split => void setDialScreenSplit(deck.serial, split)}
             />
             {target && <DeckDefaultTitleSettings target={target} />}

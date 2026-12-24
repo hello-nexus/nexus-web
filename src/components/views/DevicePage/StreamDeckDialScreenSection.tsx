@@ -19,8 +19,8 @@ export const DEFAULT_DIAL_SCREEN_BACKGROUND = '#0b0e13';
 export interface DialScreenChanges {
   /** '' restores the default. */
   onBackgroundChange: (hex: string) => void;
-  /** '' removes the image. */
-  onBackgroundImageChange: (id: string) => void;
+  /** '' removes the image. Resolves false when the service refuses it (no still picture to draw). */
+  onBackgroundImageChange: (id: string) => Promise<boolean>;
   onSplitChange: (split: boolean) => void;
 }
 
@@ -52,7 +52,7 @@ export function StreamDeckDialScreenSection({ deck, onBackgroundChange, onBackgr
       // JPEG keeps a photo at screen size under the deck image store's still-image cap.
       const blob = await resizeDeckImage(cropSrc, crop, false, { width: screen.width, height: screen.height, type: 'image/jpeg' });
       const id = await uploadDeckImage(blob, 'dial-screen.jpg');
-      if (id) onBackgroundImageChange(id); else setUploadFailed(true);
+      setUploadFailed(!(id && await onBackgroundImageChange(id)));
     } catch {
       setUploadFailed(true);
     } finally {
@@ -89,7 +89,7 @@ export function StreamDeckDialScreenSection({ deck, onBackgroundChange, onBackgr
             {t(imageId ? 'devices.streamdeck.dialScreen.imageReplace' : 'devices.streamdeck.dialScreen.imageChoose')}
           </Button>
           {imageId && (
-            <Button type="button" size="sm" tone="ghost" icon={<Trash2 size={14} aria-hidden />} aria-label={t('devices.streamdeck.dialScreen.imageRemove')} onClick={() => onBackgroundImageChange('')} />
+            <Button type="button" size="sm" tone="ghost" icon={<Trash2 size={14} aria-hidden />} aria-label={t('devices.streamdeck.dialScreen.imageRemove')} onClick={() => void onBackgroundImageChange('')} />
           )}
           <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className={styles.hiddenInput} onChange={onFile} aria-hidden tabIndex={-1} />
         </div>
