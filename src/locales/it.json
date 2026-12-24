@@ -5126,6 +5126,7 @@
   "panel.settings.deck.dial.knobAria": "Manopola {n}",
   "panel.settings.deck.dial.labelText": "Etichetta personalizzata",
   "panel.settings.deck.dial.mediaHint": "Ruota la manopola per passare alla traccia successiva o precedente. Premila per riprodurre o mettere in pausa.",
+  "panel.settings.deck.dial.nowPlaying": "Mostra cosa è in riproduzione",
   "panel.settings.deck.dial.pageHint": "Ruota la manopola per cambiare pagina. Premila per tornare alla pagina 1.",
   "panel.settings.deck.dial.segmentAria": "Segmento della manopola {n}",
   "panel.settings.deck.dial.stack.add": "Aggiungi alla pila",

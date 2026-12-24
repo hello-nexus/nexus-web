@@ -101,6 +101,17 @@ describe('DeckDialInspector picker', () => {
     expect(screen.getByText('panel.settings.deck.dial.mediaHint')).toBeInTheDocument();
   });
 
+  it('Media offers Show what\'s playing, on by default, only on a deck with a dial screen', () => {
+    render(<Harness dials={[{ action: { type: 'media' } }]} part="editor" deckScreen={{ width: 720, height: 384, kind: 'dialScreen' }} />);
+    const toggle = screen.getByRole('switch', { name: 'panel.settings.deck.dial.nowPlaying' });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(dialsOf()[0]).toEqual({ action: { type: 'media', nowPlaying: false } });
+    cleanup();
+    render(<Harness dials={[{ action: { type: 'media' } }]} part="editor" deckScreen={null} />);
+    expect(screen.queryByText('panel.settings.deck.dial.nowPlaying')).not.toBeInTheDocument();
+  });
+
   it('marks the selected dial\'s action type active', () => {
     render(<Harness dials={[{ action: { type: 'page' } }]} part="picker" />);
     expect(screen.getByRole('option', { name: 'panel.settings.deck.dial.action.page' })).toHaveAttribute('aria-selected', 'true');

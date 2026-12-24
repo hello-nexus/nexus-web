@@ -5126,6 +5126,7 @@
   "panel.settings.deck.dial.knobAria": "Dial {n}",
   "panel.settings.deck.dial.labelText": "Etiqueta personalizada",
   "panel.settings.deck.dial.mediaHint": "Gira el dial para pasar a la pista siguiente o anterior. Púlsalo para reproducir o pausar.",
+  "panel.settings.deck.dial.nowPlaying": "Mostrar lo que suena",
   "panel.settings.deck.dial.pageHint": "Gira el dial para cambiar de página. Púlsalo para volver a la página 1.",
   "panel.settings.deck.dial.segmentAria": "Segmento del dial {n}",
   "panel.settings.deck.dial.stack.add": "Añadir a la pila",

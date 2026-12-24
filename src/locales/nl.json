@@ -5126,6 +5126,7 @@
   "panel.settings.deck.dial.knobAria": "Draaiknop {n}",
   "panel.settings.deck.dial.labelText": "Aangepast label",
   "panel.settings.deck.dial.mediaHint": "Draai aan de knop om naar het volgende of vorige nummer te gaan. Druk erop om af te spelen of te pauzeren.",
+  "panel.settings.deck.dial.nowPlaying": "Laten zien wat er speelt",
   "panel.settings.deck.dial.pageHint": "Draai aan de knop om van pagina te wisselen. Druk erop om terug te gaan naar pagina 1.",
   "panel.settings.deck.dial.segmentAria": "Segment van draaiknop {n}",
   "panel.settings.deck.dial.stack.add": "Aan stapel toevoegen",

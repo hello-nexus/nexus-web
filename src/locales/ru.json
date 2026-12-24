@@ -5176,6 +5176,7 @@
   "panel.settings.deck.dial.knobAria": "Регулятор {n}",
   "panel.settings.deck.dial.labelText": "Своя подпись",
   "panel.settings.deck.dial.mediaHint": "Поверните регулятор, чтобы перейти к следующему или предыдущему треку. Нажмите, чтобы воспроизвести или поставить на паузу.",
+  "panel.settings.deck.dial.nowPlaying": "Показывать, что играет",
   "panel.settings.deck.dial.pageHint": "Поворачивайте регулятор, чтобы переключать страницы. Нажмите на него, чтобы вернуться на страницу 1.",
   "panel.settings.deck.dial.segmentAria": "Сегмент регулятора {n}",
   "panel.settings.deck.dial.stack.add": "Добавить в стек",

@@ -5126,6 +5126,7 @@
   "panel.settings.deck.dial.knobAria": "Kadran {n}",
   "panel.settings.deck.dial.labelText": "Özel etiket",
   "panel.settings.deck.dial.mediaHint": "Sonraki veya önceki parçaya geçmek için kadranı çevirin. Oynatmak veya duraklatmak için basın.",
+  "panel.settings.deck.dial.nowPlaying": "Çalanı göster",
   "panel.settings.deck.dial.pageHint": "Sayfaları değiştirmek için kadranı çevirin. 1. sayfaya dönmek için basın.",
   "panel.settings.deck.dial.segmentAria": "Kadran {n} bölümü",
   "panel.settings.deck.dial.stack.add": "Yığına ekle",

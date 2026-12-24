@@ -5126,6 +5126,7 @@
   "panel.settings.deck.dial.knobAria": "Botão rotativo {n}",
   "panel.settings.deck.dial.labelText": "Etiqueta personalizada",
   "panel.settings.deck.dial.mediaHint": "Rode o botão para saltar para a faixa seguinte ou anterior. Prima-o para reproduzir ou pausar.",
+  "panel.settings.deck.dial.nowPlaying": "Mostrar o que está a tocar",
   "panel.settings.deck.dial.pageHint": "Rode o botão para mudar de página. Prima-o para voltar à página 1.",
   "panel.settings.deck.dial.segmentAria": "Segmento do botão rotativo {n}",
   "panel.settings.deck.dial.stack.add": "Adicionar à pilha",

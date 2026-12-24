@@ -5176,6 +5176,7 @@
   "panel.settings.deck.dial.knobAria": "Kolečko {n}",
   "panel.settings.deck.dial.labelText": "Vlastní popisek",
   "panel.settings.deck.dial.mediaHint": "Otočením kolečka přeskočíte na další nebo předchozí skladbu. Stiskem přehrajete nebo pozastavíte.",
+  "panel.settings.deck.dial.nowPlaying": "Zobrazit, co hraje",
   "panel.settings.deck.dial.pageHint": "Otáčením kolečka měníte stránky. Stiskem se vrátíte na stránku 1.",
   "panel.settings.deck.dial.segmentAria": "Segment kolečka {n}",
   "panel.settings.deck.dial.stack.add": "Přidat do zásobníku",

@@ -5126,6 +5126,7 @@
   "panel.settings.deck.dial.knobAria": "ダイヤル{n}",
   "panel.settings.deck.dial.labelText": "カスタムラベル",
   "panel.settings.deck.dial.mediaHint": "ダイヤルを回すと次または前のトラックに移動します。押すと再生または一時停止します。",
+  "panel.settings.deck.dial.nowPlaying": "再生中の曲を表示",
   "panel.settings.deck.dial.pageHint": "ダイヤルを回すとページが切り替わります。押すとページ1に戻ります。",
   "panel.settings.deck.dial.segmentAria": "ダイヤル{n}のセグメント",
   "panel.settings.deck.dial.stack.add": "スタックに追加",

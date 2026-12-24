@@ -5126,6 +5126,7 @@
   "panel.settings.deck.dial.knobAria": "Drehregler {n}",
   "panel.settings.deck.dial.labelText": "Eigene Bezeichnung",
   "panel.settings.deck.dial.mediaHint": "Drehe den Regler, um zum nächsten oder vorherigen Titel zu springen. Drücke ihn für Wiedergabe oder Pause.",
+  "panel.settings.deck.dial.nowPlaying": "Anzeigen, was gerade läuft",
   "panel.settings.deck.dial.pageHint": "Drehe den Regler, um die Seite zu wechseln. Drücke ihn, um zu Seite 1 zurückzukehren.",
   "panel.settings.deck.dial.segmentAria": "Segment von Drehregler {n}",
   "panel.settings.deck.dial.stack.add": "Zum Stapel hinzufügen",

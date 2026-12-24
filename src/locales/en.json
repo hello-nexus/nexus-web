@@ -5126,6 +5126,7 @@
   "panel.settings.deck.dial.knobAria": "Dial {n}",
   "panel.settings.deck.dial.labelText": "Custom label",
   "panel.settings.deck.dial.mediaHint": "Turn the dial to skip to the next or previous track. Press it to play or pause.",
+  "panel.settings.deck.dial.nowPlaying": "Show what's playing",
   "panel.settings.deck.dial.pageHint": "Turn the dial to change pages. Press it to return to page 1.",
   "panel.settings.deck.dial.segmentAria": "Dial {n} segment",
   "panel.settings.deck.dial.stack.add": "Add to stack",

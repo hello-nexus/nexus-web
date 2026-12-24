@@ -5176,6 +5176,7 @@
   "panel.settings.deck.dial.knobAria": "Pokrętło {n}",
   "panel.settings.deck.dial.labelText": "Własna etykieta",
   "panel.settings.deck.dial.mediaHint": "Obróć pokrętło, aby przejść do następnego lub poprzedniego utworu. Naciśnij je, aby odtworzyć lub wstrzymać.",
+  "panel.settings.deck.dial.nowPlaying": "Pokazuj, co jest odtwarzane",
   "panel.settings.deck.dial.pageHint": "Obróć pokrętło, aby zmienić stronę. Naciśnij je, aby wrócić do strony 1.",
   "panel.settings.deck.dial.segmentAria": "Segment pokrętła {n}",
   "panel.settings.deck.dial.stack.add": "Dodaj do stosu",

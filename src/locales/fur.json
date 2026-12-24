@@ -5126,6 +5126,7 @@
   "panel.settings.deck.dial.knobAria": "Manopule {n}",
   "panel.settings.deck.dial.labelText": "Etichete personalizade",
   "panel.settings.deck.dial.mediaHint": "Zire la manopule par passâ al toc sucessîf o precedent. Frachile par sunâ o meti in pause.",
+  "panel.settings.deck.dial.nowPlaying": "Mostre ce che al sta sunant",
   "panel.settings.deck.dial.pageHint": "Zire la manopule par cambiâ pagjine. Frache par tornâ a pagjine 1.",
   "panel.settings.deck.dial.segmentAria": "Segment de manopule {n}",
   "panel.settings.deck.dial.stack.add": "Zonte ae pile",
