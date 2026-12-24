@@ -90,7 +90,7 @@ import {
   widgetSupportsImmersiveOnLoad,
 } from './engine/immersiveOnLoad';
 import { immersiveTeachesSwipeDown } from './overlays/immersiveSwipeHint';
-import { lookupApp, sizesForSurface, appAvailableForSurface } from './widgets/registry';
+import { freeformMinSpanOf, lookupApp, sizesForSurface, appAvailableForSurface } from './widgets/registry';
 import type { DeckEditView } from './widgets/types';
 import { WidgetContextMenu } from './widgets/common/WidgetContextMenu';
 import { useDeckInstance, DeckInstanceProvider } from './widgets/deck/useDeckInstance';
@@ -142,6 +142,7 @@ import {
   type ForcedGrid,
   type ChromeGrid,
 } from './types';
+import { keepStoredSizes, placedSize, shownWidget, shrinkToGrid } from './engine/shownWidget';
 import { recordWidgetSizeOf } from './engine/recordWidgetSize';
 import { kioskViewportSettled, recordCanvasOf } from './engine/recordCanvas';
 import { kioskViewportReporter } from './engine/kioskViewportReport';
@@ -238,7 +239,7 @@ import { isRoomyFreeRect, largestFreeRect, splitOrientation, type HintRect } fro
 import { useBackgroundHoverIntent } from './engine/useBackgroundHoverIntent';
 import { FreeformResizeFrame } from './dnd/FreeformResizeFrame';
 import { useFreeformResize } from './engine/useFreeformResize';
-import { clampFreeformSize, cornerRoom, freeformSnapSpans, spanToSize, type FreeformRect } from './engine/freeformResize';
+import { cornerRoom, FREEFORM_MIN_SIDE, freeformSnapSpans, spanToSize, type FreeformRect } from './engine/freeformResize';
 import { hoverResizeAllowed, hoverTargetId } from './engine/hoverResize';
 import { deckKeyAt } from './widgets/deck/deckKeyAt';
 
@@ -252,7 +253,7 @@ const NO_SPANS: readonly GridSpan[] = [];
 const EMPTY_IMPORT_LAYOUT: PanelLayout = { layoutSchemaVersion: 2, surface: 'monitor', pages: [{ id: 'page-1', widgets: [] }] };
 const NO_ROOM = { tl: false, tr: false, bl: false, br: false };
 
-// Corners snap to a widget's declared sizes that fit; opted-in widgets also get every span of at least 4x4 beyond the declared sizes.
+// Corners snap to a widget's declared sizes that fit; opted-in widgets also get every span down to their minimum span or side (4x4 when unset).
 function resizeSpansForType(
   type: string,
   surface: PanelSurface,
@@ -263,7 +264,7 @@ function resizeSpansForType(
   const meta = lookupApp(type)?.meta;
   if (!meta || isSingleWidgetSurface(surface)) return [];
   const declared = sizesForSurface(meta, surface, deviceTouch, forcedGrid).filter(size => size !== '2x2round');
-  return freeformSnapSpans(declared, bounds, Boolean(meta.freeform), meta.freeformMinSide);
+  return freeformSnapSpans(declared, bounds, Boolean(meta.freeform), freeformMinSpanOf(meta, FREEFORM_MIN_SIDE));
 }
 // A press that stays this close and ends within a hold is a tap, not the start of a drag.
 const FREEFORM_TAP_SLOP_PX = 4;
@@ -1066,10 +1067,10 @@ export function PanelContent({
     [gridColumns, pageRows],
   );
   const latestLayoutRef = useRef<PanelLayout | null>(null);
-  // What reaches storage for a layout the view drew: squeezed positions go back to where they were.
+  // What reaches storage for a layout the view drew: squeezed positions and shrunk sizes go back to what they were.
   const toStoredLayout = useCallback(
-    (next: PanelLayout) => (fittedLayout !== layout ? restoreOverflowPositions(next, layout, fittedLayout) : next),
-    [fittedLayout, layout],
+    (next: PanelLayout) => (fittedLayout !== layout ? restoreOverflowPositions(next, layout, fittedLayout) : keepStoredSizes(next, layout, capacity)),
+    [fittedLayout, layout, capacity],
   );
   const setLayout = useCallback((next: PanelLayout) => {
     latestLayoutRef.current = next;
@@ -1097,7 +1098,7 @@ export function PanelContent({
   // and repackToFit does not round-trip a transpose - written back, a 4x2
   // between 4x4s re-fits to the bottom (PanelApp.layoutWriteback.test.tsx).
   const paginatedLayout = useMemo(
-    () => (fitColumns ? fittedLayout : repaginatePanelLayout(layout, capacity)),
+    () => (fitColumns ? fittedLayout : repaginatePanelLayout(shrinkToGrid(layout, capacity), capacity)),
     [fittedLayout, fitColumns, layout, capacity],
   );
 
@@ -1107,8 +1108,8 @@ export function PanelContent({
   const foldPersists = kioskBehavior && displayBound && panelHostAvailable() && kioskViewportSettled(recordState.record?.kioskViewport, window);
   useEffect(() => {
     if (!genericOnePage || !hydrated || !foldPersists || fullLayout.pages.length <= 1) return;
-    const folded = foldIntoFirstPage(fullLayout, capacity);
-    if (folded.changed) setFullLayout(folded.layout);
+    const folded = foldIntoFirstPage(shrinkToGrid(fullLayout, capacity), capacity);
+    if (folded.changed) setFullLayout(keepStoredSizes(folded.layout, fullLayout, capacity));
   }, [capacity, foldPersists, fullLayout, genericOnePage, hydrated, setFullLayout]);
 
   // Resize mode is entered from the widget context menu.
@@ -1139,11 +1140,12 @@ export function PanelContent({
   const cornerRooms = useMemo(() => {
     const widget = cornerTargetId ? findWidgetById(paginatedLayout, cornerTargetId) : undefined;
     if (!widget) return null;
-    const span = sizeToSpan(clampFreeformSize(widget.size, resizeBounds));
+    const shown = shownWidget(widget, resizeBounds);
+    const span = sizeToSpan(shown.size);
     const canPlace = (rect: FreeformRect) => tryResizeWidget(
       paginatedLayout, widget.id, spanToSize(rect), capacity, 1, { col: rect.col, row: rect.row }, { samePage: true },
     ) !== null;
-    return cornerRoom({ col: widget.col, row: widget.row, cols: span.cols, rows: span.rows }, freeformSpans, resizeBounds, canPlace);
+    return cornerRoom({ col: shown.col, row: shown.row, cols: span.cols, rows: span.rows }, freeformSpans, resizeBounds, canPlace);
   }, [paginatedLayout, cornerTargetId, freeformSpans, resizeBounds, capacity]);
   const handleFreeformReject = useCallback((id: string) => triggerFlash(id), [triggerFlash]);
   const freeform = useFreeformResize({
@@ -1357,11 +1359,7 @@ export function PanelContent({
     const filtered = pages.map(page => ({
       id: page.id,
       widgets: page.widgets
-        // A freeform span wider than this grid renders clamped; the stored size is untouched.
-        .map(w => {
-          const size = clampFreeformSize(w.size, fitBounds);
-          return size === w.size ? w : { ...w, size };
-        })
+        .map(w => shownWidget(w, fitBounds))
         .filter(w => {
           const def = lookupApp(w.type);
           if (!def) return true;
@@ -1399,7 +1397,7 @@ export function PanelContent({
     if (!docked || isSingleWidgetSurface(surface)) return null;
     const def = lookupApp(docked.type);
     if (def && !appAvailableForSurface(def.meta, surface, { deviceTouch: widgetTouch, forcedGrid, displayBound, transposedTile })) return null;
-    const size = clampFreeformSize(docked.size, { cols: Math.max(1, capacity.gridCols), rows: Math.max(1, capacity.pageRows) });
+    const size = placedSize(docked, { cols: Math.max(1, capacity.gridCols), rows: Math.max(1, capacity.pageRows) });
     return size === docked.size ? docked : { ...docked, size };
   }, [dragLayout, capacity.gridCols, capacity.pageRows, surface, widgetTouch, displayBound, forcedGrid, transposedTile]);
 

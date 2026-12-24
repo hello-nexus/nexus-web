@@ -13,6 +13,7 @@ export type StreamDeckTransform = 'none' | 'flipBoth' | 'mirrorXRot90' | 'rot90C
 export type StreamDeckDialPlacement = 'below' | 'above' | 'sides';
 export type StreamDeckScreenKind = 'touchStrip' | 'infoScreen' | 'dialScreen';
 export type StreamDeckInfoScreen = 'clock' | 'page' | 'off';
+export type StreamDeckPageKeys = 'auto' | 'off';
 
 export interface StreamDeckScreen {
   width: number;
@@ -70,6 +71,8 @@ export interface StreamDeckSummary {
   dialScreenBackgroundImage?: string | null;
   /** Two actions per stacked dial; absent or null on a deck that cannot show them (only the Galleon can). */
   dialScreenSplit?: boolean | null;
+  /** "Page keys" as persisted; absent on an older service, which reads as 'auto'. */
+  pageKeys?: StreamDeckPageKeys;
   /**
    * The physical deck's live page/folder, same semantics as the 'nav'
    * multiplex frame (see StreamDeckDevicePage's topic subscription). Seeds
@@ -105,7 +108,7 @@ export async function getStreamDecks(): Promise<StreamDeckSummary[]> {
 
 export async function updateStreamDeck(
   serial: string,
-  patch: { name?: string; brightness?: number; orientation?: number; sleepAfterSeconds?: number; sleepWhenLocked?: boolean; infoScreen?: StreamDeckInfoScreen; dialScreenBackground?: string; dialScreenBackgroundImage?: string; dialScreenSplit?: boolean },
+  patch: { name?: string; brightness?: number; orientation?: number; sleepAfterSeconds?: number; sleepWhenLocked?: boolean; infoScreen?: StreamDeckInfoScreen; dialScreenBackground?: string; dialScreenBackgroundImage?: string; dialScreenSplit?: boolean; pageKeys?: StreamDeckPageKeys },
 ): Promise<boolean> {
   return acked(await postService<ApiResponseWrapper>(`/streamdeck/decks/${encodeURIComponent(serial)}`, patch));
 }

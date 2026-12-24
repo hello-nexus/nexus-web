@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getStreamDecks, updateStreamDeck, type StreamDeckInfoScreen, type StreamDeckSummary } from '../api/streamdeck';
+import { getStreamDecks, updateStreamDeck, type StreamDeckInfoScreen, type StreamDeckPageKeys, type StreamDeckSummary } from '../api/streamdeck';
 import { isLocalhostUnreachable } from '../api/service';
 import { useTopicCallback } from './useMultiplexSocket';
 
@@ -100,8 +100,15 @@ export function useStreamDecks(enabled: boolean) {
     return ok;
   }, [refresh]);
 
+  const setPageKeys = useCallback(async (serial: string, pageKeys: StreamDeckPageKeys) => {
+    setDecks(prev => prev.map(d => (d.serial === serial ? { ...d, pageKeys } : d)));
+    const ok = await updateStreamDeck(serial, { pageKeys });
+    if (!ok) await refresh();
+    return ok;
+  }, [refresh]);
+
   return {
     decks, loaded, rename, setBrightness, setOrientation, setSleepAfterSeconds, setSleepWhenLocked, setInfoScreen,
-    setDialScreenBackground, setDialScreenBackgroundImage, setDialScreenSplit, refresh,
+    setDialScreenBackground, setDialScreenBackgroundImage, setDialScreenSplit, setPageKeys, refresh,
   };
 }

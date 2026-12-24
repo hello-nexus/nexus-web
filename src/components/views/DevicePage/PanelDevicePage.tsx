@@ -63,7 +63,8 @@ import { configEditKey, keyedHistoryStore, layoutEditsDiffer, useEditHistory } f
 import { themeEditsDiffer, themePatchFromState } from '../../../panel/theme/themePatch';
 import { useAppsChangedSync } from '../../../panel/engine/useAppsChangedSync';
 import { useMarketplaceRegistryRefresh } from '../../../panel/engine/useMarketplaceRegistryRefresh';
-import { dockEdge, firstPageView, heldPages, repaginatePanelLayout, withHeldPages, type DockEdge } from '../../../panel/engine/paginate';
+import { dockEdge, firstPageView, heldPages, withHeldPages, type DockEdge } from '../../../panel/engine/paginate';
+import { keepStoredSizes, repaginateKeepingSizes, shrinkToGrid } from '../../../panel/engine/shownWidget';
 import { fitLayoutForWidgetSize, widgetSizeCapacity } from '../../../panel/engine/widgetSizeFit';
 import { simulatedPanelEditorCapacity } from '../../../panel/embed/simulatedPanelViewport';
 import { ensureSimulatedPanelRecord, getPanelGridSizingSettings, getSimulatedPanelRecordId } from '../../../lib/panelSimulation';
@@ -966,12 +967,12 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
 
   // Conform editor state to the editor grid whenever the layout or the
   // capacity resolves (initial record load, reverse sync, a late-arriving
-  // liveCanvas). Loop-safe: repaginatePanelLayout returns the same reference
+  // liveCanvas). Loop-safe: repaginateKeepingSizes returns the same reference
   // when nothing changes. Render-only until the next user edit persists -
   // opening the editor must not write to the device record.
   useEffect(() => {
     if (!editorCapacityDerived) return;
-    const conformed = repaginatePanelLayout(layout, editorCapacity);
+    const conformed = repaginateKeepingSizes(layout, editorCapacity);
     if (conformed !== layout) setLayout(conformed);
   }, [layout, editorCapacity, editorCapacityDerived]);
 
@@ -1098,7 +1099,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     // fallback guess: the bytes stay un-conformed and every render path
     // re-fits them at its own capacity.
     const normalized = editorCapacityDerived
-      ? repaginatePanelLayout(normalizePanelLayout(next, surface, registryTouch, forcedGrid, isMonitorPanel, transposedTile), editorCapacity)
+      ? repaginateKeepingSizes(normalizePanelLayout(next, surface, registryTouch, forcedGrid, isMonitorPanel, transposedTile), editorCapacity)
       : normalizePanelLayout(next, surface, registryTouch, forcedGrid, isMonitorPanel, transposedTile);
     // Held pages ride along untouched; only the active page is pinned to the first.
     const stored = genericOnePage && normalized.pages[0] && normalized.activePageId !== normalized.pages[0].id
@@ -1132,6 +1133,12 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
 
   // Every user edit goes through updateLayout; an undo or redo commits without recording.
   const updateLayout = useCallback((next: PanelLayout) => commitLayout(next, true), [commitLayout]);
+  // Placement edits run on the tiles as the grid draws them; updateGridLayout puts the stored sizes back.
+  const gridLayout = useMemo(() => shrinkToGrid(layout, editorCapacity), [layout, editorCapacity]);
+  const updateGridLayout = useCallback(
+    (next: PanelLayout) => updateLayout(keepStoredSizes(next, layout, editorCapacity)),
+    [updateLayout, layout, editorCapacity],
+  );
   const panelHistoryStore = useMemo(() => keyedHistoryStore(panelEditHistory, device.id), [device.id]);
   const editHistory = useEditHistory<PanelEditSnapshot>({
     store: panelHistoryStore,
@@ -1278,7 +1285,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       row: 0,
     };
     const blankPage = showingBlankPage ? { id: createUuid(), widgets: [] } : null;
-    const base = blankPage ? { ...layout, pages: [...layout.pages, blankPage] } : layout;
+    const base = blankPage ? { ...gridLayout, pages: [...gridLayout.pages, blankPage] } : gridLayout;
     // Prefer the page the preview is showing; appendWidget falls back to
     // the first page with room.
     // A one-page display places on page one only; held pages are re-attached untouched.
@@ -1292,10 +1299,10 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     // otherwise appear off-screen.
     const landingPage = appended.pages.find(p => p.widgets.some(w => w.id === next.id));
     const placed = landingPage ? { ...appended, activePageId: landingPage.id } : appended;
-    updateLayout(blankPage ? pruneEmptyPages(placed) : placed);
+    updateGridLayout(blankPage ? pruneEmptyPages(placed) : placed);
     // appendWidget refuses a full grid; only report an id the layout kept.
     return landingPage ? next.id : undefined;
-  }, [currentSlot, editorCapacity, genericOnePage, layout, pagesAllowed, pageSlots, showingBlankPage, singleWidget, updateLayout]);
+  }, [currentSlot, editorCapacity, genericOnePage, gridLayout, layout, pagesAllowed, pageSlots, showingBlankPage, singleWidget, updateGridLayout, updateLayout]);
 
   const handleRemoveWidget = useCallback((widgetId: string) => {
     updateLayout(removeWidgetById(layout, widgetId, editorCapacity));
@@ -1377,21 +1384,21 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       pushToast({ title: t('panel.dock.conflictTitle'), body: dockRefusalText(result.refusal, t) });
       return;
     }
-    if (result.layout !== layout) updateLayout(result.layout);
-  }, [layout, pushToast, t, updateLayout]);
+    if (result.layout !== gridLayout) updateGridLayout(result.layout);
+  }, [gridLayout, pushToast, t, updateGridLayout]);
 
   const handleToggleWidgetDock = useCallback((widgetId: string) => {
     if (isWidgetDocked(layout, widgetId)) {
       const targetPageId = pageSlots[currentSlot] ?? layout.activePageId ?? layout.pages[0]?.id ?? '';
-      updateLayout(undockWidget(layout, targetPageId));
+      updateGridLayout(undockWidget(gridLayout, targetPageId));
       return;
     }
-    applyDock(widgetId, dockWidget(layout, widgetId, editorCapacity));
-  }, [applyDock, currentSlot, editorCapacity, layout, pageSlots, updateLayout]);
+    applyDock(widgetId, dockWidget(gridLayout, widgetId, editorCapacity));
+  }, [applyDock, currentSlot, editorCapacity, gridLayout, layout, pageSlots, updateGridLayout]);
 
   const handleDockEdgeChange = useCallback((widgetId: string, edge: DockEdge) => {
-    applyDock(widgetId, moveDockToEdge(layout, edge, editorCapacity));
-  }, [applyDock, editorCapacity, layout]);
+    applyDock(widgetId, moveDockToEdge(gridLayout, edge, editorCapacity));
+  }, [applyDock, editorCapacity, gridLayout]);
 
   const handleResizeWidget = useCallback((widgetId: string, size: PanelWidgetSize) => {
     // Cascade siblings across pages (creating pages up to MAX_PANEL_PAGES), the
@@ -1399,26 +1406,26 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     // page over-fills it, and over-capacity pages render clamped with widgets
     // stacked - so a grow MUST paginate, never overflow a page in place.
     // null = the size can't fit anywhere; reject it.
-    const next = tryResizeWidget(layout, widgetId, size, editorCapacity, pagesAllowed ? MAX_PANEL_PAGES : 1);
+    const next = tryResizeWidget(gridLayout, widgetId, size, editorCapacity, pagesAllowed ? MAX_PANEL_PAGES : 1);
     if (!next) {
       // Doesn't fit even after cascading across pages: flash the tile in the
       // preview rather than swallow the click silently.
       setFlashSignal(prev => ({ widgetId, nonce: (prev?.nonce ?? 0) + 1 }));
       return;
     }
-    if (next === layout) return;
-    updateLayout(next);
-  }, [editorCapacity, layout, pagesAllowed, updateLayout]);
+    if (next === gridLayout) return;
+    updateGridLayout(next);
+  }, [editorCapacity, gridLayout, pagesAllowed, updateGridLayout]);
 
   // A single-page panel has no page to spill onto: the catalog dims what will not fit.
   const canAddSize = useMemo(() => {
-    if (singleWidget || (pagesAllowed && !layout.docked)) return undefined;
-    const view = genericOnePage ? firstPageView(layout) : layout;
+    if (singleWidget || (pagesAllowed && !gridLayout.docked)) return undefined;
+    const view = genericOnePage ? firstPageView(gridLayout) : gridLayout;
     return (size: PanelWidgetSize) => canAppendWidget(view, size, editorCapacity, {
       singlePage: !pagesAllowed,
       preferredPageId: pageSlots[currentSlot],
     });
-  }, [currentSlot, editorCapacity, genericOnePage, layout, pageSlots, pagesAllowed, singleWidget]);
+  }, [currentSlot, editorCapacity, genericOnePage, gridLayout, pageSlots, pagesAllowed, singleWidget]);
 
   // Widget size swaps the layout surface, so the stored layout is refitted in the
   // same write; widgets the new size cannot show are named before they go.
@@ -1439,8 +1446,8 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     const capacity = widgetSizeCapacity(target, canvas, canvasDpr, dpi, paddingRatio, targetSlots);
     if (!capacity) return { layout: normalized, removed };
     const fitMode = surfaceAllowsPages(target, targetTouch, isMonitorPanel, genericDisplay) && !genericSinglePage(genericDisplay, glassSurface, glassTouch) ? 'pages' : 'single';
-    const fit = fitLayoutForWidgetSize(normalized, capacity, fitMode, MAX_PANEL_PAGES);
-    return { layout: fit.layout, removed: [...removed, ...fit.dropped] };
+    const fit = fitLayoutForWidgetSize(shrinkToGrid(normalized, capacity), capacity, fitMode, MAX_PANEL_PAGES);
+    return { layout: keepStoredSizes(fit.layout, normalized, capacity), removed: [...removed, ...fit.dropped] };
   }, [canvasDpr, densitySlots, device?.previewDpi, device?.previewSize, glassSurface, glassTouch, genericDisplay, isMonitorPanel, layout, layoutDpi, liveCanvas, liveDpi, recordRotation, theme.widgetPadding, widgetSizeOptions]);
   const widgetsRemovedBy = useCallback((mode: PanelWidgetSizeMode) => planWidgetSize(mode).removed, [planWidgetSize]);
   const applyWidgetSize = useCallback((mode: PanelWidgetSizeMode) => {

@@ -25,6 +25,7 @@ import {
 import { useHotkeyDeckInfo } from '../../../panel/widgets/deck/useHotkeyDeckInfo';
 import type { DeckEditorTarget } from '../../../panel/widgets/deck/deckOpenEditorNav';
 import type { DeckAction } from '../../../panel/widgets/deck/types';
+import { pageKeysOffFor } from '../../../panel/widgets/deck/deckLayout';
 import pageStyles from './SettingsView.module.scss';
 import styles from './HotkeysTab.module.scss';
 
@@ -130,7 +131,7 @@ export function HotkeysTab({ serviceOnline, onOpenDeckEditor }: HotkeysTabProps)
     const preset = await getDeckPreset(presetId);
     const where = preset ? findTag(preset.deck, tag) : null;
     const at = serial && deck && preset && where
-      ? editorTargetFor(where, { cols: preset.cols, rows: preset.rows, deck: preset.deck }, { cols: deck.cols, rows: deck.rows, kind: 'physical', pageNav: deck.format !== '' })
+      ? editorTargetFor(where, { cols: preset.cols, rows: preset.rows, deck: preset.deck }, { cols: deck.cols, rows: deck.rows, kind: 'physical', pageNav: deck.format !== '', pageKeysOff: pageKeysOffFor(deck) })
       : null;
     if (!at || !serial) {
       setError({ id: b.id, msg: t('hotkeys.deck.openFailed') });

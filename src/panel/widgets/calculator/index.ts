@@ -10,6 +10,9 @@ export const calculatorApp: AppManifest = {
     sizes: ['4x2', '4x4'],
     defaultSize: '4x4',
     pickerSize: '4x4',
+    // Any span from 4x2 up; smaller keys would be too small to touch.
+    freeform: true,
+    freeformMinSpan: { cols: 4, rows: 2 },
     supportsImmersive: { portrait: false, landscape: false },
     hasConfig: false,
     touch: true,

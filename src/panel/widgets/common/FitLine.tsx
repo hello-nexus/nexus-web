@@ -8,12 +8,12 @@ import styles from './FitLine.module.scss';
 export function FitLine({ text, className, align = 'center' }: {
   text: string;
   className?: string;
-  align?: 'center' | 'start';
+  align?: 'center' | 'start' | 'end';
 }) {
   const { boxRef, contentRef, scale } = useFitWidth();
 
   return (
-    <div ref={boxRef} className={`${className ?? ''} ${styles.box} ${align === 'start' ? styles.start : ''}`}>
+    <div ref={boxRef} className={`${className ?? ''} ${styles.box} ${align === 'center' ? '' : styles[align]}`}>
       <span ref={contentRef} className={styles.text} style={{ transform: `scale(${scale})` }}>
         {text}
       </span>

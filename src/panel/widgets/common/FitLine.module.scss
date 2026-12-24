@@ -15,3 +15,9 @@
 
   .text { transform-origin: left center; }
 }
+
+.end {
+  justify-content: flex-end;
+
+  .text { transform-origin: right center; }
+}

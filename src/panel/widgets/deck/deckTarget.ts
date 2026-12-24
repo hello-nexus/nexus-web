@@ -7,7 +7,7 @@ import type { DeckAction, DeckConfig, DeckDial, DeckSlot, DeckTitleStyle } from 
 import { deckSlotAt, panelPageOwner, panelPageTarget, withoutTakenPanelPage, type DeckKeyLocation } from './deckPanelPageKeys';
 import {
   addPage, countConfiguredDials, countConfiguredSlots, removePage, resolveViewDials, resolveViewSlots, swapDialsAt, swapSlots, updateDialAt, updateSlotAt, fitToGridWithOrigins, mapGotoTargets, MAX_DECK_PAGES,
-  type DepthCount, type FittedSlotOrigin,
+  type DepthCount, type FittedSlotOrigin, type PageKeysOff,
 } from './deckLayout';
 
 export interface DeckTarget {
@@ -123,7 +123,7 @@ function authoredDepthCount(fitted: Pick<DeckTarget, 'kind' | 'keyCount'>, autho
  */
 export function makePresetDeckTarget(
   presetIn: DeckPresetFull,
-  instanceGrid: { cols: number; rows: number; dials?: number; pageNav?: boolean },
+  instanceGrid: { cols: number; rows: number; dials?: number; pageNav?: boolean; pageKeysOff?: PageKeysOff },
   kind: 'widget' | 'physical',
   save: (next: DeckConfig) => void,
 ): DeckTarget {
@@ -137,7 +137,7 @@ export function makePresetDeckTarget(
   const authoredKeyCount = preset.cols * preset.rows;
   const fitted = fitToGridWithOrigins(
     { cols: preset.cols, rows: preset.rows, deck: preset.deck },
-    { cols: instanceGrid.cols, rows: instanceGrid.rows, kind, pageNav: instanceGrid.pageNav },
+    { cols: instanceGrid.cols, rows: instanceGrid.rows, kind, pageNav: instanceGrid.pageNav, pageKeysOff: instanceGrid.pageKeysOff },
   );
   const target: Pick<DeckTarget, 'kind' | 'keyCount'> = { kind, keyCount: instanceGrid.cols * instanceGrid.rows };
 
@@ -233,7 +233,7 @@ export function makePresetDeckTarget(
       if (preset.deck.pages.length >= MAX_DECK_PAGES) return -1;
       const nextDeck = addPage(preset.deck);
       save(nextDeck);
-      const after = fitToGridWithOrigins({ cols: preset.cols, rows: preset.rows, deck: nextDeck }, { cols: instanceGrid.cols, rows: instanceGrid.rows, kind, pageNav: instanceGrid.pageNav });
+      const after = fitToGridWithOrigins({ cols: preset.cols, rows: preset.rows, deck: nextDeck }, { cols: instanceGrid.cols, rows: instanceGrid.rows, kind, pageNav: instanceGrid.pageNav, pageKeysOff: instanceGrid.pageKeysOff });
       return after.pageStarts[nextDeck.pages.length - 1] ?? 0;
     },
     authoredPageStarts: fitted.pageStarts,
@@ -242,7 +242,7 @@ export function makePresetDeckTarget(
       const nextDeck = removePage(preset.deck, authoredPage);
       save(nextDeck);
       if (nextDeck === preset.deck) return page;
-      const after = fitToGridWithOrigins({ cols: preset.cols, rows: preset.rows, deck: nextDeck }, { cols: instanceGrid.cols, rows: instanceGrid.rows, kind, pageNav: instanceGrid.pageNav });
+      const after = fitToGridWithOrigins({ cols: preset.cols, rows: preset.rows, deck: nextDeck }, { cols: instanceGrid.cols, rows: instanceGrid.rows, kind, pageNav: instanceGrid.pageNav, pageKeysOff: instanceGrid.pageKeysOff });
       // Removing the first authored page lands on the new first page's first chunk; otherwise on the last chunk of the page before it.
       const previous = authoredPage === 0 ? 0 : after.pageOrigins.lastIndexOf(authoredPage - 1);
       return Math.min(Math.max(0, previous), after.config.pages.length - 1);

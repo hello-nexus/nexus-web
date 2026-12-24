@@ -22,7 +22,7 @@ import { DeckDialInspector, DeckDialDragPreview } from '../../../panel/widgets/d
 import { assignDialAction, parseDialDndId, parseDialPickId } from '../../../panel/widgets/deck/deckDials';
 import { DeckKeyInspector, DeckDefaultTitleSettings, DeckActionDragPreview, slotForPickerKind, type DeckPickerKind } from '../../../panel/widgets/deck/DeckKeyInspector';
 import { DeckPageStrip } from '../../../panel/widgets/deck/DeckPageStrip';
-import { padSlots, pageHasContent, countBoundFolder, MAX_DECK_PAGES } from '../../../panel/widgets/deck/deckLayout';
+import { padSlots, pageHasContent, countBoundFolder, MAX_DECK_PAGES, pageKeysOffFor, turnsWithoutPageKeys } from '../../../panel/widgets/deck/deckLayout';
 import { withPageIndicatorDisplay } from '../../../panel/widgets/deck/deckIcons';
 import { resolveTargetDials, resolveTargetView, slotCountAtDepth } from '../../../panel/widgets/deck/deckTarget';
 import { isLocalhostUnreachable } from '../../../api/service';
@@ -108,7 +108,7 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
   const { numberFormat } = useUnitPrefs();
   const {
     decks, loaded, rename, setBrightness, setOrientation, setSleepAfterSeconds, setSleepWhenLocked, setInfoScreen,
-    setDialScreenBackground, setDialScreenBackgroundImage, setDialScreenSplit,
+    setDialScreenBackground, setDialScreenBackgroundImage, setDialScreenSplit, setPageKeys,
   } = useStreamDecks(true);
   const serial = device.streamdeckSerial ?? null;
   const [page, setPageState] = useState(0);
@@ -139,8 +139,18 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
   useReportDeviceWaiting(!deck);
   const instanceId = serial ? `streamdeck:${serial}` : null;
   // A model with no key screens (the pedal) has no format; its keys are inputs, never page nav.
-  const instanceGrid = useMemo(() => ({ cols: deck?.cols ?? 0, rows: deck?.rows ?? 0, dials: deck?.encoders ?? 0, pageNav: deck?.format !== '' }), [deck?.cols, deck?.rows, deck?.encoders, deck?.format]);
+  const pageKeysOff = deck ? pageKeysOffFor(deck) : undefined;
+  const instanceGrid = useMemo(
+    () => ({ cols: deck?.cols ?? 0, rows: deck?.rows ?? 0, dials: deck?.encoders ?? 0, pageNav: deck?.format !== '', pageKeysOff }),
+    // pageKeysOff is a fresh object per render; its fields are the identity
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [deck?.cols, deck?.rows, deck?.encoders, deck?.format, pageKeysOff?.swipe, pageKeysOff?.encoders],
+  );
   const instance = useDeckInstance(instanceId, 'physical', instanceGrid, tab === 'customize');
+  // Offered only while another way to turn pages exists, so Off can never strand the deck on a page.
+  const pageKeysCapability = deck ? pageKeysOffFor({ ...deck, pageKeys: 'off' }) : undefined;
+  const offersPageKeys = !!pageKeysCapability
+    && (pageKeysCapability.swipe || (instance.preset?.deck.pages ?? []).some(p => turnsWithoutPageKeys(p, pageKeysCapability)));
   const target = instance.target;
 
   // Key and dial selection are mutually exclusive.
@@ -773,6 +783,14 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
                   value={deck.infoScreen ?? 'clock'}
                   options={INFO_SCREEN_MODES.map(mode => ({ value: mode, label: t(`devices.streamdeck.infoScreen.${mode}`) }))}
                   onChange={v => void setInfoScreen(deck.serial, v as StreamDeckInfoScreen)}
+                />
+              )}
+              {offersPageKeys && (
+                <SettingToggle
+                  label={t('devices.streamdeck.pageKeys')}
+                  description={t('devices.streamdeck.pageKeys.description')}
+                  checked={deck.pageKeys !== 'off'}
+                  onChange={v => void setPageKeys(deck.serial, v ? 'auto' : 'off')}
                 />
               )}
               <SettingToggle
