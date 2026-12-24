@@ -41,7 +41,6 @@ export function StreamDeckDialScreenSection({ deck, onBackgroundChange, onBackgr
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setUploadFailed(false);
     setCropSrc(URL.createObjectURL(file));
   };
 

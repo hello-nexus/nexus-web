@@ -83,11 +83,20 @@ describe('StreamDeckDialScreenSection', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'cropper.confirm' }));
   }
 
-  it('shows the upload alert when the service refuses the image', async () => {
+  it('shows the upload alert when the service refuses the image, keeps it on a new pick and clears it after a good upload', async () => {
     const { container, onBackgroundImageChange } = renderSection({ screen: galleon });
     onBackgroundImageChange.mockResolvedValueOnce(false);
     await uploadPicked(container);
     expect(await screen.findByRole('alert')).toHaveTextContent('panel.iconPicker.uploadFailed');
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(['y'], 'other.jpg', { type: 'image/jpeg' })] } });
+    expect(await screen.findByRole('button', { name: 'cropper.confirm' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'cropper.confirm' }));
+
+    await waitFor(() => expect(onBackgroundImageChange).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
   });
 
   it('shows the upload alert without reporting an id when the upload itself fails', async () => {
