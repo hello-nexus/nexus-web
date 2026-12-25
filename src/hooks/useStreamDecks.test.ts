@@ -165,6 +165,21 @@ describe('useStreamDecks', () => {
     expect(result.current.decks[0].orientation).toBe(0);
   });
 
+  it('setDialScreenBackgroundImage reverts to the service state when the service refuses the image', async () => {
+    mockGetDecks.mockResolvedValue([makeDeck({ dialScreenBackgroundImage: null })]);
+    const { result } = renderHook(() => useStreamDecks(true));
+    await flush();
+
+    mockUpdate.mockResolvedValueOnce(false);
+    let ok = true;
+    await act(async () => { ok = await result.current.setDialScreenBackgroundImage('ABC123', 'video-id'); });
+    await flush();
+
+    expect(ok).toBe(false);
+    expect(mockUpdate).toHaveBeenCalledWith('ABC123', { dialScreenBackgroundImage: 'video-id' });
+    expect(result.current.decks[0].dialScreenBackgroundImage).toBeNull();
+  });
+
   it('setSleepAfterSeconds optimistically updates and keeps the value on success', async () => {
     mockGetDecks.mockResolvedValue([makeDeck({ sleepAfterSeconds: 0 })]);
     const { result } = renderHook(() => useStreamDecks(true));

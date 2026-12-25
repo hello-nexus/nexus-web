@@ -43,6 +43,7 @@ vi.mock('../../../hooks/useSensors', async (importOriginal) => {
   };
 });
 
+import type { StreamDeckScreen } from '../../../api/streamdeck';
 import { DeckDialInspector } from './DeckDialInspector';
 
 function preset(deck: DeckConfig): DeckPresetFull {
@@ -51,7 +52,7 @@ function preset(deck: DeckConfig): DeckPresetFull {
 
 const saved: { config: DeckConfig } = { config: { pages: [] } };
 
-function Harness({ dials, part, selected = 0, base }: { dials: DeckDial[]; part: 'picker' | 'editor'; selected?: number; base?: DeckConfig }) {
+function Harness({ dials, part, selected = 0, base, deckScreen }: { dials: DeckDial[]; part: 'picker' | 'editor'; selected?: number; base?: DeckConfig; deckScreen?: StreamDeckScreen | null }) {
   const [config, setConfig] = useState<DeckConfig>(base ?? { pages: [{ slots: [], dials }] });
   const [entry, setEntry] = useState(0);
   const save = (next: DeckConfig) => { saved.config = next; setConfig(next); };
@@ -68,6 +69,7 @@ function Harness({ dials, part, selected = 0, base }: { dials: DeckDial[]; part:
         surface="desktop"
         desktopEditor
         part={part}
+        deckScreen={deckScreen}
       />
     </DndContext>
   );
@@ -78,7 +80,7 @@ const dialsOf = () => saved.config.pages[0].dials!;
 describe('DeckDialInspector picker', () => {
   it('lists every dial action under the Audio, Display, Navigation, Nexus and Custom groups', () => {
     render(<Harness dials={[]} part="picker" />);
-    for (const type of ['volume', 'micVolume', 'appVolume', 'displayBrightness', 'deckBrightness', 'y70Brightness', 'page', 'lightingBrightness', 'monitoring', 'custom']) {
+    for (const type of ['volume', 'micVolume', 'appVolume', 'media', 'displayBrightness', 'deckBrightness', 'y70Brightness', 'page', 'lightingBrightness', 'monitoring', 'custom']) {
       expect(screen.getByRole('option', { name: `panel.settings.deck.dial.action.${type}` })).toBeInTheDocument();
     }
   });
@@ -87,6 +89,16 @@ describe('DeckDialInspector picker', () => {
     render(<Harness dials={[{ label: 'Keep', color: '#fff' }]} part="picker" />);
     fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.dial.action.volume' }));
     expect(dialsOf()[0]).toEqual({ label: 'Keep', color: '#fff', action: { type: 'volume' } });
+  });
+
+  it('Media binds the media dial in one pick and its editor explains turn and press', () => {
+    render(<Harness dials={[{}]} part="picker" />);
+    const audio = screen.getByRole('listbox', { name: 'panel.settings.deck.dial.category.audio' });
+    fireEvent.click(within(audio).getByRole('option', { name: 'panel.settings.deck.dial.action.media' }));
+    expect(dialsOf()[0]).toEqual({ action: { type: 'media' } });
+    cleanup();
+    render(<Harness dials={[{ action: { type: 'media' } }]} part="editor" />);
+    expect(screen.getByText('panel.settings.deck.dial.mediaHint')).toBeInTheDocument();
   });
 
   it('marks the selected dial\'s action type active', () => {
@@ -102,6 +114,17 @@ describe('DeckDialInspector editor', () => {
     expect(screen.getByText('panel.settings.deck.dial.emptyHint')).toBeInTheDocument();
     cleanup();
     render(<Harness dials={[{}]} part="editor" />);
+    expect(screen.getByText('panel.settings.deck.dial.stack.hint')).toBeInTheDocument();
+  });
+
+  it('says a hold switches stack entries on a deck without a touch strip', () => {
+    render(<Harness dials={[{}]} part="editor" deckScreen={{ width: 720, height: 384, kind: 'dialScreen' }} />);
+    expect(screen.getByText('panel.settings.deck.dial.stack.hintHold')).toBeInTheDocument();
+    cleanup();
+    render(<Harness dials={[{}]} part="editor" deckScreen={null} />);
+    expect(screen.getByText('panel.settings.deck.dial.stack.hintHold')).toBeInTheDocument();
+    cleanup();
+    render(<Harness dials={[{}]} part="editor" deckScreen={{ width: 800, height: 100, kind: 'touchStrip' }} />);
     expect(screen.getByText('panel.settings.deck.dial.stack.hint')).toBeInTheDocument();
   });
 

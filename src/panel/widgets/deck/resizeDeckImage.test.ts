@@ -27,4 +27,12 @@ describe('deckImageRects', () => {
     const r = deckImageRects({ x: 0.5, y: 0.5, w: 0.1, h: 0.1 }, true, 144, 144, 144);
     expect(r).toEqual({ sx: 0, sy: 0, sw: 144, sh: 144, dx: 0, dy: 0, dw: 144, dh: 144 });
   });
+
+  it('fills a wide target from the centre of a square image', () => {
+    const r = deckImageRects({ x: 0, y: 0, w: 1, h: 1 }, false, 1000, 1000, 720, 384);
+    expect(r.sw).toBe(1000);
+    expect(r.sh).toBeCloseTo(533.33, 1);
+    expect(r.sy).toBeCloseTo(233.33, 1);
+    expect({ dw: r.dw, dh: r.dh }).toEqual({ dw: 720, dh: 384 });
+  });
 });

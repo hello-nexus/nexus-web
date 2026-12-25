@@ -183,6 +183,26 @@
   line-height: 1;
 }
 
+// Font sizes come from hotkeyFaceLayout, shared with DeckKeyRenderer.PaintHotkeyFace (nexus-service).
+.keyFace {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4cqmin;
+  max-width: 86%;
+  color: #fff;
+  font-weight: var(--weight-heading);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+}
+
+.keyFaceLines {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
 .appIcon {
   width: auto;
   height: 82%;

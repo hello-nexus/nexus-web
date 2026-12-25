@@ -10,7 +10,7 @@ describe('dial picker', () => {
   it('every action type appears in exactly one category and seeds an action of that type', () => {
     const types = DIAL_PICKER_CATEGORIES.flatMap(c => c.types);
     expect(new Set(types).size).toBe(types.length);
-    expect(types).toHaveLength(10);
+    expect(types).toHaveLength(11);
     for (const type of types) expect(defaultDialAction(type).type).toBe(type);
   });
 

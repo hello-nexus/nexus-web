@@ -65,6 +65,12 @@ export interface StreamDeckSummary {
   keyHeight?: number;
   /** Neo info screen mode, default 'clock'. */
   infoScreen?: StreamDeckInfoScreen | null;
+  /** Touch strip or dial screen background "#rrggbb"; absent or null is the default dark background. */
+  dialScreenBackground?: string | null;
+  /** Deck image id drawn across the touch strip or dial screen; absent or null for none. */
+  dialScreenBackgroundImage?: string | null;
+  /** Two actions per stacked dial; absent or null on a deck that cannot show them (only the Galleon can). */
+  dialScreenSplit?: boolean | null;
   /** "Page keys" as persisted; absent on an older service, which reads as 'auto'. */
   pageKeys?: StreamDeckPageKeys;
   /**
@@ -102,7 +108,7 @@ export async function getStreamDecks(): Promise<StreamDeckSummary[]> {
 
 export async function updateStreamDeck(
   serial: string,
-  patch: { name?: string; brightness?: number; orientation?: number; sleepAfterSeconds?: number; sleepWhenLocked?: boolean; infoScreen?: StreamDeckInfoScreen; pageKeys?: StreamDeckPageKeys },
+  patch: { name?: string; brightness?: number; orientation?: number; sleepAfterSeconds?: number; sleepWhenLocked?: boolean; infoScreen?: StreamDeckInfoScreen; dialScreenBackground?: string; dialScreenBackgroundImage?: string; dialScreenSplit?: boolean; pageKeys?: StreamDeckPageKeys },
 ): Promise<boolean> {
   return acked(await postService<ApiResponseWrapper>(`/streamdeck/decks/${encodeURIComponent(serial)}`, patch));
 }

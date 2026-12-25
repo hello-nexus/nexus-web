@@ -55,6 +55,55 @@ export function formatCombo(combo: string | null | undefined, platform: HotkeyPl
   return [...mods.map(modLabel), word(key)].join(' + ');
 }
 
+const NUMPAD_SYMBOLS: Record<string, string> = {
+  numpadadd: '+', numpadsubtract: '-', numpadmultiply: '*', numpaddivide: '/', numpaddecimal: '.', numpadequal: '=',
+};
+
+export interface HotkeyFace { mods: string[]; key: string }
+
+/** A hotkey key's default face: one line per modifier (one line of glyphs on macOS) over the key as the keyboard prints it. Mirrored by nexus-service DeckHotkeyFace. */
+export function hotkeyFace(combo: string | null | undefined, platform: HotkeyPlatform, t: Translate): HotkeyFace | null {
+  const norm = normalizeCombo(combo);
+  if (!norm) return null;
+  const mods = norm.split('+');
+  let key = mods.pop()!;
+  if (key === 'numpadenter') key = 'enter';
+  const keyText = /^numpad[0-9]$/.test(key) ? key.slice(6)
+    : NUMPAD_SYMBOLS[key] ?? (key === 'numlock' ? t('panel.settings.deck.hotkeyPreset.numLock')
+      : platform === 'macos' && MAC_KEYS[key] ? MAC_KEYS[key]
+        : WORD_KEYS.has(key) ? t(`hotkeys.key.${key}`) : (ARROWS[key] ?? key.toUpperCase()));
+  if (platform === 'macos') return { mods: mods.length ? [mods.map(m => MAC_MODS[m]).join('')] : [], key: keyText };
+  const modLabel = (m: string) => (m === 'Meta' ? (platform === 'windows' ? 'Win' : 'Super') : t(MOD_LABEL_KEY[m]));
+  return { mods: mods.map(modLabel), key: keyText };
+}
+
+// East Asian and arrow/keyboard-symbol glyphs are weighted wider than a Latin letter.
+const glyphWidth = (text: string) => [...text].reduce((w, c) => {
+  const cp = c.codePointAt(0)!;
+  return w + ((cp >= 0x2190 && cp <= 0x23ff) || cp >= 0x2e80 ? 1.6 : 1);
+}, 0);
+
+/** The key on one line, or two when it has a space, split at the space nearest its middle. */
+function keyLines(key: string): string[] {
+  let at = -1;
+  for (let i = key.indexOf(' '); i >= 0; i = key.indexOf(' ', i + 1)) {
+    if (at < 0 || Math.abs(i - key.length / 2) < Math.abs(at - key.length / 2)) at = i;
+  }
+  return at < 0 ? [key] : [key.slice(0, at), key.slice(at + 1)];
+}
+
+export interface HotkeyFaceLayout { mods: string[]; key: string[]; modsSize: number; keySize: number }
+
+/** Lines and font sizes (fractions of the key's side) that fit the face in the key at the --leading-tight line height; DeckHotkeyFace.Layout matches it. */
+export function hotkeyFaceLayout(face: HotkeyFace): HotkeyFaceLayout {
+  const key = keyLines(face.key);
+  const lines = face.mods.length;
+  const widest = (texts: string[]) => Math.max(1, ...texts.map(glyphWidth));
+  const modsSize = lines ? Math.min(0.18, 1.3 / widest(face.mods), 0.44 / lines) : 0;
+  const keySize = Math.min(0.44, 1.39 / widest(key), ((0.88 - (lines ? 0.04 : 0)) / 1.25 - lines * modsSize) / key.length);
+  return { mods: face.mods, key, modsSize, keySize };
+}
+
 export type ComboCheck = 'ok' | 'invalid' | 'needsModifier';
 
 /** The service's own rule: one key, and a Ctrl, Alt or Meta unless it is a function key. */

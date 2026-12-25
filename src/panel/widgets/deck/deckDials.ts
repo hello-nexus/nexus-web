@@ -11,7 +11,7 @@ export interface DialPickerCategory {
 }
 
 export const DIAL_PICKER_CATEGORIES: DialPickerCategory[] = [
-  { key: 'audio', labelKey: 'panel.settings.deck.dial.category.audio', types: ['volume', 'micVolume', 'appVolume'] },
+  { key: 'audio', labelKey: 'panel.settings.deck.dial.category.audio', types: ['volume', 'micVolume', 'appVolume', 'media'] },
   { key: 'display', labelKey: 'panel.settings.deck.display', types: ['displayBrightness', 'deckBrightness', 'y70Brightness'] },
   { key: 'navigation', labelKey: 'panel.settings.deck.category.navigation', types: ['page'] },
   { key: 'nexus', labelKey: 'panel.settings.deck.category.nexus', types: ['lightingBrightness', 'monitoring'] },
@@ -28,6 +28,7 @@ export function defaultDialAction(type: DeckDialActionType): DeckDialAction {
     case 'lightingBrightness': return { type };
     case 'y70Brightness': return { type };
     case 'page': return { type };
+    case 'media': return { type };
     case 'monitoring': return { type, category: 'quick', sensor: 'summary/cpu-usage', press: 'none' };
     case 'custom': return { type };
   }
@@ -44,6 +45,7 @@ export function dialAutoIconName(action: DeckDialAction | undefined): string {
     case 'lightingBrightness': return 'Lightbulb';
     case 'y70Brightness': return 'Monitor';
     case 'page': return 'Layers';
+    case 'media': return 'Music';
     case 'monitoring': return 'Activity';
     case 'custom': return 'Sliders';
     default: return 'Plus';

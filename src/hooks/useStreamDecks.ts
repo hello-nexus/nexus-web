@@ -77,6 +77,29 @@ export function useStreamDecks(enabled: boolean) {
     return ok;
   }, [refresh]);
 
+  /** '' restores the default background. */
+  const setDialScreenBackground = useCallback(async (serial: string, dialScreenBackground: string) => {
+    setDecks(prev => prev.map(d => (d.serial === serial ? { ...d, dialScreenBackground: dialScreenBackground || null } : d)));
+    const ok = await updateStreamDeck(serial, { dialScreenBackground });
+    if (!ok) await refresh();
+    return ok;
+  }, [refresh]);
+
+  /** '' removes the image. */
+  const setDialScreenBackgroundImage = useCallback(async (serial: string, dialScreenBackgroundImage: string) => {
+    setDecks(prev => prev.map(d => (d.serial === serial ? { ...d, dialScreenBackgroundImage: dialScreenBackgroundImage || null } : d)));
+    const ok = await updateStreamDeck(serial, { dialScreenBackgroundImage });
+    if (!ok) await refresh();
+    return ok;
+  }, [refresh]);
+
+  const setDialScreenSplit = useCallback(async (serial: string, dialScreenSplit: boolean) => {
+    setDecks(prev => prev.map(d => (d.serial === serial ? { ...d, dialScreenSplit } : d)));
+    const ok = await updateStreamDeck(serial, { dialScreenSplit });
+    if (!ok) await refresh();
+    return ok;
+  }, [refresh]);
+
   const setPageKeys = useCallback(async (serial: string, pageKeys: StreamDeckPageKeys) => {
     setDecks(prev => prev.map(d => (d.serial === serial ? { ...d, pageKeys } : d)));
     const ok = await updateStreamDeck(serial, { pageKeys });
@@ -84,5 +107,8 @@ export function useStreamDecks(enabled: boolean) {
     return ok;
   }, [refresh]);
 
-  return { decks, loaded, rename, setBrightness, setOrientation, setSleepAfterSeconds, setSleepWhenLocked, setInfoScreen, setPageKeys, refresh };
+  return {
+    decks, loaded, rename, setBrightness, setOrientation, setSleepAfterSeconds, setSleepWhenLocked, setInfoScreen,
+    setDialScreenBackground, setDialScreenBackgroundImage, setDialScreenSplit, setPageKeys, refresh,
+  };
 }
