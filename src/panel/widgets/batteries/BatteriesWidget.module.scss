@@ -137,7 +137,9 @@
 
   .numberedName {
     display: flex;
+    align-items: baseline;
     min-width: 0;
+    line-height: var(--leading-tight);
 
     @include hgap(0.3em);
   }
