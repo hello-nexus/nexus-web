@@ -323,7 +323,7 @@ describe('WingmanPage', () => {
     fireEvent.input(screen.getByRole('textbox'), { target: { value: 'make it warmer' } });
     fireEvent.click(screen.getByRole('button', { name: 'wingman.input.send' }));
     await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(askWingman).mock.calls[0][0]).toBe('wingman.lighting.askUpdate name=Beacon request=make it warmer');
+    expect(vi.mocked(askWingman).mock.calls[0][0]).toBe('wingman.lighting.askUpdate name=Beacon (wmbeacon) request=make it warmer');
     expect(vi.mocked(askWingman).mock.calls[0][3]).toBe('effect-wmbeacon');
     expect(vi.mocked(askWingman).mock.calls[0][3]).toBe(lightingSessionKey('wmbeacon'));
     // Stays on the Lighting effects tab rather than switching to Actions.
@@ -411,7 +411,7 @@ describe('WingmanPage', () => {
     render(<WingmanPage serviceOnline tab="lighting" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Faster' }));
     await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(askWingman).mock.calls[0][0]).toBe('wingman.lighting.askUpdate name=Beacon request=Make it faster');
+    expect(vi.mocked(askWingman).mock.calls[0][0]).toBe('wingman.lighting.askUpdate name=Beacon (wmbeacon) request=Make it faster');
     expect(vi.mocked(askWingman).mock.calls[0][3]).toBe('effect-wmbeacon');
   });
 
@@ -493,7 +493,7 @@ describe('WingmanPage', () => {
     fireEvent.input(box, { target: { value: 'make it blue' } });
     fireEvent.click(screen.getByRole('button', { name: 'wingman.input.send' }));
     await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(askWingman).mock.calls[0][0]).toBe('wingman.lighting.askUpdate name=Sweep request=make it blue');
+    expect(vi.mocked(askWingman).mock.calls[0][0]).toBe('wingman.lighting.askUpdate name=Sweep (wmsweep) request=make it blue');
   });
 
   it('opens on the Widgets tab with the routed widget selected and the composer focused, for an edit request from the dashboard', async () => {
