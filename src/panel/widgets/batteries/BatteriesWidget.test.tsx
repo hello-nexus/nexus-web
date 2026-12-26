@@ -153,4 +153,17 @@ describe('visibleRows', () => {
     expect(screen.getByRole('list')).toHaveAttribute('data-compact', 'false');
     expect(screen.getByRole('list').style.getPropertyValue('--battery-row')).toBe('60px');
   });
+  it('keeps the large 4x2 layout for one device, and keeps a repeated name\'s number apart from the name in compact rows', () => {
+    const widget = { id: 'w', type: 'batteries', size: '4x2', col: 0, row: 0 } as unknown as Parameters<typeof BatteriesWidget>[0]['widget'];
+    h.batteries = BATTERIES_PREVIEW.slice(0, 1);
+    const { rerender, container } = render(<BatteriesWidget widget={widget} />);
+    expect(screen.getByRole('list')).toHaveAttribute('data-compact', 'false');
+    const pad = (n: number) => ({ ...BATTERIES_PREVIEW[2], id: `battery/peripheral/xbox-${n}`, name: `Xbox Wireless Controller ${n}` });
+    h.batteries = [pad(1), pad(2)];
+    rerender(<BatteriesWidget widget={widget} />);
+    expect(screen.getByRole('list')).toHaveAttribute('data-compact', 'true');
+    const parts = Array.from(container.querySelectorAll('li:last-child [class*="number"]')).map(e => e.textContent);
+    expect(parts).toContain('2');
+    expect(screen.getAllByRole('listitem')[1].textContent).toContain('Xbox Wireless Controller');
+  });
 });
