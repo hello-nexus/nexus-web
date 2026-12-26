@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import type { WidgetProps } from '../types';
+import { widgetLayoutSize } from '../../types';
 import { BatteryMedium } from 'lucide-react';
 import { EMPTY_SENSOR_EXTRAS, useSensorExtras } from '../../../hooks/useSensorExtras';
 import { useFeatureFlags, useUnitPrefs } from '../../../hooks/useUiSettings';
@@ -12,9 +14,10 @@ import { batteryRows, isLowBattery, rowLabelKey } from './batteriesData';
 import styles from './BatteriesWidget.module.scss';
 
 const GAUGE_DOMAIN: [number, number] = [0, 100];
-// Row height, handed to the stylesheet as --battery-row so the fit count and the grid agree.
+// Row heights, handed to the stylesheet as --battery-row so the fit count and the grid agree. 4x2 uses one-line compact rows.
 const ROW_PX = 60;
-const ROW_STYLE = { '--battery-row': `${ROW_PX}px` } as CSSProperties;
+const COMPACT_ROW_PX = 30;
+const rowStyle = (px: number) => ({ '--battery-row': `${px}px` }) as CSSProperties;
 
 /** Rows to draw and how many devices the "+N more" line stands for, given how many rows fit. */
 export function visibleRows<T>(rows: readonly T[], fit: number): { shown: readonly T[]; more: number } {
@@ -24,23 +27,23 @@ export function visibleRows<T>(rows: readonly T[], fit: number): { shown: readon
 }
 
 /** Whole rows that fit in the list's content box; every row while it has not been measured. A callback ref, since the list mounts after the first extras frame. */
-function useRowsThatFit(): [(el: HTMLUListElement | null) => void, number] {
+function useRowsThatFit(rowPx: number): [(el: HTMLUListElement | null) => void, number] {
   const [el, setEl] = useState<HTMLUListElement | null>(null);
   const [fit, setFit] = useState(Number.POSITIVE_INFINITY);
   useEffect(() => {
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(entries => {
       const height = entries[entries.length - 1]?.contentRect.height ?? 0;
-      if (height > 0) setFit(Math.max(1, Math.floor(height / ROW_PX)));
+      if (height > 0) setFit(Math.max(1, Math.floor(height / rowPx)));
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [el]);
+  }, [el, rowPx]);
   return [setEl, fit];
 }
 
 /** One row of BatteryGauge per battery device in the extras topic; a sleeping or unreachable device keeps its last level, dimmed, with its state. */
-export function BatteriesWidget() {
+export function BatteriesWidget({ widget }: Partial<WidgetProps>) {
   const { t } = useTranslation();
   const { numberFormat } = useUnitPrefs();
   const preview = usePanelPreview();
@@ -48,7 +51,9 @@ export function BatteriesWidget() {
   const rows = useMemo(() => batteryRows(preview ? BATTERIES_PREVIEW : extras.batteries), [preview, extras.batteries]);
   const flags = useFeatureFlags();
   const alerts = useSensorAlerts(!preview && flags.diagnostics);
-  const [listRef, fit] = useRowsThatFit();
+  const compact = widget ? widgetLayoutSize(widget.size) === '4x2' : false;
+  const rowPx = compact ? COMPACT_ROW_PX : ROW_PX;
+  const [listRef, fit] = useRowsThatFit(rowPx);
   const { shown, more } = visibleRows(rows, fit);
 
   // The shared empty placeholder stands in until the first extras frame lands.
@@ -66,7 +71,7 @@ export function BatteriesWidget() {
   }
 
   return (
-    <ul ref={listRef} className={styles.batteries} style={ROW_STYLE} aria-label={t('panel.widget.batteries')}>
+    <ul ref={listRef} className={styles.batteries} data-compact={compact ? 'true' : 'false'} style={rowStyle(rowPx)} aria-label={t('panel.widget.batteries')}>
       {shown.map(row => {
         const labelKey = rowLabelKey(row);
         const label = labelKey ? t(labelKey) : '';
@@ -81,6 +86,7 @@ export function BatteriesWidget() {
                 <span className={styles.status}>{label}</span>
               ) : (
                 <BatteryGauge
+                  inline={compact}
                   value={row.percent}
                   rawValue={row.percent}
                   formatted={row.levelText ?? (row.levelKey ? t(row.levelKey) : localizeNumbers(`${row.percent}%`, numberFormat))}
