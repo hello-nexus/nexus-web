@@ -9,8 +9,8 @@ export const RATE_CAP_OPTIONS_HZ = [30, 25, 20, 15, 10, 5, 1] as const;
 const OFF = '';
 
 /** The preset caps, plus the card's own value when a device reports one outside them, sorted into place. */
-function rateCapChoices(current: number | null): number[] {
-  const hzs: number[] = [...RATE_CAP_OPTIONS_HZ];
+function rateCapChoices(current: number | null, ceilingHz: number | null): number[] {
+  const hzs: number[] = RATE_CAP_OPTIONS_HZ.filter(hz => ceilingHz == null || hz <= ceilingHz);
   if (current != null && current >= 1 && !hzs.includes(current)) {
     hzs.push(current);
     hzs.sort((a, b) => b - a);
@@ -24,13 +24,15 @@ interface Props {
   value: number | null;
   /** The cap the device runs at until the user picks one. When set, it replaces Off: clearing the choice returns to it. */
   defaultHz?: number | null;
+  /** The fastest cap the device accepts; faster ones are not offered. */
+  ceilingHz?: number | null;
   onFail: () => void;
   /** Called once each time the save queue drains after a success, so the parent refetches the device list; also after a request with an unknown outcome. */
   onSaved?: () => void;
 }
 
 /** Per-device frame-rate cap. Applies on change; reverts when the save fails. Mount one per card (key by id). */
-export function RateCapSelect({ id, value, defaultHz = null, onFail, onSaved }: Props) {
+export function RateCapSelect({ id, value, defaultHz = null, ceilingHz = null, onFail, onSaved }: Props) {
   const { t } = useTranslation();
   const [current, setCurrent] = useState<number | null>(value);
   // Only the newest request reverts the display, to the last confirmed value. An older
@@ -63,7 +65,7 @@ export function RateCapSelect({ id, value, defaultHz = null, onFail, onSaved }: 
         ? t('lighting.ledMap.rateCapOff')
         : t('lighting.ledMap.rateCapDefault', { hz: defaultHz }),
     },
-    ...rateCapChoices(current).filter(hz => hz !== defaultHz).map(hz => ({
+    ...rateCapChoices(current, ceilingHz).filter(hz => hz !== defaultHz).map(hz => ({
       value: String(hz), label: t('lighting.ledMap.rateCapHz', { hz }),
     })),
   ];

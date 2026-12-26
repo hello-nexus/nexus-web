@@ -501,6 +501,8 @@ export interface LightingDevice {
   maxRateHz?: number | null;
   /** The cap the device runs at until the user picks one; absent when it has none. */
   defaultMaxRateHz?: number | null;
+  /** The fastest cap this device accepts in Hz; absent when any is allowed. */
+  maxRateCeilingHz?: number | null;
   /** How each LED reads the effect: its own spot, or the nearest area split as cells, rows or columns. */
   sampling?: SamplingMode;
   /** How the pixels of one LED's read combine into its color; absent means standard. */
