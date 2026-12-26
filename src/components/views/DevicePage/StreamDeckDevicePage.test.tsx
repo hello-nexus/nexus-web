@@ -130,6 +130,7 @@ function makeDeck(over: Partial<StreamDeckSummary> = {}): StreamDeckSummary {
     cols: 3,
     keyCount: 6,
     keyPixels: 80,
+    pageKeys: 'auto',
     format: 'bmp',
     brightness: 60,
     instanceId: 'streamdeck:SN1',
@@ -1211,6 +1212,16 @@ describe('StreamDeckDevicePage', () => {
       await renderPage();
       switchToSettingsTab();
       expect(screen.getByRole('switch', { name: 'devices.streamdeck.pageKeys' })).toBeInTheDocument();
+    });
+
+    it('offers no Page keys or touch strip background when the service does not report page keys', async () => {
+      mockUseStreamDecks.mockReturnValue(decksReturn([makeDeck({ ...PLUS, pageKeys: undefined })]));
+      plusInstance();
+      await renderPage();
+      switchToSettingsTab();
+
+      expect(screen.queryByRole('switch', { name: 'devices.streamdeck.pageKeys' })).toBeNull();
+      expect(screen.queryByText('devices.streamdeck.dialScreen.touchStripTitle')).toBeNull();
     });
 
     it('offers no Page keys setting on a deck with keys only', async () => {

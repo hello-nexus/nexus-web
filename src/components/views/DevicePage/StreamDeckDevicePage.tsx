@@ -149,7 +149,9 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
   const instance = useDeckInstance(instanceId, 'physical', instanceGrid, tab === 'customize');
   // Offered only while another way to turn pages exists, so Off can never strand the deck on a page.
   const pageKeysCapability = deck ? pageKeysOffFor({ ...deck, pageKeys: 'off' }) : undefined;
-  const offersPageKeys = !!pageKeysCapability
+  // A service from before page keys and dial screen backgrounds reports neither and ignores both.
+  const knowsPageKeys = deck?.pageKeys != null;
+  const offersPageKeys = knowsPageKeys && !!pageKeysCapability
     && (pageKeysCapability.swipe || (instance.preset?.deck.pages ?? []).some(p => turnsWithoutPageKeys(p, pageKeysCapability)));
   const target = instance.target;
 
@@ -826,12 +828,14 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
                 <span className={styles.readOnlyValue}>{deck.serial}</span>
               </SettingRow>
             </SettingsSection>
-            <StreamDeckDialScreenSection
-              deck={deck}
-              onBackgroundChange={hex => void setDialScreenBackground(deck.serial, hex)}
-              onBackgroundImageChange={id => setDialScreenBackgroundImage(deck.serial, id)}
-              onSplitChange={split => void setDialScreenSplit(deck.serial, split)}
-            />
+            {knowsPageKeys && (
+              <StreamDeckDialScreenSection
+                deck={deck}
+                onBackgroundChange={hex => void setDialScreenBackground(deck.serial, hex)}
+                onBackgroundImageChange={id => setDialScreenBackgroundImage(deck.serial, id)}
+                onSplitChange={split => void setDialScreenSplit(deck.serial, split)}
+              />
+            )}
             {target && <DeckDefaultTitleSettings target={target} />}
           </div>
         )}

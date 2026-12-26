@@ -155,7 +155,7 @@ export function DevicesPage({ serviceOnline, connectionState, onDeviceSelect, ta
           onClick={() => undefined}
           onFixLighting={() => setFixLightingFor(o.name)}
           onToggleControl={next => {
-            const apply = () => void setOpenRgbControlled(o.cardIds, next);
+            const apply = () => void setOpenRgbControlled(o.cardIds, next, next && o.lightingStopsVolumeDial === true);
             if (next) void requestEnable(device, apply);
             else apply();
           }}

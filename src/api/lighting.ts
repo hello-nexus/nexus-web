@@ -501,6 +501,8 @@ export interface LightingDevice {
   maxRateHz?: number | null;
   /** The cap the device runs at until the user picks one; absent when it has none. */
   defaultMaxRateHz?: number | null;
+  /** The fastest cap this device accepts in Hz; absent when any is allowed. */
+  maxRateCeilingHz?: number | null;
   /** How each LED reads the effect: its own spot, or the nearest area split as cells, rows or columns. */
   sampling?: SamplingMode;
   /** How the pixels of one LED's read combine into its color; absent means standard. */
@@ -713,8 +715,16 @@ export const setLightingDeviceSaveToDevice = (id: string, enabled: boolean) =>
 
 // Excludes the device from the frame push entirely (distinct from power,
 // which drives it to black).
-export const setLightingDeviceControlled = (id: string, controlled: boolean) =>
-  postService('/devices/lighting-devices/controlled', { id, controlled });
+// `volumeDialNoticeShown` is what turns on a card with `lightingStopsVolumeDial`:
+// send it only from that card's own control, which shows the notice.
+export const setLightingDeviceControlled = (id: string, controlled: boolean, volumeDialNoticeShown = false) =>
+  postService('/devices/lighting-devices/controlled', { id, controlled, ...(volumeDialNoticeShown ? { volumeDialNoticeShown } : {}) });
+
+/** The cards an action on several devices may set: turning on skips a keyboard held off for its volume dial, which only its own card turns on. */
+export function bulkControlTargets<T extends Pick<LightingDevice, 'id' | 'deviceId' | 'controlled' | 'lightingStopsVolumeDial'>>(cards: readonly T[], controlled: boolean): readonly T[] {
+  if (!controlled || new Set(cards.map(c => c.deviceId || c.id)).size < 2) return cards;
+  return cards.filter(c => !(c.lightingStopsVolumeDial && c.controlled === false));
+}
 
 // Per-device brightness (0..100). Applied in the RGB bridge, capped by the
 // master brightness, so the canvas preview stays at full brightness while the

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LightingDevice } from '../../../api/lighting';
 
@@ -76,6 +76,20 @@ describe('DevicesPage OpenRGB section', () => {
     renderPage();
     const note = await screen.findByRole('img', { name: 'lighting.devices.volumeDialOff' });
     expect(note.closest('[class*="card"]')?.textContent).toContain('K70 Core SE');
+  });
+
+  it('turns that keyboard on with the notice shown, and any other row without it', async () => {
+    cards = [
+      card({ id: 'k', deviceId: 'openrgb-k', name: 'K70 Core SE', controlled: false, lightingStopsVolumeDial: true }),
+      card({ id: 'a1', deviceId: 'openrgb-d', name: 'Board', controlled: false }),
+    ];
+    renderPage();
+    const toggleOf = (name: string) => within(screen.getByText(name).closest('[class*="card"]') as HTMLElement).getByRole('switch', { name: 'devices.nexusControl' });
+    await screen.findByText('K70 Core SE');
+    fireEvent.click(toggleOf('K70 Core SE'));
+    await vi.waitFor(() => expect(setControlled.mock.calls).toContainEqual(['k', true, true]));
+    fireEvent.click(toggleOf('Board'));
+    await vi.waitFor(() => expect(setControlled.mock.calls).toContainEqual(['a1', true]));
   });
 
   it('dims the identity of a card whose Nexus Control is off, not its switch', async () => {

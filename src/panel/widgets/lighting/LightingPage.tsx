@@ -1691,13 +1691,13 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     if (!current) return;
     const nextControlled = current.controlled === false;
     const ids = controlGroupOf(devicesRef.current, current);
-    setLightingDeviceControlled(id, nextControlled).catch(() => { /* 3s poll reconciles */ });
+    setLightingDeviceControlled(id, nextControlled, ...(nextControlled && current.lightingStopsVolumeDial ? [true] : [])).catch(() => { /* 3s poll reconciles */ });
     setDevices(prev => prev.map(d => ids.has(d.id) ? { ...d, controlled: nextControlled } : d));
   }, []);
   const handleSetControlled = useCallback((id: string, controlled: boolean) => {
     const current = devicesRef.current.find(d => d.id === id);
     const ids = current ? controlGroupOf(devicesRef.current, current) : new Set([id]);
-    setLightingDeviceControlled(id, controlled).catch(() => { /* 3s poll reconciles */ });
+    setLightingDeviceControlled(id, controlled, ...(controlled && current?.lightingStopsVolumeDial ? [true] : [])).catch(() => { /* 3s poll reconciles */ });
     setDevices(prev => prev.map(d => ids.has(d.id) ? { ...d, controlled } : d));
   }, []);
   // The card keeps the hardware name it is replacing, so the LED settings
@@ -2566,7 +2566,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const claimAllDevices = useCallback((takeControl = true): string[] => {
     for (const d of devices.filter(d => d.devicePageReason === undefined)) {
       if (d.controlled === false) {
-        if (!takeControl) continue;
+        if (!takeControl || d.lightingStopsVolumeDial) continue;
         handleSetControlled(d.id, true);
       }
       if (!d.ledsOn) handleSetPower(d.id, true);
@@ -2585,9 +2585,10 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   }, [applyPinsRaw, pins, setSelectedDeviceIds, setPrimaryDeviceId, setCanvasFocus]);
 
   // Over visibleDevices, which the show-uncontrolled filter does not touch, so
-  // hidden uncontrolled cards count; zero-LED and device-page cards do not.
+  // hidden uncontrolled cards count; zero-LED and device-page cards do not,
+  // nor does a keyboard held off for its volume dial, which only its own card turns on.
   const anyUncontrolled = useMemo(
-    () => visibleDevices.some(d => d.controlled === false && zoneCardSelectionHoldable(d)),
+    () => visibleDevices.some(d => d.controlled === false && !d.lightingStopsVolumeDial && zoneCardSelectionHoldable(d)),
     [visibleDevices],
   );
   // The Advanced rail also holds the Presets toolbar, which a labeled button
