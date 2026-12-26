@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import { Button } from '../../common/Button/Button';
 import { ColorPickerWithPresets } from '../../common/ColorPickerWithPresets/ColorPickerWithPresets';
@@ -29,6 +29,9 @@ export function StreamDeckDialScreenSection({ deck, onBackgroundChange, onBackgr
   const { t } = useTranslation();
   const fileRef = useRef<HTMLInputElement>(null);
   const [cropSrc, setCropSrc] = useState<string | null>(null);
+  useEffect(() => {
+    if (cropSrc) return () => URL.revokeObjectURL(cropSrc);
+  }, [cropSrc]);
   const [uploading, setUploading] = useState(false);
   const [uploadFailed, setUploadFailed] = useState(false);
   const image = useDeckImage(deck.dialScreenBackgroundImage ?? undefined);
@@ -56,7 +59,6 @@ export function StreamDeckDialScreenSection({ deck, onBackgroundChange, onBackgr
       setUploadFailed(true);
     } finally {
       setUploading(false);
-      URL.revokeObjectURL(cropSrc);
       setCropSrc(null);
     }
   };
@@ -108,7 +110,7 @@ export function StreamDeckDialScreenSection({ deck, onBackgroundChange, onBackgr
           aspect={screen.width / screen.height}
           busy={uploading}
           onConfirm={crop => void onCrop(crop)}
-          onCancel={() => { URL.revokeObjectURL(cropSrc); setCropSrc(null); }}
+          onCancel={() => setCropSrc(null)}
         />
       )}
     </SettingsSection>
