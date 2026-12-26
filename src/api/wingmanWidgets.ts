@@ -46,6 +46,8 @@ export interface WingmanWidget {
   id: string;
   name: string;
   version: string;
+  revision?: string;
+  canUndo?: boolean;
   sizes: string[];
   defaultSize: string;
   sensorsRead: string[];
@@ -75,9 +77,16 @@ export function hasPendingAccess(widget: WingmanWidget): boolean {
   return widget.pending.hosts.length > 0;
 }
 
-export async function fetchWingmanWidgets(): Promise<WingmanWidget[] | null> {
-  const resp = await fetchService<{ widgets?: WingmanWidget[] }>('/wingman/widgets');
-  return resp && Array.isArray(resp.widgets) ? resp.widgets : null;
+export interface WingmanUndoTarget { id: string; name: string; revision: string }
+
+export interface WingmanWidgetList {
+  widgets: WingmanWidget[];
+  lastDeleted?: WingmanUndoTarget;
+}
+
+export async function fetchWingmanWidgets(): Promise<WingmanWidgetList | null> {
+  const resp = await fetchService<WingmanWidgetList>('/wingman/widgets');
+  return resp && Array.isArray(resp.widgets) ? resp : null;
 }
 
 const widgetPath = (id: string) => `/wingman/widgets/${encodeURIComponent(id)}`;
@@ -108,8 +117,11 @@ export async function fetchWingmanWidgetUsage(id: string): Promise<WingmanWidget
   return resp && Array.isArray(resp.uses) ? resp.uses : null;
 }
 
-export const deleteWingmanWidget = (id: string) =>
-  deleteService<{ error: boolean; msg: string }>(widgetPath(id));
+export const deleteWingmanWidget = (id: string, revision: string) =>
+  deleteService<{ error: boolean; msg: string }>(widgetPath(id) + '?revision=' + encodeURIComponent(revision));
+
+export const undoWingmanWidget = (id: string, revision: string) =>
+  postService<{ error: boolean; msg: string }>(widgetPath(id) + '/undo?revision=' + encodeURIComponent(revision), {});
 
 /** The kinds the service intake accepts; anything else is a 400. */
 export type WingmanWidgetErrorKind =
@@ -121,6 +133,12 @@ export interface WingmanWidgetErrorReport {
   line?: number;
   column?: number;
   version?: string;
+}
+
+/** Only a live desktop render can advance Undo. A render capture has its own all-sizes check. */
+export function reportWorkingWidget(id: string, revision: string): void {
+  if (getRenderCapture()) return;
+  void postService('/wingman/widgets/' + encodeURIComponent(id) + '/working?revision=' + encodeURIComponent(revision), {}).catch(() => undefined);
 }
 
 export function postWingmanWidgetError(id: string, report: WingmanWidgetErrorReport): Promise<unknown> {

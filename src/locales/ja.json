@@ -8008,5 +8008,7 @@
   "wingman.widgets.template.moon.title": "月の満ち欠け",
   "wingman.widgets.template.pet.prompt": "PC がアイドル状態のときは眠り、CPU が熱くなると汗をかくピクセルペット",
   "wingman.widgets.template.pet.title": "PC ペット",
+  "wingman.widgets.undo": "元に戻す",
+  "wingman.widgets.undoDelete": "{name} の削除を元に戻す",
   "wingman.widgets.waiting": "保留中"
 }

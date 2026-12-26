@@ -8085,5 +8085,7 @@
   "wingman.widgets.template.moon.title": "Faza księżyca",
   "wingman.widgets.template.pet.prompt": "Pikselowy zwierzak, który śpi, gdy komputer jest bezczynny, i poci się, gdy procesor się nagrzewa",
   "wingman.widgets.template.pet.title": "Zwierzak PC",
+  "wingman.widgets.undo": "Cofnij",
+  "wingman.widgets.undoDelete": "Cofnij usunięcie {name}",
   "wingman.widgets.waiting": "Oczekuje"
 }

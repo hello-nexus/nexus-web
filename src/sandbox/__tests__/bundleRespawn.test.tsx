@@ -33,6 +33,15 @@ describe('SandboxedWidget bundle identity', () => {
     vi.doUnmock('../RemoteTree');
   });
 
+  it('carries the verified bundle identity only for a live tile, never a sample or detached preview', async () => {
+    const { SandboxedWidget, spawnSpy } = await loadSandbox();
+    const props = { runtimeUrl: 'blob:rt', entryUrl: 'blob:v1', widgetId: 'local.wingman.a', instanceId: 'i', wingmanRevision: 'rev1' };
+    const r = render(<SandboxedWidget {...props} preview />);
+    r.rerender(<SandboxedWidget {...props} detached />);
+    r.rerender(<SandboxedWidget {...props} />);
+    expect(spawnSpy.mock.calls.map(args => args[3])).toEqual([undefined, undefined, 'rev1']);
+  });
+
   it('respawns on a new bundle URL and disposes the old worker after the keep-alive window', async () => {
     const { SandboxedWidget, spawnSpy, handles } = await loadSandbox();
     const view = (entryUrl: string) => (

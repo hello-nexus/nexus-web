@@ -59,6 +59,7 @@ export interface SandboxedWidgetProps {
   runtimeUrl: string;
   /** Absolute URL to the built worker bundle (served per code-session in prod). */
   entryUrl: string;
+  wingmanRevision?: string;
   widgetId: string;
   instanceId: string;
   settings?: Record<string, unknown>;
@@ -222,7 +223,7 @@ function noteAppDataKey(entry: LiveWidget, key: string): void {
   entry.mounts[entry.mounts.length - 1]?.wakeAppData();
 }
 
-export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, settings, netFetch, sensorsRead, dispatchAllow, surface, preview, detached, onDispatch, mediaImport, appData, audio, streamed, displayShape, displayInput, displayCells, onEnterImmersive, onOpaqueChange }: SandboxedWidgetProps) {
+export function SandboxedWidget({ runtimeUrl, entryUrl, wingmanRevision, widgetId, instanceId, settings, netFetch, sensorsRead, dispatchAllow, surface, preview, detached, onDispatch, mediaImport, appData, audio, streamed, displayShape, displayInput, displayCells, onEnterImmersive, onOpaqueChange }: SandboxedWidgetProps) {
   // The overlay's animated close, for the immersive worker's useImmersive().
   // The worker's api object is created once, so a reused worker resolves it
   // through the cache entry's newest mount, not the mount that spawned it.
@@ -429,7 +430,7 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
             : undefined,
         },
       };
-      entry = { handle: spawnSandboxedWidget(runtimeUrl, entryUrl, context), disposeTimer: null, mounts: [], opaque: false, appDataKeys: new Set(), pressedAt: -Infinity, touchedAt: -Infinity, interactedAt: -Infinity, audioEngine, topics, parkTimer: null };
+      entry = { handle: spawnSandboxedWidget(runtimeUrl, entryUrl, context, preview || detached ? undefined : wingmanRevision), disposeTimer: null, mounts: [], opaque: false, appDataKeys: new Set(), pressedAt: -Infinity, touchedAt: -Infinity, interactedAt: -Infinity, audioEngine, topics, parkTimer: null };
       liveWidgets.set(key, entry);
     }
 
@@ -473,7 +474,7 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
     // Identity is the widget instance + surface (+ preview) + bundle (+ app-data
     // epoch); settings change in place on the reused worker.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [widgetId, instanceId, surface, preview, detached, entryUrl, appDataEnabled ? appDataEpoch : '', respawnTick]);
+  }, [widgetId, instanceId, surface, preview, detached, entryUrl, wingmanRevision, appDataEnabled ? appDataEpoch : '', respawnTick]);
 
   useEffect(() => {
     handle?.update({ settings: settings ?? {} });

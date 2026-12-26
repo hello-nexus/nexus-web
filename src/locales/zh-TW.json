@@ -8008,5 +8008,7 @@
   "wingman.widgets.template.moon.title": "月相",
   "wingman.widgets.template.pet.prompt": "一隻像素寵物，PC 閒置時打盹，CPU 變熱時流汗",
   "wingman.widgets.template.pet.title": "PC 寵物",
+  "wingman.widgets.undo": "復原",
+  "wingman.widgets.undoDelete": "復原刪除 {name}",
   "wingman.widgets.waiting": "待處理"
 }

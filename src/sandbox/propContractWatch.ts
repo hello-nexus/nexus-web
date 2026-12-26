@@ -49,6 +49,7 @@ export function watchWidgetProps(
   receiver: RemoteReceiver,
   widgetId: string,
   unknownProps: () => Promise<{ element: string; names: string[] }[]>,
+  onCleanRender?: () => void,
 ): () => void {
   // One report per problem, keyed without the offending value: a value that changes every tick is still one issue,
   // and the first example is the one the model sees.
@@ -79,15 +80,19 @@ export function watchWidgetProps(
     firstChangeAt = 0;
     if (stopped || seen.size >= MAX_REPORTS) return Promise.resolve();
     lastScanAt = Date.now();
-    const run = Promise.all([loadIndex(), unknownProps().catch(() => [])]).then(([ix, loose]) => {
+    const run = Promise.all([loadIndex(), unknownProps().catch(() => null)]).then(([ix, loose]) => {
       if (stopped) return;
       const posts: Promise<void>[] = [];
       const all: RemoteReceiverElement[] = [];
       elementsOf(receiver.root.children, all);
       for (const el of all) report(checkElement(ix, { element: el.element, properties: el.properties, attributes: {} }), posts);
       // Unknown props never cross to the host; the worker lists them by element.
-      for (const { element, names } of loose) {
+      for (const { element, names } of loose ?? []) {
         report(checkElement(ix, { element, properties: {}, attributes: Object.fromEntries(names.map((n) => [n, ''])) }), posts);
+      }
+      if (onCleanRender && loose && all.length > 0 && seen.size === 0) {
+        onCleanRender();
+        onCleanRender = undefined;
       }
       return Promise.all(posts).then(() => undefined);
     }).catch(() => undefined).then(() => { inflight.delete(run); });

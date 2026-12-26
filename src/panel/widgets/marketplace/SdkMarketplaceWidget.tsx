@@ -59,7 +59,7 @@ export function SdkMarketplaceWidget({ listing, instanceId, sandboxSurface, size
   // Reads and topics stay live; app data is the app's one shared document, so a detached copy writing to it is expected.
   const unattached = preview || detached;
   const displayBound = usePanelDisplayBound();
-  const { entryUrl, failed: bundleFailed } = useSdkBundle(listing.id);
+  const { entryUrl, wingmanRevision, failed: bundleFailed } = useSdkBundle(listing.id);
   const { runtimeUrl, failed: runtimeFailed } = useSdkRuntime();
   const failed = bundleFailed || runtimeFailed;
   // A rebuilt bundle is a fresh attempt, so the last run's error does not outlive it.
@@ -151,6 +151,7 @@ export function SdkMarketplaceWidget({ listing, instanceId, sandboxSurface, size
     <SandboxedWidget
       runtimeUrl={runtimeUrl}
       entryUrl={entryUrl}
+      wingmanRevision={wingmanRevision}
       widgetId={listing.id}
       instanceId={instanceId}
       surface={sandboxSurface}

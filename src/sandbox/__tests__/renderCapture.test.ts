@@ -9,7 +9,7 @@ vi.mock('../../api/service', () => ({
 vi.mock('../../api/diagnostics', () => ({ downloadSupportBundle: vi.fn() }));
 
 import { createAppDispatch } from '../appDispatch';
-import { postWingmanWidgetError } from '../../api/wingmanWidgets';
+import { postWingmanWidgetError, reportWorkingWidget } from '../../api/wingmanWidgets';
 import { getContractDropped, getRenderCapture, noteContractDropped, setRenderCapture } from '../renderCapture';
 
 describe('render capture', () => {
@@ -38,6 +38,15 @@ describe('render capture', () => {
   it('leaves dispatch untouched outside a capture', async () => {
     await createAppDispatch({ appId: 'local.wingman.a', allowed: ['lighting.state'] })('lighting.state');
     expect(postServiceMock).toHaveBeenCalledWith('/apps-api/dispatch', { appId: 'local.wingman.a', action: 'lighting.state', args: {} });
+  });
+
+  it('leaves capture success to the all-sizes check and reports the live revision only', () => {
+    setRenderCapture('capture');
+    reportWorkingWidget('local.wingman.a', 'old');
+    expect(postServiceMock).not.toHaveBeenCalled();
+    setRenderCapture(null);
+    reportWorkingWidget('local.wingman.a', 'new');
+    expect(postServiceMock).toHaveBeenCalledWith('/wingman/widgets/local.wingman.a/working?revision=new', {});
   });
 
   it('tags a widget error report with the capture so the service scopes it to that render', async () => {

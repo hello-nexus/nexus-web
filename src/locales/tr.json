@@ -8008,5 +8008,7 @@
   "wingman.widgets.template.moon.title": "Ay evresi",
   "wingman.widgets.template.pet.prompt": "PC'm boştayken uyuyan, CPU ısınınca terleyen piksel bir evcil hayvan",
   "wingman.widgets.template.pet.title": "PC evcil hayvanı",
+  "wingman.widgets.undo": "Geri al",
+  "wingman.widgets.undoDelete": "{name} silme işlemini geri al",
   "wingman.widgets.waiting": "Bekliyor"
 }

@@ -28,7 +28,7 @@ export function SdkMarketplacePage({ type }: SdkMarketplacePageProps) {
   const { t } = useTranslation();
   const id = marketplaceIdFromType(type) ?? '';
   const listing = getMarketplaceListing(id);
-  const { entryUrl, failed: bundleFailed } = useSdkBundle(id);
+  const { entryUrl, wingmanRevision, failed: bundleFailed } = useSdkBundle(id);
   const { runtimeUrl, failed: runtimeFailed } = useSdkRuntime();
   const failed = bundleFailed || runtimeFailed;
 
@@ -81,6 +81,7 @@ export function SdkMarketplacePage({ type }: SdkMarketplacePageProps) {
         <SandboxedWidget
           runtimeUrl={runtimeUrl}
           entryUrl={entryUrl}
+          wingmanRevision={wingmanRevision}
           widgetId={id}
           instanceId={`${id}:page`}
           // eslint-disable-next-line i18next/no-literal-string -- render surface id

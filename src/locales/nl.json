@@ -8008,5 +8008,7 @@
   "wingman.widgets.template.moon.title": "Maanfase",
   "wingman.widgets.template.pet.prompt": "Een pixelhuisdier dat slaapt als mijn pc niets doet en zweet als de CPU heet wordt",
   "wingman.widgets.template.pet.title": "Pc-huisdier",
+  "wingman.widgets.undo": "Ongedaan maken",
+  "wingman.widgets.undoDelete": "Verwijderen van {name} ongedaan maken",
   "wingman.widgets.waiting": "In afwachting"
 }

@@ -8,7 +8,7 @@ import { answerWingmanConfirm, fetchWingmanConfirm, WINGMAN_CONFIRM_TOPIC, type 
 
 // The closed set of `wingman-action` codes this build can describe; anything else is left to time out.
 const HA_COMMANDS = { 'ha.turnOn': 'haTurnOn', 'ha.turnOff': 'haTurnOff', 'ha.run': 'haRun', 'ha.press': 'haPress', 'ha.close': 'haClose', 'ha.stop': 'haStop', 'ha.lock': 'haLock', 'ha.control': 'haControl' } as const;
-const ACTION_CODES: ReadonlySet<string> = new Set(['obs.streaming', 'obs.recording', 'health.alertsOff', 'startup.off', 'updates.change', 'guard.endFullSpeed', ...Object.keys(HA_COMMANDS)]);
+const ACTION_CODES: ReadonlySet<string> = new Set(['widget.delete', 'obs.streaming', 'obs.recording', 'health.alertsOff', 'startup.off', 'updates.change', 'guard.endFullSpeed', ...Object.keys(HA_COMMANDS)]);
 
 // Health alerts the service can name, each with the label the Settings page already uses.
 const HEALTH_ALERT_LABELS: Readonly<Record<string, string>> = {
@@ -70,6 +70,8 @@ export function wingmanActionTitle(c: WingmanConfirm, t: T): string | null {
   const raw = targetText(c);
   const target = raw === undefined ? undefined : plainTarget(raw);
   switch (c.action) {
+    case 'widget.delete':
+      return target ? t('wingman.widgets.deleteTitle', { name: target }) : null;
     case 'obs.streaming':
     case 'obs.recording': {
       const base = c.action === 'obs.streaming' ? 'wingman.confirm.obsStreaming' : 'wingman.confirm.obsRecording';
@@ -165,14 +167,15 @@ export function WingmanConfirmHost({ enabled }: { enabled: boolean }) {
   if (isWingmanAction(confirm)) {
     const title = wingmanActionTitle(confirm, t);
     if (title === null) return null;
+    const deleting = confirm.action === 'widget.delete';
     const turnOff = confirm.action === 'health.alertsOff' || confirm.action === 'startup.off';
     return (
       <ConfirmModal
         key={confirm.id}
         open
         title={title}
-        message={t('wingman.confirm.action.message')}
-        confirmLabel={t(turnOff ? 'wingman.confirm.thermalGuardOff.end' : 'wingman.confirm.action.allow')}
+        message={t(deleting ? 'wingman.widgets.deleteMessage' : 'wingman.confirm.action.message')}
+        confirmLabel={t(deleting ? 'wingman.widgets.delete' : turnOff ? 'wingman.confirm.thermalGuardOff.end' : 'wingman.confirm.action.allow')}
         confirmDisabled={!armed}
         noEnterConfirm
         onConfirm={() => answer(true)}

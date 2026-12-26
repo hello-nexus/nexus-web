@@ -18,6 +18,7 @@ vi.mock('../../../api/wingmanWidgets', async (importActual) => ({
   fetchWingmanWidgets: vi.fn(),
   approveWingmanWidget: vi.fn(),
   deleteWingmanWidget: vi.fn(),
+  undoWingmanWidget: vi.fn(),
   renameWingmanWidget: vi.fn(),
   fetchWingmanWidgetUsage: vi.fn(),
 }));
@@ -75,14 +76,14 @@ vi.mock('./WingmanWidgetPreview', () => ({
 }));
 
 import {
-  approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, fetchWingmanWidgetUsage, renameWingmanWidget, type WingmanWidget,
+  approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, fetchWingmanWidgetUsage, renameWingmanWidget, undoWingmanWidget, type WingmanWidget,
 } from '../../../api/wingmanWidgets';
 import { CHAT_MIN_HEIGHT } from './widgetsWorkspace';
 import { useWidgetsWorkspace, WingmanPreviewAddButton, WingmanPreviewSizeChips, WingmanWidgetsList, WingmanWidgetsPreviewPane } from './WingmanWidgetsTab';
 
 function widget(over: Partial<WingmanWidget> = {}): WingmanWidget {
   return {
-    id: 'local.wingman.weather', name: 'Weather', version: '1.0.0',
+    id: 'local.wingman.weather', name: 'Weather', version: '1.0.0', revision: 'rev-1',
     sizes: ['2x2', '4x2'], defaultSize: '4x2', sensorsRead: [], appData: false,
     requested: { hosts: ['api.open-meteo.com'] },
     approved: { hosts: [] },
@@ -177,7 +178,7 @@ describe('preview size and layout', () => {
 
   it('makes the preview taller at 4x4 (square, true aspect) and leaves the chat less; 2x2 and 4x2 keep their own heights', async () => {
     column.height = 1200;
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([big]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [big] });
     render(<Harness />);
     await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.big 2x2 max=186'));
     const small = { stage: stageHeight(), chat: column.height - blockHeight() };
@@ -195,7 +196,7 @@ describe('preview size and layout', () => {
 
   it('caps the preview in a short column and keeps the chat at its minimum', async () => {
     column.height = 560;
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([big]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [big] });
     render(<Harness />);
     await waitFor(() => expect(screen.getByTestId('preview')).toBeInTheDocument());
     pick('4x4');
@@ -207,7 +208,7 @@ describe('preview size and layout', () => {
   it('counts the pending-approval notice in what the preview section takes, so the chat still keeps its minimum', async () => {
     column.height = 600;
     const withNotice = widget({ id: 'local.wingman.big', name: 'Big', sizes: ['2x2', '4x2', '4x4'], defaultSize: '2x2' });
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([withNotice]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [withNotice] });
     render(<Harness />);
     await waitFor(() => expect(screen.getByText(/wingman\.widgets\.approvalTitle/)).toBeInTheDocument());
     resized();
@@ -219,7 +220,7 @@ describe('preview size and layout', () => {
   });
 
   it('puts the size chips in the section header slot, not in the preview pane', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([big]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [big] });
     render(<Harness />);
     const chips = await screen.findByTestId('chips');
     expect(within(chips).getAllByRole('radio').map(r => r.textContent)).toEqual(['2x2', '4x2', '4x4']);
@@ -229,7 +230,7 @@ describe('preview size and layout', () => {
 
 describe('preview size picker', () => {
   it('switches the preview between the declared sizes, starting at the default size when the widget is not placed', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget()] });
     render(<Harness />);
     await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.weather 4x2'));
     const group = screen.getByRole('radiogroup', { name: 'wingman.widgets.preview.size' });
@@ -242,13 +243,13 @@ describe('preview size picker', () => {
 
   it('starts at the size the widget is placed at on the dashboard', async () => {
     prefs.layout = { pages: [{ widgets: [{ type: 'app:local.wingman.weather', size: '2x2' }] }] };
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget()] });
     render(<Harness />);
     await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.weather 2x2'));
   });
 
   it('never offers or previews a single-cell size, even for a widget made when it was allowed', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget({ sizes: ['1x1', '2x2', '4x2'], defaultSize: '1x1' })]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget({ sizes: ['1x1', '2x2', '4x2'], defaultSize: '1x1' })] });
     render(<Harness />);
     await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.weather 2x2'));
     const group = screen.getByRole('radiogroup', { name: 'wingman.widgets.preview.size' });
@@ -256,7 +257,7 @@ describe('preview size picker', () => {
   });
 
   it('shows no picker for a widget with a single allowed size, and shows a withdrawn-only widget at the smallest allowed size', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget({ sizes: ['1x1'], defaultSize: '1x1' })]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget({ sizes: ['1x1'], defaultSize: '1x1' })] });
     render(<Harness />);
     await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.weather 2x2'));
     expect(screen.queryByRole('radiogroup')).toBeNull();
@@ -265,7 +266,7 @@ describe('preview size picker', () => {
 
 describe('widget list rows', () => {
   it('marks only the selected widget as selected in the shared catalog', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([cpu, widget()]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [cpu, widget()] });
     render(<Harness />);
     await screen.findByText('Weather');
     expect(screen.getByRole('button', { name: 'CPU' })).toHaveAttribute('aria-pressed', 'true');
@@ -276,7 +277,7 @@ describe('widget list rows', () => {
   });
 
   it('hands the catalog every widget in the service order, with a waiting note on the ones whose access is pending', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([cpu, widget()]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [cpu, widget()] });
     render(<Harness />);
     await screen.findByText('Weather');
     expect(screen.getByRole('button', { name: 'CPU' })).toBeInTheDocument();
@@ -285,14 +286,14 @@ describe('widget list rows', () => {
   });
 
   it('puts the one create control in the catalog, and nowhere else', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([cpu]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [cpu] });
     render(<Harness />);
     await screen.findByText('CPU');
     expect(screen.getAllByRole('button', { name: 'wingman.widgets.createNew' })).toHaveLength(1);
   });
 
   it('wires Rename and Delete as per-thumbnail hover actions and removes them from the selection row', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([cpu, widget()]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [cpu, widget()] });
     render(<Harness />);
     await screen.findByText('Weather');
     // Both tiles carry their own Rename and Delete buttons, not the selection row.
@@ -310,7 +311,7 @@ describe('widget list rows', () => {
 
 describe('widgets workspace', () => {
   it('shows a sized empty preview and an empty list when Wingman has made nothing', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [] });
     render(<Harness />);
     expect(await screen.findByText('wingman.widgets.list.empty')).toBeInTheDocument();
     const stage = screen.getByRole('region', { name: 'wingman.widgets.preview.empty' });
@@ -320,7 +321,7 @@ describe('widgets workspace', () => {
   });
 
   it('selects the first widget by default, lists them in service order, and previews it at its default size', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([cpu, widget()]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [cpu, widget()] });
     render(<Harness />);
     await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu 2x2 max=186'));
     const entries = screen.getAllByRole('button', { pressed: undefined }).filter(b => b.hasAttribute('aria-pressed'));
@@ -330,7 +331,7 @@ describe('widgets workspace', () => {
   });
 
   it('previews the picked widget and targets changes at it, until + clears the selection', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), cpu]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget(), cpu] });
     render(<Harness />);
     await screen.findByText('Weather');
     fireEvent.click(screen.getByRole('button', { name: /^CPU/ }));
@@ -347,7 +348,7 @@ describe('widgets workspace', () => {
   });
 
   it('has only the + and the list in the right column: no description, no suggestions', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget()] });
     const { container } = render(<Harness />);
     await screen.findByText('Weather');
     expect(screen.queryByText('wingman.widgets.description')).toBeNull();
@@ -356,7 +357,7 @@ describe('widgets workspace', () => {
   });
 
   it('renders no description, even for a widget whose stored data still has one', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([{ ...widget(), description: 'live animated chart for any sensor' } as WingmanWidget]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [{ ...widget(), description: 'live animated chart for any sensor' } as WingmanWidget] });
     const { container } = render(<Harness />);
     await screen.findByText('Weather');
     expect(container.textContent).not.toContain('live animated chart');
@@ -364,7 +365,7 @@ describe('widgets workspace', () => {
 
   describe('rename', () => {
     async function openRename(list: WingmanWidget[] = [widget(), cpu]) {
-      vi.mocked(fetchWingmanWidgets).mockResolvedValue(list);
+      vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: list });
       render(<Harness />);
       await screen.findByText('Weather');
       const tile = document.querySelector('[data-tile="app:local.wingman.weather"]') as HTMLElement;
@@ -412,7 +413,7 @@ describe('widgets workspace', () => {
 
     it('allows renaming an unselected widget directly from its thumbnail without changing selection', async () => {
       vi.mocked(renameWingmanWidget).mockResolvedValue({ kind: 'ok' });
-      vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), cpu]);
+      vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget(), cpu] });
       render(<Harness />);
       await screen.findByText('Weather');
       expect(probe.current?.selected?.id).toBe('local.wingman.weather');
@@ -436,10 +437,10 @@ describe('widgets workspace', () => {
   });
 
   it('takes the selection when a widget is created or changed, and refreshes the registry when apps change', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget()] });
     render(<Harness />);
     await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.weather'));
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), cpu]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget(), cpu] });
     await act(async () => { topics.handlers.get('wingman/widgets')?.({ revision: 1, kind: 'created', appId: 'local.wingman.cpu' }); });
     await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu'));
     const before = registry.reload.mock.calls.length;
@@ -449,7 +450,7 @@ describe('widgets workspace', () => {
   });
 
   it('refreshes the registry when an approval lands, so the preview restarts with the new grants', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget()] });
     render(<Harness />);
     await screen.findByText('Weather');
     const before = registry.reload.mock.calls.length;
@@ -458,7 +459,7 @@ describe('widgets workspace', () => {
   });
 
   it('shows the selected widget pending approval above its preview and approves it there', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget()] });
     vi.mocked(approveWingmanWidget).mockResolvedValue(approvedAll);
     render(<Harness />);
     const notice = await screen.findByText(/wingman.widgets.approvalTitle name=Weather/);
@@ -471,7 +472,7 @@ describe('widgets workspace', () => {
   });
 
   it('restarts the selected preview when an approval lands, from the real widget approvals', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget()] });
     vi.mocked(approveWingmanWidget).mockResolvedValue(approvedAll);
     render(<Harness />);
     await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent(/grants=$/));
@@ -480,21 +481,21 @@ describe('widgets workspace', () => {
   });
 
   it('says plainly that a widget which can read the PC identity could send it to an approved host', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget({ readsPcIdentity: true })]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget({ readsPcIdentity: true })] });
     render(<Harness />);
     // Once above the preview with the approval, once in the widget's own entry.
     await waitFor(() => expect(screen.getAllByText('wingman.widgets.identityWarning')).toHaveLength(2));
   });
 
   it('shows no identity warning for a widget that cannot read it', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget()] });
     render(<Harness />);
     await screen.findAllByText('api.open-meteo.com');
     expect(screen.queryByText('wingman.widgets.identityWarning')).toBeNull();
   });
 
   it('approves a single entry from the selected list entry, and the approved host leaves the list for good', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget()] });
     vi.mocked(approveWingmanWidget).mockResolvedValue(approvedAll);
     render(<Harness />);
     fireEvent.click((await screen.findAllByRole('button', { name: 'wingman.widgets.approve' }))[0]);
@@ -506,7 +507,7 @@ describe('widgets workspace', () => {
   });
 
   it('drops the identity warning once nothing is left to approve', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget({ readsPcIdentity: true, approved: { hosts: ['api.open-meteo.com'] }, pending: { hosts: [] } })]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget({ readsPcIdentity: true, approved: { hosts: ['api.open-meteo.com'] }, pending: { hosts: [] } })] });
     render(<Harness />);
     await screen.findByRole('region', { name: 'wingman.widgets.preview.label name=Weather' });
     expect(screen.queryByText('wingman.widgets.identityWarning')).toBeNull();
@@ -514,7 +515,7 @@ describe('widgets workspace', () => {
   });
 
   it('hands the selected widget to the screen picker from the Preview header Add button, and hides Add with no selection', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget()] });
     render(<Harness />);
     fireEvent.click(await screen.findByRole('button', { name: 'store.place.add' }));
     expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 'local.wingman.weather', defaultSize: '4x2' }));
@@ -522,8 +523,27 @@ describe('widgets workspace', () => {
     expect(screen.queryByRole('button', { name: 'store.place.add' })).toBeNull();
   });
 
+  it('undo edits only the selected widget and revision', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [cpu, widget({ canUndo: true })] });
+    vi.mocked(undoWingmanWidget).mockResolvedValue({ error: false, msg: '' });
+    render(<Harness />);
+    await screen.findByTestId('preview');
+    expect(screen.queryByRole('button', { name: 'wingman.widgets.undo' })).toBeNull();
+    act(() => { probe.current!.select('local.wingman.weather'); });
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.undo' }));
+    await waitFor(() => expect(undoWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', 'rev-1'));
+  });
+
+  it('offers Undo for a model-confirmed deletion even in an empty catalog', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [], lastDeleted: { id: cpu.id, revision: 'gone', name: cpu.name } });
+    vi.mocked(undoWingmanWidget).mockResolvedValue({ error: false, msg: '' });
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.undoDelete name=CPU' }));
+    await waitFor(() => expect(undoWingmanWidget).toHaveBeenCalledWith(cpu.id, 'gone'));
+  });
+
   it('confirms before deleting and drops the widget from the list and preview', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget()] });
     vi.mocked(deleteWingmanWidget).mockResolvedValue({ error: false, msg: '' });
     render(<Harness />);
     vi.mocked(fetchWingmanWidgetUsage).mockResolvedValue([]);
@@ -533,13 +553,17 @@ describe('widgets workspace', () => {
     expect(within(dialog).getByText('wingman.widgets.deleteUnused')).toBeInTheDocument();
     expect(deleteWingmanWidget).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'wingman.widgets.delete' }));
-    await waitFor(() => expect(deleteWingmanWidget).toHaveBeenCalledWith('local.wingman.weather'));
+    await waitFor(() => expect(deleteWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', 'rev-1'));
     await waitFor(() => expect(screen.queryByTestId('preview')).toBeNull());
     expect(screen.getByText('wingman.widgets.list.empty')).toBeInTheDocument();
+    vi.mocked(undoWingmanWidget).mockResolvedValue({ error: false, msg: '' });
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.undoDelete name=Weather' }));
+    await waitFor(() => expect(undoWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', 'rev-1'));
+    expect(await screen.findByTestId('preview')).toBeInTheDocument();
   });
 
   it('names every screen the widget is on before deleting it', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget()] });
     vi.mocked(fetchWingmanWidgetUsage).mockResolvedValue([
       { surface: 'dashboard', name: '', presetOnly: false },
       { surface: 'panel', name: 'Y70 Touch', presetOnly: false },
@@ -556,7 +580,7 @@ describe('widgets workspace', () => {
   });
 
   it('never says a widget is unused when the lookup failed', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget()] });
     vi.mocked(fetchWingmanWidgetUsage).mockResolvedValue(null);
     render(<Harness />);
     fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.delete' }));
@@ -566,7 +590,7 @@ describe('widgets workspace', () => {
   });
 
   it('reloads the marketplace registry on mount so the preview follows the widget', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [] });
     render(<Harness />);
     await waitFor(() => expect(registry.reload).toHaveBeenCalledTimes(1));
   });

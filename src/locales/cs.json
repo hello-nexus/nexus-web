@@ -8085,5 +8085,7 @@
   "wingman.widgets.template.moon.title": "Fáze měsíce",
   "wingman.widgets.template.pet.prompt": "Pixelový mazlíček, který spí, když je počítač nečinný, a potí se, když se procesor zahřívá",
   "wingman.widgets.template.pet.title": "Mazlíček v PC",
+  "wingman.widgets.undo": "Zpět",
+  "wingman.widgets.undoDelete": "Vrátit smazání {name}",
   "wingman.widgets.waiting": "Čeká"
 }

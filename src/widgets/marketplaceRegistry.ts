@@ -196,11 +196,13 @@ let reloadInFlight: Promise<boolean> | null = null;
  */
 export function reloadMarketplaceApps(): Promise<boolean> {
   if (reloadInFlight) return reloadInFlight;
-  reloadInFlight = (async () => {
+  // Batch subscribers to one event. A change after the read starts needs a trailing read.
+  reloadInFlight = Promise.resolve().then(async () => {
     if (loadInFlight) await loadInFlight;
+    reloadInFlight = null;
     await loadMarketplaceApps();
     return lastLoadError === '';
-  })().finally(() => { reloadInFlight = null; });
+  });
   return reloadInFlight;
 }
 

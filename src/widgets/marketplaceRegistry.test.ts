@@ -99,6 +99,24 @@ describe('reloadMarketplaceApps', () => {
     expect(getMarketplaceListing('com.hellonexus.ina')).toBeTruthy();
   });
 
+  it('reads again when a second edit lands during an earlier reload', async () => {
+    const id = 'local.wingman.cpu';
+    let release!: () => void;
+    const stalled = new Promise<void>(resolve => { release = resolve; });
+    mockList.mockImplementationOnce(async () => {
+      await stalled;
+      return { apps: [], off: [], refused: [] };
+    });
+    mockList.mockResolvedValueOnce({ apps: [listing({ id, contentHash: 'fresh' })], off: [], refused: [] });
+    const first = reloadMarketplaceApps();
+    await Promise.resolve();
+    const second = reloadMarketplaceApps();
+    release();
+    await Promise.all([first, second]);
+    expect(mockList).toHaveBeenCalledTimes(2);
+    expect(getMarketplaceListing(id)?.contentHash).toBe('fresh');
+  });
+
   it('coalescing is what it works around: two plain loads share one read', async () => {
     mockList.mockResolvedValue({ apps: [], off: [], refused: [] });
 

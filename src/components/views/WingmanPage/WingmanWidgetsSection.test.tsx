@@ -60,7 +60,7 @@ function Harness({ id }: { id: string }) {
 
 describe('WingmanWidgetApprovalNotice', () => {
   it('names the widget and approves everything it waits on', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), widget({ id: 'local.wingman.cpu', name: 'CPU', pending: { hosts: [] } })]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget(), widget({ id: 'local.wingman.cpu', name: 'CPU', pending: { hosts: [] } })] });
     vi.mocked(approveWingmanWidget).mockResolvedValue(approvedAll);
     render(<Harness id="local.wingman.weather" />);
     expect(await screen.findByText(/wingman.widgets.approvalTitle name=Weather/)).toBeInTheDocument();
@@ -70,7 +70,7 @@ describe('WingmanWidgetApprovalNotice', () => {
   });
 
   it('renders nothing for a widget that waits on nothing', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([approvedAll]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [approvedAll] });
     const { container } = render(<Harness id="local.wingman.weather" />);
     await waitFor(() => expect(fetchWingmanWidgets).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();

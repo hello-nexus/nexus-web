@@ -8008,5 +8008,7 @@
   "wingman.widgets.template.moon.title": "Fase lunar",
   "wingman.widgets.template.pet.prompt": "Una mascota de píxeles que duerme cuando mi PC está inactivo y suda cuando la CPU se calienta",
   "wingman.widgets.template.pet.title": "Mascota del PC",
+  "wingman.widgets.undo": "Deshacer",
+  "wingman.widgets.undoDelete": "Deshacer la eliminación de {name}",
   "wingman.widgets.waiting": "Pendiente"
 }

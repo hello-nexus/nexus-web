@@ -8008,5 +8008,7 @@
   "wingman.widgets.template.moon.title": "Mondphase",
   "wingman.widgets.template.pet.prompt": "Ein Pixel-Haustier, das schläft, wenn mein PC nichts tut, und schwitzt, wenn die CPU heiß wird",
   "wingman.widgets.template.pet.title": "PC-Haustier",
+  "wingman.widgets.undo": "Rückgängig",
+  "wingman.widgets.undoDelete": "Löschen von {name} rückgängig machen",
   "wingman.widgets.waiting": "Ausstehend"
 }

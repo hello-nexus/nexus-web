@@ -22,7 +22,7 @@ beforeEach(() => { vi.mocked(fetchWingmanWidgets).mockReset(); topic.latest = nu
 
 describe('useWingmanWidgets', () => {
   it('does not refetch on an error frame', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget('a')]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget('a')] });
     const { result } = renderHook(() => useWingmanWidgets(true));
     await waitFor(() => expect(result.current.widgets).toHaveLength(1));
     vi.mocked(fetchWingmanWidgets).mockClear();
@@ -33,19 +33,19 @@ describe('useWingmanWidgets', () => {
   });
 
   it('ignores a response that an older request delivers late', async () => {
-    let resolveFirst: (v: WingmanWidget[]) => void = () => undefined;
+    let resolveFirst: (v: { widgets: WingmanWidget[] }) => void = () => undefined;
     vi.mocked(fetchWingmanWidgets)
       .mockImplementationOnce(() => new Promise(r => { resolveFirst = r; }))
-      .mockResolvedValueOnce([widget('new')]);
+      .mockResolvedValueOnce({ widgets: [widget('new')] });
     const { result } = renderHook(() => useWingmanWidgets(true));
     act(() => { topic.latest?.({ kind: 'created', appId: 'new' }); });
     await waitFor(() => expect(result.current.widgets.map(w => w.id)).toEqual(['new']));
-    await act(async () => { resolveFirst([widget('old')]); });
+    await act(async () => { resolveFirst({ widgets: [widget('old')] }); });
     expect(result.current.widgets.map(w => w.id)).toEqual(['new']);
   });
 
   it('clears the list when it is turned off', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget('a')]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue({ widgets: [widget('a')] });
     const { result, rerender } = renderHook(({ on }) => useWingmanWidgets(on), { initialProps: { on: true } });
     await waitFor(() => expect(result.current.widgets).toHaveLength(1));
     rerender({ on: false });

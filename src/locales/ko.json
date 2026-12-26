@@ -8008,5 +8008,7 @@
   "wingman.widgets.template.moon.title": "달의 위상",
   "wingman.widgets.template.pet.prompt": "PC가 유휴 상태일 때는 자고 CPU가 뜨거워지면 땀을 흘리는 픽셀 펫",
   "wingman.widgets.template.pet.title": "PC 펫",
+  "wingman.widgets.undo": "실행 취소",
+  "wingman.widgets.undoDelete": "{name} 삭제 취소",
   "wingman.widgets.waiting": "대기 중"
 }

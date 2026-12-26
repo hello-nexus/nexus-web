@@ -11,7 +11,7 @@ import { flattenFrameForWorker, sensorGlobMatch, type FlatReading } from './sens
 import * as monitoringStore from '../lib/monitoringStore';
 import { isDesktopSurface, reportAppError, workerFaultError } from '../telemetry/appErrorReporting';
 import { watchWidgetProps } from './propContractWatch';
-import { isWingmanWidgetId } from '../api/wingmanWidgets';
+import { isWingmanWidgetId, reportWorkingWidget } from '../api/wingmanWidgets';
 import { WINGMAN_BUILD } from '../lib/wingmanBuild';
 import type { TopicMessage, TopicSubscribeResult } from './appTopics';
 import type { AppDataDoc, AppDataPutResult, AudioPlay, WidgetDisplay } from '../../sdk/runtime/context';
@@ -116,7 +116,7 @@ interface RemoteWidgetImports {
   unknownProps(): Promise<{ element: string; names: string[] }[]>;
 }
 
-export function spawnSandboxedWidget(runtimeUrl: string, entryUrl: string, context: SandboxContext): SandboxHandle {
+export function spawnSandboxedWidget(runtimeUrl: string, entryUrl: string, context: SandboxContext, wingmanRevision?: string): SandboxHandle {
   const source = composeSdkWorkerSource(runtimeUrl, entryUrl);
   const blob = new Blob([source], { type: 'application/javascript' });
   const blobUrl = URL.createObjectURL(blob);
@@ -231,7 +231,10 @@ export function spawnSandboxedWidget(runtimeUrl: string, entryUrl: string, conte
   const receiver = new RemoteReceiver({ retain, release });
   const remote = ThreadMessagePort.import<RemoteWidgetImports>(channel.port1);
   channel.port1.start();
-  const stopPropWatch = WINGMAN_BUILD && isWingmanWidgetId(context.widgetId) && isDesktopSurface() ? watchWidgetProps(receiver, context.widgetId, () => remote.unknownProps()) : null;
+  const stopPropWatch = WINGMAN_BUILD && isWingmanWidgetId(context.widgetId) && isDesktopSurface()
+    ? watchWidgetProps(receiver, context.widgetId, () => remote.unknownProps(),
+        wingmanRevision ? () => reportWorkingWidget(context.widgetId, wingmanRevision) : undefined)
+    : null;
 
   let disposed = false;
   void Promise.resolve(remote.render(receiver.connection, context)).catch((err: unknown) => {

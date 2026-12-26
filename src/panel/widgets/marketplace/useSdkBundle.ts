@@ -12,11 +12,30 @@
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { postService, fetchServiceBlob, isRemoteOrigin, isForceLanMode } from '../../../api/service';
 import { getMarketplaceListing, subscribeMarketplaceRegistry } from '../../../widgets/marketplaceRegistry';
+import { isWingmanWidgetId } from '../../../api/wingmanWidgets';
 import { awaitsAppConsent } from '../../../widgets/origin';
 
 interface CodeSession { sessionId: string; baseUrl: string; expiresInSeconds?: number; }
 
 const bundleCache = new Map<string, string>();
+const wingmanUsers = new Map<string, number>();
+
+function retainWingmanBundle(key: string) {
+  wingmanUsers.set(key, (wingmanUsers.get(key) ?? 0) + 1);
+  return () => {
+    const left = (wingmanUsers.get(key) ?? 1) - 1;
+    if (left) { wingmanUsers.set(key, left); return; }
+    wingmanUsers.delete(key);
+    // Reparenting a tile in one React commit immediately retains the same URL.
+    queueMicrotask(() => {
+      if (wingmanUsers.has(key)) return;
+      const url = bundleCache.get(key);
+      if (url) URL.revokeObjectURL(url);
+      bundleCache.delete(key);
+      codeSessions.delete(key);
+    });
+  };
+}
 
 /**
  * Cache key of an app's bundle. A side-loaded app carries a content hash, so a rebuilt copy of
@@ -125,15 +144,22 @@ export async function fetchBundleFile(listingId: string, relPath: string, versio
 }
 
 async function resolveBundle(listingId: string, key: string): Promise<string | null> {
-  const blob = await fetchViaSession(listingId, key, 'widget.mjs');
+  const wingman = isWingmanWidgetId(listingId);
+  const revision = wingman ? getMarketplaceListing(listingId)?.contentHash : null;
+  const path = revision ? 'widget.mjs?revision=' + encodeURIComponent(revision) : 'widget.mjs';
+  const blob = await fetchViaSession(listingId, key, path);
   if (!blob) return null;
+  if (wingman && (!wingmanUsers.has(key) || key !== bundleKey(listingId, getMarketplaceListing(listingId)))) {
+    codeSessions.delete(key);
+    return null;
+  }
   const url = URL.createObjectURL(new Blob([blob], { type: 'text/javascript' }));
   bundleCache.set(key, url);
   bundleLoaded.forEach((fn) => fn());
   return url;
 }
 
-export function useSdkBundle(listingId: string): { entryUrl: string | null; failed: boolean } {
+export function useSdkBundle(listingId: string): { entryUrl: string | null; failed: boolean; wingmanRevision?: string } {
   // Null until the registry lists the app, so nothing is fetched under a version that is about to change;
   // an app awaiting approval is refused its code, so it waits for the listing to say it may run.
   const key = useSyncExternalStore(subscribeMarketplaceRegistry, () => {
@@ -144,6 +170,10 @@ export function useSdkBundle(listingId: string): { entryUrl: string | null; fail
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [retryTick, retry] = useReducer((n: number) => n + 1, 0);
   const retryDelay = useRef<{ key: string | null; ms: number }>({ key: null, ms: RETRY_MS });
+
+  useEffect(() => {
+    if (key !== null && isWingmanWidgetId(listingId)) return retainWingmanBundle(key);
+  }, [listingId, key]);
 
   useEffect(() => {
     if (!listingId || key === null || bundleCache.has(key)) return;
@@ -170,8 +200,10 @@ export function useSdkBundle(listingId: string): { entryUrl: string | null; fail
 
   // Read per render, never held in state: a caller switched to another app must
   // not be handed the previous app's bundle while the new one resolves.
+  const listing = isWingmanWidgetId(listingId) ? getMarketplaceListing(listingId) : undefined;
   return {
     entryUrl: key === null ? null : bundleCache.get(key) ?? null,
+    wingmanRevision: key === bundleKey(listingId, listing) ? listing?.contentHash ?? undefined : undefined,
     failed: !listingId || (key !== null && failedKey === key && !bundleCache.has(key)),
   };
 }

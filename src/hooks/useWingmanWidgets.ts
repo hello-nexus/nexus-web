@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  WINGMAN_WIDGETS_TOPIC, approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, renameWingmanWidget,
+  WINGMAN_WIDGETS_TOPIC, approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, renameWingmanWidget, undoWingmanWidget,
+  type WingmanUndoTarget,
   type WingmanWidget, type WingmanWidgetFrame, type WingmanWidgetGrant,
 } from '../api/wingmanWidgets';
 import { useTopicCallback } from './useMultiplexSocket';
@@ -12,6 +13,7 @@ import { useTopicCallback } from './useMultiplexSocket';
  */
 export function useWingmanWidgets(enabled: boolean, onFrame?: (frame: WingmanWidgetFrame) => void) {
   const [widgets, setWidgets] = useState<WingmanWidget[]>([]);
+  const [lastDeleted, setLastDeleted] = useState<WingmanUndoTarget>();
   const [failed, setFailed] = useState(false);
   // The list has been read from the service at least once since this hook was enabled; an empty list before that says nothing.
   const [loaded, setLoaded] = useState(false);
@@ -22,7 +24,8 @@ export function useWingmanWidgets(enabled: boolean, onFrame?: (frame: WingmanWid
     const mine = ++generation.current;
     const next = await fetchWingmanWidgets().catch(() => null);
     if (next && mine === generation.current) {
-      setWidgets(next);
+      setWidgets(next.widgets);
+      setLastDeleted(next.lastDeleted);
       setLoaded(true);
     }
     return next !== null;
@@ -32,6 +35,7 @@ export function useWingmanWidgets(enabled: boolean, onFrame?: (frame: WingmanWid
     if (!enabled) {
       generation.current++;
       setWidgets([]);
+      setLastDeleted(undefined);
       setLoaded(false);
       return;
     }
@@ -55,16 +59,29 @@ export function useWingmanWidgets(enabled: boolean, onFrame?: (frame: WingmanWid
 
   const approve = useCallback((id: string, grant: WingmanWidgetGrant) => mutate(() => approveWingmanWidget(id, grant)), [mutate]);
 
-  const remove = useCallback(async (id: string) => {
-    const resp = await deleteWingmanWidget(id).catch(() => null);
+  const remove = useCallback(async ({ id, name, revision }: WingmanWidget) => {
+    if (!revision) return false;
+    const resp = await deleteWingmanWidget(id, revision).catch(() => null);
     const ok = resp !== null && !resp.error;
     setFailed(!ok);
-    if (ok) setWidgets(list => list.filter(w => w.id !== id));
+    if (ok) {
+      setWidgets(list => list.filter(w => w.id !== id || w.revision !== revision));
+      setLastDeleted({ id, name, revision });
+    } else void refresh();
     return ok;
-  }, []);
+  }, [refresh]);
+
+  const undo = useCallback(async ({ id, revision }: Pick<WingmanWidget, 'id' | 'revision'>) => {
+    if (!revision) return false;
+    const resp = await undoWingmanWidget(id, revision).catch(() => null);
+    const ok = resp !== null && !resp.error;
+    setFailed(!ok);
+    await refresh();
+    return ok;
+  }, [refresh]);
 
   /** The service re-checks the name and broadcasts the change, which refetches the list. */
   const rename = useCallback((id: string, name: string) => renameWingmanWidget(id, name).catch(() => ({ kind: 'failed' as const })), []);
 
-  return { widgets, loaded, failed, approve, remove, rename };
+  return { widgets, lastDeleted, loaded, failed, approve, remove, rename, undo };
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Undo2 } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { useWingmanWidgets } from '../../../hooks/useWingmanWidgets';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
@@ -130,12 +130,20 @@ export function useObservedRef(measure: (el: HTMLElement) => void) {
 /** The "+ Add" control right after the "Preview" label, on the same row and height as the size chips. */
 export function WingmanPreviewAddButton({ workspace, onAdd }: { workspace: Workspace; onAdd: (widget: WingmanWidget) => void }) {
   const { t } = useTranslation();
+  const guard = useFailureToast();
   const target = workspace.selected;
   if (!target) return null;
   return (
-    <Button size="sm" tone="accent" icon={<Plus size={14} aria-hidden />} onClick={() => onAdd(target)}>
-      {t('store.place.add')}
-    </Button>
+    <>
+      <Button size="sm" tone="accent" icon={<Plus size={14} aria-hidden />} onClick={() => onAdd(target)}>
+        {t('store.place.add')}
+      </Button>
+      {target.canUndo && target.revision && (
+        <Button size="sm" icon={<Undo2 size={14} aria-hidden />} onClick={() => { void guard(() => workspace.api.undo(target)); }}>
+          {t('wingman.widgets.undo')}
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -199,6 +207,7 @@ export function WingmanWidgetsList({ workspace, onSelect, onNew }: WingmanWidget
   const { settings } = useUiSettings();
   const builtinItems = useMemo(() => builtinNameItems(language), [language]);
   const { api, widgets, selected } = workspace;
+  const deleted = api.lastDeleted;
   const [deleting, setDeleting] = useState<{ widget: WingmanWidget; uses: WingmanWidgetUse[] | null } | null>(null);
   const [renaming, setRenaming] = useState<WingmanWidget | null>(null);
   const taken = (widget: WingmanWidget, name: string) =>
@@ -226,6 +235,11 @@ export function WingmanWidgetsList({ workspace, onSelect, onNew }: WingmanWidget
   return (
     <SettingsSection
       title={t('wingman.widgets.catalog.title')}
+      action={deleted && (
+        <Button size="sm" icon={<Undo2 size={14} aria-hidden />} onClick={() => { void guard(() => api.undo(deleted)); }}>
+          {t('wingman.widgets.undoDelete', { name: deleted.name })}
+        </Button>
+      )}
       fill
       flush
       boxClassName={historyStyles.panelBox}
@@ -296,7 +310,7 @@ export function WingmanWidgetsList({ workspace, onSelect, onNew }: WingmanWidget
         onConfirm={() => {
           const target = deleting?.widget;
           setDeleting(null);
-          if (target) void guard(() => api.remove(target.id));
+          if (target) void guard(() => api.remove(target));
         }}
         onCancel={() => setDeleting(null)}
       />

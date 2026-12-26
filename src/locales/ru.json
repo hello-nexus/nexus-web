@@ -8085,5 +8085,7 @@
   "wingman.widgets.template.moon.title": "Фаза луны",
   "wingman.widgets.template.pet.prompt": "Пиксельный питомец, который спит, когда ПК простаивает, и потеет, когда процессор нагревается",
   "wingman.widgets.template.pet.title": "Питомец ПК",
+  "wingman.widgets.undo": "Отменить",
+  "wingman.widgets.undoDelete": "Отменить удаление {name}",
   "wingman.widgets.waiting": "Ожидает"
 }

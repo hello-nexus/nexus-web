@@ -8008,5 +8008,7 @@
   "wingman.widgets.template.moon.title": "Fase de lune",
   "wingman.widgets.template.pet.prompt": "Une besteute in pixel che e duâr cuant che il PC al è fer e e sude cuant che la CPU si scjalde",
   "wingman.widgets.template.pet.title": "Besteute dal PC",
+  "wingman.widgets.undo": "Disfe",
+  "wingman.widgets.undoDelete": "Anule la eliminazion di {name}",
   "wingman.widgets.waiting": "In spiete"
 }

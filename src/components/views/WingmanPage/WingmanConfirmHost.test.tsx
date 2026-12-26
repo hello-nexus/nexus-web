@@ -285,6 +285,14 @@ describe('WingmanConfirmHost', () => {
       expect(dialogText()).toContain('wingman.confirm.action.message');
     });
 
+    it('names the widget and explains removal before a model deletion', async () => {
+      await open({ action: 'widget.delete', tool: 'delete_widget', target: 'Weather' });
+      expect(dialogText()).toContain('wingman.widgets.deleteTitle');
+      expect(dialogText()).toContain('Weather');
+      expect(dialogText()).toContain('wingman.widgets.deleteMessage');
+      expect(screen.getByRole('button', { name: 'wingman.widgets.delete' })).toBeDisabled();
+    });
+
     it('names the guard feature from its own label', async () => {
       await open({ action: 'guard.endFullSpeed' });
       expect(dialogText()).toContain('"feature":"cooling.guard.label"');

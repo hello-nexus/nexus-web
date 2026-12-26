@@ -57,6 +57,57 @@ describe('useSdkBundle', () => {
     expect(result.current.entryUrl).not.toBe(hyte);
   });
 
+  it('retires shared Wingman blobs after the last user and reloads a recreated slug', async () => {
+    const useSdkBundle = await loadHook();
+    URL.revokeObjectURL = vi.fn();
+    const id = 'local.wingman.cpu';
+    versions.set(id, '1.0.0');
+    hashes.set(id, 'first');
+    const one = renderHook(() => useSdkBundle(id));
+    const two = renderHook(() => useSdkBundle(id));
+    await waitFor(() => expect(one.result.current.entryUrl).not.toBeNull());
+    const original = one.result.current.entryUrl;
+    expect(one.result.current.wingmanRevision).toBe('first');
+    expect(two.result.current.entryUrl).toBe(original);
+    expect(fetchServiceBlob).toHaveBeenCalledWith(expect.stringContaining('widget.mjs?revision=first'));
+    one.unmount();
+    await Promise.resolve();
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    await act(async () => { versions.delete(id); for (const fn of listeners) fn(); });
+    expect(two.result.current.entryUrl).toBeNull();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(original);
+    act(() => { versions.set(id, '1.0.0'); hashes.set(id, 'second'); for (const fn of listeners) fn(); });
+    await waitFor(() => expect(two.result.current.entryUrl).not.toBeNull());
+    const recreated = two.result.current.entryUrl;
+    expect(recreated).not.toBe(original);
+    act(() => { hashes.set(id, 'edited'); for (const fn of listeners) fn(); });
+    await waitFor(() => expect(two.result.current.entryUrl).not.toBeNull());
+    expect(two.result.current.entryUrl).not.toBe(recreated);
+    expect(two.result.current.wingmanRevision).toBe('edited');
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(recreated);
+    two.unmount();
+    await Promise.resolve();
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(3);
+  });
+
+  it('discards an obsolete Wingman fetch even when it finishes after the edit', async () => {
+    const useSdkBundle = await loadHook();
+    const id = 'local.wingman.weather';
+    versions.set(id, '1.0.0');
+    hashes.set(id, 'slow');
+    let release!: (blob: Blob) => void;
+    fetchServiceBlob.mockReturnValueOnce(new Promise<Blob>(resolve => { release = resolve; }));
+    const tile = renderHook(() => useSdkBundle(id));
+    await waitFor(() => expect(fetchServiceBlob).toHaveBeenCalledWith(expect.stringContaining('revision=slow')));
+    act(() => { hashes.set(id, 'new'); for (const fn of listeners) fn(); });
+    await waitFor(() => expect(tile.result.current.entryUrl).not.toBeNull());
+    const current = tile.result.current.entryUrl;
+    const count = minted;
+    await act(async () => { release(new Blob(['stale'])); });
+    expect(tile.result.current.entryUrl).toBe(current);
+    expect(minted).toBe(count);
+  });
+
   it('resolves a new bundle when the installed version changes', async () => {
     const useSdkBundle = await loadHook();
     versions.set('com.x.app', '1.0.0');

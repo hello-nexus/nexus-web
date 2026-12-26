@@ -8008,5 +8008,7 @@
   "wingman.widgets.template.moon.title": "Moon phase",
   "wingman.widgets.template.pet.prompt": "A pixel pet that naps when my PC is idle and sweats when the CPU gets hot",
   "wingman.widgets.template.pet.title": "PC pet",
+  "wingman.widgets.undo": "Undo",
+  "wingman.widgets.undoDelete": "Undo deletion of {name}",
   "wingman.widgets.waiting": "Pending"
 }
