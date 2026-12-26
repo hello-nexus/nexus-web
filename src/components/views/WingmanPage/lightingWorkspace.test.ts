@@ -103,7 +103,7 @@ describe('lightingWorkspace', () => {
     const t = (key: string, params?: Record<string, string | number>) =>
       `${key}:${params?.name ?? ''}:${params?.request ?? ''}`;
     expect(lightingAskPrompt(t, 'aurora', null)).toBe('wingman.lighting.askCreate::aurora');
-    expect(lightingAskPrompt(t, 'slower', effect('wm1', 'Beacon', 1))).toBe('wingman.lighting.askUpdate:Beacon:slower');
+    expect(lightingAskPrompt(t, 'slower', effect('wm1', 'Beacon', 1))).toBe('wingman.lighting.askUpdate:Beacon (wm1):slower');
     expect(lightingTextLimit(t, effect('wm1', 'Beacon', 1))).toBeLessThan(lightingTextLimit(t, null));
   });
 

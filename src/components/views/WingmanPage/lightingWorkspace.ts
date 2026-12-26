@@ -58,10 +58,10 @@ export function orderEffects(effects: readonly SavedCodeEffect[], touched: reado
   });
 }
 
-/** The ask text for a lighting effect request; a target effect turns it into an update by current name. */
+/** The ask text for a lighting effect request; a target effect turns it into an update by id. */
 export function lightingAskPrompt(t: T, request: string, target: SavedCodeEffect | null): string {
   return target
-    ? t('wingman.lighting.askUpdate', { name: target.name, request })
+    ? t('wingman.lighting.askUpdate', { name: `${target.name} (${target.id})`, request })
     : t('wingman.lighting.askCreate', { request });
 }
 
