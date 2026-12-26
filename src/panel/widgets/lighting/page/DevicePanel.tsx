@@ -1,7 +1,7 @@
 import { useLayoutEffect, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { CircleHelp, FolderPlus, Plus } from 'lucide-react';
 import { TroubleshootLink } from '../../../../components/common/TroubleshootLink/TroubleshootLink';
-import { identifyLightingDevice, type LightingDevice } from '../../../../api/lighting';
+import { bulkControlTargets, identifyLightingDevice, type LightingDevice } from '../../../../api/lighting';
 import { useTranslation } from '../../../../lib/i18n';
 import { usePersistentState } from '../../../../hooks/usePersistentState';
 import { ZoneCard, ZoneCardStack, zoneCardSelectable, zoneCardUnavailable, type BulkSelection, type DevicePin, type StackPosition } from './ZoneCard';
@@ -256,7 +256,15 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
     const members = stackedWith(stacks, d.id);
     if (members.length < 2) return onToggleControlled(d.id);
     const target = d.controlled === false;
-    for (const m of members) onSetControlled(m, target);
+    // Off the unfiltered list: a search can hide a member.
+    const skipped = new Set(target ? every.filter(x => x.id !== d.id && x.lightingStopsVolumeDial && x.controlled === false).map(x => x.id) : []);
+    for (const m of members) if (!skipped.has(m)) onSetControlled(m, target);
+  };
+  const setGroupControlled = (groupId: string, members: readonly LightingDevice[], target: boolean) => {
+    const targets = bulkControlTargets(members, target);
+    // A folded group hides the card with the volume dial notice, so it opens instead.
+    if (target && isCollapsed(groupId) && targets.some(z => z.lightingStopsVolumeDial && z.controlled === false)) return toggleCollapsed(groupId);
+    for (const z of targets) onSetControlled(z.id, target);
   };
 
   // Wraps the rows of `deviceIds` in a new group where they sit, when every
@@ -384,7 +392,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
       tunableCount: selectedDevices.filter(zoneCardSelectable).length,
       controlled: selectedDevices.some(x => x.controlled !== false),
       ledsOn: selectedDevices.some(x => x.ledsOn),
-      setControlled: (controlled: boolean) => selectedDevices.forEach(x => onSetControlled(x.id, controlled)),
+      setControlled: (controlled: boolean) => bulkControlTargets(selectedDevices, controlled).forEach(x => onSetControlled(x.id, controlled)),
       setPower: (on: boolean) => selectedDevices.forEach(x => onSetPower(x.id, on)),
       identify: () => selectedDevices
         .filter(x => x.ledCount > 0)
@@ -581,7 +589,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
           on: stackOn,
           onTogglePower: () => { const target = !stackOn; for (const z of members) onSetPower(z.id, target); },
           controlled: stackControlled,
-          onToggleControlled: () => { const target = !stackControlled; for (const z of members) onSetControlled(z.id, target); },
+          onToggleControlled: () => { const target = !stackControlled; for (const z of bulkControlTargets(members, target)) onSetControlled(z.id, target); },
           onRename: onRenameDevice ? name => onRenameDevice(block.deviceId, name) : undefined,
           onResetName: onRenameDevice && renamed ? () => onRenameDevice(block.deviceId, '') : undefined,
           ...stackFor(members.map(z => z.id), block.label, true),
@@ -615,7 +623,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
     const groupOn = members.some(z => z.ledsOn);
     const handleToggle = () => { const target = !groupOn; for (const z of members) onSetPower(z.id, target); };
     const groupControlled = members.some(z => z.controlled !== false);
-    const handleToggleControlled = () => { const target = !groupControlled; for (const z of members) onSetControlled(z.id, target); };
+    const handleToggleControlled = () => { const target = !groupControlled; for (const z of bulkControlTargets(members, target)) onSetControlled(z.id, target); };
     const inner = innerArrangements.get(groupKey) ?? { rowIds: rows.map(blockKey), groupMembers: {} };
     const rowById = new Map(rows.map(r => [blockKey(r), r]));
     const devicesOfRowId = (id: string): LightingDevice[] => { const r = rowById.get(id); return r ? devicesOfBlock(r) : []; };
@@ -684,7 +692,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
                 groupOn={heldOn}
                 onTogglePower={() => { const target = !heldOn; for (const z of held) onSetPower(z.id, target); }}
                 groupControlled={heldControlled}
-                onToggleControlled={() => { const target = !heldControlled; for (const z of held) onSetControlled(z.id, target); }}
+                onToggleControlled={() => setGroupControlled(groupId, held, !heldControlled)}
                 collapsed={isCollapsed(groupId)}
                 onToggleCollapsed={() => toggleCollapsed(groupId)}
                 onRename={name => onGroupsChange?.(renameGroup(groups, groupId, name))}
@@ -772,7 +780,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
                 groupOn={groupOn}
                 onTogglePower={() => { const target = !groupOn; for (const z of members) onSetPower(z.id, target); }}
                 groupControlled={groupControlled}
-                onToggleControlled={() => { const target = !groupControlled; for (const z of members) onSetControlled(z.id, target); }}
+                onToggleControlled={() => setGroupControlled(groupId, members, !groupControlled)}
                 collapsed={isCollapsed(groupId)}
                 onToggleCollapsed={() => toggleCollapsed(groupId)}
                 onRename={name => onGroupsChange?.(renameGroup(groups, groupId, name))}

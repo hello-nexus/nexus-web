@@ -1143,3 +1143,74 @@ describe('DevicePanel wireless chains with built-in effects', () => {
     expect(screen.getByRole('tooltip').textContent).toBe('lighting.devices.firmwareTooltip');
   });
 });
+
+describe('DevicePanel Nexus Control on several devices', () => {
+  const off = { controlled: false };
+  const mixed = [device('d1', 'Strip one', off), device('k70', 'Keyboard', { ...off, lightingStopsVolumeDial: true })];
+
+  function renderMixed(list: LightingDevice[], extra: Partial<Parameters<typeof DevicePanel>[0]>) {
+    const onSetControlled = vi.fn();
+    const onToggleControlled = vi.fn();
+    render(
+      <DevicePanel
+        devices={list}
+        selectedIds={new Set()}
+        onSetSelection={() => {}}
+        onTogglePower={() => {}}
+        onSetPower={() => {}}
+        onToggleControlled={onToggleControlled}
+        onSetControlled={onSetControlled}
+        lightingOff={false}
+        onOpenSettings={() => {}}
+        onGroupsChange={() => {}}
+        {...extra}
+      />,
+    );
+    return { onSetControlled, onToggleControlled };
+  }
+  const choose = (name: string, item: string | RegExp) => {
+    fireEvent.contextMenu(screen.getByText(name));
+    fireEvent.click(screen.getByRole('button', { name: item }));
+  };
+
+  it('turns a group on without the keyboard held off for its volume dial', () => {
+    const { onSetControlled } = renderMixed(mixed, { groups: [{ id: 'g1', name: 'Desk', members: ['d1', 'k70'] }] });
+    choose('Desk', 'lighting.devices.menuControlOn');
+    expect(onSetControlled.mock.calls).toEqual([['d1', true]]);
+  });
+
+  it('turns a group off with every member', () => {
+    const { onSetControlled } = renderMixed(mixed.map(d => ({ ...d, controlled: true })), { groups: [{ id: 'g1', name: 'Desk', members: ['d1', 'k70'] }] });
+    choose('Desk', 'lighting.devices.menuControlOff');
+    expect(onSetControlled.mock.calls).toEqual([['d1', false], ['k70', false]]);
+  });
+
+  it('turns a selection on without that keyboard, which its own card still turns on', () => {
+    const { onSetControlled } = renderMixed(mixed, { selectedIds: new Set(['d1', 'k70']) });
+    choose('Strip one', /menuControlOn/);
+    expect(onSetControlled.mock.calls).toEqual([['d1', true]]);
+  });
+
+  it('leaves that keyboard off when a search hides it from the stack being turned on', () => {
+    const { onSetControlled } = renderMixed([mixed[0]], { allDevices: mixed, stacks: [{ id: 'l1', name: '', members: ['d1', 'k70'] }], onStacksChange: () => {} });
+    choose('Strip one', 'lighting.devices.menuControlOn');
+    expect(onSetControlled.mock.calls).toEqual([['d1', true]]);
+  });
+
+  it('opens a folded group holding only that keyboard before turning it on', () => {
+    const { onSetControlled } = renderMixed([mixed[1]], { groups: [{ id: 'g1', name: 'Desk', members: ['k70'] }] });
+    if (screen.queryByText('Keyboard')) fireEvent.click(screen.getByText('Desk'));
+    expect(screen.queryByText('Keyboard')).toBeNull();
+    choose('Desk', 'lighting.devices.menuControlOn');
+    expect(onSetControlled).not.toHaveBeenCalled();
+    expect(screen.getByText('Keyboard')).toBeInTheDocument();
+    choose('Desk', 'lighting.devices.menuControlOn');
+    expect(onSetControlled.mock.calls).toEqual([['k70', true]]);
+  });
+
+  it('turns that keyboard on from its own card', () => {
+    const { onToggleControlled } = renderMixed(mixed, {});
+    choose('Keyboard', 'lighting.devices.menuControlOn');
+    expect(onToggleControlled).toHaveBeenCalledWith('k70');
+  });
+});
