@@ -140,4 +140,17 @@ describe('visibleRows', () => {
     expect(visibleRows([1, 2, 3, 4, 5], 3)).toEqual({ shown: [1, 2], more: 3 });
     expect(visibleRows([1, 2], 1)).toEqual({ shown: [], more: 2 });
   });
+  it('lays 4x2 out in compact rows with the state beside the name, and leaves 4x4 unchanged', () => {
+    h.batteries = BATTERIES_PREVIEW;
+    const widget = (size: string) => ({ id: 'w', type: 'batteries', size, col: 0, row: 0 }) as unknown as Parameters<typeof BatteriesWidget>[0]['widget'];
+    const { rerender } = render(<BatteriesWidget widget={widget('4x2')} />);
+    expect(screen.getByRole('list')).toHaveAttribute('data-compact', 'true');
+    expect(screen.getByRole('list').style.getPropertyValue('--battery-row')).toBe('30px');
+    const asleep = screen.getAllByRole('listitem').find(r => r.getAttribute('data-state') === 'asleep')!;
+    expect(asleep.textContent).toContain('monitoring.battery.value.asleep');
+    expect(shown(asleep)).toContain('27');
+    rerender(<BatteriesWidget widget={widget('4x4')} />);
+    expect(screen.getByRole('list')).toHaveAttribute('data-compact', 'false');
+    expect(screen.getByRole('list').style.getPropertyValue('--battery-row')).toBe('60px');
+  });
 });

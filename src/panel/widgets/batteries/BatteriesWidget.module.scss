@@ -107,3 +107,31 @@
   width: 26px;
   height: 26px;
 }
+
+// 4x2: one line per device so several fit. The state word follows the name and stays whole; the name ends in an ellipsis.
+.batteries[data-compact='true'] {
+  padding: 10px 14px;
+
+  .row {
+    grid-template-columns: minmax(0, 1fr) 45%;
+  }
+
+  .who {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: flex-start;
+
+    @include hgap(6px);
+  }
+
+  .name {
+    display: block;
+    min-width: 0;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .sub {
+    flex: none;
+  }
+}
