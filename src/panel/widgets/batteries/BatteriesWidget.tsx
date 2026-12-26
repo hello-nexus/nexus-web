@@ -42,6 +42,21 @@ function useRowsThatFit(rowPx: number): [(el: HTMLUListElement | null) => void, 
   return [setEl, fit];
 }
 
+// A trailing number the service adds to tell same-named devices apart ("Xbox Wireless Controller 2").
+const NUMBERED = /^(.*\S)\s+(\d+)$/;
+
+/** The device name; in compact rows a trailing number stays visible when the rest is cut off. */
+function DeviceName({ name, compact }: { name: string; compact: boolean }) {
+  const numbered = compact ? NUMBERED.exec(name) : null;
+  if (!numbered) return <span className={styles.name}>{name}</span>;
+  return (
+    <span className={styles.numberedName}>
+      <span className={styles.name}>{numbered[1]}</span>
+      <span className={styles.number}>{numbered[2]}</span>
+    </span>
+  );
+}
+
 /** One row of BatteryGauge per battery device in the extras topic; a sleeping or unreachable device keeps its last level, dimmed, with its state. */
 export function BatteriesWidget({ widget }: Partial<WidgetProps>) {
   const { t } = useTranslation();
@@ -51,7 +66,7 @@ export function BatteriesWidget({ widget }: Partial<WidgetProps>) {
   const rows = useMemo(() => batteryRows(preview ? BATTERIES_PREVIEW : extras.batteries), [preview, extras.batteries]);
   const flags = useFeatureFlags();
   const alerts = useSensorAlerts(!preview && flags.diagnostics);
-  const compact = widget ? widgetLayoutSize(widget.size) === '4x2' : false;
+  const compact = rows.length > 1 && widget ? widgetLayoutSize(widget.size) === '4x2' : false;
   const rowPx = compact ? COMPACT_ROW_PX : ROW_PX;
   const [listRef, fit] = useRowsThatFit(rowPx);
   const { shown, more } = visibleRows(rows, fit);
@@ -78,7 +93,7 @@ export function BatteriesWidget({ widget }: Partial<WidgetProps>) {
         return (
           <li key={row.id} className={styles.row} data-state={row.state} data-low={isLowBattery(row, alerts.rules) ? 'true' : undefined}>
             <div className={styles.who}>
-              <span className={styles.name}>{row.name}</span>
+              <DeviceName name={row.name} compact={compact} />
               {row.percent !== null && label && <span className={styles.sub}>{label}</span>}
             </div>
             <div className={styles.gauge}>

@@ -134,4 +134,15 @@
   .sub {
     flex: none;
   }
+
+  .numberedName {
+    display: flex;
+    min-width: 0;
+
+    @include hgap(0.3em);
+  }
+
+  .number {
+    flex: none;
+  }
 }
