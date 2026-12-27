@@ -1239,16 +1239,61 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     }
   }, [channels, curves, exitOffToCustomIfNeeded, fanStates, hubModes, pushCurves, pushHistory, writeHubMode]);
 
+  // One curve write for all released fans: per-fan writes from a shared
+  // fanStates re-bind each other. Hub writes are one per hub, in setFanMode's order.
+  const releaseFansToHardware = useCallback(async (ids: string[], value: 'bios' | 'fw') => {
+    const deviceOf = (id: string) => channels.find(c => c.id === id)?.deviceId ?? null;
+    const targets = value === 'fw'
+      ? ids.filter(id => { const d = deviceOf(id); return !!d && (d.startsWith('np50:') || d.startsWith('qseries:')); })
+      : ids;
+    if (targets.length === 0) return;
+    const hubs = new Set(targets.map(deviceOf).filter((d): d is string => !!d));
+    if (value === 'bios') {
+      for (const deviceId of hubs) {
+        if (deviceId.startsWith('minihub:')) {
+          await setMiniHubLiveCoolingMode(MINIHUB_LIVE_MODE_MOTHERBOARD);
+          writeHubMode(deviceId, 'motherboard');
+        } else if (deviceId.startsWith('qseries:')) {
+          await setQSeriesControlMode(QSERIES_MODE_MOTHERBOARD);
+          writeHubMode(deviceId, 'motherboard');
+        }
+      }
+    }
+    const released = targets.filter(id => fanStates[id]?.softwareControl ?? false);
+    if (released.length > 0) {
+      pushHistory();
+      const next = { ...fanStates };
+      for (const id of released) delete next[id];
+      setFanStates(next);
+      // allSettled: one failed release must not leave the other fans bound.
+      await Promise.allSettled(released.map(id => releaseFanAuto(id)));
+      await pushCurves(curves, next);
+    }
+    // NP50 re-pins firmware after its last software channel is released.
+    for (const deviceId of hubs) {
+      if (deviceId.startsWith('np50:')) {
+        await setNp50FirmwareControl();
+        writeHubMode(deviceId, 'firmware');
+      } else if (value === 'fw' && deviceId.startsWith('qseries:')) {
+        await setQSeriesControlMode(QSERIES_MODE_FIRMWARE);
+        writeHubMode(deviceId, 'firmware');
+      }
+    }
+    if (released.length > 0) {
+      const fans = await fetchFanChannels();
+      if (fans?.channels) setChannels(fans.channels);
+    }
+  }, [channels, curves, fanStates, pushCurves, pushHistory, writeHubMode]);
+
   const applyFanMode = useCallback((fanId: string, value: string) => {
     const ids = selectedFanIds.has(fanId) ? [...selectedFanIds] : [fanId];
-    // Curve and manual assignments go through the batched writer; the hub
-    // hand-off values stay per-fan, since each one is its own device call.
-    if (ids.length > 1 && value !== 'bios' && value !== 'fw') {
-      void assignCurveToFans(ids, value === 'manual' ? null : value);
+    if (ids.length > 1) {
+      if (value === 'bios' || value === 'fw') void releaseFansToHardware(ids, value);
+      else void assignCurveToFans(ids, value === 'manual' ? null : value);
       return;
     }
-    for (const id of ids) void setFanMode(id, value);
-  }, [assignCurveToFans, selectedFanIds, setFanMode]);
+    void setFanMode(fanId, value);
+  }, [assignCurveToFans, releaseFansToHardware, selectedFanIds, setFanMode]);
 
   // Clicking a curve always opens it in the editor. With fans selected it also
   // assigns it to them, routed through setFanMode so a curve pick from the
