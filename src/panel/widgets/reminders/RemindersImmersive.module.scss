@@ -61,8 +61,7 @@
   @include vgap(8px);
 }
 
-// Short, wide view: one-line tiles with My Lists beside them, and the
-// overflowing rows fade out instead of ending in a hard cut.
+// Short, wide view: one-line tiles beside My Lists; lists fade at the bottom.
 .root.landscape {
   @include short-wide {
     padding: 12px 16px;
@@ -85,8 +84,12 @@
       min-height: 0;
       overflow-y: auto;
       scrollbar-width: none;
+      // The padding lets the last item scroll clear of the fade.
+      padding-bottom: 3em;
       -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 3em), transparent calc(100% - 0.5em));
       mask-image: linear-gradient(to bottom, #000 calc(100% - 3em), transparent calc(100% - 0.5em));
+
+      &::-webkit-scrollbar { display: none; }
     }
   }
 }

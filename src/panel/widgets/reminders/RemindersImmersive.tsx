@@ -94,7 +94,7 @@ export function RemindersImmersive({ widget, surface, deviceTouch }: WidgetProps
             active={selection.kind === 'smart' ? selection.id : null}
             onSelect={id => setPicked({ kind: 'smart', id })}
             columns={landscape ? 2 : 3}
-            layout={shortWide ? 'row' : 'stack'}
+            layout={shortWide && landscape ? 'row' : 'stack'}
             className={styles.tiles}
           />
           <div className={styles.myLists}>

@@ -357,7 +357,7 @@
   grid-template-columns: repeat(auto-fill, minmax(59px, 1fr));
 }
 
-// A short, wide immersive editor fits two full rows of thumbnails.
+// Immersive grids on a short, wide panel take narrower columns, so cards shrink.
 .animateGridSection:not(.animateGridSectionSimple) {
   @include short-wide { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 }
