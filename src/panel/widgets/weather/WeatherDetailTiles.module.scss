@@ -1,5 +1,6 @@
 @use '../../../styles/text' as *;
 @use '../../styles/flexGap' as *;
+@use '../../styles/immersive' as *;
 
 .grid {
   display: grid;
@@ -21,6 +22,17 @@
 // Landscape pages are short and wide: four columns, two rows.
 :global([data-orientation='landscape']) .cellGrid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+// A short, wide page: tighter spacing so each tile keeps its second line.
+.cellGrid {
+  @include short-wide {
+    display: grid;
+    gap: 0.35rem;
+
+    .tile { padding-block: 0.25rem; }
+    .tile .scale { display: none; }
+  }
 }
 
 .slot {

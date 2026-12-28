@@ -2,6 +2,7 @@
 // pointerdown (which starts this menu's close timer) and then a
 // contextmenu that PanelApp turns into a keyed remount. The remount must
 // leave the new menu open: the old instance's timer dies with it.
+import type { CSSProperties } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TopologyDisplay } from '../../../api/displays';
@@ -343,5 +344,38 @@ describe('WidgetContextMenu web view navigation', () => {
     fireEvent.click(screen.getByText('Import'));
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Background options')).toBeTruthy();
+  });
+
+  describe('short, wide panel', () => {
+    function renderOn(width: number, height: number, scale: number, surface: 'monitor' | 'desktop' = 'monitor') {
+      vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(width);
+      vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(height);
+      render(
+        <WidgetContextMenu
+          x={10}
+          y={10}
+          title="Deck"
+          surface={surface}
+          themeStyle={{ '--panel-scale': scale } as CSSProperties}
+          onEdit={vi.fn()}
+          hasConfig
+          onClose={vi.fn()}
+        />,
+      );
+      return screen.getByRole('button', { name: 'panel.widget.menu.edit' }).closest('[data-panel-hit]') as HTMLElement;
+    }
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it('lays out in rows at the widget scale on a bar panel at a large widget size', () => {
+      expect(renderOn(1920, 440, 2.15).dataset.shortWide).toBe('true');
+    });
+
+    it('keeps the list on the same bar at its stock widget size', () => {
+      expect(renderOn(1920, 440, 1.1).dataset.shortWide).toBeUndefined();
+    });
+
+    it('never applies to the desktop dashboard', () => {
+      expect(renderOn(1920, 440, 2.15, 'desktop').dataset.shortWide).toBeUndefined();
+    });
   });
 });

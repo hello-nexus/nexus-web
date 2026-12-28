@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { usePanelSheetSwipe } from '../engine/usePanelSheetSwipe';
+import { isShortWide } from '../engine/shortWide';
 import { ImmersiveExitProvider } from './immersiveExit';
-import { PanelImmersiveProvider } from '../widgets/common/PanelImmersiveContext';
+import { PanelImmersiveProvider, PanelImmersiveShortWideProvider } from '../widgets/common/PanelImmersiveContext';
 import { useModalA11y } from '../../components/common/Overlay/useModalA11y';
 import { useTranslation } from '../../lib/i18n';
 import { PanelSwipeHint } from '../chrome/PanelSwipeHint';
@@ -37,6 +38,27 @@ interface PanelImmersiveOverlayProps {
 }
 
 const EXIT_MS = 200;
+// Flags the body for views that lay out for a short, wide bar
+// (styles/_immersive.scss); clientWidth/Height are its own px, inside its zoom.
+function useShortWide(enabled: boolean) {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  // Before paint, so a short, wide view never shows a frame of the tall layout.
+  useLayoutEffect(() => {
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const measure = () => setSize(prev => (
+      prev.width === node.clientWidth && prev.height === node.clientHeight
+        ? prev
+        : { width: node.clientWidth, height: node.clientHeight }));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [node]);
+  const shortWide = enabled && isShortWide(size.width, size.height);
+  return { ref: setNode, shortWide, height: size.height };
+}
+
 // Idle delay before the drawer's close notch fades away.
 export const NOTCH_FADE_DELAY_MS = 1500;
 // The least time a confirmClose reveal keeps the next swipe or hint tap armed
@@ -224,7 +246,9 @@ export function PanelImmersiveOverlay({ open, onExit, children, themeStyle, them
     };
   }, [hintActive]);
 
+  const { ref: bodyRef, shortWide, height: bodyHeight } = useShortWide(surface !== 'phone' && surface !== 'desktop');
   if (mountState === 'unmounted') return null;
+  const bodyStyle = shortWide ? ({ '--immersive-height': `${bodyHeight}px` } as CSSProperties) : undefined;
 
   const dragTransform = swipe.state === 'idle' && swipe.offset === 0
     ? undefined
@@ -250,9 +274,11 @@ export function PanelImmersiveOverlay({ open, onExit, children, themeStyle, them
       aria-modal="true"
       onPointerMove={handlePointerMove}
     >
-      <div className={styles.body}>
+      <div ref={bodyRef} className={styles.body} data-short-wide={shortWide ? 'true' : undefined} style={bodyStyle}>
         <ImmersiveExitProvider value={beginExit}>
-          <PanelImmersiveProvider value={true}>{children}</PanelImmersiveProvider>
+          <PanelImmersiveProvider value={true}>
+            <PanelImmersiveShortWideProvider value={shortWide}>{children}</PanelImmersiveShortWideProvider>
+          </PanelImmersiveProvider>
         </ImmersiveExitProvider>
       </div>
       {/* A finger sliding in from above the screen lands here first, so the

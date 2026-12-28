@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Home, Lock, Monitor, Pencil
 import { useTranslation } from '../../../lib/i18n';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
 import { SIZE_ICONS } from './SizeIcons';
+import { isShortWide } from '../../engine/shortWide';
 import type { PanelSurface, PanelWidgetSize } from '../../types';
 import styles from './WidgetContextMenu.module.scss';
 import { usePanelSkinAttrs } from '../../../components/common/ThemeScope/PanelSkinScope';
@@ -205,6 +206,10 @@ export function WidgetContextMenu({
   const hasMiddleItems = Boolean((onImmersive && onOpen) || (onAddToDisplay && displayTargets?.length) || onPinToSidebar || onUnpinFromSidebar);
 
   const nameAction = onImmersive ?? onOpen;
+  // A short, wide panel lays the menu out in rows at the widget scale, so it
+  // reads at the widgets' size and still fits the height.
+  const widgetScale = Number((themeStyle as Record<string, unknown> | undefined)?.['--panel-scale']);
+  const shortWide = surface !== 'phone' && surface !== 'desktop' && widgetScale > 0 && isShortWide(window.innerWidth / widgetScale, window.innerHeight / widgetScale);
 
   const menuStyle = {
     ...themeStyle,
@@ -223,6 +228,7 @@ export function WidgetContextMenu({
       data-theme={themeMode}
       data-surface={surface}
       data-state={closing ? 'closing' : 'open'}
+      data-short-wide={shortWide ? 'true' : undefined}
       data-panel-hit="true"
       style={menuStyle}
     >

@@ -733,7 +733,7 @@ function MixControls({ curve, allCurves, sources, channels, onChange }: {
 
 export const CurveCard = memo(function CurveCard({
   curve, allCurves, sources, channels = [], syncExcludedIds = [], children,
-  onChange, onCommit, onDelete, onResetPreset, readOnly = false,
+  onChange, onCommit, onDelete, onResetPreset, readOnly = false, graphHeight = PINNED_GRAPH_H,
 }: {
   curve: CurveDef;
   allCurves: CurveDef[];
@@ -757,6 +757,8 @@ export const CurveCard = memo(function CurveCard({
   onResetPreset?: () => void;
   /** Every control is disabled and the graph is not draggable (a curve the service manages). */
   readOnly?: boolean;
+  /** Graph height in CSS px. */
+  graphHeight?: number;
 }) {
   const { t } = useTranslation();
   const { numberFormat } = useUnitPrefs();
@@ -997,7 +999,7 @@ export const CurveCard = memo(function CurveCard({
           points={isMp ? curve.multipoint.points : sampleCurveShape(curve, allCurves, sources, channels)}
           showPoints={isMp}
           editable={isMp && !readOnly}
-          height={PINNED_GRAPH_H}
+          height={graphHeight}
           currentTemp={dotTemp}
           onChange={isMp ? pts => set({ multipoint: { ...curve.multipoint, points: pts } }) : undefined}
         />

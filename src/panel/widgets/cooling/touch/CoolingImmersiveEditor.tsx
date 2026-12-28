@@ -10,11 +10,15 @@ import { EffectEditor } from '../../lighting/effecteditor/EffectEditor';
 import { CurveCard } from '../page/CurveEditor';
 import { hazardMessages, isManagedCurve } from '../page/guardUtils';
 import { CurveSelector } from '../page/CurveSelector';
+import { usePanelImmersiveShortWide } from '../../common/PanelImmersiveContext';
 import { fanDeviceGroupName } from '../page/deviceGroupName';
 import { FanCard } from '../page/FanCard';
 import type { CoolingImmersiveController } from './useCoolingImmersive';
 import pageStyles from '../CoolingPage.module.scss';
 import styles from './CoolingImmersiveEditor.module.scss';
+
+// Fits the graph on a short, wide page, the curve options scrolling below it.
+const SHORT_WIDE_GRAPH_H = 110;
 
 // Swapped in for the editor's mutating callbacks on a curve the thermal guard manages.
 const noopCurveEdit = () => {};
@@ -61,6 +65,7 @@ function CurvesSection({ cooling }: {
   );
 
   const managed = isManagedCurve(selectedCurve?.id);
+  const shortWide = usePanelImmersiveShortWide();
 
   // Fans the selected curve drives; a Sync curve may not follow its own output.
   const syncExcludedIds = useMemo(
@@ -92,6 +97,7 @@ function CurvesSection({ cooling }: {
             onChange={managed ? noopCurveEdit : cooling.saveCurve}
             onDelete={managed ? noopCurveEdit : () => cooling.deleteCurve(selectedCurve.id)}
             onResetPreset={selectedCurve.preset && !managed ? () => cooling.resetPresetCurve(selectedCurve.preset!) : undefined}
+            graphHeight={shortWide ? SHORT_WIDE_GRAPH_H : undefined}
           />
         </>
       ) : (
