@@ -328,9 +328,10 @@ export function monthWeeks(monthStart: number, weekStart: 0 | 1): number[][] {
 /**
  * One month row sized to `maxRows` event rows under the day numbers: all-day
  * bars take the first rows, timed events fill what is left, and whatever does
- * not fit folds into a "+N more" count that keeps a row of its own.
+ * not fit folds into a "+N more" count that keeps a row of its own, or with
+ * `inlineMore` rides on the day's last line.
  */
-export function planMonthWeek(events: readonly CalEvent[], days: readonly number[], maxRows: number): MonthWeekPlan {
+export function planMonthWeek(events: readonly CalEvent[], days: readonly number[], maxRows: number, inlineMore = false): MonthWeekPlan {
   const lanes = layoutAllDayLanes(events, days);
   const needed = lanes.length === 0 ? 0 : Math.max(...lanes.map(l => l.lane)) + 1;
   const dayEvents = days.map(day => eventsOnDay(events, day).timed);
@@ -344,7 +345,7 @@ export function planMonthWeek(events: readonly CalEvent[], days: readonly number
     const timed = dayEvents[i];
     const barsHere = hiddenBars.filter(l => l.startCol <= i && l.endCol >= i).length;
     if (timed.length + barsHere <= budget) return { lines: timed, more: 0 };
-    const lines = timed.slice(0, Math.max(0, budget - 1));
+    const lines = timed.slice(0, Math.max(0, inlineMore ? budget : budget - 1));
     return { lines, more: timed.length - lines.length + barsHere };
   });
   return { days: [...days], bars, perDay };

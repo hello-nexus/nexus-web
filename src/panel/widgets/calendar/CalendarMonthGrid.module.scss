@@ -77,8 +77,8 @@
   font-size: 10.5px;
   font-weight: var(--weight-strong);
   padding: 0 5px;
-  line-height: 15px;
-  height: 15px;
+  line-height: var(--line-h, 15px);
+  height: var(--line-h, 15px);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -93,14 +93,16 @@
 .barEnd { margin-right: 3px; border-radius: 0 4px 4px 0; }
 .barStart.barEnd { border-radius: 4px; }
 .compact .bar,
-.compact .line { font-size: 9px; }
+.compact .line,
+.fit .bar,
+.fit .line { font-size: 9px; }
 
 .line {
   display: flex;
   align-items: center;
   font-size: 10.5px;
-  line-height: 15px;
-  height: 15px;
+  line-height: var(--line-h, 15px);
+  height: var(--line-h, 15px);
   padding: 0 4px 0 5px;
   min-width: 0;
   white-space: nowrap;
@@ -115,7 +117,16 @@
 .lineTime { color: var(--text-dim); flex: none; }
 .lineTitle { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .more { color: var(--text-dim); padding-left: 6px; }
+.lineMore { flex: none; color: var(--text-dim); }
 .page .more:hover { color: var(--text); }
+
+.fit .week { grid-template-rows: var(--num-row) repeat(var(--rows), var(--line-h)); }
+.fit .num {
+  padding: 0 0 0 4px;
+
+  span, .dayButton { width: auto; min-width: var(--num-row); height: var(--num-row); padding: 0 3px; border-radius: var(--radius-pill); }
+}
+.fit .bar { margin-bottom: 0; }
 
 .bar[data-selected='true'] {
   box-shadow: 0 0 0 2px var(--cal-color);

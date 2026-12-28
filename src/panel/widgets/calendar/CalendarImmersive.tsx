@@ -14,6 +14,7 @@ import { CalendarTimeGrid } from './CalendarTimeGrid';
 import { useCalendarData } from './useCalendarData';
 import { useCalendarFormat, type CalendarFormat } from './useCalendarFormat';
 import { useElementSize } from '../common/useElementSize';
+import { usePanelImmersiveShortWide } from '../common/PanelImmersiveContext';
 import styles from './CalendarImmersive.module.scss';
 
 const VIEW_KEYS: Record<ImmersiveView, string> = {
@@ -38,6 +39,7 @@ export function CalendarImmersive({ widget, surface, deviceTouch }: WidgetProps)
   const { ref, size } = useElementSize();
   const landscape = !size || size.width >= size.height;
   const interactive = surfaceSupportsTouch(surface ?? 'desktop', deviceTouch);
+  const shortWide = usePanelImmersiveShortWide();
 
   const config = widget.config;
   const weekStart = resolveWeekStart((config?.weekStart as WeekStartConfig | undefined) ?? 'auto', language);
@@ -137,6 +139,7 @@ export function CalendarImmersive({ widget, surface, deviceTouch }: WidgetProps)
             lookFor={data.lookFor}
             rows={landscape ? MONTH_ROWS_LANDSCAPE : MONTH_ROWS_PORTRAIT}
             compact={!landscape}
+            fitRows={shortWide}
           />
         )}
         {view === 'list' && (

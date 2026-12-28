@@ -2,6 +2,7 @@ import { useMemo, type CSSProperties } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { monthWeeks, planMonthWeek, startOfDay, type CalEvent } from './calendarEvents';
 import { CalendarEventChip } from './CalendarEventChip';
+import { useElementSize } from '../common/useElementSize';
 import type { CalendarLook } from './useCalendarData';
 import type { CalendarFormat } from './useCalendarFormat';
 import styles from './CalendarMonthGrid.module.scss';
@@ -18,6 +19,8 @@ interface Props {
   // Start time before the title (wide panels and the page). Immersive month shows titles only.
   showTimes?: boolean;
   compact?: boolean;
+  // Short, wide panel: tighter rows, as many event rows as the week height holds (at least one, at most `rows`).
+  fitRows?: boolean;
   variant?: 'panel' | 'page';
   onEventPress?: (ev: CalEvent, el: HTMLElement) => void;
   onMorePress?: (day: number, el: HTMLElement) => void;
@@ -26,22 +29,34 @@ interface Props {
   selectedEventId?: string | null;
 }
 
+// Row heights in CSS px for `fitRows`; the stylesheet reads them as --num-row / --line-h.
+const FIT_NUM_ROW = 13;
+const FIT_LINE_H = 12;
+
 export function CalendarMonthGrid({
-  monthStart, weekStart, events, now, fmt, lookFor, rows, showTimes = false, compact, variant = 'panel', onEventPress, onMorePress, onDayPress, selectedEventId,
+  monthStart, weekStart, events, now, fmt, lookFor, rows: maxRows, showTimes = false, compact, fitRows = false, variant = 'panel', onEventPress, onMorePress, onDayPress, selectedEventId,
 }: Props) {
   const { t } = useTranslation();
   const today = startOfDay(now);
+  const { ref: weeksRef, size: weeksSize } = useElementSize();
+  const weekCount = monthWeeks(monthStart, weekStart).length;
+  // Each week has a 1px top border.
+  const fitted = weeksSize ? Math.floor((weeksSize.height / weekCount - 1 - FIT_NUM_ROW) / FIT_LINE_H) : 1;
+  const rows = fitRows ? Math.min(maxRows, Math.max(1, fitted)) : maxRows;
   const month = new Date(monthStart).getMonth();
-  const weeks = useMemo(() => monthWeeks(monthStart, weekStart).map(days => planMonthWeek(events, days, rows)), [monthStart, weekStart, events, rows]);
+  const weeks = useMemo(() => monthWeeks(monthStart, weekStart).map(days => planMonthWeek(events, days, rows, fitRows)), [monthStart, weekStart, events, rows, fitRows]);
   const headerDays = weeks[0].days;
-  const rootClass = [styles.root, compact ? styles.compact : '', variant === 'page' ? styles.page : ''].filter(Boolean).join(' ');
+  const rootClass = [styles.root, compact ? styles.compact : '', fitRows ? styles.fit : '', variant === 'page' ? styles.page : ''].filter(Boolean).join(' ');
+  const rootStyle = fitRows
+    ? { '--rows': rows, '--num-row': `${FIT_NUM_ROW}px`, '--line-h': `${FIT_LINE_H}px` }
+    : { '--rows': rows };
 
   return (
-    <div className={rootClass} style={{ '--rows': rows } as CSSProperties}>
+    <div className={rootClass} style={rootStyle as CSSProperties}>
       <div className={styles.head}>
         {headerDays.map(d => <span key={d}>{fmt.weekdayShort(d)}</span>)}
       </div>
-      <div className={styles.weeks}>
+      <div ref={fitRows ? weeksRef : undefined} className={styles.weeks}>
         {weeks.map(week => (
           <div key={week.days[0]} className={styles.week}>
             {week.days.map((day, i) => day === today && (
@@ -90,6 +105,7 @@ export function CalendarMonthGrid({
                   fmt={fmt}
                   lookFor={lookFor}
                   showTimes={showTimes}
+                  inlineMore={fitRows}
                   onEventPress={onEventPress}
                   selectedEventId={selectedEventId}
                   moreLabel={(count: number) => t('panel.widget.calendar.moreCount', { count })}
@@ -105,7 +121,7 @@ export function CalendarMonthGrid({
 }
 
 function DayLines({
-  plan, col, firstRow, fmt, lookFor, showTimes, onEventPress, selectedEventId, moreLabel, onMorePress,
+  plan, col, firstRow, fmt, lookFor, showTimes, inlineMore, onEventPress, selectedEventId, moreLabel, onMorePress,
 }: {
   plan: { lines: CalEvent[]; more: number };
   col: number;
@@ -113,11 +129,14 @@ function DayLines({
   fmt: CalendarFormat;
   lookFor: (id: string) => CalendarLook;
   showTimes: boolean;
+  // The "+N" count ends the last line instead of taking a row.
+  inlineMore: boolean;
   onEventPress?: (ev: CalEvent, el: HTMLElement) => void;
   selectedEventId?: string | null;
   moreLabel: (count: number) => string;
   onMorePress?: (el: HTMLElement) => void;
 }) {
+  const moreInline = inlineMore && plan.more > 0 && plan.lines.length > 0;
   return (
     <>
       {plan.lines.map((ev, k) => (
@@ -133,9 +152,10 @@ function DayLines({
           <i />
           {showTimes && <span className={styles.lineTime}>{fmt.time(ev.start)}</span>}
           <span className={styles.lineTitle}>{ev.title}</span>
+          {moreInline && k === plan.lines.length - 1 && <span className={styles.lineMore}>+{plan.more}</span>}
         </CalendarEventChip>
       ))}
-      {plan.more > 0 && (
+      {plan.more > 0 && !moreInline && (
         <CalendarEventChip
           className={`${styles.line} ${styles.more}`}
           color="transparent"

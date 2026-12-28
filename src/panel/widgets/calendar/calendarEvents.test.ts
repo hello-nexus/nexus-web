@@ -259,6 +259,15 @@ describe('monthWeeks and planMonthWeek', () => {
     expect(plan.perDay[idx].more).toBe(2);
   });
 
+  it('folds the overflow onto the last line with inlineMore', () => {
+    const week = monthWeeks(startOfMonth(NOW), 0)[2];
+    const events = [timed(17, 9, 0, 10, 0), timed(17, 10, 0, 11, 0), timed(17, 11, 0, 12, 0)];
+    const plan = planMonthWeek(events, week, 1, true);
+    const idx = week.indexOf(TODAY);
+    expect(plan.perDay[idx].lines).toHaveLength(1);
+    expect(plan.perDay[idx].more).toBe(2);
+  });
+
   it('gives lane rows to all-day bars before timed events', () => {
     const week = monthWeeks(startOfMonth(NOW), 0)[2];
     const plan = planMonthWeek([allDay(16, 18, 'bar'), timed(17, 9, 0, 10, 0), timed(17, 10, 0, 11, 0), timed(17, 11, 0, 12, 0)], week, 3);
