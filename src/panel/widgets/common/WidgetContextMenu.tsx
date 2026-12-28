@@ -110,8 +110,7 @@ export function WidgetContextMenu({
     }, 120);
   }, [onClose]);
 
-  // A short, wide panel grows the menu toward the widget scale, as far as the
-  // height allows and never below the chrome scale.
+  // Short, wide panel: up to the widget scale, capped by the height, never below the chrome scale.
   const widgetScale = Number((themeStyle as Record<string, unknown> | undefined)?.['--panel-scale']);
   const shortWide = surface !== 'phone' && surface !== 'desktop' && widgetScale > 0 && isShortWide(window.innerWidth / widgetScale, window.innerHeight / widgetScale);
 
