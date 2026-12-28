@@ -378,6 +378,17 @@ describe('WidgetContextMenu web view navigation', () => {
       expect(scale * 300).toBeLessThanOrEqual(440);
     });
 
+    it('refits when the menu height changes while open', () => {
+      let resized: (() => void) | undefined;
+      vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { resized = cb; } observe() {} disconnect() {} });
+      expect(Number(renderOn(1920, 440, 2.15, 'monitor', 150))).toBeCloseTo(2.15);
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(300);
+      act(() => resized?.());
+      const menu = screen.getByRole('button', { name: 'panel.widget.menu.edit' }).closest('[data-panel-hit]') as HTMLElement;
+      expect(Number(menu.style.getPropertyValue('--_menu-scale')) * 300).toBeLessThanOrEqual(440);
+      vi.unstubAllGlobals();
+    });
+
     it('keeps the chrome scale on the same bar at its stock widget size', () => {
       expect(renderOn(1920, 440, 1.1)).toBe('');
     });
