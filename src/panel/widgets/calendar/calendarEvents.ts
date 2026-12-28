@@ -344,8 +344,8 @@ export function planMonthWeek(events: readonly CalEvent[], days: readonly number
   const perDay = days.map((_, i) => {
     const timed = dayEvents[i];
     const barsHere = hiddenBars.filter(l => l.startCol <= i && l.endCol >= i).length;
-    // A hidden bar has no line of its own, so it always shows in the count.
-    if (barsHere === 0 && timed.length <= budget) return { lines: timed, more: 0 };
+    // With inlineMore a hidden bar always shows in the count; the stacked layout keeps its own rule.
+    if (inlineMore ? barsHere === 0 && timed.length <= budget : timed.length + barsHere <= budget) return { lines: timed, more: 0 };
     const lines = timed.slice(0, Math.max(0, inlineMore ? budget : budget - 1));
     return { lines, more: timed.length - lines.length + barsHere };
   });
