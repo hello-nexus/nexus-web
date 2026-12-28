@@ -347,9 +347,10 @@ describe('WidgetContextMenu web view navigation', () => {
   });
 
   describe('short, wide panel', () => {
-    function renderOn(width: number, height: number, scale: number, surface: 'monitor' | 'desktop' = 'monitor') {
+    function renderOn(width: number, height: number, scale: number, surface: 'monitor' | 'desktop' = 'monitor', menuHeight = 200) {
       vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(width);
       vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(height);
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(menuHeight);
       render(
         <WidgetContextMenu
           x={10}
@@ -362,20 +363,27 @@ describe('WidgetContextMenu web view navigation', () => {
           onClose={vi.fn()}
         />,
       );
-      return screen.getByRole('button', { name: 'panel.widget.menu.edit' }).closest('[data-panel-hit]') as HTMLElement;
+      const menu = screen.getByRole('button', { name: 'panel.widget.menu.edit' }).closest('[data-panel-hit]') as HTMLElement;
+      return menu.style.getPropertyValue('--_menu-scale');
     }
     afterEach(() => { vi.restoreAllMocks(); });
 
-    it('lays out in rows at the widget scale on a bar panel at a large widget size', () => {
-      expect(renderOn(1920, 440, 2.15).dataset.shortWide).toBe('true');
+    it('grows the menu to the widget scale on a bar panel at a large widget size', () => {
+      expect(Number(renderOn(1920, 440, 2.15, 'monitor', 150))).toBeCloseTo(2.15);
     });
 
-    it('keeps the list on the same bar at its stock widget size', () => {
-      expect(renderOn(1920, 440, 1.1).dataset.shortWide).toBeUndefined();
+    it('stops growing where the menu would outgrow the height', () => {
+      const scale = Number(renderOn(1920, 440, 2.15, 'monitor', 300));
+      expect(scale).toBeGreaterThan(1);
+      expect(scale * 300).toBeLessThanOrEqual(440);
+    });
+
+    it('keeps the chrome scale on the same bar at its stock widget size', () => {
+      expect(renderOn(1920, 440, 1.1)).toBe('');
     });
 
     it('never applies to the desktop dashboard', () => {
-      expect(renderOn(1920, 440, 2.15, 'desktop').dataset.shortWide).toBeUndefined();
+      expect(renderOn(1920, 440, 2.15, 'desktop')).toBe('');
     });
   });
 });

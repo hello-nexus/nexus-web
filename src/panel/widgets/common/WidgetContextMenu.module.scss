@@ -239,18 +239,6 @@
 // desktop). The keyframes hold the resting scale via their `both` fill.
 :global(.panel-root):not([data-surface='phone']):not([data-surface='desktop']).menu {
   --_menu-scale: var(--panel-chrome-scale, var(--panel-scale, 1));
-
-  // Short, wide panel: the larger of widget and chrome scale, items in a row.
-  &[data-short-wide='true'] {
-    --_menu-scale: max(var(--panel-chrome-scale, 1), var(--panel-scale, 1));
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    max-width: calc((100vw - 16px) / var(--_menu-scale));
-
-    .item { width: auto; }
-    .divider { align-self: stretch; width: 1px; height: auto; margin: 0 2px; }
-  }
 }
 
 // On the desktop device-canvas surface the panel hover token

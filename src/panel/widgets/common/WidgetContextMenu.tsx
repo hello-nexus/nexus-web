@@ -110,9 +110,21 @@ export function WidgetContextMenu({
     }, 120);
   }, [onClose]);
 
+  // A short, wide panel grows the menu toward the widget scale, as far as the
+  // height allows and never below the chrome scale.
+  const widgetScale = Number((themeStyle as Record<string, unknown> | undefined)?.['--panel-scale']);
+  const shortWide = surface !== 'phone' && surface !== 'desktop' && widgetScale > 0 && isShortWide(window.innerWidth / widgetScale, window.innerHeight / widgetScale);
+
   useLayoutEffect(() => {
     const el = menuRef.current;
     if (!el) return;
+    const safeInsets = readSafeAreaInsets();
+    el.style.removeProperty('--_menu-scale');
+    if (shortWide && el.offsetHeight > 0) {
+      const chromeScale = Number.parseFloat(getComputedStyle(el).getPropertyValue('--_menu-scale')) || 1;
+      const fitScale = (window.innerHeight - safeInsets.top - safeInsets.bottom) / el.offsetHeight;
+      el.style.setProperty('--_menu-scale', String(Math.max(chromeScale, Math.min(widgetScale, fitScale))));
+    }
     // A synchronous read sees the open keyframe's first frame, which is
     // smaller than the resting box. Only an !important declaration outranks a
     // running animation, so pin the resting transform for the read; the
@@ -120,7 +132,6 @@ export function WidgetContextMenu({
     el.style.setProperty('transform', 'scale(var(--_menu-scale))', 'important');
     const rect = el.getBoundingClientRect();
     el.style.removeProperty('transform');
-    const safeInsets = readSafeAreaInsets();
     // The painted (scaled) menu is what must stay on screen.
     let px = x;
     let py = y;
@@ -141,7 +152,7 @@ export function WidgetContextMenu({
 
     setPos({ x: nx, y: ny });
     setOrigin({ x: ox, y: oy });
-  }, [x, y]);
+  }, [x, y, shortWide, widgetScale]);
 
   useEffect(() => {
     const handler = (e: PointerEvent) => {
@@ -206,10 +217,6 @@ export function WidgetContextMenu({
   const hasMiddleItems = Boolean((onImmersive && onOpen) || (onAddToDisplay && displayTargets?.length) || onPinToSidebar || onUnpinFromSidebar);
 
   const nameAction = onImmersive ?? onOpen;
-  // A short, wide panel lays the menu out in rows at the widget scale, so it
-  // reads at the widgets' size and still fits the height.
-  const widgetScale = Number((themeStyle as Record<string, unknown> | undefined)?.['--panel-scale']);
-  const shortWide = surface !== 'phone' && surface !== 'desktop' && widgetScale > 0 && isShortWide(window.innerWidth / widgetScale, window.innerHeight / widgetScale);
 
   const menuStyle = {
     ...themeStyle,
@@ -228,7 +235,6 @@ export function WidgetContextMenu({
       data-theme={themeMode}
       data-surface={surface}
       data-state={closing ? 'closing' : 'open'}
-      data-short-wide={shortWide ? 'true' : undefined}
       data-panel-hit="true"
       style={menuStyle}
     >
