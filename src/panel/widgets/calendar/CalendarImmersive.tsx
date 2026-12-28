@@ -147,6 +147,11 @@ export function CalendarImmersive({ widget, surface, deviceTouch }: WidgetProps)
   );
 }
 
+// A wrapping title breaks between the dates or before the year, never inside a date.
+function keepTogether(date: string): string {
+  return date.replace(/ /g, '\u00a0');
+}
+
 function titleFor(
   view: ImmersiveView, anchor: number, weekStart: 0 | 1, fmt: CalendarFormat, t: (key: string, params?: Record<string, string | number>) => string,
 ): { main: string; dim?: string } {
@@ -157,8 +162,8 @@ function titleFor(
     const sameMonth = new Date(first).getMonth() === new Date(last).getMonth();
     return {
       main: t('panel.widget.calendar.rangeTitle', {
-        start: fmt.monthDayShort(first),
-        end: sameMonth ? fmt.dayNumber(last) : fmt.monthDayShort(last),
+        start: keepTogether(fmt.monthDayShort(first)),
+        end: keepTogether(sameMonth ? fmt.dayNumber(last) : fmt.monthDayShort(last)),
       }),
       dim: fmt.year(last),
     };

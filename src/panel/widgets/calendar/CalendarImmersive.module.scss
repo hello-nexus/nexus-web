@@ -118,6 +118,9 @@
     .title {
       flex: none;
       white-space: normal;
+
+      // The year (or the list view's start date) gets its own line.
+      span { display: block; margin-left: 0; }
     }
 
     .segment {
