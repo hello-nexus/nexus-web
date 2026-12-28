@@ -276,10 +276,10 @@ export function panelWidgetSizeOptions(surface: PanelSurface, family?: string | 
   if (surface === 'lcd-square' && family === ASUS_GLACIAL_LCD_FAMILY) {
     return { default: 'large', layoutSurface: { large: 'lcd-square', small: 'monitor' }, percentLabels: TILE_AND_GRID_LABELS };
   }
-  // ZMatrices MAX E87: default 8x3 grid, plus 6x2, 10x4 (keeping stored Small) and Large single tile.
+  // ZMatrices MAX E87: Large single tile stays the default (an unset record keeps it), plus 6x2, 8x3 and 10x4 (stored Small) grids.
   if (surface === 'lcd-wide' && family === ZMATRICES_MAX_E87_FAMILY) {
     return {
-      default: 'medium',
+      default: 'large',
       layoutSurface: { large: 'lcd-wide', midlarge: 'monitor', medium: 'monitor', small: 'monitor' },
       exactGrid: ZMATRICES_MAX_E87_GRIDS,
       percentLabels: { large: 200, midlarge: 150, medium: 100, small: 75 },

@@ -31,7 +31,7 @@ import { normalizePanelLayout } from './usePanelLayout';
 import { fitLayoutForWidgetSize, widgetSizeCapacity } from './widgetSizeFit';
 import { widgetSizeStops, widgetSizeTrackStops } from './widgetSizeStops';
 import { readCellMetrics } from './panelLayoutHelpers';
-import { getSimulatedPanelGridCapacity } from '../../lib/panelSimulation';
+import { getPanelGridSizingSettings, getSimulatedPanelGridCapacity } from '../../lib/panelSimulation';
 import { SIMULATED_SCREEN_CATALOG } from '../../lib/simulatedScreenCatalog';
 
 // Register built-in widgets so normalizePanelLayout resolves real widget metas.
@@ -49,11 +49,11 @@ const E87_DPI = 218;
 const PADDING_PERCENTS = [0, 50, PANEL_WIDGET_PADDING_DEFAULT_PERCENT, 150, PANEL_WIDGET_PADDING_MAX_PERCENT] as const;
 
 describe('ZMatrices MAX E87 widget scale grids', () => {
-  it('defaults to 8x3 (medium) and offers 10x4, 8x3, 6x2, and Large single tile stops', () => {
+  it('defaults to the Large single tile and offers 10x4, 8x3, 6x2, and Large single tile stops', () => {
     const options = panelWidgetSizeOptions('lcd-wide', ZMATRICES_MAX_E87_FAMILY)!;
     expect(options).toBeDefined();
-    expect(options.default).toBe('medium');
-    expect(options.percentLabels?.[options.default]).toBe(100);
+    expect(options.default).toBe('large');
+    expect(options.percentLabels?.[options.default]).toBe(200);
 
     const stops = widgetSizeStops(options);
     expect(stops.map(s => `${s.mode}:${s.percent}`)).toEqual([
@@ -73,7 +73,6 @@ describe('ZMatrices MAX E87 widget scale grids', () => {
   });
 
   it.each([
-    { stored: undefined, mode: 'medium', expectedCols: 8, expectedRows: 3 },
     { stored: 'small', mode: 'small', expectedCols: 10, expectedRows: 4 },
     { stored: 'medium', mode: 'medium', expectedCols: 8, expectedRows: 3 },
     { stored: 'midlarge', mode: 'midlarge', expectedCols: 6, expectedRows: 2 },
@@ -109,6 +108,16 @@ describe('ZMatrices MAX E87 widget scale grids', () => {
       }
     },
   );
+
+  it('keeps an E87 record that never stored a size on the full-screen single tile', () => {
+    for (const stored of [undefined, null] as const) {
+      expect(resolvePanelWidgetSize('lcd-wide', ZMATRICES_MAX_E87_FAMILY, stored)).toBe('large');
+      expect(panelLayoutSurface('lcd-wide', ZMATRICES_MAX_E87_FAMILY, stored)).toBe('lcd-wide');
+      expect(panelExactGrid('lcd-wide', ZMATRICES_MAX_E87_FAMILY, stored)).toBeUndefined();
+      expect(panelShortSideSlots('lcd-wide', ZMATRICES_MAX_E87_FAMILY, stored, 4)).toBeUndefined();
+      expect(forcedGridOf(panelShortSideSlots('lcd-wide', ZMATRICES_MAX_E87_FAMILY, stored, 4), true, panelExactGrid('lcd-wide', ZMATRICES_MAX_E87_FAMILY, stored))).toBeUndefined();
+    }
+  });
 
   it('keeps Large as the full-screen lcd-wide single tile', () => {
     expect(resolvePanelWidgetSize('lcd-wide', ZMATRICES_MAX_E87_FAMILY, 'large')).toBe('large');
@@ -147,11 +156,12 @@ describe('ZMatrices MAX E87 widget scale grids', () => {
     expect(surfaceSupportsTouch('lcd-wide', true)).toBe(true);
     expect(surfaceAllowsPages('monitor', true, false, false)).toBe(true);
   });
-  it('reports the 8x3 default grid for the simulated E87 preset', () => {
+  it('reports the single-tile default grid for the simulated E87 preset', () => {
     const e87 = SIMULATED_SCREEN_CATALOG.find(s => s.id === ZMATRICES_MAX_E87_FAMILY)!;
     const cap = getSimulatedPanelGridCapacity(e87);
-    expect(cap.columns).toBe(8);
-    expect(cap.rows).toBe(3);
+    const tile = panelGridCapacityForCanvas(e87.width, e87.height, { surface: e87.surface, dpi: e87.dpi, sizing: getPanelGridSizingSettings() });
+    expect(cap.columns).toBe(tile.columns);
+    expect(cap.rows).toBe(tile.rows);
   });
 });
 
@@ -241,7 +251,7 @@ describe('ZMatrices MAX E87 layout preservation and reflow across sizes', () => 
     }
   });
 
-  it('keeps an existing unsaved-size E87 single tile intact when opening on the new 8x3 default', () => {
+  it('keeps an unsaved-size E87 single tile intact when the user picks 8x3', () => {
     const legacyTile: PanelLayout = {
       layoutSchemaVersion: 2,
       surface: 'lcd-wide',

@@ -546,9 +546,9 @@ describe('stored widget size per device', () => {
     for (const [surface, family] of [['q60', undefined], ['lcd-square', 'asus-glacial-lcd'], ['lcd-wide', 'lianli-hydroshift2-curve'], ['lcd-wide', 'zmatrices-lcd'], ['lcd-wide', 'arc']] as const) {
       expect([undefined, 'large', 'small', 'xsmall'].map(v => resolvePanelWidgetSize(surface, family, v))).toEqual(['large', 'large', 'small', 'large']);
     }
-    // ZMatrices MAX E87: default is medium (8x3), while stored large (single tile) and small (10x4) stay as chosen.
+    // ZMatrices MAX E87: unset stays the Large single tile; each stored grid size stays as chosen.
     expect([undefined, 'large', 'midlarge', 'medium', 'small', 'xsmall'].map(v => resolvePanelWidgetSize('lcd-wide', 'zmatrices-max-e87', v))).toEqual([
-      'medium', 'large', 'midlarge', 'medium', 'small', 'medium',
+      'large', 'large', 'midlarge', 'medium', 'small', 'large',
     ]);
     // Grid devices: unset and small are 100%, a stored large keeps its own 200% stop, xsmall was never offered so it stays the default, compact is the 50%.
     for (const family of ['lianli-screen88', 'hyte-y60', 'icue-link-lcd5']) {
