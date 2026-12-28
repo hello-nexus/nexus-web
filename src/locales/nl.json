@@ -2363,7 +2363,7 @@
   "diagnostics.memory.testResult.passed": "Geslaagd",
   "diagnostics.memory.testResult.unknown": "Onbekend",
   "diagnostics.memory.testScheduled": "Gepland voor volgende herstart",
-  "diagnostics.memory.xmpActive": "XMP actief",
+  "diagnostics.memory.xmpActive": "XMP/EXPO actief",
   "diagnostics.mockDataBadge": "Voorbeeldgegevens",
   "diagnostics.monitor.label": "Bewaken",
   "diagnostics.monitor.off": "Niet bewaakt",

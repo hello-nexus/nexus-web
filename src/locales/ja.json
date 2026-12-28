@@ -2363,7 +2363,7 @@
   "diagnostics.memory.testResult.passed": "合格",
   "diagnostics.memory.testResult.unknown": "不明",
   "diagnostics.memory.testScheduled": "次回の再起動時に実行予定",
-  "diagnostics.memory.xmpActive": "XMP有効",
+  "diagnostics.memory.xmpActive": "XMP/EXPO有効",
   "diagnostics.mockDataBadge": "モックデータ",
   "diagnostics.monitor.label": "監視",
   "diagnostics.monitor.off": "監視対象外",

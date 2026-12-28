@@ -2373,7 +2373,7 @@
   "diagnostics.memory.testResult.passed": "Úspěšný",
   "diagnostics.memory.testResult.unknown": "Neznámý",
   "diagnostics.memory.testScheduled": "Naplánováno na příští restart",
-  "diagnostics.memory.xmpActive": "XMP aktivní",
+  "diagnostics.memory.xmpActive": "XMP/EXPO aktivní",
   "diagnostics.mockDataBadge": "Testovací data",
   "diagnostics.monitor.label": "Monitorovat",
   "diagnostics.monitor.off": "Nemonitorováno",

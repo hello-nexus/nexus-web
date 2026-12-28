@@ -2363,7 +2363,7 @@
   "diagnostics.memory.testResult.passed": "Superato",
   "diagnostics.memory.testResult.unknown": "Sconosciuto",
   "diagnostics.memory.testScheduled": "Pianificato per il prossimo riavvio",
-  "diagnostics.memory.xmpActive": "XMP attivo",
+  "diagnostics.memory.xmpActive": "XMP/EXPO attivo",
   "diagnostics.mockDataBadge": "Dati di prova",
   "diagnostics.monitor.label": "Monitora",
   "diagnostics.monitor.off": "Non monitorato",
