@@ -8,7 +8,7 @@ import { PANEL_WIDGET_SIZE_MODES, panelWidgetSizeOptions, panelShortSideSlots, p
 const PANELS: Array<[PanelSurface, string | undefined]> = [
   ['y70', undefined], ['q60', undefined], ['phone', undefined], ['desktop', undefined],
   ['monitor', undefined], ['monitor', 'icue-link-lcd5'], ['monitor', 'lianli-screen88'], ['monitor', 'hyte-y60'],
-  ['lcd-square', 'asus-glacial-lcd'], ['lcd-wide', 'lianli-hydroshift2-curve'], ['lcd-round', undefined],
+  ['lcd-square', 'asus-glacial-lcd'], ['lcd-wide', 'lianli-hydroshift2-curve'], ['lcd-wide', 'zmatrices-lcd'], ['lcd-wide', 'arc'], ['lcd-round', undefined],
 ];
 const CANVASES: Array<[string, number, number]> = [
   ['1080p', 1920, 1080], ['1440p', 2560, 1440], ['4K', 3840, 2160], ['ultrawide', 5120, 1440], ['super-ultrawide', 7680, 2160],

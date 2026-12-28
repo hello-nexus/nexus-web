@@ -228,6 +228,11 @@ export const ZMATRICES_MAX_E87_FAMILY = 'zmatrices-max-e87';
 export const ARC_FAMILY = 'arc';
 const ZMATRICES_FAMILIES: readonly string[] = [ZMATRICES_LCD_FAMILY, ZMATRICES_MAX_E87_FAMILY, ARC_FAMILY];
 
+export interface ExactGrid {
+  columns: number;
+  rows: number;
+}
+
 export interface PanelWidgetSizeOptions {
   default: PanelWidgetSizeMode;
   // The sizes a panel offers; a size absent here is not offered.
@@ -236,11 +241,19 @@ export interface PanelWidgetSizeOptions {
   dpi?: number;
   // Short-axis slot count a size forces, replacing the density-derived one.
   shortSideSlots?: Readonly<Partial<Record<PanelWidgetSizeMode, number>>>;
+  // Exact landscape (columns x rows) grid a size forces, bypassing even-count rounding; portrait transposes it.
+  exactGrid?: Readonly<Partial<Record<PanelWidgetSizeMode, ExactGrid>>>;
   // Share of the density-derived short-axis slot count a size keeps.
   densitySlotShare?: Readonly<Partial<Record<PanelWidgetSizeMode, number>>>;
   // Fixed slider label per size. A size a record holds is always laid out; its label gives it a slider stop.
   percentLabels?: Readonly<Partial<Record<PanelWidgetSizeMode, number>>>;
 }
+
+const ZMATRICES_MAX_E87_GRIDS: Readonly<Partial<Record<PanelWidgetSizeMode, ExactGrid>>> = {
+  midlarge: { columns: 6, rows: 2 },
+  medium: { columns: 8, rows: 3 },
+  small: { columns: 10, rows: 4 },
+};
 
 // The Q-series and the iCUE LINK 5" LCD share one portrait glass size: Large is the
 // Q-series' one full-screen tile, Small a monitor grid sized by the glass's density.
@@ -263,8 +276,16 @@ export function panelWidgetSizeOptions(surface: PanelSurface, family?: string | 
   if (surface === 'lcd-square' && family === ASUS_GLACIAL_LCD_FAMILY) {
     return { default: 'large', layoutSurface: { large: 'lcd-square', small: 'monitor' }, percentLabels: TILE_AND_GRID_LABELS };
   }
-  // Aftershock Glacier Matrix: Large is its one wide tile, Small a landscape grid sized by the default cooler LCD density (no dpi here, so the lcd-wide estimate applies).
-  // ZMatrices MAX E87: the same pair; its record carries the glass's dpi. Arc: the Glacier Matrix glass.
+  // ZMatrices MAX E87: Large single tile stays the default (an unset record keeps it), plus 6x2, 8x3 and 10x4 (stored Small) grids.
+  if (surface === 'lcd-wide' && family === ZMATRICES_MAX_E87_FAMILY) {
+    return {
+      default: 'large',
+      layoutSurface: { large: 'lcd-wide', midlarge: 'monitor', medium: 'monitor', small: 'monitor' },
+      exactGrid: ZMATRICES_MAX_E87_GRIDS,
+      percentLabels: { large: 200, midlarge: 150, medium: 100, small: 75 },
+    };
+  }
+  // Aftershock Glacier Matrix and Arc: Large is one wide tile, Small a density-sized landscape grid.
   if (surface === 'lcd-wide' && family && ZMATRICES_FAMILIES.includes(family)) {
     return { default: 'large', layoutSurface: { large: 'lcd-wide', small: 'monitor' }, percentLabels: TILE_AND_GRID_LABELS };
   }
@@ -317,8 +338,19 @@ export interface ForcedGrid {
   landscape: boolean;
 }
 
-export function forcedGridOf(slots: number | undefined, landscape: boolean): ForcedGrid | undefined {
-  return slots === undefined ? undefined : { slots, landscape };
+export function forcedGridOf(slots: number | undefined, landscape: boolean, exactGrid?: ExactGrid): ForcedGrid | undefined {
+  if (slots !== undefined) return { slots, landscape };
+  if (!exactGrid) return undefined;
+  const shortSide = Math.min(exactGrid.columns, exactGrid.rows);
+  return shortSide < 4 ? { slots: shortSide, landscape } : undefined;
+}
+
+export function widgetSizeExactGrid(
+  options: PanelWidgetSizeOptions | undefined,
+  mode: PanelWidgetSizeMode | undefined,
+): ExactGrid | undefined {
+  if (!options || !mode) return undefined;
+  return options.exactGrid?.[mode];
 }
 
 // The short-axis slot count a Widget size forces, if any. `densitySlots` is the
@@ -423,6 +455,17 @@ export function panelShortSideSlots(
     panelWidgetSizeOptions(surface, family),
     resolvePanelWidgetSize(surface, family, widgetSize),
     densitySlots,
+  );
+}
+
+export function panelExactGrid(
+  surface: PanelSurface,
+  family: string | null | undefined,
+  widgetSize: string | null | undefined,
+): ExactGrid | undefined {
+  return widgetSizeExactGrid(
+    panelWidgetSizeOptions(surface, family),
+    resolvePanelWidgetSize(surface, family, widgetSize),
   );
 }
 

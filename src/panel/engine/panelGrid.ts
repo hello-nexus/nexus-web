@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 import { columnsForPhysicalSize, PANEL_WIDGET_PADDING_DEFAULT_PERCENT, panelGridCapacityForCanvas, panelWidgetPaddingRatio, type PanelGridCapacity } from './grid';
-import type { PanelSurface } from '../types';
+import type { ExactGrid, PanelSurface } from '../types';
 import { getPanelGridSizingSettings, PANEL_SIMULATION_CHANGED_EVENT } from '../../lib/panelSimulation';
 import { streamFrameCap } from '../../lib/framePacer';
 
@@ -146,14 +146,18 @@ export function useRuntimePanelGrid(
   widgetPaddingRatio = 0,
   shortSideSlots?: number,
   transposedTile = false,
+  exactGrid?: ExactGrid,
 ): PanelGridCapacity {
   // Initialise from the surface without touching `rootRef` (no ref reads
   // during render). The effect below re-reads with the mounted root on first
   // paint.
-  const [metrics, setMetrics] = useState(() => readRuntimePanelGrid(surface, null, simulator, deviceDpi, widgetPaddingRatio, shortSideSlots, transposedTile));
+  const [metrics, setMetrics] = useState(() => readRuntimePanelGrid(surface, null, simulator, deviceDpi, widgetPaddingRatio, shortSideSlots, transposedTile, exactGrid));
 
+  const exactCols = exactGrid?.columns;
+  const exactRows = exactGrid?.rows;
   useEffect(() => {
-    const update = () => setMetrics(readRuntimePanelGrid(surface, rootRef?.current ?? null, simulator, deviceDpi, widgetPaddingRatio, shortSideSlots, transposedTile));
+    const grid = exactCols !== undefined && exactRows !== undefined ? { columns: exactCols, rows: exactRows } : undefined;
+    const update = () => setMetrics(readRuntimePanelGrid(surface, rootRef?.current ?? null, simulator, deviceDpi, widgetPaddingRatio, shortSideSlots, transposedTile, grid));
     update();
     const observed = rootRef?.current ?? null;
     const observer = observed && typeof ResizeObserver !== 'undefined'
@@ -171,7 +175,7 @@ export function useRuntimePanelGrid(
       window.removeEventListener(PANEL_SIMULATION_CHANGED_EVENT, update);
       observer?.disconnect();
     };
-  }, [surface, rootRef, simulator, deviceDpi, widgetPaddingRatio, shortSideSlots, transposedTile]);
+  }, [surface, rootRef, simulator, deviceDpi, widgetPaddingRatio, shortSideSlots, transposedTile, exactCols, exactRows]);
 
   return metrics;
 }
@@ -189,6 +193,7 @@ export function readRuntimePanelGrid(
   widgetPaddingRatio = 0,
   shortSideSlots?: number,
   transposedTile = false,
+  exactGrid?: ExactGrid,
 ): PanelGridCapacity {
   if (typeof window === 'undefined') {
     return panelGridCapacityForCanvas(682, 2560, {
@@ -196,6 +201,7 @@ export function readRuntimePanelGrid(
       dpi: deviceDpi ?? DEFAULT_SURFACE_DPI[surface],
       sizing: getPanelGridSizingSettings(),
       shortSideSlots,
+      exactGrid,
       paddingRatio: widgetPaddingRatio,
       transposedTile,
     });
@@ -237,6 +243,7 @@ export function readRuntimePanelGrid(
     dpi: deviceDpi ?? estimateRuntimePanelDpi(surface),
     sizing: getPanelGridSizingSettings(),
     shortSideSlots,
+    exactGrid,
     paddingRatio: widgetPaddingRatio,
     transposedTile,
   });

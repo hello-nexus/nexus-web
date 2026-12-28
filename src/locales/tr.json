@@ -2363,7 +2363,7 @@
   "diagnostics.memory.testResult.passed": "Başarılı",
   "diagnostics.memory.testResult.unknown": "Bilinmiyor",
   "diagnostics.memory.testScheduled": "Bir sonraki yeniden başlatma için zamanlandı",
-  "diagnostics.memory.xmpActive": "XMP etkin",
+  "diagnostics.memory.xmpActive": "XMP/EXPO etkin",
   "diagnostics.mockDataBadge": "Test verileri",
   "diagnostics.monitor.label": "İzle",
   "diagnostics.monitor.off": "İzlenmiyor",

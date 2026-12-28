@@ -3,7 +3,7 @@
 // the iframe renders and echoes user actions back as 'layout-changed'. Mirrors
 // the real device: layout lives outside the kiosk, which is told what to draw.
 
-import type { ChromeGrid, PanelLayout, PanelSurface } from '../types';
+import type { ChromeGrid, ExactGrid, PanelLayout, PanelSurface } from '../types';
 import type { PanelThemeSettingsState } from '../editor/PanelThemeSettings';
 
 export type SimulatorTheme = PanelThemeSettingsState;
@@ -26,6 +26,8 @@ export interface SimulatorInitMessage {
   dpi?: number;
   // Short-axis slot count Widget size forces on the grid (see panelShortSideSlots).
   shortSideSlots?: number;
+  // Exact landscape (columns x rows) grid Widget size forces (see panelExactGrid).
+  exactGrid?: ExactGrid;
   // The single-widget tile has its axes swapped (a quarter-turn render).
   transposedTile?: boolean;
   // The Large-size grid that sizes floating chrome, so chrome ignores the Widget size.
@@ -64,6 +66,7 @@ export interface SimulatorSetGridMessage {
   type: 'simulator/set-grid';
   dpi?: number;
   shortSideSlots?: number;
+  exactGrid?: ExactGrid;
   transposedTile?: boolean;
   chromeGrid?: ChromeGrid;
 }

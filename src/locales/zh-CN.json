@@ -2363,7 +2363,7 @@
   "diagnostics.memory.testResult.passed": "已通过",
   "diagnostics.memory.testResult.unknown": "未知",
   "diagnostics.memory.testScheduled": "已计划在下次重启时运行",
-  "diagnostics.memory.xmpActive": "XMP 已启用",
+  "diagnostics.memory.xmpActive": "XMP/EXPO 已启用",
   "diagnostics.mockDataBadge": "模拟数据",
   "diagnostics.monitor.label": "监控",
   "diagnostics.monitor.off": "未监控",

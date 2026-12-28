@@ -6,6 +6,7 @@ import { PANEL_WIDGET_PADDING_DEFAULT_PERCENT, panelGridCapacityForCanvas, panel
 import { getPanelGridSizingSettings } from '../../lib/panelSimulation';
 import {
   forcedGridOf,
+  panelExactGrid,
   panelLayoutDpi,
   panelLayoutSurface,
   panelShortSideSlots,
@@ -60,6 +61,7 @@ export function probeLayout(c: ProbeCase, stored: string | undefined): ProbeResu
   const dpi = panelLayoutDpi(c.surface, c.family, size, c.dpi, DEFAULT_SURFACE_DPI);
   const densitySlots = densityShortSideSlots(c.width, c.height, c.dpr, dpi ?? estimateRuntimePanelDpi(surface));
   const shortSideSlots = panelShortSideSlots(c.surface, c.family, size, densitySlots);
+  const exactGrid = panelExactGrid(c.surface, c.family, size);
   const w = Math.max(1, Math.round(c.width * c.dpr));
   const h = Math.max(1, Math.round(c.height * c.dpr));
   const cap = panelGridCapacityForCanvas(w, h, {
@@ -67,9 +69,10 @@ export function probeLayout(c: ProbeCase, stored: string | undefined): ProbeResu
     dpi: dpi ?? estimateRuntimePanelDpi(surface),
     sizing: getPanelGridSizingSettings(),
     shortSideSlots,
+    exactGrid,
     paddingRatio: panelWidgetPaddingRatio(PANEL_WIDGET_PADDING_DEFAULT_PERCENT),
   });
-  const forced = forcedGridOf(shortSideSlots, cap.columns > cap.rows);
+  const forced = forcedGridOf(shortSideSlots, cap.columns > cap.rows, exactGrid);
   return {
     size: size ?? null,
     layoutSurface: surface,
