@@ -150,8 +150,8 @@ export function WidgetContextMenu({
       // Measure-then-position: useLayoutEffect reads the rendered menu rect
       // and commits clamped coordinates before paint, so no off-screen flash.
 
-      setPos({ x: nx, y: ny });
-      setOrigin({ x: ox, y: oy });
+      setPos(prev => (prev.x === nx && prev.y === ny ? prev : { x: nx, y: ny }));
+      setOrigin(prev => (prev.x === ox && prev.y === oy ? prev : { x: ox, y: oy }));
     };
     measure();
     // Rows added or removed while open change the height the scale must fit.

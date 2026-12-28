@@ -19,7 +19,7 @@ interface Props {
   // Start time before the title (wide panels and the page). Immersive month shows titles only.
   showTimes?: boolean;
   compact?: boolean;
-  // Short, wide panel: tighter rows, as many event rows as the week height holds (at least one, at most `rows`).
+  // Short, wide panel: tighter rows, as many as the week height holds (1 to `rows`); the "+N" rides on a line, so leave the press handlers unset.
   fitRows?: boolean;
   variant?: 'panel' | 'page';
   onEventPress?: (ev: CalEvent, el: HTMLElement) => void;
@@ -31,7 +31,7 @@ interface Props {
 
 // Row heights in CSS px for `fitRows`; the stylesheet reads them as --num-row / --line-h.
 const FIT_NUM_ROW = 13;
-const FIT_LINE_H = 12;
+const FIT_LINE_H = 11;
 
 export function CalendarMonthGrid({
   monthStart, weekStart, events, now, fmt, lookFor, rows: maxRows, showTimes = false, compact, fitRows = false, variant = 'panel', onEventPress, onMorePress, onDayPress, selectedEventId,
@@ -40,7 +40,7 @@ export function CalendarMonthGrid({
   const today = startOfDay(now);
   const { ref: weeksRef, size: weeksSize } = useElementSize();
   const weekCount = monthWeeks(monthStart, weekStart).length;
-  // Each week has a 1px top border.
+  // Minus each week's top border.
   const fitted = weeksSize ? Math.floor((weeksSize.height / weekCount - 1 - FIT_NUM_ROW) / FIT_LINE_H) : 1;
   const rows = fitRows ? Math.min(maxRows, Math.max(1, fitted)) : maxRows;
   const month = new Date(monthStart).getMonth();

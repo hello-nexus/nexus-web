@@ -268,6 +268,13 @@ describe('monthWeeks and planMonthWeek', () => {
     expect(plan.perDay[idx].more).toBe(2);
   });
 
+  it('counts a hidden bar on a day with room to spare', () => {
+    const week = monthWeeks(startOfMonth(NOW), 0)[2];
+    const plan = planMonthWeek([allDay(16, 18, 'bar'), timed(16, 9, 0, 10, 0)], week, 1, true);
+    expect(plan.bars).toHaveLength(0);
+    expect(plan.perDay[week.indexOf(TODAY)]).toEqual({ lines: [], more: 1 });
+  });
+
   it('gives lane rows to all-day bars before timed events', () => {
     const week = monthWeeks(startOfMonth(NOW), 0)[2];
     const plan = planMonthWeek([allDay(16, 18, 'bar'), timed(17, 9, 0, 10, 0), timed(17, 10, 0, 11, 0), timed(17, 11, 0, 12, 0)], week, 3);

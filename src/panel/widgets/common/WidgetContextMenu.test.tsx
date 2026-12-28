@@ -366,7 +366,7 @@ describe('WidgetContextMenu web view navigation', () => {
       const menu = screen.getByRole('button', { name: 'panel.widget.menu.edit' }).closest('[data-panel-hit]') as HTMLElement;
       return menu.style.getPropertyValue('--_menu-scale');
     }
-    afterEach(() => { vi.restoreAllMocks(); });
+    afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
     it('grows the menu to the widget scale on a bar panel at a large widget size', () => {
       expect(Number(renderOn(1920, 440, 2.15, 'monitor', 150))).toBeCloseTo(2.15);
@@ -386,7 +386,6 @@ describe('WidgetContextMenu web view navigation', () => {
       act(() => resized?.());
       const menu = screen.getByRole('button', { name: 'panel.widget.menu.edit' }).closest('[data-panel-hit]') as HTMLElement;
       expect(Number(menu.style.getPropertyValue('--_menu-scale')) * 300).toBeLessThanOrEqual(440);
-      vi.unstubAllGlobals();
     });
 
     it('keeps the chrome scale on the same bar at its stock widget size', () => {
