@@ -1,4 +1,9 @@
 @use '../../../styles/flexGap' as *;
+@use 'compactStack' as stack;
+
+$track-height: 14px;
+$compact-track-height: 8px;
+$min-track-height: 4px;
 
 // A size container, so the compact rule below sees the slot height.
 .bar {
@@ -14,9 +19,9 @@
   justify-content: center;
   height: 100%;
   width: 100%;
-  padding: 6px 6px 8px;
+  padding: stack.$pad-top stack.$pad-x stack.$pad-bottom;
 
-  @include vgap(8px);
+  @include vgap(stack.$gap);
 }
 
 .trackWrap {
@@ -28,7 +33,7 @@
   justify-content: center;
   --gauge-track-width: 80%;
   // Match the thermometer tube thickness.
-  --gauge-track-height: 14px;
+  --gauge-track-height: #{$track-height};
   --gauge-track-glow: 8px;
 }
 
@@ -40,11 +45,11 @@
   max-width: 100%;
   min-width: 0;
 
-  @include vgap(2px);
+  @include vgap(stack.$info-gap);
 }
 
 .value {
-  font-size: 1.6em;
+  font-size: stack.$value-em;
   font-weight: var(--weight-display);
   letter-spacing: -0.02em;
   line-height: 1;
@@ -62,38 +67,14 @@
   max-width: 100%;
 }
 
-// A slot shorter than the stack's natural height clips the track, which hangs
-// out of the top of its collapsed flex:1 wrap. Tighten the spacing, thin the
-// track and give the value only the height left over (4px spare for font
-// metrics). Chromium 83 (Q60) skips the block and keeps the full layout.
-@container (max-height: 84px) {
-  .stack {
-    padding: 2px 6px 3px;
-
-    > *:not(:last-child) {
-      margin-bottom: 4px;
-    }
-  }
+// In a slot shorter than the full stack, the track's flex:1 wrap collapses and
+// the track hangs out of the slot's top, where the slot clips it. Chromium 83
+// (Q60) skips the block and keeps the full layout.
+@container (max-height: #{stack.compact-threshold($track-height)}) {
+  @include stack.compact-stack($compact-track-height, $min-track-height);
 
   .trackWrap {
-    --gauge-track-height: 8px;
+    --gauge-track-height: var(--_compact-graphic);
     --gauge-track-glow: 5px;
-  }
-
-  .info {
-    --_caption-line: 0px;
-  }
-
-  .info:has(> .label) {
-    --_caption-line: calc(var(--type-gauge-caption) * 1.5 + 2px);
-  }
-
-  .label {
-    line-height: 1.5;
-  }
-
-  // Fixed rows: padding 5 + track 8 + gap 4 + spare 4.
-  .value {
-    font-size: clamp(0.75em, calc(100cqh - 21px - var(--_caption-line)), 1.6em);
   }
 }

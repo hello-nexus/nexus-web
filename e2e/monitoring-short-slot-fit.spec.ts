@@ -1,13 +1,16 @@
-// Monitoring Bar and Battery gauges in slots shorter than their natural stack
-// (the 2x2 Hero cells and the stacked split on a 480x480 cooler LCD). The slot
-// clips its overflow, so a stack that does not fit loses the top of its track;
-// only a real layout engine can see that, hence a browser spec.
+// Monitoring Bar and Battery gauges in slots shorter than their natural stack:
+// the 2x2 Hero cells and the stacked split on the square and round cooler
+// LCDs, with and without Scale numbers to fit. The slot clips its overflow,
+// so a stack that does not fit loses the top of its graphic; only a real
+// layout engine can see that, hence a browser spec.
 
 import { test, expect, type Page } from '@playwright/test';
 
-test.use({ viewport: { width: 480, height: 480 }, deviceScaleFactor: 1 });
-
 const WIDGET_ID = 'w-monitoring-short';
+// The cooler LCDs' pixel size and density (simulatedScreenCatalog).
+const LCD_PX = 480;
+const LCD_DPI = 210;
+test.use({ viewport: { width: LCD_PX, height: LCD_PX }, deviceScaleFactor: 1 });
 
 const THEME = {
   appThemeMode: 'system',
@@ -85,7 +88,11 @@ function splitRowsConfig(design: string) {
   };
 }
 
-async function renderOnSquareLcd(page: Page, config: Record<string, unknown>, slots: number) {
+type Lcd = { surface: 'lcd-square' | 'lcd-round'; size: '2x2' | '2x2round' };
+const SQUARE: Lcd = { surface: 'lcd-square', size: '2x2' };
+const ROUND: Lcd = { surface: 'lcd-round', size: '2x2round' };
+
+async function renderOnLcd(page: Page, lcd: Lcd, config: Record<string, unknown>, slots: number) {
   await page.addInitScript(() => {
     if ('serviceWorker' in navigator) {
       Object.defineProperty(navigator, 'serviceWorker', { configurable: true, get: () => undefined });
@@ -109,13 +116,13 @@ async function renderOnSquareLcd(page: Page, config: Record<string, unknown>, sl
   await page.goto('/panel?simulator=1');
   await page.evaluate(msg => window.postMessage(msg, window.location.origin), {
     type: 'simulator/init',
-    surface: 'lcd-square',
-    dpi: 210,
+    surface: lcd.surface,
+    dpi: LCD_DPI,
     deviceTouch: false,
     layout: {
       layoutSchemaVersion: 2,
-      surface: 'lcd-square',
-      pages: [{ id: 'p1', widgets: [{ id: WIDGET_ID, type: 'monitoring', size: '2x2', col: 0, row: 0, config }] }],
+      surface: lcd.surface,
+      pages: [{ id: 'p1', widgets: [{ id: WIDGET_ID, type: 'monitoring', size: lcd.size, col: 0, row: 0, config }] }],
     },
     theme: THEME,
     themeMode: 'dark',
@@ -126,9 +133,12 @@ async function renderOnSquareLcd(page: Page, config: Record<string, unknown>, sl
   await expect(page.locator('[data-monitoring-slot-index]')).toHaveCount(slots, { timeout: 15_000 });
   // The readings arrive over the mocked socket; the captions prove they landed.
   await expect(page.getByText('Connector', { exact: true })).toBeVisible();
+  // Scale numbers to fit re-measures once the web fonts land; let that settle.
+  await page.evaluate(() => document.fonts.ready.then(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))));
 }
 
-// How far, in layout px, any box inside each slot reaches past the slot's edges.
+// How far, in layout px, any box inside each slot reaches past the slot's edges,
+// and how much taller the gauge graphic is than the row it sits in.
 function slotOverflow(page: Page) {
   return page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('[data-monitoring-slot-index]')).map(slot => {
     const box = slot.getBoundingClientRect();
@@ -142,28 +152,45 @@ function slotOverflow(page: Page) {
       top = Math.max(top, (box.top - r.top) / scale);
       bottom = Math.max(bottom, (r.bottom - box.bottom) / scale);
     }
-    return { slot: slot.dataset.monitoringSlotIndex, height: slot.clientHeight, top: Math.round(top * 10) / 10, bottom: Math.round(bottom * 10) / 10 };
+    // The track or battery shell taller than its flex row is already pushed against the slot edge.
+    const graphic = slot.querySelector('[data-skin-part="track"]') ?? slot.querySelector('[data-skin-part="bar-fill"]')?.parentElement;
+    const row = graphic?.parentElement;
+    const squeeze = graphic && row ? (graphic.getBoundingClientRect().height - row.getBoundingClientRect().height) / scale : 0;
+    const round = (n: number) => Math.round(n * 10) / 10;
+    return { slot: slot.dataset.monitoringSlotIndex, height: slot.clientHeight, top: round(top), bottom: round(bottom), squeeze: round(squeeze) };
   }));
 }
 
-test.describe('Monitoring gauges fit short slots on a square cooler LCD', () => {
-  for (const design of ['bar', 'battery']) {
-    test(`2x2 Hero bottom cells keep the whole ${design} inside the slot`, async ({ page }) => {
-      await renderOnSquareLcd(page, heroConfig(design), 3);
-      const overflow = await slotOverflow(page);
-      expect(overflow[1].height, 'the bottom cells are shorter than the gauge stack').toBeLessThan(80);
-      for (const slot of overflow) {
-        expect(slot.top, `slot ${slot.slot} clips at the top`).toBeLessThanOrEqual(0.5);
-        expect(slot.bottom, `slot ${slot.slot} clips at the bottom`).toBeLessThanOrEqual(0.5);
-      }
-    });
+function expectInside(overflow: Awaited<ReturnType<typeof slotOverflow>>) {
+  for (const slot of overflow) {
+    expect(slot.top, `slot ${slot.slot} clips at the top`).toBeLessThanOrEqual(0.5);
+    expect(slot.bottom, `slot ${slot.slot} clips at the bottom`).toBeLessThanOrEqual(0.5);
+    expect(slot.squeeze, `slot ${slot.slot} squeezes its graphic out of its row`).toBeLessThanOrEqual(0.5);
+  }
+}
 
-    test(`stacked split keeps the whole ${design} inside the slot`, async ({ page }) => {
-      await renderOnSquareLcd(page, splitRowsConfig(design), 2);
-      for (const slot of await slotOverflow(page)) {
-        expect(slot.top, `slot ${slot.slot} clips at the top`).toBeLessThanOrEqual(0.5);
-        expect(slot.bottom, `slot ${slot.slot} clips at the bottom`).toBeLessThanOrEqual(0.5);
-      }
-    });
+test.describe('Monitoring gauges fit short slots on cooler LCDs', () => {
+  for (const design of ['bar', 'battery']) {
+    for (const adaptiveNumbers of [false, true]) {
+      const fit = adaptiveNumbers ? 'scaled to fit' : 'design size';
+      const extra = { adaptiveNumbers };
+
+      test(`square 2x2 Hero bottom cells keep the whole ${design} inside the slot (${fit})`, async ({ page }) => {
+        await renderOnLcd(page, SQUARE, { ...heroConfig(design), ...extra }, 3);
+        const overflow = await slotOverflow(page);
+        expect(overflow[1].height, 'the bottom cells are shorter than the gauge stack').toBeLessThan(80);
+        expectInside(overflow);
+      });
+
+      test(`round 2x2 Hero bottom cells keep the whole ${design} inside the slot (${fit})`, async ({ page }) => {
+        await renderOnLcd(page, ROUND, { ...heroConfig(design), ...extra }, 3);
+        expectInside(await slotOverflow(page));
+      });
+
+      test(`square stacked split keeps the whole ${design} inside the slot (${fit})`, async ({ page }) => {
+        await renderOnLcd(page, SQUARE, { ...splitRowsConfig(design), ...extra }, 2);
+        expectInside(await slotOverflow(page));
+      });
+    }
   }
 });
