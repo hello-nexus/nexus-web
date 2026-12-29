@@ -247,7 +247,7 @@ const pendingRecords = new Map<string, Promise<string | undefined>>();
 export async function persistSimulatorDefaultLayout(id: string, recordId: string, widgetSize?: string | null): Promise<boolean> {
   const def = getSimulatedPanelDefinition(id);
   if (!def) return false;
-  const layout = defaultLayoutForSurface(panelLayoutSurface(def.surface, def.family, widgetSize), def.family);
+  const layout = defaultLayoutForSurface(panelLayoutSurface(def.surface, def.family, widgetSize), def.family, def.width > def.height);
   return !!(await patchPanelDevice(recordId, { layout }).catch(() => null));
 }
 

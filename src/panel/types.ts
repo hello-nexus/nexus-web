@@ -202,6 +202,7 @@ export const HYDROSHIFT2_CURVE_FAMILY = 'lianli-hydroshift2-curve';
 export const LIANLI_SCREEN88_FAMILY = 'lianli-screen88';
 export const HYTE_Y60_FAMILY = 'hyte-y60';
 export const HORIZON_FAMILY = 'horizon';
+export const MERIDIAN_FAMILY = 'meridian';
 // Dashboard preview only: the on-device render is never clipped. Corner radius as a share of the short edge, per family.
 export const PANEL_FAMILY_PREVIEW_CORNER_RATIO: Readonly<Record<string, number>> = {
   [HORIZON_FAMILY]: 0.084,
@@ -210,6 +211,7 @@ export const PANEL_FAMILY_PREVIEW_CORNER_RATIO: Readonly<Record<string, number>>
 // Widget padding a family starts at when no value is stored; a family absent here starts at the stock default.
 export const PANEL_FAMILY_DEFAULT_WIDGET_PADDING: Readonly<Record<string, number>> = {
   [HORIZON_FAMILY]: 150,
+  [MERIDIAN_FAMILY]: 150,
 };
 
 export function panelFamilyDefaultWidgetPadding(family: string | undefined): number | undefined {
@@ -225,8 +227,10 @@ export function panelPreviewCornerRadius(family: string | undefined, width: numb
 export const ASUS_GLACIAL_LCD_FAMILY = 'asus-glacial-lcd';
 export const ZMATRICES_LCD_FAMILY = 'zmatrices-lcd';
 export const ZMATRICES_MAX_E87_FAMILY = 'zmatrices-max-e87';
+export const LMK100_FAMILY = 'lmk100';
 export const ARC_FAMILY = 'arc';
-const ZMATRICES_FAMILIES: readonly string[] = [ZMATRICES_LCD_FAMILY, ZMATRICES_MAX_E87_FAMILY, ARC_FAMILY];
+const E87_EXACT_GRID_FAMILIES: readonly string[] = [ZMATRICES_MAX_E87_FAMILY, LMK100_FAMILY];
+const ZMATRICES_FAMILIES: readonly string[] = [ZMATRICES_LCD_FAMILY, ZMATRICES_MAX_E87_FAMILY, LMK100_FAMILY, ARC_FAMILY];
 
 export interface ExactGrid {
   columns: number;
@@ -276,8 +280,8 @@ export function panelWidgetSizeOptions(surface: PanelSurface, family?: string | 
   if (surface === 'lcd-square' && family === ASUS_GLACIAL_LCD_FAMILY) {
     return { default: 'large', layoutSurface: { large: 'lcd-square', small: 'monitor' }, percentLabels: TILE_AND_GRID_LABELS };
   }
-  // ZMatrices MAX E87: Large single tile stays the default (an unset record keeps it), plus 6x2, 8x3 and 10x4 (stored Small) grids.
-  if (surface === 'lcd-wide' && family === ZMATRICES_MAX_E87_FAMILY) {
+  // ZMatrices MAX E87 and iBUYPOWER LMK100: Large single tile stays the default (an unset record keeps it), plus 6x2, 8x3 and 10x4 (stored Small) grids.
+  if (surface === 'lcd-wide' && family && E87_EXACT_GRID_FAMILIES.includes(family)) {
     return {
       default: 'large',
       layoutSurface: { large: 'lcd-wide', midlarge: 'monitor', medium: 'monitor', small: 'monitor' },
@@ -299,8 +303,8 @@ export function panelWidgetSizeOptions(surface: PanelSurface, family?: string | 
       percentLabels: { large: 200, small: 100, medium: 75, compact: 50 },
     };
   }
-  // Horizon: its own three fixed column counts across the short axis (no density grid, its size is unknown).
-  if (surface === 'monitor' && family === HORIZON_FAMILY) {
+  // Horizon: its own three fixed column counts across the short axis (no density grid, its size is unknown). Meridian has the same resolution.
+  if (surface === 'monitor' && (family === HORIZON_FAMILY || family === MERIDIAN_FAMILY)) {
     return {
       default: 'small',
       layoutSurface: { midlarge: 'monitor', small: 'monitor', medium: 'monitor' },

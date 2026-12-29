@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ARC_FAMILY,
+  LMK100_FAMILY,
   ZMATRICES_LCD_FAMILY,
   ZMATRICES_MAX_E87_FAMILY,
   forcedGridOf,
@@ -156,6 +157,40 @@ describe('ZMatrices MAX E87 widget scale grids', () => {
     expect(surfaceSupportsTouch('lcd-wide', true)).toBe(true);
     expect(surfaceAllowsPages('monitor', true, false, false)).toBe(true);
   });
+  it('gives iBUYPOWER LMK100 the exact same 10x4, 8x3, 6x2, and Large single tile (default) profile as MAX E87', () => {
+    const options = panelWidgetSizeOptions('lcd-wide', LMK100_FAMILY)!;
+    expect(options).toBeDefined();
+    expect(options.default).toBe('large');
+    expect(widgetSizeStops(options).map(s => `${s.mode}:${s.percent}`)).toEqual([
+      'large:200',
+      'midlarge:150',
+      'medium:100',
+      'small:75',
+    ]);
+    for (const [stored, expectedCols, expectedRows] of [
+      ['small', 10, 4],
+      ['medium', 8, 3],
+      ['midlarge', 6, 2],
+    ] as const) {
+      const cap = panelGridCapacityForCanvas(E87_WIDTH, E87_HEIGHT, {
+        surface: panelLayoutSurface('lcd-wide', LMK100_FAMILY, stored),
+        dpi: panelLayoutDpi('lcd-wide', LMK100_FAMILY, stored, E87_DPI, DEFAULT_SURFACE_DPI),
+        exactGrid: panelExactGrid('lcd-wide', LMK100_FAMILY, stored),
+        paddingRatio: panelWidgetPaddingRatio(PANEL_WIDGET_PADDING_DEFAULT_PERCENT),
+      });
+      expect([cap.columns, cap.rows]).toEqual([expectedCols, expectedRows]);
+    }
+    for (const stored of [undefined, 'large'] as const) {
+      expect(panelLayoutSurface('lcd-wide', LMK100_FAMILY, stored)).toBe('lcd-wide');
+      expect(panelExactGrid('lcd-wide', LMK100_FAMILY, stored)).toBeUndefined();
+    }
+    expect(largeChromeGrid('lcd-wide', LMK100_FAMILY, E87_DPI, DEFAULT_SURFACE_DPI, 4)).toEqual({
+      surface: 'monitor',
+      shortSideSlots: undefined,
+      dpi: E87_DPI,
+    });
+  });
+
   it('reports the single-tile default grid for the simulated E87 preset', () => {
     const e87 = SIMULATED_SCREEN_CATALOG.find(s => s.id === ZMATRICES_MAX_E87_FAMILY)!;
     const cap = getSimulatedPanelGridCapacity(e87);
