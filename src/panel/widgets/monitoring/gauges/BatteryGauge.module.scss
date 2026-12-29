@@ -1,6 +1,13 @@
 @use '../../../styles/flexGap' as *;
 
+// A size container, so the compact rule below sees the slot height.
 .battery {
+  height: 100%;
+  width: 100%;
+  container-type: size;
+}
+
+.stack {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -74,4 +81,45 @@
   font-weight: var(--weight-strong);
   color: var(--text-dim);
   letter-spacing: calc(0.04em + var(--small-tracking, 0em));
+}
+
+// Same fit as BarGauge's compact rule: a short slot would clip the shell. The
+// caption keeps to one line so a long name cannot push the shell out.
+@container (max-height: 92px) {
+  .stack {
+    padding: 2px 6px 3px;
+
+    > *:not(:last-child) {
+      margin-bottom: 4px;
+    }
+  }
+
+  .shell {
+    height: 14px;
+  }
+
+  .cap {
+    height: 8px;
+  }
+
+  .info {
+    --_caption-line: 0px;
+  }
+
+  .info:has(> .label) {
+    --_caption-line: calc(var(--type-gauge-caption) * 1.5 + 2px);
+  }
+
+  .label {
+    line-height: 1.5;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  // Fixed rows: padding 5 + shell 14 + gap 4 + spare 4.
+  .value {
+    font-size: clamp(0.75em, calc(100cqh - 27px - var(--_caption-line)), 1.6em);
+  }
 }

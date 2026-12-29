@@ -1,6 +1,13 @@
 @use '../../../styles/flexGap' as *;
 
+// A size container, so the compact rule below sees the slot height.
 .bar {
+  height: 100%;
+  width: 100%;
+  container-type: size;
+}
+
+.stack {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -53,4 +60,40 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 100%;
+}
+
+// A slot shorter than the stack's natural height clips the track, which hangs
+// out of the top of its collapsed flex:1 wrap. Tighten the spacing, thin the
+// track and give the value only the height left over (4px spare for font
+// metrics). Chromium 83 (Q60) skips the block and keeps the full layout.
+@container (max-height: 84px) {
+  .stack {
+    padding: 2px 6px 3px;
+
+    > *:not(:last-child) {
+      margin-bottom: 4px;
+    }
+  }
+
+  .trackWrap {
+    --gauge-track-height: 8px;
+    --gauge-track-glow: 5px;
+  }
+
+  .info {
+    --_caption-line: 0px;
+  }
+
+  .info:has(> .label) {
+    --_caption-line: calc(var(--type-gauge-caption) * 1.5 + 2px);
+  }
+
+  .label {
+    line-height: 1.5;
+  }
+
+  // Fixed rows: padding 5 + track 8 + gap 4 + spare 4.
+  .value {
+    font-size: clamp(0.75em, calc(100cqh - 21px - var(--_caption-line)), 1.6em);
+  }
 }
