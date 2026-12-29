@@ -192,6 +192,19 @@ describe('ProfilesTab import', () => {
     expect(note.closest('[data-tone]')).toHaveAttribute('data-tone', 'info');
   });
 
+  it('says which devices a new-profile import filled with the file\'s LED wiring', async () => {
+    const wiring = { outcome: 'filled' as const, restored: 2, absent: [], invalid: [], kept: ['openrgb-s-X-0'] };
+    const result = { status: 200, body: { error: false, msg: 'Ok', profile: PROFILE_A, wiring } };
+    const profiles = buildProfiles({ importProfile: vi.fn().mockResolvedValue(result) });
+    render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
+
+    const file = new File([JSON.stringify({ name: 'Gaming' })], 'profile.json', { type: 'application/json' });
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+
+    const note = await screen.findByText('profile.importWiringFilledSome');
+    expect(note.closest('[data-tone]')).toHaveAttribute('data-tone', 'info');
+  });
+
   it('says so when the file carried LED wiring a new-profile import left alone', async () => {
     const wiring = { outcome: 'skipped_new_profile' as const, restored: 0, absent: [], invalid: [] };
     const result = { status: 200, body: { error: false, msg: 'Ok', profile: PROFILE_A, wiring } };

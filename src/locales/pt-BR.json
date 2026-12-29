@@ -6138,6 +6138,8 @@
   "profile.importReplaceMessage": "Já existe um perfil com o mesmo nome. Deseja substituí-lo pelo perfil que está importando?",
   "profile.importReplaceTitle": "Substituir o perfil existente?",
   "profile.importSetupSkipped": "A configuração do seu PC não foi restaurada. Ela só substitui a deste PC quando você substitui um perfil com backup feito neste PC.",
+  "profile.importWiringFilled": "Sua configuração de LED (quantidade de LEDs, dispositivos em cada porta, mapas de LED) foi restaurada para os dispositivos que não tinham nenhuma neste PC.",
+  "profile.importWiringFilledSome": "Sua configuração de LED (quantidade de LEDs, dispositivos em cada porta, mapas de LED) foi restaurada só para os dispositivos que não tinham nenhuma neste PC. Os dispositivos já configurados aqui mantiveram a deles, e os que ainda não foram detectados ou cujos dados no arquivo não puderam ser lidos foram ignorados. Para restaurá-la em todos os dispositivos, substitua um perfil.",
   "profile.importWiringPartial": "Sua configuração de LED (quantidade de LEDs, dispositivos em cada porta, mapas de LED) não foi restaurada para alguns dispositivos: eles ainda não foram detectados neste PC ou os dados deles no arquivo não puderam ser lidos. Importe o arquivo de novo quando eles aparecerem na página Iluminação.",
   "profile.importWiringSkipped": "Sua configuração de LED (quantidade de LEDs, dispositivos em cada porta, mapas de LED) não foi restaurada. Ela só é restaurada quando você substitui um perfil.",
   "profile.label": "Perfil",

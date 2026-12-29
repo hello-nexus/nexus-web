@@ -6138,6 +6138,8 @@
   "profile.importReplaceMessage": "Es existiert bereits ein Profil mit demselben Namen. Möchten Sie es durch das importierte Profil ersetzen?",
   "profile.importReplaceTitle": "Vorhandenes Profil ersetzen?",
   "profile.importSetupSkipped": "Ihr PC-Setup wurde nicht wiederhergestellt. Es ersetzt das Setup dieses PCs nur, wenn Sie ein Profil ersetzen, das auf diesem PC gesichert wurde.",
+  "profile.importWiringFilled": "Ihr LED-Setup (LED-Anzahlen, Geräte an jedem Anschluss, LED-Maps) wurde für die Geräte wiederhergestellt, die auf diesem PC noch keines hatten.",
+  "profile.importWiringFilledSome": "Ihr LED-Setup (LED-Anzahlen, Geräte an jedem Anschluss, LED-Maps) wurde nur für Geräte wiederhergestellt, die auf diesem PC noch keines hatten. Bereits hier eingerichtete Geräte behalten ihres, und noch nicht erkannte oder in der Datei unlesbare Geräte wurden übersprungen. Um es für alle Geräte wiederherzustellen, ersetzen Sie ein Profil.",
   "profile.importWiringPartial": "Ihr LED-Setup (LED-Anzahlen, Geräte an jedem Anschluss, LED-Maps) wurde für einige Geräte nicht wiederhergestellt: Sie werden auf diesem PC noch nicht erkannt, oder ihre Daten in der Datei konnten nicht gelesen werden. Importieren Sie die Datei erneut, sobald sie auf der Seite Beleuchtung erscheinen.",
   "profile.importWiringSkipped": "Ihr LED-Setup (LED-Anzahlen, Geräte an jedem Anschluss, LED-Maps) wurde nicht wiederhergestellt. Es wird nur wiederhergestellt, wenn Sie ein Profil ersetzen.",
   "profile.label": "Profil",

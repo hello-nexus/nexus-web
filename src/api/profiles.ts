@@ -336,19 +336,28 @@ export interface ProfileResponse {
 }
 
 export interface WiringImportOutcome {
-  outcome: 'applied' | 'skipped_new_profile';
+  /** 'applied' after a replace; 'filled' after a new-profile import, which only wires devices with none on this PC. */
+  outcome: 'applied' | 'filled' | 'skipped_new_profile';
   restored: number;
   /** Device ids the file covers that this PC does not show. */
   absent: string[];
   /** Device ids whose wiring in the file could not be read. */
   invalid: string[];
+  /** Device ids a new-profile import left alone because they already have wiring here. */
+  kept?: string[];
 }
 
-/** The import notice a wiring outcome calls for, or null when everything was restored. */
-export const wiringNoteKey = (w: WiringImportOutcome | undefined): 'profile.importWiringSkipped' | 'profile.importWiringPartial' | null => {
+type WiringNoteKey = 'profile.importWiringSkipped' | 'profile.importWiringPartial' | 'profile.importWiringFilled' | 'profile.importWiringFilledSome';
+
+/** The import notice a wiring outcome calls for, or null when a replace restored everything. */
+export const wiringNoteKey = (w: WiringImportOutcome | undefined): WiringNoteKey | null => {
   if (!w) return null;
   if (w.outcome === 'skipped_new_profile') return 'profile.importWiringSkipped';
-  return (w.absent?.length ?? 0) + (w.invalid?.length ?? 0) > 0 ? 'profile.importWiringPartial' : null;
+  const skipped = (w.absent?.length ?? 0) + (w.invalid?.length ?? 0);
+  if (w.outcome === 'filled') {
+    return w.restored > 0 && skipped + (w.kept?.length ?? 0) === 0 ? 'profile.importWiringFilled' : 'profile.importWiringFilledSome';
+  }
+  return skipped > 0 ? 'profile.importWiringPartial' : null;
 };
 
 export interface ProfileFetchResult<T> {

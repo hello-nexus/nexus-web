@@ -6189,6 +6189,8 @@
   "profile.importReplaceMessage": "Profil se stejným názvem už existuje. Nahradit jej importovaným?",
   "profile.importReplaceTitle": "Nahradit existující profil?",
   "profile.importSetupSkipped": "Nastavení vašeho počítače nebylo obnoveno. Nahradí nastavení tohoto počítače, jen když nahradíte profil zálohovaný na tomto počítači.",
+  "profile.importWiringFilled": "Vaše nastavení LED (počty LED, zařízení na jednotlivých portech, mapy LED) bylo obnoveno u zařízení, která na tomto počítači žádné neměla.",
+  "profile.importWiringFilledSome": "Vaše nastavení LED (počty LED, zařízení na jednotlivých portech, mapy LED) bylo obnoveno jen u zařízení, která na tomto počítači žádné neměla. Zařízení, která tu již nastavená jsou, si ponechala své, a zařízení, která zatím nejsou rozpoznána nebo jejichž data v souboru nelze přečíst, byla přeskočena. Chcete-li je obnovit u všech zařízení, nahraďte profil.",
   "profile.importWiringPartial": "Vaše nastavení LED (počty LED, zařízení na jednotlivých portech, mapy LED) nebylo u některých zařízení obnoveno: na tomto počítači zatím nejsou rozpoznána, nebo se jejich data v souboru nepodařilo přečíst. Jakmile se zobrazí na stránce Osvětlení, importujte soubor znovu.",
   "profile.importWiringSkipped": "Vaše nastavení LED (počty LED, zařízení na jednotlivých portech, mapy LED) nebylo obnoveno. Obnoví se, jen když nahradíte profil.",
   "profile.label": "Profil",
