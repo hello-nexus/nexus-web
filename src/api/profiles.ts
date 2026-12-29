@@ -347,7 +347,12 @@ export interface WiringImportOutcome {
   kept?: string[];
 }
 
-type WiringNoteKey = 'profile.importWiringSkipped' | 'profile.importWiringPartial' | 'profile.importWiringFilled' | 'profile.importWiringFilledSome';
+type WiringNoteKey =
+  | 'profile.importWiringSkipped'
+  | 'profile.importWiringPartial'
+  | 'profile.importWiringFilled'
+  | 'profile.importWiringFilledSome'
+  | 'profile.importWiringNone';
 
 /** The import notice a wiring outcome calls for, or null when a replace restored everything. */
 export const wiringNoteKey = (w: WiringImportOutcome | undefined): WiringNoteKey | null => {
@@ -355,7 +360,8 @@ export const wiringNoteKey = (w: WiringImportOutcome | undefined): WiringNoteKey
   if (w.outcome === 'skipped_new_profile') return 'profile.importWiringSkipped';
   const skipped = (w.absent?.length ?? 0) + (w.invalid?.length ?? 0);
   if (w.outcome === 'filled') {
-    return w.restored > 0 && skipped + (w.kept?.length ?? 0) === 0 ? 'profile.importWiringFilled' : 'profile.importWiringFilledSome';
+    if (w.restored === 0) return 'profile.importWiringNone';
+    return skipped + (w.kept?.length ?? 0) === 0 ? 'profile.importWiringFilled' : 'profile.importWiringFilledSome';
   }
   return skipped > 0 ? 'profile.importWiringPartial' : null;
 };

@@ -6140,6 +6140,7 @@
   "profile.importSetupSkipped": "你的电脑设置未恢复。只有替换在这台电脑上备份的配置文件时，才会替换这台电脑的设置。",
   "profile.importWiringFilled": "已为这台电脑上没有 LED 设置的设备恢复了你的 LED 设置（LED 数量、各端口上的设备、LED 映射）。",
   "profile.importWiringFilledSome": "你的 LED 设置（LED 数量、各端口上的设备、LED 映射）只恢复到了这台电脑上没有该设置的设备。已在此设置过的设备保留了自己的设置，尚未检测到或文件中数据无法读取的设备已跳过。要为所有设备恢复，请替换配置文件。",
+  "profile.importWiringNone": "你的 LED 设置（LED 数量、各端口上的设备、LED 映射）未恢复：文件中的设备在这台电脑上已有设置、尚未检测到，或文件中的数据无法读取。要覆盖它们的设置进行恢复，请替换配置文件。",
   "profile.importWiringPartial": "部分设备的 LED 设置（LED 数量、各端口上的设备、LED 映射）未恢复：这台电脑尚未检测到它们，或无法读取文件中它们的数据。等它们出现在灯光效果页面后，请再次导入该文件。",
   "profile.importWiringSkipped": "你的 LED 设置（LED 数量、各端口上的设备、LED 映射）未恢复。只有替换配置文件时才会恢复。",
   "profile.label": "配置文件",
