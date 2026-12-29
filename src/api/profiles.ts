@@ -331,7 +331,25 @@ export interface ProfileResponse {
   profile?: ProfileEntry;
   /** Set when the file carried a PC setup. */
   pcSetup?: string;
+  /** Set when the file carried this PC's lighting wiring. */
+  wiring?: WiringImportOutcome;
 }
+
+export interface WiringImportOutcome {
+  outcome: 'applied' | 'skipped_new_profile';
+  restored: number;
+  /** Device ids the file covers that this PC does not show. */
+  absent: string[];
+  /** Device ids whose wiring in the file could not be read. */
+  invalid: string[];
+}
+
+/** The import notice a wiring outcome calls for, or null when everything was restored. */
+export const wiringNoteKey = (w: WiringImportOutcome | undefined): 'profile.importWiringSkipped' | 'profile.importWiringPartial' | null => {
+  if (!w) return null;
+  if (w.outcome === 'skipped_new_profile') return 'profile.importWiringSkipped';
+  return (w.absent?.length ?? 0) + (w.invalid?.length ?? 0) > 0 ? 'profile.importWiringPartial' : null;
+};
 
 export interface ProfileFetchResult<T> {
   status: number;

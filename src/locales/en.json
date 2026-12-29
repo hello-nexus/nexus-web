@@ -6138,6 +6138,8 @@
   "profile.importReplaceMessage": "A profile with the same name already exists. Replace it with the one you're importing?",
   "profile.importReplaceTitle": "Replace existing profile?",
   "profile.importSetupSkipped": "Your PC setup was not restored. It only replaces this PC's setup when you replace a profile backed up on this PC.",
+  "profile.importWiringPartial": "Your LED setup (LED counts, devices on each port, LED maps) was not restored for some devices: they are not detected on this PC yet, or the file's data for them could not be read. Import the file again once they show on the Lighting page.",
+  "profile.importWiringSkipped": "Your LED setup (LED counts, devices on each port, LED maps) was not restored. It is only restored when you replace a profile.",
   "profile.label": "Profile",
   "profile.library.decision.error": "Couldn't reach the cloud. Nothing changed. Try again.",
   "profile.library.decision.error.answered": "This was already decided, so there is nothing left to answer.",

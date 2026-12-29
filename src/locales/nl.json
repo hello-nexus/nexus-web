@@ -6138,6 +6138,8 @@
   "profile.importReplaceMessage": "Er bestaat al een profiel met dezelfde naam. Vervangen door het profiel dat je importeert?",
   "profile.importReplaceTitle": "Bestaand profiel vervangen?",
   "profile.importSetupSkipped": "Je pc-opstelling is niet hersteld. Ze vervangt de opstelling van deze pc alleen als je een profiel vervangt dat op deze pc is geback-upt.",
+  "profile.importWiringPartial": "Je ledopstelling (aantal leds, apparaten op elke poort, ledkaarten) is voor sommige apparaten niet hersteld: ze worden nog niet gedetecteerd op deze pc, of hun gegevens in het bestand konden niet worden gelezen. Importeer het bestand opnieuw zodra ze op de pagina Verlichting verschijnen.",
+  "profile.importWiringSkipped": "Je ledopstelling (aantal leds, apparaten op elke poort, ledkaarten) is niet hersteld. Ze wordt alleen hersteld als je een profiel vervangt.",
   "profile.label": "Profiel",
   "profile.library.decision.error": "De cloud is niet bereikbaar. Er is niets gewijzigd. Probeer het opnieuw.",
   "profile.library.decision.error.answered": "Hierover is al beslist, dus er valt niets meer te beantwoorden.",

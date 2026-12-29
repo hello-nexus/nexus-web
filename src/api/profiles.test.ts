@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createProfile, renameProfile, importProfileFile, inspectProfileFile } from './profiles';
+import { createProfile, renameProfile, importProfileFile, inspectProfileFile, wiringNoteKey } from './profiles';
 import { setActiveTransport } from './service';
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -185,5 +185,20 @@ describe('inspectProfileFile', () => {
   it('returns null when the service cannot read the file', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(400, { error: true })));
     expect(await inspectProfileFile(new File(['x'], 'x.json'))).toBeNull();
+  });
+});
+
+describe('wiringNoteKey', () => {
+  const applied = { outcome: 'applied' as const, restored: 2, absent: [], invalid: [] };
+
+  it('is null without a wiring outcome or when every device was restored', () => {
+    expect(wiringNoteKey(undefined)).toBeNull();
+    expect(wiringNoteKey(applied)).toBeNull();
+  });
+
+  it('names the new-profile skip, and a partial restore for absent or unreadable devices', () => {
+    expect(wiringNoteKey({ ...applied, outcome: 'skipped_new_profile' })).toBe('profile.importWiringSkipped');
+    expect(wiringNoteKey({ ...applied, absent: ['a'] })).toBe('profile.importWiringPartial');
+    expect(wiringNoteKey({ ...applied, invalid: ['b'] })).toBe('profile.importWiringPartial');
   });
 });

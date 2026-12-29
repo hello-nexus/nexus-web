@@ -192,6 +192,40 @@ describe('ProfilesTab import', () => {
     expect(note.closest('[data-tone]')).toHaveAttribute('data-tone', 'info');
   });
 
+  it('says so when the file carried LED wiring a new-profile import left alone', async () => {
+    const wiring = { outcome: 'skipped_new_profile' as const, restored: 0, absent: [], invalid: [] };
+    const result = { status: 200, body: { error: false, msg: 'Ok', profile: PROFILE_A, wiring } };
+    const profiles = buildProfiles({ importProfile: vi.fn().mockResolvedValue(result) });
+    render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
+
+    const file = new File([JSON.stringify({ name: 'Gaming' })], 'profile.json', { type: 'application/json' });
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+
+    const note = await screen.findByText('profile.importWiringSkipped');
+    expect(note.closest('[data-tone]')).toHaveAttribute('data-tone', 'info');
+  });
+
+  it('after a replace, says so when some devices could not take the file\'s LED wiring, and stays quiet when all did', async () => {
+    const partial = { outcome: 'applied' as const, restored: 3, absent: ['openrgb-s-X-0'], invalid: [] };
+    const importProfile = vi.fn()
+      .mockResolvedValueOnce(taken())
+      .mockResolvedValueOnce({ status: 200, body: { error: false, msg: 'Ok', profile: PROFILE_A, wiring: partial } })
+      .mockResolvedValue({ status: 200, body: { error: false, msg: 'Ok', profile: PROFILE_A, wiring: { ...partial, absent: [] } } });
+    const profiles = buildProfiles({ importProfile });
+    render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
+    const file = new File([JSON.stringify({ name: 'Gaming' })], 'profile.json', { type: 'application/json' });
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    await waitFor(() => expect(screen.getByText('profile.importReplaceTitle')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'profile.importReplaceAction' }));
+    expect(await screen.findByText('profile.importWiringPartial')).toBeInTheDocument();
+
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    await waitFor(() => expect(importProfile).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.queryByText('profile.importWiringPartial')).not.toBeInTheDocument());
+  });
+
   it('on a 409 profile_name_taken, opens the replace confirm dialog instead of the inline error', async () => {
     const profiles = buildProfiles({ importProfile: vi.fn().mockResolvedValue(taken()) });
     render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);

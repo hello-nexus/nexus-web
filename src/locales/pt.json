@@ -6138,6 +6138,8 @@
   "profile.importReplaceMessage": "Já existe um perfil com o mesmo nome. Pretende substituí-lo pelo que está a importar?",
   "profile.importReplaceTitle": "Substituir o perfil existente?",
   "profile.importSetupSkipped": "A configuração do seu PC não foi restaurada. Só substitui a deste PC quando substitui um perfil com cópia de segurança feita neste PC.",
+  "profile.importWiringPartial": "A sua configuração de LED (número de LED, dispositivos em cada porta, mapas de LED) não foi restaurada para alguns dispositivos: ainda não são detetados neste PC ou não foi possível ler os respetivos dados no ficheiro. Importe o ficheiro novamente quando aparecerem na página Iluminação.",
+  "profile.importWiringSkipped": "A sua configuração de LED (número de LED, dispositivos em cada porta, mapas de LED) não foi restaurada. Só é restaurada quando substitui um perfil.",
   "profile.label": "Perfil",
   "profile.library.decision.error": "Não foi possível aceder à nuvem. Nada foi alterado. Tente novamente.",
   "profile.library.decision.error.answered": "Isto já foi decidido, por isso não há mais nada a responder.",

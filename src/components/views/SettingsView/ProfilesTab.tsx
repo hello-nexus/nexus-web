@@ -12,7 +12,7 @@ import { Select } from '../../common/Select/Select';
 import { Notice } from '../../common/Notice/Notice';
 import { setupSkipped } from '../../../api/pcSetup';
 import {
-  ACCOUNT_NOT_FOUND, ADMIN_REQUIRED, USER_ALREADY_ASSIGNED, exportProfile, fetchSessionAccounts, inspectProfileFile,
+  ACCOUNT_NOT_FOUND, ADMIN_REQUIRED, USER_ALREADY_ASSIGNED, exportProfile, fetchSessionAccounts, inspectProfileFile, wiringNoteKey,
   type AssignmentErrorBody, type Preferences, type ProfileCategory, type ProfileFetchResult, type SessionAccount,
 } from '../../../api/profiles';
 import { useProfileSharing, type UseProfilesResult } from '../../../hooks/useProfiles';
@@ -39,6 +39,7 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
   const [renameError, setRenameError] = useState<{ profileId: string; message: string } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [setupSkippedNote, setSetupSkippedNote] = useState(false);
+  const [wiringNote, setWiringNote] = useState<ReturnType<typeof wiringNoteKey>>(null);
   const [pendingImport, setPendingImport] = useState<{ file: File; name: string; appIds: string[] } | null>(null);
   const [accounts, setAccounts] = useState<SessionAccount[]>([]);
   const [assignError, setAssignError] = useState<string | null>(null);
@@ -116,6 +117,7 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
     e.target.value = '';
     setImportError(null);
     setSetupSkippedNote(false);
+    setWiringNote(null);
     const info = await inspectProfileFile(file);
     if (info && info.appIds.length > 0) {
       setPendingImport({ file, name: info.name, appIds: info.appIds });
@@ -128,8 +130,9 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
     const result = await profiles.importProfile(file, false, includeAppData);
     if (result.body?.msg === 'profile_name_taken') {
       setConfirmTarget({ kind: 'replaceImport', file, includeAppData });
-    } else if (setupSkipped(result.body?.pcSetup)) {
-      setSetupSkippedNote(true);
+    } else {
+      if (setupSkipped(result.body?.pcSetup)) setSetupSkippedNote(true);
+      setWiringNote(wiringNoteKey(result.body?.wiring));
     }
   };
 
@@ -162,8 +165,9 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
       const result = await profiles.importProfile(target.file, true, target.includeAppData);
       if (result.body?.msg === 'profile_name_taken') {
         setImportError(t('profile.importDuplicateName'));
-      } else if (setupSkipped(result.body?.pcSetup)) {
-        setSetupSkippedNote(true);
+      } else {
+        if (setupSkipped(result.body?.pcSetup)) setSetupSkippedNote(true);
+        setWiringNote(wiringNoteKey(result.body?.wiring));
       }
     }
   }, [confirmTarget, profiles, sharing, t, assignmentErrorText]);
@@ -423,6 +427,7 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
       </div>
       {atLimit && <p className={styles.note} data-settings-aside="true">{t('profile.maxReached')}</p>}
       {setupSkippedNote && <Notice tone="info" role="status">{t('profile.importSetupSkipped')}</Notice>}
+      {wiringNote && <Notice tone="info" role="status">{t(wiringNote)}</Notice>}
       {assignError && <p className={styles.profileImportError} role="alert" data-settings-aside="true">{assignError}</p>}
       {importError && <p className={styles.profileImportError} role="alert" data-settings-aside="true">{importError}</p>}
       </SettingsSection>
