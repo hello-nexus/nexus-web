@@ -25,7 +25,6 @@ interface PanelImmersiveOverlayProps {
   themeStyle?: CSSProperties;
   themeMode?: 'dark' | 'light';
   surface?: string;
-  // The widget grid at the chosen widget size; the short, wide flag needs a strip grid.
   grid?: ShortWideGrid;
   // Opt-in per app (meta.immersiveDoubleSwipe): a first swipe or hint tap only
   // reveals the close hint, and only a second one before the hint fades again

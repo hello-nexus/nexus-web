@@ -25,6 +25,11 @@ describe('isShortWide', () => {
     expect(isShortWide(762, 204, { columns: 6, rows: 2 })).toBe(false); // HYTE Y60 rotated at Large
   });
 
+  it('keeps the stock 16x4 strip out by its height alone', () => {
+    expect(isShortWide(1748, 401, { columns: 16, rows: 4 })).toBe(false);
+    expect(isShortWide(1748, SHORT_WIDE_MAX_HEIGHT - 1, { columns: 16, rows: 4 })).toBe(true);
+  });
+
   it('needs a short height, a wide shape and a known grid', () => {
     expect(isShortWide(500, 300, strip)).toBe(false);
     expect(isShortWide(2000, SHORT_WIDE_MAX_HEIGHT, strip)).toBe(false);

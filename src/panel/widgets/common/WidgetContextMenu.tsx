@@ -19,7 +19,6 @@ interface WidgetContextMenuProps {
   // Widget name, shown as the first row. The row runs onImmersive when set, else onOpen, else it is a plain title.
   title?: string;
   surface?: PanelSurface;
-  // The widget grid at the chosen widget size; the short, wide menu needs a strip grid.
   grid?: ShortWideGrid;
   themeMode?: 'dark' | 'light';
   themeStyle?: CSSProperties;
