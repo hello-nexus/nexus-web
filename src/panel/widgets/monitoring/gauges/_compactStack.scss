@@ -9,11 +9,13 @@ $pad-top: 6px;
 $pad-bottom: 8px;
 $gap: 8px;
 $info-gap: 2px;
+// The --type-gauge-value default; the threshold needs it at compile time.
 $value-em: 1.6em;
 // The slot inherits the root font size, so the value's em is a rem there; the
 // largest caption is --type-mini.
 $value-rem: math.div($value-em, 1em) * 1rem;
 $caption-rem: 0.75rem;
+// The caption sets no line-height of its own: it inherits the body's.
 $caption-leading: 1.5;
 
 // Compact stack.
@@ -61,17 +63,14 @@ $compact-slack: 2px;
     --_caption-line: calc(var(--type-gauge-caption) * #{$caption-leading} + #{$info-gap});
   }
 
-  .label {
-    line-height: $caption-leading;
-  }
-
   .value {
     --gauge-value-fit: none;
-
-    font-size: clamp(
-      $value-floor,
+    --type-gauge-value: clamp(
+      #{$value-floor},
       calc(100cqh - #{$fixed} - var(--_caption-line) - var(--_compact-graphic)),
-      $value-em
+      #{$value-em}
     );
+
+    font-size: var(--type-gauge-value);
   }
 }
