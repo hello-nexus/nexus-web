@@ -75,7 +75,7 @@ $cap-height: 12px;
 }
 
 .value {
-  font-size: stack.$value-em;
+  font-size: var(--type-gauge-value);
   font-weight: var(--weight-display);
   letter-spacing: -0.02em;
   line-height: 1;

@@ -9,6 +9,7 @@ $pad-top: 6px;
 $pad-bottom: 8px;
 $gap: 8px;
 $info-gap: 2px;
+// The --type-gauge-value default; the threshold needs it at compile time.
 $value-em: 1.6em;
 // The slot inherits the root font size, so the value's em is a rem there; the
 // largest caption is --type-mini.
