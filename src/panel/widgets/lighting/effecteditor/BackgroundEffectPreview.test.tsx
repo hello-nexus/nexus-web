@@ -48,7 +48,13 @@ describe('BackgroundEffectPreview audio source picker', () => {
     expect(menu.closest('[class*="preview"]')).toBeNull();
   });
 
-  it('keeps the music button but drops the source picker off Windows', async () => {
+  it('shows the source picker on Linux', async () => {
+    platform.value = 'linux';
+    render(<BackgroundEffectPreview {...base} audioReactive />);
+    expect(await screen.findByRole('button', { name: 'lighting.audioOutput.label' })).toBeInTheDocument();
+  });
+
+  it('keeps the music button but drops the source picker on macOS', async () => {
     platform.value = 'macos';
     render(<BackgroundEffectPreview {...base} audioReactive />);
     expect(await screen.findByRole('button', { name: 'lighting.musicReactive' })).toBeInTheDocument();

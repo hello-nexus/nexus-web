@@ -3067,9 +3067,9 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const showMusicButton = shaderMode && !!dockEffect && !!dockState && !mixedSelection
     && !!(EFFECTS.find(e => e.key === dockEffect)?.audio || dockCustom?.audio);
   const audioRef = useAudioState(musicReactive && showMusicButton);
-  // Windows only: the macOS capture takes the whole system mix, so there is no
-  // source to name or switch.
-  const showAudioOutput = musicReactive && isWindows && showMusicButton;
+  // Windows and Linux only: the macOS capture takes the whole system mix, so
+  // it has no source to name or switch.
+  const showAudioOutput = musicReactive && (isWindows || platform === 'linux') && showMusicButton;
   const audioOutput = useLightingAudioOutput(showAudioOutput);
   // The device list is the canvas filter: the canvas draws exactly what the
   // list has selected. Which of those frames is focused is the canvas's own
