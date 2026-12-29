@@ -1,3 +1,5 @@
+@use '../../../styles/immersive' as *;
+
 .editor {
   // Match the ON fill of the bare IconLabelButton mode buttons in the cell
   // above (IconLabelButton.module.scss); the Tabs default (--bg) barely clears
@@ -16,6 +18,17 @@
 
 .tabs {
   flex-shrink: 0;
+}
+
+// Short, wide view: the tabs stack in a left column beside the body.
+.editor {
+  @include short-wide {
+    flex-direction: row;
+    gap: 10px;
+
+    .tabs { width: 7rem; }
+    .tabs [role='tablist'] { flex-direction: column; }
+  }
 }
 
 // The tab body owns the scroll; the Options grid (shaders / media) and the

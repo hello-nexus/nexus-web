@@ -1,6 +1,7 @@
 @use '../../../styles/text' as *;
 @use '../../styles/flexGap' as *;
 @use './weatherColors' as *;
+@use '../../styles/immersive' as *;
 
 .root {
   display: flex;
@@ -24,6 +25,11 @@
   column-gap: 0.75rem;
   row-gap: 0.55rem;
   color: var(--text);
+}
+
+// One day's cells, placed straight on the list grid.
+.row {
+  display: contents;
 }
 
 .day {
@@ -93,4 +99,30 @@
   .iconCell { flex-direction: row; align-items: center; min-width: 3.6em; @include hgap(0.3rem); }
   .icon { width: 1.4em; height: 1.4em; }
   .precip { font-size: var(--type-small); min-height: 0; }
+
+  // Short, wide view: one column per day, high over low.
+  @include short-wide {
+    .card { padding: 0.5rem 0.75rem; }
+
+    .list {
+      display: flex;
+      align-items: stretch;
+    }
+
+    .row {
+      flex: 1 1 0;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .iconCell { flex-direction: column; min-width: 0; margin: 0; }
+    .iconCell > * { margin: 0; }
+    .precip { min-height: 1.2em; }
+    .hi { order: 1; text-align: center; }
+    .bar { order: 2; width: 70%; min-width: 0; }
+    .lo { order: 3; text-align: center; }
+  }
 }

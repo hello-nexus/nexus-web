@@ -26,6 +26,9 @@ interface ImmersiveLayoutProps {
   // Fixed tile footprint in panel-grid units. When set, cells tile the page as
   // a grid of as many tiles as fit, and fillLast / cellsPerPage are ignored.
   tile?: { cols: number; rows: number };
+  // In a short, wide view, fixed cells shrink to a square of the page height
+  // (content that is square, such as album art).
+  squareFixed?: boolean;
 }
 
 export function ImmersiveLayout({
@@ -35,6 +38,7 @@ export function ImmersiveLayout({
   fillLast = true,
   cellsPerPage,
   tile,
+  squareFixed = false,
 }: ImmersiveLayoutProps) {
   const orientation: 'portrait' | 'landscape' =
     gridRows >= gridColumns ? 'portrait' : 'landscape';
@@ -77,7 +81,7 @@ export function ImmersiveLayout({
 
   // Single page: no pager chrome.
   if (pages.length <= 1) {
-    return <ImmersivePage cells={pages[0].cells} orientation={orientation} fixedBasis={fixedBasis} fillLast={fillLast} tiles={tiles} />;
+    return <ImmersivePage cells={pages[0].cells} orientation={orientation} fixedBasis={fixedBasis} fillLast={fillLast} tiles={tiles} squareFixed={squareFixed} />;
   }
 
   // Multi-page: horizontal swipe between pages, dot indicator at bottom.
@@ -89,7 +93,7 @@ export function ImmersiveLayout({
         activeIndex={Math.min(activeIndex, pages.length - 1)}
         onActiveChange={setActiveIndex}
         renderPage={(page) => (
-          <ImmersivePage cells={page.cells} orientation={orientation} fixedBasis={fixedBasis} fillLast={fillLast} tiles={tiles} />
+          <ImmersivePage cells={page.cells} orientation={orientation} fixedBasis={fixedBasis} fillLast={fillLast} tiles={tiles} squareFixed={squareFixed} />
         )}
       />
       <div className={styles.indicator}>
@@ -105,12 +109,14 @@ function ImmersivePage({
   fixedBasis,
   fillLast,
   tiles,
+  squareFixed,
 }: {
   cells: ReactNode[];
   orientation: 'portrait' | 'landscape';
   fixedBasis: string;
   fillLast: boolean;
   tiles?: { across: number; down: number };
+  squareFixed: boolean;
 }) {
   if (tiles) {
     const style = { '--tiles-across': tiles.across, '--tiles-down': tiles.down } as CSSProperties;
@@ -126,6 +132,7 @@ function ImmersivePage({
       data-orientation={orientation}
       data-cells={cells.length}
       data-fixed={fillLast ? undefined : 'true'}
+      data-square-fixed={squareFixed ? 'true' : undefined}
     >
       {cells.map((cell, idx) => (
         <ImmersiveCell key={idx} fill={fillLast && idx === cells.length - 1} basis={fixedBasis}>

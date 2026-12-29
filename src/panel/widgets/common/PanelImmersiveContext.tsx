@@ -22,3 +22,13 @@ export function usePanelImmersiveOpen(): boolean {
 }
 
 export const PanelImmersiveOpenProvider = PanelImmersiveOpenContext.Provider;
+
+// True while the immersive overlay is short and wide (PanelImmersiveOverlay's
+// short-wide flag), for a view whose layout choice lives in JS.
+const PanelImmersiveShortWideContext = createContext(false);
+
+export function usePanelImmersiveShortWide(): boolean {
+  return useContext(PanelImmersiveShortWideContext);
+}
+
+export const PanelImmersiveShortWideProvider = PanelImmersiveShortWideContext.Provider;

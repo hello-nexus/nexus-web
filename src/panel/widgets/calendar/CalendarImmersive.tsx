@@ -14,6 +14,7 @@ import { CalendarTimeGrid } from './CalendarTimeGrid';
 import { useCalendarData } from './useCalendarData';
 import { useCalendarFormat, type CalendarFormat } from './useCalendarFormat';
 import { useElementSize } from '../common/useElementSize';
+import { usePanelImmersiveShortWide } from '../common/PanelImmersiveContext';
 import styles from './CalendarImmersive.module.scss';
 
 const VIEW_KEYS: Record<ImmersiveView, string> = {
@@ -38,6 +39,7 @@ export function CalendarImmersive({ widget, surface, deviceTouch }: WidgetProps)
   const { ref, size } = useElementSize();
   const landscape = !size || size.width >= size.height;
   const interactive = surfaceSupportsTouch(surface ?? 'desktop', deviceTouch);
+  const shortWide = usePanelImmersiveShortWide();
 
   const config = widget.config;
   const weekStart = resolveWeekStart((config?.weekStart as WeekStartConfig | undefined) ?? 'auto', language);
@@ -137,6 +139,7 @@ export function CalendarImmersive({ widget, surface, deviceTouch }: WidgetProps)
             lookFor={data.lookFor}
             rows={landscape ? MONTH_ROWS_LANDSCAPE : MONTH_ROWS_PORTRAIT}
             compact={!landscape}
+            fitRows={shortWide}
           />
         )}
         {view === 'list' && (
@@ -145,6 +148,11 @@ export function CalendarImmersive({ widget, surface, deviceTouch }: WidgetProps)
       </div>
     </div>
   );
+}
+
+// A wrapping title breaks between the dates or before the year, never inside a date.
+function keepTogether(date: string): string {
+  return date.replace(/ /g, '\u00a0');
 }
 
 function titleFor(
@@ -157,8 +165,8 @@ function titleFor(
     const sameMonth = new Date(first).getMonth() === new Date(last).getMonth();
     return {
       main: t('panel.widget.calendar.rangeTitle', {
-        start: fmt.monthDayShort(first),
-        end: sameMonth ? fmt.dayNumber(last) : fmt.monthDayShort(last),
+        start: keepTogether(fmt.monthDayShort(first)),
+        end: keepTogether(sameMonth ? fmt.dayNumber(last) : fmt.monthDayShort(last)),
       }),
       dim: fmt.year(last),
     };

@@ -1023,6 +1023,7 @@ export function PanelContent({
     delete style.background;
     return style;
   }, [panelRootStyle, runtimeGrid.contentColumns, runtimeGrid.contentGap, runtimeGrid.contentRows]);
+  const contentGrid = useMemo(() => ({ columns: runtimeGrid.contentColumns, rows: runtimeGrid.contentRows }), [runtimeGrid.contentColumns, runtimeGrid.contentRows]);
 
   // Backdrop off: the immersive overlay paints nothing and the dashboard
   // under it hides, leaving the panel's own background behind the view.
@@ -2980,6 +2981,7 @@ export function PanelContent({
             hasConfig
             title={t(def.meta.i18nKey) || ctxWidget.type}
             surface={surface}
+            grid={contentGrid}
             themeMode={resolvedThemeMode}
             themeStyle={webkitSafePanelScale != null ? { ...panelThemeVars, '--panel-scale': webkitSafePanelScale, '--panel-chrome-scale': webkitSafeChromeScale ?? webkitSafePanelScale } as CSSProperties : panelThemeVars}
             onResize={size => resizeWidget(ctxWidget.id, size, { animateFromContextMenu: true })}
@@ -3039,6 +3041,7 @@ export function PanelContent({
             themeStyle={immersiveThemeStyle}
             themeMode={resolvedThemeMode}
             surface={surface}
+            grid={contentGrid}
             confirmClose={def.meta.immersiveDoubleSwipe}
             // Only an open the user made: an immersive-on-load kiosk would show it for good.
             swipeHint={swipeOnboarding.immersiveHintPending && !immersiveOpenedOnLoad && immersiveSwipeTaught}
@@ -3048,7 +3051,7 @@ export function PanelContent({
               widget={w}
               surface={surface}
               deviceTouch={deviceTouch}
-              immersiveGrid={{ columns: runtimeGrid.contentColumns, rows: runtimeGrid.contentRows }}
+              immersiveGrid={contentGrid}
               pageWidgets={allFiltered.find(p => p.widgets.some(x => x.id === w.id))?.widgets}
               // Immersive views own state the user sets from inside them (the
               // media visualizer's on/off + effect), so the persist path has to

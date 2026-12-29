@@ -1,3 +1,5 @@
+@use '../../styles/immersive' as *;
+
 .root {
   position: relative;
   width: 100%;
@@ -151,4 +153,39 @@
 .toast[data-tone='error'] {
   color: var(--bad);
   border-color: var(--bad);
+}
+
+// Short, wide view: the toolbar becomes a column of tools at the left edge,
+// its drawer opening to the right of it, so the board keeps the full height.
+.root {
+  @include short-wide {
+    flex-direction: row;
+
+    .controls {
+      margin-top: 0;
+      height: 100%;
+      flex-direction: row-reverse;
+      justify-content: flex-end;
+      align-items: stretch;
+    }
+
+    .toolbar {
+      margin: 0;
+      max-width: none;
+      display: grid;
+      grid-auto-flow: column;
+      grid-template-rows: repeat(auto-fill, 2.75rem);
+      align-content: center;
+    }
+
+    .group { display: contents; }
+    .group + .group::before { display: none; }
+
+    .drawer {
+      align-self: flex-start;
+      margin: 0 0 0 var(--space-xs);
+      max-width: none;
+      max-height: 100%;
+    }
+  }
 }

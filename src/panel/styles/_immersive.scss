@@ -1,0 +1,9 @@
+// A short, wide immersive view (a bar panel at a large widget size): views
+// move their top and bottom control bars into a left column and fit their
+// content to the height. PanelImmersiveOverlay flags its body and sets
+// --immersive-height (its zoomed px) there.
+@mixin short-wide {
+  :global([data-short-wide='true']) & {
+    @content;
+  }
+}
