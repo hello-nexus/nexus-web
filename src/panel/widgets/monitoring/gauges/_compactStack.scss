@@ -14,6 +14,7 @@ $value-em: 1.6em;
 // largest caption is --type-mini.
 $value-rem: math.div($value-em, 1em) * 1rem;
 $caption-rem: 0.75rem;
+// The caption sets no line-height of its own: it inherits the body's.
 $caption-leading: 1.5;
 
 // Compact stack.
@@ -61,17 +62,14 @@ $compact-slack: 2px;
     --_caption-line: calc(var(--type-gauge-caption) * #{$caption-leading} + #{$info-gap});
   }
 
-  .label {
-    line-height: $caption-leading;
-  }
-
   .value {
     --gauge-value-fit: none;
-
-    font-size: clamp(
-      $value-floor,
+    --type-gauge-value: clamp(
+      #{$value-floor},
       calc(100cqh - #{$fixed} - var(--_caption-line) - var(--_compact-graphic)),
-      $value-em
+      #{$value-em}
     );
+
+    font-size: var(--type-gauge-value);
   }
 }
