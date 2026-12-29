@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Home, Lock, Monitor, Pencil
 import { useTranslation } from '../../../lib/i18n';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
 import { SIZE_ICONS } from './SizeIcons';
-import { isShortWide } from '../../engine/shortWide';
+import { isShortWide, type ShortWideGrid } from '../../engine/shortWide';
 import type { PanelSurface, PanelWidgetSize } from '../../types';
 import styles from './WidgetContextMenu.module.scss';
 import { usePanelSkinAttrs } from '../../../components/common/ThemeScope/PanelSkinScope';
@@ -19,6 +19,8 @@ interface WidgetContextMenuProps {
   // Widget name, shown as the first row. The row runs onImmersive when set, else onOpen, else it is a plain title.
   title?: string;
   surface?: PanelSurface;
+  // The widget grid at the chosen widget size; the short, wide menu needs a strip grid.
+  grid?: ShortWideGrid;
   themeMode?: 'dark' | 'light';
   themeStyle?: CSSProperties;
   onResize?: (size: PanelWidgetSize) => void;
@@ -78,6 +80,7 @@ export function WidgetContextMenu({
   hasConfig = false,
   title,
   surface,
+  grid,
   themeMode = 'dark',
   themeStyle,
   onResize, onResizeMode, docked, dockTaken, onToggleDock, onEdit, onRemove, items, onImmersive, onWebBack, onWebForward, onWebHome,
@@ -112,7 +115,7 @@ export function WidgetContextMenu({
 
   // Short, wide panel: up to the widget scale, capped by the height, never below the chrome scale.
   const widgetScale = Number((themeStyle as Record<string, unknown> | undefined)?.['--panel-scale']);
-  const shortWide = surface !== 'phone' && surface !== 'desktop' && widgetScale > 0 && isShortWide(window.innerWidth / widgetScale, window.innerHeight / widgetScale);
+  const shortWide = surface !== 'phone' && surface !== 'desktop' && widgetScale > 0 && isShortWide(window.innerWidth / widgetScale, window.innerHeight / widgetScale, grid);
 
   useLayoutEffect(() => {
     const el = menuRef.current;

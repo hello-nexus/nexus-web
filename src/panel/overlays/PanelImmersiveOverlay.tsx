@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { usePanelSheetSwipe } from '../engine/usePanelSheetSwipe';
-import { isShortWide } from '../engine/shortWide';
+import { isShortWide, type ShortWideGrid } from '../engine/shortWide';
 import { ImmersiveExitProvider } from './immersiveExit';
 import { PanelImmersiveProvider, PanelImmersiveShortWideProvider } from '../widgets/common/PanelImmersiveContext';
 import { useModalA11y } from '../../components/common/Overlay/useModalA11y';
@@ -25,6 +25,8 @@ interface PanelImmersiveOverlayProps {
   themeStyle?: CSSProperties;
   themeMode?: 'dark' | 'light';
   surface?: string;
+  // The widget grid at the chosen widget size; the short, wide flag needs a strip grid.
+  grid?: ShortWideGrid;
   // Opt-in per app (meta.immersiveDoubleSwipe): a first swipe or hint tap only
   // reveals the close hint, and only a second one before the hint fades again
   // closes. Default: any swipe closes.
@@ -40,7 +42,7 @@ interface PanelImmersiveOverlayProps {
 const EXIT_MS = 200;
 // Flags the body for views that lay out for a short, wide bar
 // (styles/_immersive.scss); clientWidth/Height are its own px, inside its zoom.
-function useShortWide(enabled: boolean) {
+function useShortWide(enabled: boolean, grid: ShortWideGrid | undefined) {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   // Before paint, so a short, wide view never shows a frame of the tall layout.
@@ -55,7 +57,7 @@ function useShortWide(enabled: boolean) {
     observer.observe(node);
     return () => observer.disconnect();
   }, [node]);
-  const shortWide = enabled && isShortWide(size.width, size.height);
+  const shortWide = enabled && isShortWide(size.width, size.height, grid);
   return { ref: setNode, shortWide, height: size.height };
 }
 
@@ -65,7 +67,7 @@ export const NOTCH_FADE_DELAY_MS = 1500;
 // to close; it stays armed for as long as the hint keeps showing.
 export const CONFIRM_WINDOW_MS = 3000;
 
-export function PanelImmersiveOverlay({ open, onExit, children, themeStyle, themeMode, surface, instant = false, confirmClose = false, swipeHint = false, seeThrough = false, onExitStart }: PanelImmersiveOverlayProps) {
+export function PanelImmersiveOverlay({ open, onExit, children, themeStyle, themeMode, surface, grid, instant = false, confirmClose = false, swipeHint = false, seeThrough = false, onExitStart }: PanelImmersiveOverlayProps) {
   const skinAttrs = usePanelSkinAttrs();
   const { t } = useTranslation();
   const [mountState, setMountState] = useState<'mounted' | 'exiting' | 'unmounted'>(
@@ -246,7 +248,7 @@ export function PanelImmersiveOverlay({ open, onExit, children, themeStyle, them
     };
   }, [hintActive]);
 
-  const { ref: bodyRef, shortWide, height: bodyHeight } = useShortWide(surface !== 'phone' && surface !== 'desktop');
+  const { ref: bodyRef, shortWide, height: bodyHeight } = useShortWide(surface !== 'phone' && surface !== 'desktop', grid);
   if (mountState === 'unmounted') return null;
   const bodyStyle = shortWide ? ({ '--immersive-height': `${bodyHeight}px` } as CSSProperties) : undefined;
 

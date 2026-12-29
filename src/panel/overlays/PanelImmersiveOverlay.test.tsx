@@ -592,12 +592,12 @@ describe('PanelImmersiveOverlay', () => {
   });
 
   describe('short, wide flag', () => {
-    function renderSized(width: number, height: number, surface?: string) {
+    function renderSized(width: number, height: number, surface?: string, grid = { columns: 8, rows: 2 }) {
       const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
       const clientH = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(height);
       try {
         render(
-          <PanelImmersiveOverlay open onExit={() => {}} surface={surface}>
+          <PanelImmersiveOverlay open onExit={() => {}} surface={surface} grid={grid}>
             <div data-testid="content">content</div>
           </PanelImmersiveOverlay>,
         );
@@ -615,9 +615,45 @@ describe('PanelImmersiveOverlay', () => {
     });
 
     it('leaves a stock-size body unflagged', () => {
-      const body = renderSized(1748, 401);
+      const body = renderSized(1748, 401, undefined, { columns: 16, rows: 4 });
       expect(body.dataset.shortWide).toBeUndefined();
       expect(body.style.getPropertyValue('--immersive-height')).toBe('');
+    });
+
+    it('leaves a short, wide body unflagged when the grid is not a strip', () => {
+      expect(renderSized(597, 205, undefined, { columns: 6, rows: 2 }).dataset.shortWide).toBeUndefined();
+    });
+
+    it('flips with the widget size while open', () => {
+      let resized: (() => void) | undefined;
+      vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { resized = cb; } observe() {} disconnect() {} });
+      const size = { width: 891, height: 204 };
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => size.width);
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => size.height);
+      const view = (grid: { columns: number; rows: number }) => (
+        <PanelImmersiveOverlay open onExit={() => {}} surface="monitor" grid={grid}>
+          <div data-testid="content">content</div>
+        </PanelImmersiveOverlay>
+      );
+      const body = () => screen.getByTestId('content').closest(`.${styles.body}`) as HTMLElement;
+      try {
+        const { rerender } = render(view({ columns: 8, rows: 2 }));
+        expect(body().dataset.shortWide).toBe('true');
+        // The user picks the default size: a 16x4 grid in a taller body.
+        size.width = 1748;
+        size.height = 401;
+        rerender(view({ columns: 16, rows: 4 }));
+        act(() => resized?.());
+        expect(body().dataset.shortWide).toBeUndefined();
+        size.width = 891;
+        size.height = 204;
+        rerender(view({ columns: 8, rows: 2 }));
+        act(() => resized?.());
+        expect(body().dataset.shortWide).toBe('true');
+      } finally {
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+      }
     });
 
     it('never flags the phone or the desktop dashboard', () => {

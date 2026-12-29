@@ -347,7 +347,7 @@ describe('WidgetContextMenu web view navigation', () => {
   });
 
   describe('short, wide panel', () => {
-    function renderOn(width: number, height: number, scale: number, surface: 'monitor' | 'desktop' = 'monitor', menuHeight = 200) {
+    function renderOn(width: number, height: number, scale: number, surface: 'monitor' | 'desktop' = 'monitor', menuHeight = 200, grid = { columns: 8, rows: 2 }) {
       vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(width);
       vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(height);
       vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(menuHeight);
@@ -357,6 +357,7 @@ describe('WidgetContextMenu web view navigation', () => {
           y={10}
           title="Deck"
           surface={surface}
+          grid={grid}
           themeStyle={{ '--panel-scale': scale } as CSSProperties}
           onEdit={vi.fn()}
           hasConfig
@@ -394,6 +395,10 @@ describe('WidgetContextMenu web view navigation', () => {
 
     it('never applies to the desktop dashboard', () => {
       expect(renderOn(1920, 440, 2.15, 'desktop')).toBe('');
+    });
+
+    it('keeps the chrome scale on a short, wide panel whose grid is not a strip', () => {
+      expect(renderOn(1280, 440, 2.14, 'monitor', 150, { columns: 6, rows: 2 })).toBe('');
     });
   });
 });
