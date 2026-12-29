@@ -451,10 +451,11 @@ export function ThermalsTab({
           rule={bannerAlerts[0].rule}
           state={bannerAlerts[0].state}
           nowMs={now}
+          sensor={listProps.liveSensorOf(bannerAlerts[0].rule)}
           onDismiss={() => dismissAlert(bannerAlerts[0].rule.id)}
         />
       )}
-      {bannerAlerts.length > 1 && <SensorAlertsBanner alerts={bannerAlerts} nowMs={now} onDismiss={dismissAlert} />}
+      {bannerAlerts.length > 1 && <SensorAlertsBanner alerts={bannerAlerts} nowMs={now} liveSensorOf={listProps.liveSensorOf} onDismiss={dismissAlert} />}
       <div data-testid="thermals-history" data-group={group}>
         <CoolingHistorySection
           history={chartHistory}

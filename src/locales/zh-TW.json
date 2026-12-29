@@ -4466,7 +4466,7 @@
   "marketplace.settings.noSettings": "此小工具沒有設定。",
   "monitoring.battery.name.charging": "充電狀態",
   "monitoring.battery.name.level": "電量",
-  "monitoring.battery.name.status": "狀態",
+  "monitoring.battery.name.status": "連線狀態",
   "monitoring.battery.value.asleep": "休眠中",
   "monitoring.battery.value.charging": "充電中",
   "monitoring.battery.value.connected": "已連線",

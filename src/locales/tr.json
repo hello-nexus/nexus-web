@@ -4466,7 +4466,7 @@
   "marketplace.settings.noSettings": "Bu widget'ın ayarı yok.",
   "monitoring.battery.name.charging": "Şarj durumu",
   "monitoring.battery.name.level": "Şarj seviyesi",
-  "monitoring.battery.name.status": "Durum",
+  "monitoring.battery.name.status": "Bağlantı durumu",
   "monitoring.battery.value.asleep": "Uyku modunda",
   "monitoring.battery.value.charging": "Şarj oluyor",
   "monitoring.battery.value.connected": "Bağlı",

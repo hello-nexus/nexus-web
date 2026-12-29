@@ -244,4 +244,13 @@ describe('battery captions, decimals and low rows', () => {
     expect(isLowBattery({ ...row, charging: true }, [])).toBe(false);
     expect(isLowBattery({ ...row, state: 'asleep' }, [])).toBe(false);
   });
+
+  it('includes the limit for a coarse level, whose reading is the top of its step', () => {
+    const coarse = (value: number) => batteryRows([component([{ ...sensor('level', 'Level', value, 'Word'), coarse: true }])])[0];
+    expect(isLowBattery(coarse(20), [])).toBe(true);
+    expect(isLowBattery(coarse(55), [])).toBe(false);
+    expect(isLowBattery(coarse(55), [{ enabled: true, low: 55, sensor: { id: 'battery/peripheral/k/level' } as never }])).toBe(true);
+    const [exact] = batteryRows([component([sensor('level', 'Level', 20, '20%')])]);
+    expect(isLowBattery(exact, [])).toBe(false);
+  });
 });

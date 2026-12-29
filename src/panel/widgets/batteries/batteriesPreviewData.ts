@@ -15,7 +15,7 @@ function device(key: string, name: string, percent: number | null, charging: boo
 }
 
 export const BATTERIES_PREVIEW: ExtrasComponent[] = [
-  device('corsair-virtuoso', 'Corsair Virtuoso SE', 61, false, 0),
+  device('logitech-gpro', 'Logitech G Pro X Superlight', 61, false, 0),
   device('logitech-g915', 'Logitech G915', 99, false, 0),
   device('xbox-controller', 'Xbox Wireless Controller', 40, true, 0),
   device('logitech-g903', 'Logitech G903', 27, false, 1),

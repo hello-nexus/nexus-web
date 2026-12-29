@@ -60,7 +60,7 @@ describe('BatteriesWidget', () => {
     h.batteries = BATTERIES_PREVIEW;
     render(<BatteriesWidget />);
     expect(screen.getAllByRole('listitem')).toHaveLength(BATTERIES_PREVIEW.length);
-    expect(screen.getByText('Corsair Virtuoso SE')).toBeInTheDocument();
+    expect(screen.getByText('Logitech G Pro X Superlight')).toBeInTheDocument();
     expect(shown(screen.getAllByRole('listitem')[0])).toBe('61');
   });
 

@@ -4466,7 +4466,7 @@
   "marketplace.settings.noSettings": "このウィジェットには設定がありません。",
   "monitoring.battery.name.charging": "充電状態",
   "monitoring.battery.name.level": "充電残量",
-  "monitoring.battery.name.status": "ステータス",
+  "monitoring.battery.name.status": "接続状態",
   "monitoring.battery.value.asleep": "スリープ中",
   "monitoring.battery.value.charging": "充電中",
   "monitoring.battery.value.connected": "接続済み",

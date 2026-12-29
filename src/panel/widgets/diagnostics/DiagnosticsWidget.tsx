@@ -17,6 +17,7 @@ import { alertLine } from '../../../components/views/DiagnosticsView/sensorAlert
 import { Card } from '../../../components/common/Card/Card';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
 import { PanelStatusDot, PanelWidgetEmpty, PanelWidgetShell } from '../common/PanelWidgetChrome';
+import { useSensorExtras } from '../../../hooks/useSensorExtras';
 import { usePanelPreview } from '../common/PanelPreviewContext';
 import type { WidgetProps } from '../types';
 import styles from './DiagnosticsWidget.module.scss';
@@ -42,6 +43,8 @@ export function DiagnosticsWidget({ widget, onSectionNavigate }: WidgetProps) {
   const health = preview ? DIAGNOSTICS_PREVIEW : liveHealth;
   const alerts = useSensorAlerts(!preview && flags.diagnostics);
   const prefs = useUnitPrefs();
+  // Only a battery rule needs live sensors, to name a coarse level instead of a percent.
+  const extras = useSensorExtras(!preview && alerts.rules.some(r => r.sensor?.category === 'battery'));
 
   // The service sends an alert's reason as English text with no parameters, so the line is rebuilt
   // from the rule and state matched by component id; the service text stays the fallback.
@@ -49,7 +52,9 @@ export function DiagnosticsWidget({ widget, onSectionNavigate }: WidgetProps) {
     const ruleId = component.id.replace(/^alert:/, '');
     const rule = alerts.rules.find(r => r.id === ruleId);
     const state = alerts.states.find(s => s.ruleId === ruleId);
-    return rule && state ? alertLine(t, rule, state, prefs) : (component.reasons[0]?.summary ?? component.name);
+    if (!rule || !state) return component.reasons[0]?.summary ?? component.name;
+    const sensor = extras.batteries.flatMap(b => b.sensors).find(s => s.id === rule.sensor?.id);
+    return alertLine(t, rule, state, prefs, sensor);
   };
 
   if (!preview && !flags.diagnostics) {

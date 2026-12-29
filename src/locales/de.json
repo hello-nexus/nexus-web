@@ -4466,7 +4466,7 @@
   "marketplace.settings.noSettings": "Dieses Widget hat keine Einstellungen.",
   "monitoring.battery.name.charging": "Ladestatus",
   "monitoring.battery.name.level": "Ladestand",
-  "monitoring.battery.name.status": "Status",
+  "monitoring.battery.name.status": "Verbindungsstatus",
   "monitoring.battery.value.asleep": "Im Ruhemodus",
   "monitoring.battery.value.charging": "Wird geladen",
   "monitoring.battery.value.connected": "Verbunden",

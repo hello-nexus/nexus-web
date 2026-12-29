@@ -4509,7 +4509,7 @@
   "marketplace.settings.noSettings": "У этого виджета нет настроек.",
   "monitoring.battery.name.charging": "Состояние зарядки",
   "monitoring.battery.name.level": "Уровень заряда",
-  "monitoring.battery.name.status": "Состояние",
+  "monitoring.battery.name.status": "Состояние подключения",
   "monitoring.battery.value.asleep": "Спящий режим",
   "monitoring.battery.value.charging": "Заряжается",
   "monitoring.battery.value.connected": "Подключено",

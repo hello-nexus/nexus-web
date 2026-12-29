@@ -4466,7 +4466,7 @@
   "marketplace.settings.noSettings": "Este widget não tem definições.",
   "monitoring.battery.name.charging": "Estado da carga",
   "monitoring.battery.name.level": "Nível de carga",
-  "monitoring.battery.name.status": "Estado",
+  "monitoring.battery.name.status": "Estado da ligação",
   "monitoring.battery.value.asleep": "Em repouso",
   "monitoring.battery.value.charging": "A carregar",
   "monitoring.battery.value.connected": "Ligado",

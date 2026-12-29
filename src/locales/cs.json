@@ -4509,7 +4509,7 @@
   "marketplace.settings.noSettings": "Tento widget nemá žádná nastavení.",
   "monitoring.battery.name.charging": "Stav nabíjení",
   "monitoring.battery.name.level": "Úroveň nabití",
-  "monitoring.battery.name.status": "Stav",
+  "monitoring.battery.name.status": "Stav připojení",
   "monitoring.battery.value.asleep": "Spí",
   "monitoring.battery.value.charging": "Nabíjí se",
   "monitoring.battery.value.connected": "Připojeno",

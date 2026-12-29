@@ -1,9 +1,12 @@
-// Gauge captions wrap to a second line rather than cutting a long name; only a third line is clipped.
-@mixin wrap-caption {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  text-align: center;
+// A battery sensor's caption is the device name, so it wraps before it is clipped. The slot marks itself; every other caption keeps its gauge's own rules.
+@mixin wrap-battery-caption {
+  :global([data-battery-caption]) & {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    text-align: center;
+  }
 }

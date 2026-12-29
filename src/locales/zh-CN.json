@@ -4466,7 +4466,7 @@
   "marketplace.settings.noSettings": "此小组件没有设置。",
   "monitoring.battery.name.charging": "充电状态",
   "monitoring.battery.name.level": "电量",
-  "monitoring.battery.name.status": "状态",
+  "monitoring.battery.name.status": "连接状态",
   "monitoring.battery.value.asleep": "休眠中",
   "monitoring.battery.value.charging": "充电中",
   "monitoring.battery.value.connected": "已连接",

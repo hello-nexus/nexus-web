@@ -4,7 +4,7 @@ import { CATEGORY_LABEL_KEYS } from '../../../panel/widgets/monitoring/sensorPic
 import { bareSensorLabel } from '../../../panel/widgets/monitoring/sensorNames';
 import { smartSensorOptionLabel } from '../../../panel/widgets/monitoring/sensorCategories';
 import type { DeviceKey } from '../../../panel/widgets/monitoring/perfSlots';
-import { LOW_BATTERY_PERCENT, batterySensorNameKey, batterySensorOptionLabel } from '../../../panel/widgets/batteries/batteriesData';
+import { LOW_BATTERY_PERCENT, batterySensorNameKey, batterySensorOptionLabel, coarseAlertText } from '../../../panel/widgets/batteries/batteriesData';
 import { sensorTypeLabel } from '../../../panel/widgets/monitoring/sensorTypeLabel';
 import type { HardwareSensor } from '../../../hooks/useSensors';
 import type { ExtrasComponent } from '../../../hooks/useSensorExtras';
@@ -335,18 +335,20 @@ export function alertLine(
   rule: SensorAlertRule,
   state: SensorAlertState,
   prefs: AlertUnitPrefs,
+  sensor?: HardwareSensor,
 ): string {
   const type = rule.sensor.type;
   const ended = state.state !== 'active' && hasEndedAlert(state);
   const below = (ended ? state.endedDirection : state.direction) === 'below';
   const fmt = (v: number | null | undefined) => (v == null ? '-' : formatAlertValue(v, type, prefs.monitoringTempUnit, prefs.numberFormat, prefs.monitoringWholeNumbers));
+  const reading = (v: number | null | undefined, current: boolean) => (v == null ? '-' : coarseAlertText(sensor, v, t, current) ?? fmt(v));
   if (ended) {
     return t(below ? 'diagnostics.alerts.banner.ended.below' : 'diagnostics.alerts.banner.ended.above', {
-      name: ruleLabel(rule, t), limit: fmt(state.endedThreshold ?? (below ? rule.low : rule.high)), peak: fmt(state.endedPeak),
+      name: ruleLabel(rule, t), limit: fmt(state.endedThreshold ?? (below ? rule.low : rule.high)), peak: reading(state.endedPeak, false),
     });
   }
   return t(below ? 'diagnostics.alerts.notice.below' : 'diagnostics.alerts.notice.above', {
-    name: ruleLabel(rule, t), limit: fmt(below ? rule.low : rule.high), value: fmt(state.value ?? state.extreme),
+    name: ruleLabel(rule, t), limit: fmt(below ? rule.low : rule.high), value: reading(state.value ?? state.extreme, true),
   });
 }
 
@@ -379,12 +381,14 @@ export function alertBannerText(
   prefs: AlertBannerPrefs,
   language: Language,
   nowMs: number,
+  sensor?: HardwareSensor,
 ): { title: string; detail: string } {
   const type = rule.sensor.type;
   const fmt = (v: number | null | undefined) => (v == null ? '-' : formatAlertValue(v, type, prefs.monitoringTempUnit, prefs.numberFormat, prefs.monitoringWholeNumbers));
+  const reading = (v: number | null | undefined, current: boolean) => (v == null ? '-' : coarseAlertText(sensor, v, t, current) ?? fmt(v));
   if (state.state !== 'active' && hasEndedAlert(state)) {
     return {
-      title: alertLine(t, rule, state, prefs),
+      title: alertLine(t, rule, state, prefs, sensor),
       detail: t('diagnostics.alerts.banner.ended.detail', { time: sinceLabel(state.endedAt, nowMs, prefs, language) }),
     };
   }
@@ -394,9 +398,9 @@ export function alertBannerText(
       name: ruleLabel(rule, t),
       limit: fmt(below ? rule.low : rule.high),
       time: sinceLabel(state.since, nowMs, prefs, language),
-      peak: fmt(state.extreme ?? state.value),
+      peak: reading(state.extreme ?? state.value, false),
     }),
-    detail: t('diagnostics.alerts.banner.detail', { value: fmt(state.value) }),
+    detail: t('diagnostics.alerts.banner.detail', { value: reading(state.value, true) }),
   };
 }
 

@@ -25,7 +25,7 @@ import { currentFanProbeName, extrasSensorsForDevice, fanProbeAlias, gpu2Sensors
 import { MicroMonitoringWidget } from './MicroMonitoringWidget';
 import { buildNetworkSensors, networkMaxValue, NETWORK_SENSOR_TOTAL } from './networkSensors';
 import { formatSensorValue } from './sensorValueFormat';
-import { batteryLevelDecimals, localizeBatteryValue } from '../batteries/batteriesData';
+import { batteryLevelDecimals, isBatterySensor, localizeBatteryValue } from '../batteries/batteriesData';
 import { adaptiveFillMax, chartDomainForScale, DEFAULT_SCALE_MODE, defaultFixedMax, designIsFill, fixedFillPercent, staticMaxForDevice, type ScaleMode } from './perfDomain';
 import { usePanelGaugeGradient, type PanelGaugeGradientValue } from '../common/PanelGaugeGradientContext';
 import { remapGaugeGradientToDomain } from '../../theme/gaugeGradient';
@@ -427,6 +427,9 @@ export function PerfSlot({ slotIndex, sensors, fpsSensors, networkSensors, extra
     gradient,
   };
 
+  // Lets a battery sensor's gauge caption wrap; undefined leaves the attribute off.
+  const batteryCaption = sensor && isBatterySensor(sensor) ? true : undefined;
+
   // The tint rides on an inner layout-less wrapper so the slot's own chrome
   // (the editor's selection ring) keeps the panel accent.
   const stateAttrs = stops ? gaugeValueStateAttrs(stops, scaleFraction) : {};
@@ -439,13 +442,14 @@ export function PerfSlot({ slotIndex, sensors, fpsSensors, networkSensors, extra
     : <GaugeComponent {...props} />;
 
   if (!onSelect) {
-    return <div className={styles.slot} data-monitoring-slot-index={slotIndex}>{content}</div>;
+    return <div className={styles.slot} data-monitoring-slot-index={slotIndex} data-battery-caption={batteryCaption}>{content}</div>;
   }
 
   return (
     <button
       type="button"
       data-monitoring-slot-index={slotIndex}
+      data-battery-caption={batteryCaption}
       className={`${styles.slot} ${styles.slotSelectable} ${selected ? styles.slotSelected : ''}`}
       aria-pressed={selected}
       aria-label={`Select ${resolvedLabel}`}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SensorAlertRule, SensorAlertState } from '../../../api/diagnosticsAlerts';
 import {
-  ALERT_SENSOR_TYPES, baseBounds, chipState, stepFor, defaultHigh, defaultRule, displayBounds, formatAlertValue, formatDisplayValue, fromDisplay, ALERT_SENSOR_CATEGORIES, delayChoices, delayLabel, rowState, seedBound, alertBannerText, isBannerAlert, sensorLabel, stateColor, snapDisplay, toDisplay, widenBounds, padBounds, stateLabelKey, ruleLabel, findTrackedRule, rowTitles, isNotReported, lowBatteryPreset, LOW_BATTERY_PERCENT,
+  ALERT_SENSOR_TYPES, baseBounds, chipState, stepFor, defaultHigh, defaultRule, displayBounds, formatAlertValue, formatDisplayValue, fromDisplay, ALERT_SENSOR_CATEGORIES, delayChoices, delayLabel, rowState, seedBound, alertBannerText, alertLine, isBannerAlert, sensorLabel, stateColor, snapDisplay, toDisplay, widenBounds, padBounds, stateLabelKey, ruleLabel, findTrackedRule, rowTitles, isNotReported, lowBatteryPreset, LOW_BATTERY_PERCENT,
 } from './sensorAlertHelpers';
 
 const rule = (over: Partial<SensorAlertRule> = {}): SensorAlertRule => ({
@@ -435,5 +435,32 @@ describe('lowBatteryPreset', () => {
 
   it('is offered in the alert sensor categories so the rule can be edited afterwards', () => {
     expect(ALERT_SENSOR_CATEGORIES as readonly string[]).toContain('battery');
+  });
+});
+
+describe('alert text for a coarse battery level', () => {
+  const t = (key: string, vars?: Record<string, string | number>) => `${key}${vars ? JSON.stringify(vars) : ''}`;
+  const prefs = { monitoringTempUnit: 'c' as const, numberFormat: 'dot' as const, monitoringWholeNumbers: false, timeFormat: '24h' as const, dateFormat: 'system' as const };
+  const id = 'battery/peripheral/k/level';
+  const low = rule({ sensor: { category: 'battery', id, name: 'Charge Level', type: 'Level', parentName: 'Dev' }, low: 55, high: null });
+  const sensor = { id, name: 'Charge Level', type: 'Level', value: 55, units: '%', formatted: 'Servicewort', coarse: true, parent: { id: 'battery/peripheral/k', name: 'Dev' } };
+  const active = state({ direction: 'below', value: 55, extreme: 20 });
+
+  it('names the current reading as the sensor shows it and the peak by its step', () => {
+    const { title, detail } = alertBannerText(t, low, active, prefs, 'en', Date.now(), sensor);
+    expect(title).toContain('monitoring.battery.value.critical');
+    expect(detail).toContain('Servicewort');
+    expect(alertLine(t, low, active, prefs, sensor)).toContain('Servicewort');
+  });
+
+  it('names the peak of a finished alert', () => {
+    const ended = state({ state: 'ok', endedAt: '2026-11-10T21:09:00Z', endedDirection: 'below', endedPeak: 20, endedThreshold: 55 });
+    expect(alertLine(t, low, ended, prefs, sensor)).toContain('monitoring.battery.value.critical');
+  });
+
+  it('keeps the percent for an exact sensor', () => {
+    const { detail } = alertBannerText(t, low, active, prefs, 'en', Date.now(), { ...sensor, coarse: false });
+    expect(detail).toContain('55');
+    expect(detail).not.toContain('Servicewort');
   });
 });

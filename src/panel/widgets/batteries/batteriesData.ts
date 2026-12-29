@@ -6,7 +6,7 @@ import { sensorTypeLabel } from '../monitoring/sensorTypeLabel';
 
 export type BatteryState = 'connected' | 'asleep' | 'off' | 'unavailable';
 
-/** Limit the Low battery alert preset starts at; a level under it reads as low. */
+/** Limit the Low battery alert preset starts at. A measured level under it reads as low; a coarse one at or under it. */
 export const LOW_BATTERY_PERCENT = 20;
 
 export interface BatteryRow {
@@ -94,7 +94,10 @@ export function batteryRows(batteries: readonly ExtrasComponent[]): BatteryRow[]
 export function isLowBattery(row: BatteryRow, rules: readonly Pick<SensorAlertRule, 'enabled' | 'low' | 'sensor'>[]): boolean {
   if (row.percent === null || row.charging || row.state !== 'connected') return false;
   const rule = row.levelId ? rules.find(r => r.enabled && r.low !== null && r.sensor.id === row.levelId) : undefined;
-  return (row.levelValue ?? row.percent) < (rule?.low ?? LOW_BATTERY_PERCENT);
+  const value = row.levelValue ?? row.percent;
+  const limit = rule?.low ?? LOW_BATTERY_PERCENT;
+  // A coarse reading is the top of its step, so a step sitting on the limit is already low.
+  return row.levelText !== null ? value <= limit : value < limit;
 }
 
 /** The text a row shows beside (or instead of) its gauge: the device state, else charging, else connected when there is no level to draw. */
@@ -118,6 +121,8 @@ export function batterySensorOptionLabel(
 
 // Linux and peripheral ids start "battery/", Windows LHM ids "/battery/".
 const BATTERY_ID = /^\/?battery\//;
+
+export const isBatterySensor = (sensor: Pick<HardwareSensor, 'id'>): boolean => BATTERY_ID.test(sensor.id);
 
 /** Battery charge levels show as whole percents on every surface; undefined leaves any other sensor (health, wear) to the type rule. */
 export function batteryLevelDecimals(sensor: Pick<HardwareSensor, 'id' | 'type'> & Partial<Pick<HardwareSensor, 'name'>>): number | undefined {
@@ -162,6 +167,20 @@ export function peripheralLevelText(sensor: ValueSensor, t: (key: string) => str
   if (sensor.coarse) return sensor.formatted;
   const key = sensor.type === 'Level' ? batteryValueKey(sensor) : null;
   return key ? t(key) : null;
+}
+
+// Upper bounds of the controller's steps, as the service alert engine buckets a value into its word.
+const COARSE_STEPS: readonly [number, string][] = [[20, 'critical'], [55, 'low'], [85, 'medium']];
+
+/**
+ * The word for an alert reading of a coarse sensor, or null when the sensor is not coarse. The current reading
+ * matches what the sensor shows; any other value (a peak, an earlier reading) is named by its step.
+ */
+export function coarseAlertText(sensor: ValueSensor | undefined, value: number, t: (key: string) => string, current: boolean): string | null {
+  if (!sensor?.coarse || !sensor.id.startsWith(PERIPHERAL_PREFIX)) return null;
+  if (current && value === sensor.value) return peripheralLevelText(sensor, t);
+  const step = COARSE_STEPS.find(([top]) => Math.round(value) <= top)?.[1] ?? 'full';
+  return t(LEVEL_KEYS[step]);
 }
 
 /** The text to show for a peripheral battery sensor: its level word or translated status, else the service string unchanged. */
