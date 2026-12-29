@@ -1830,13 +1830,15 @@ export function PanelContent({
   const pairApproval = usePairApprovalRequest(pairPromptEnabled);
   const pairPromptCard = pairApproval.active ? (
     <IncomingPairCard
+      key={pairApproval.active.requestId}
       sas={pairApproval.active.sas}
       deviceLabel={pairApproval.active.deviceLabel || t('phonePair.deviceFallback')}
       remoteAddress={pairApproval.active.remoteAddress}
       busy={pairApproval.busy}
       error={pairApproval.error}
       touch
-      onDecide={approved => void pairApproval.decide(approved)}
+      offerDiscoveryOff={pairApproval.offerDiscoveryOff}
+      onDecide={(approved, turnOffDiscovery) => void pairApproval.decide(approved, turnOffDiscovery)}
     />
   ) : null;
 

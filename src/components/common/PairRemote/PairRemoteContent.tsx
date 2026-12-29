@@ -440,6 +440,12 @@ export function PairRemoteContent({
     return () => { cancelled = true; };
   }, [active]);
 
+  // Find on Wi-Fi can change from another surface (the pairing prompt, a panel) while this one is open.
+  useTopicCallback('panel/phone/pair-broadcast', active, frame => {
+    const next = frame as PairBroadcastState | null;
+    if (next && typeof next.mode === 'string') setBroadcast(next);
+  });
+
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
