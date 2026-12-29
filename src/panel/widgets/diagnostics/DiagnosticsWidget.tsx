@@ -13,7 +13,7 @@ import {
   statusLabelKey,
   worstReason,
 } from '../../../components/views/DiagnosticsView/diagnosticsHelpers';
-import { alertLine } from '../../../components/views/DiagnosticsView/sensorAlertHelpers';
+import { alertLine, hasEndedAlert } from '../../../components/views/DiagnosticsView/sensorAlertHelpers';
 import { Card } from '../../../components/common/Card/Card';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
 import { PanelStatusDot, PanelWidgetEmpty, PanelWidgetShell } from '../common/PanelWidgetChrome';
@@ -43,8 +43,10 @@ export function DiagnosticsWidget({ widget, onSectionNavigate }: WidgetProps) {
   const health = preview ? DIAGNOSTICS_PREVIEW : liveHealth;
   const alerts = useSensorAlerts(!preview && flags.diagnostics);
   const prefs = useUnitPrefs();
-  // Only a battery rule needs live sensors, to name a coarse level instead of a percent.
-  const extras = useSensorExtras(!preview && alerts.rules.some(r => r.sensor?.category === 'battery'));
+  // Live sensors only name a coarse level in a battery alert's line, so the topic is left alone until one is showing.
+  const extras = useSensorExtras(!preview && alerts.states.some(state =>
+    (state.state === 'active' || hasEndedAlert(state))
+    && alerts.rules.some(r => r.id === state.ruleId && r.sensor?.category === 'battery')));
 
   // The service sends an alert's reason as English text with no parameters, so the line is rebuilt
   // from the rule and state matched by component id; the service text stays the fallback.

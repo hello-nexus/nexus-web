@@ -8,6 +8,15 @@ const live = vi.hoisted(() => ({
   health: null as unknown,
   rules: [] as unknown[],
   states: [] as unknown[],
+  batteries: [] as unknown[],
+  useSensorExtras: vi.fn(),
+}));
+
+vi.mock('../../../hooks/useSensorExtras', () => ({
+  useSensorExtras: (enabled: boolean) => {
+    live.useSensorExtras(enabled);
+    return { batteries: enabled ? live.batteries : [] };
+  },
 }));
 
 vi.mock('../../../hooks/useUiSettings', () => ({
@@ -161,6 +170,48 @@ describe('DiagnosticsWidget', () => {
         </PanelPreviewProvider>,
       );
       expect(screen.getByText('English service text')).toBeTruthy();
+    });
+  });
+
+  describe('battery sensor subscription', () => {
+    const id = 'battery/peripheral/k/level';
+    const rule = { id: 'r1', sensor: { category: 'battery', id, name: 'Charge Level', type: 'Level', parentName: 'Dev' }, low: 20, high: null };
+    const ended = { ruleId: 'r1', state: 'ok', value: 55, acknowledged: false, endedAt: '2026-01-01T00:00:00Z', endedPeak: 20, endedThreshold: 20, endedDirection: 'below' };
+
+    function renderStates(states: unknown[]) {
+      live.health = {
+        generatedAt: '2026-01-01T00:00:00Z', supported: true, overall: 'act',
+        components: [{ id: 'alert:r1', kind: 'alerts', name: 'Dev', status: 'act', reasons: [{ code: 'alerts.sensorThreshold', severity: 'act', summary: 'English service text', detail: 'ruleId=r1' }] }],
+      };
+      live.rules = [rule];
+      live.states = states;
+      live.batteries = [{ id: 'battery/peripheral/k', name: 'Dev', sensors: [{ id, name: 'Charge Level', type: 'Level', value: 20, units: '%', formatted: 'Critical word', coarse: true, parent: { id: 'battery/peripheral/k', name: 'Dev' } }] }];
+      live.useSensorExtras.mockClear();
+      render(
+        <PanelPreviewProvider value={false}>
+          <DiagnosticsWidget widget={widget('4x2')} />
+        </PanelPreviewProvider>,
+      );
+    }
+
+    it('stays unsubscribed while the battery rule has no open or ended alert', () => {
+      for (const states of [[], [{ ruleId: 'r1', state: 'ok', value: 55, acknowledged: false }], [{ ruleId: 'r1', state: 'off', acknowledged: false }]]) {
+        renderStates(states);
+        expect(live.useSensorExtras).not.toHaveBeenCalledWith(true);
+        cleanup();
+      }
+    });
+
+    it('subscribes for an active alert and names the coarse reading', () => {
+      renderStates([{ ruleId: 'r1', state: 'active', value: 20, direction: 'below', acknowledged: true }]);
+      expect(live.useSensorExtras).toHaveBeenLastCalledWith(true);
+      expect(screen.getByText(/notice\.below\(.*value=Critical word/)).toBeTruthy();
+    });
+
+    it('subscribes for an ended alert', () => {
+      renderStates([ended]);
+      expect(live.useSensorExtras).toHaveBeenLastCalledWith(true);
+      expect(screen.getByText(/ended\.below\(.*peak=monitoring\.battery\.value\.critical/)).toBeTruthy();
     });
   });
 });
