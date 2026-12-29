@@ -13,6 +13,7 @@ export const AdaptiveNumbersContext = createContext(false);
 export const GaugeValueStateContext = createContext<'warn' | 'critical' | undefined>(undefined);
 
 const SLOT_SELECTOR = '[data-monitoring-slot-index]';
+const FIT_OPT_OUT_PROPERTY = '--gauge-value-fit';
 
 // Measured on size change and when web fonts finish loading, never per tick.
 // The reserved reading is rendered in a hidden twin of the line, so digit
@@ -35,6 +36,11 @@ function useAdaptiveSize(
     let live = true;
     const update = () => {
       if (!live) return;
+      // A design that already sizes its value to the slot height opts out of growth.
+      if (getComputedStyle(box).getPropertyValue(FIT_OPT_OUT_PROPERTY).trim() === 'none') {
+        setSize(undefined);
+        return;
+      }
       const current = parseFloat(getComputedStyle(box).fontSize);
       // The design's own size is the floor: read it with the override lifted (no paint between).
       const held = box.style.fontSize;

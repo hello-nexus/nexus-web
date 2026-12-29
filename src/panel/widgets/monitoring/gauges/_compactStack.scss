@@ -1,0 +1,77 @@
+@use 'sass:math';
+
+// The graphic-over-value stack Bar and Battery share, and the compact form it
+// takes in a slot shorter than its natural height.
+
+// Full stack, also the inputs of each gauge's compact threshold.
+$pad-x: 6px;
+$pad-top: 6px;
+$pad-bottom: 8px;
+$gap: 8px;
+$info-gap: 2px;
+$value-em: 1.6em;
+// The slot inherits the root font size, so the value's em is a rem there; the
+// largest caption is --type-mini.
+$value-rem: math.div($value-em, 1em) * 1rem;
+$caption-rem: 0.75rem;
+$caption-leading: 1.5;
+
+// Compact stack.
+$compact-pad-top: 2px;
+$compact-pad-bottom: 3px;
+$compact-gap: 4px;
+$value-floor: 0.75em;
+// Height the flex:1 graphic wrap keeps over its graphic, so a value line box
+// taller than its font size squeezes the wrap instead of pushing the graphic
+// out of the slot.
+$compact-slack: 2px;
+
+// Slot height below which a stack with this graphic needs the compact form.
+@function compact-threshold($graphic-height) {
+  @return calc(
+    #{$pad-top + $pad-bottom + $gap + $graphic-height + $info-gap + $compact-slack}
+    + #{$value-rem + $caption-rem * $caption-leading}
+  );
+}
+
+// The rules a gauge puts inside its compact @container block: tighter
+// spacing, a value sized to the height the graphic and caption leave, and a
+// graphic that shrinks toward its minimum once the value is at its floor. The
+// gauge sizes its graphic from --_compact-graphic. The adaptive fit honours
+// --gauge-value-fit: none and never grows the value back.
+@mixin compact-stack($graphic-height, $min-graphic-height) {
+  $fixed: $compact-pad-top + $compact-pad-bottom + $compact-gap + $compact-slack;
+
+  .stack {
+    --_caption-line: 0px;
+    --_compact-graphic: clamp(
+      #{$min-graphic-height},
+      calc(100cqh - #{$fixed} - var(--_caption-line) - #{$value-floor}),
+      #{$graphic-height}
+    );
+
+    padding: $compact-pad-top $pad-x $compact-pad-bottom;
+
+    > *:not(:last-child) {
+      margin-bottom: $compact-gap;
+    }
+  }
+
+  .stack:has(> .info > .label) {
+    --_caption-line: calc(var(--type-gauge-caption) * #{$caption-leading} + #{$info-gap});
+  }
+
+  .label {
+    line-height: $caption-leading;
+  }
+
+  .value {
+    --gauge-value-fit: none;
+
+    font-size: clamp(
+      $value-floor,
+      calc(100cqh - #{$fixed} - var(--_caption-line) - var(--_compact-graphic)),
+      $value-em
+    );
+  }
+}
