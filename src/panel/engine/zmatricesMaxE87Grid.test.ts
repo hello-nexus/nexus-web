@@ -157,10 +157,11 @@ describe('ZMatrices MAX E87 widget scale grids', () => {
     expect(surfaceSupportsTouch('lcd-wide', true)).toBe(true);
     expect(surfaceAllowsPages('monitor', true, false, false)).toBe(true);
   });
-  it('gives iBUYPOWER LMK100 the exact same 10x4, 8x3, 6x2, and Large single tile (default) profile as MAX E87', () => {
+  it('gives iBUYPOWER LMK100 the MAX E87 10x4, 8x3, 6x2, and Large single tile stops with the 100% 8x3 grid as its default', () => {
     const options = panelWidgetSizeOptions('lcd-wide', LMK100_FAMILY)!;
     expect(options).toBeDefined();
-    expect(options.default).toBe('large');
+    expect(options.default).toBe('medium');
+    expect(options.percentLabels?.[options.default]).toBe(100);
     expect(widgetSizeStops(options).map(s => `${s.mode}:${s.percent}`)).toEqual([
       'large:200',
       'midlarge:150',
@@ -180,10 +181,11 @@ describe('ZMatrices MAX E87 widget scale grids', () => {
       });
       expect([cap.columns, cap.rows]).toEqual([expectedCols, expectedRows]);
     }
-    for (const stored of [undefined, 'large'] as const) {
-      expect(panelLayoutSurface('lcd-wide', LMK100_FAMILY, stored)).toBe('lcd-wide');
-      expect(panelExactGrid('lcd-wide', LMK100_FAMILY, stored)).toBeUndefined();
-    }
+    expect(panelLayoutSurface('lcd-wide', LMK100_FAMILY, 'large')).toBe('lcd-wide');
+    expect(panelExactGrid('lcd-wide', LMK100_FAMILY, 'large')).toBeUndefined();
+    expect(resolvePanelWidgetSize('lcd-wide', LMK100_FAMILY, undefined)).toBe('medium');
+    expect(panelLayoutSurface('lcd-wide', LMK100_FAMILY, undefined)).toBe('monitor');
+    expect(panelExactGrid('lcd-wide', LMK100_FAMILY, undefined)).toEqual(panelExactGrid('lcd-wide', LMK100_FAMILY, 'medium'));
     expect(largeChromeGrid('lcd-wide', LMK100_FAMILY, E87_DPI, DEFAULT_SURFACE_DPI, 4)).toEqual({
       surface: 'monitor',
       shortSideSlots: undefined,

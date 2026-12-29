@@ -280,10 +280,10 @@ export function panelWidgetSizeOptions(surface: PanelSurface, family?: string | 
   if (surface === 'lcd-square' && family === ASUS_GLACIAL_LCD_FAMILY) {
     return { default: 'large', layoutSurface: { large: 'lcd-square', small: 'monitor' }, percentLabels: TILE_AND_GRID_LABELS };
   }
-  // ZMatrices MAX E87 and iBUYPOWER LMK100: Large single tile stays the default (an unset record keeps it), plus 6x2, 8x3 and 10x4 (stored Small) grids.
+  // ZMatrices MAX E87 and iBUYPOWER LMK100: 6x2, 8x3, 10x4 (stored Small) grids and the Large tile; unset E87 is Large, unset LMK100 the 8x3 grid.
   if (surface === 'lcd-wide' && family && E87_EXACT_GRID_FAMILIES.includes(family)) {
     return {
-      default: 'large',
+      default: family === LMK100_FAMILY ? 'medium' : 'large',
       layoutSurface: { large: 'lcd-wide', midlarge: 'monitor', medium: 'monitor', small: 'monitor' },
       exactGrid: ZMATRICES_MAX_E87_GRIDS,
       percentLabels: { large: 200, midlarge: 150, medium: 100, small: 75 },
