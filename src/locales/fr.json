@@ -6138,6 +6138,8 @@
   "profile.importReplaceMessage": "Un profil portant le même nom existe déjà. Voulez-vous le remplacer par celui que vous importez ?",
   "profile.importReplaceTitle": "Remplacer le profil existant ?",
   "profile.importSetupSkipped": "Votre configuration de PC n'a pas été restaurée. Elle ne remplace celle de ce PC que si vous remplacez un profil sauvegardé sur ce PC.",
+  "profile.importWiringPartial": "Votre configuration LED (nombre de LED, appareils sur chaque port, cartes LED) n'a pas été restaurée pour certains appareils : ils ne sont pas encore détectés sur ce PC, ou leurs données dans le fichier n'ont pas pu être lues. Importez à nouveau le fichier une fois qu'ils apparaissent sur la page Éclairage.",
+  "profile.importWiringSkipped": "Votre configuration LED (nombre de LED, appareils sur chaque port, cartes LED) n'a pas été restaurée. Elle n'est restaurée que si vous remplacez un profil.",
   "profile.label": "Profil",
   "profile.library.decision.error": "Impossible de joindre le cloud. Rien n'a changé. Réessayez.",
   "profile.library.decision.error.answered": "Cela a déjà été décidé, il n'y a plus rien à répondre.",

@@ -6138,6 +6138,8 @@
   "profile.importReplaceMessage": "同じ名前のプロファイルが既に存在します。インポートするプロファイルで置き換えますか？",
   "profile.importReplaceTitle": "既存のプロファイルを置き換えますか？",
   "profile.importSetupSkipped": "PCのセットアップは復元されませんでした。このPCでバックアップしたプロファイルを置き換えた場合にのみ、このPCのセットアップが置き換えられます。",
+  "profile.importWiringPartial": "一部のデバイスのLED設定（LED数、各ポートのデバイス、LEDマップ）は復元されませんでした。このPCでまだ検出されていないか、ファイル内のデータを読み取れませんでした。ライティングページに表示されたら、ファイルをもう一度インポートしてください。",
+  "profile.importWiringSkipped": "LED設定（LED数、各ポートのデバイス、LEDマップ）は復元されませんでした。プロファイルを置き換えた場合にのみ復元されます。",
   "profile.label": "プロファイル",
   "profile.library.decision.error": "クラウドに接続できませんでした。何も変更されていません。もう一度お試しください。",
   "profile.library.decision.error.answered": "すでに決定済みのため、回答するものはありません。",

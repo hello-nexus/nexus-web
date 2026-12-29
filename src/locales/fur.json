@@ -6138,6 +6138,8 @@
   "profile.importReplaceMessage": "Al esist za un profîl cul stes non. Vuelistu sostituîlu cun chel che tu stâs impuartant?",
   "profile.importReplaceTitle": "Sostituî il profîl esistent?",
   "profile.importSetupSkipped": "La configurazion dal to PC no je stade ripristinade. E sostituìs chê di chest PC dome cuant che tu sostituìs un profîl cuntun backup fat su chest PC.",
+  "profile.importWiringPartial": "La configurazion LED (numar di LED, dispositîfs su ogni puarte, mapis LED) no je stade ripristinade par cualchi dispositîf: no son ancjemò rilevâts su chest PC, o i lôr dâts tal file no son stâts lets. Impuarte di gnûf il file cuant che a comparissin te pagjine Iluminazion.",
+  "profile.importWiringSkipped": "La configurazion LED (numar di LED, dispositîfs su ogni puarte, mapis LED) no je stade ripristinade. E ven ripristinade dome cuant che tu sostituìs un profîl.",
   "profile.label": "Profîl",
   "profile.library.decision.error": "Nol è pussibil rivâ al cloud. No je cambiade nuie. Prove di gnûf.",
   "profile.library.decision.error.answered": "Al è za stât decidût, no reste nuie di rispuindi.",

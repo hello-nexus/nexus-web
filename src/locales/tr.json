@@ -6138,6 +6138,8 @@
   "profile.importReplaceMessage": "Aynı ada sahip bir profil zaten var. İçe aktardığınız profille değiştirmek istiyor musunuz?",
   "profile.importReplaceTitle": "Mevcut profilin üzerine yazılsın mı?",
   "profile.importSetupSkipped": "PC kurulumunuz geri yüklenmedi. Yalnızca bu PC'de yedeklenmiş bir profili değiştirdiğinizde bu PC'nin kurulumunun yerine geçer.",
+  "profile.importWiringPartial": "Bazı cihazlar için LED kurulumunuz (LED sayıları, her porttaki cihazlar, LED haritaları) geri yüklenmedi: bu PC'de henüz algılanmıyorlar veya dosyadaki verileri okunamadı. Aydınlatma sayfasında göründüklerinde dosyayı yeniden içe aktarın.",
+  "profile.importWiringSkipped": "LED kurulumunuz (LED sayıları, her porttaki cihazlar, LED haritaları) geri yüklenmedi. Yalnızca bir profili değiştirdiğinizde geri yüklenir.",
   "profile.label": "Profil",
   "profile.library.decision.error": "Buluta ulaşılamadı. Hiçbir şey değişmedi. Tekrar deneyin.",
   "profile.library.decision.error.answered": "Bu zaten karara bağlandı, yanıtlanacak bir şey kalmadı.",

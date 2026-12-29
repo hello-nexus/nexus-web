@@ -6138,6 +6138,8 @@
   "profile.importReplaceMessage": "已有同名的設定檔。要用正在匯入的設定檔取代它嗎？",
   "profile.importReplaceTitle": "要取代現有的設定檔嗎？",
   "profile.importSetupSkipped": "你的電腦設定未還原。只有取代在這台電腦上備份的設定檔時，才會取代這台電腦的設定。",
+  "profile.importWiringPartial": "部分裝置的 LED 設定（LED 數量、各連接埠上的裝置、LED 對應）未還原：這台電腦尚未偵測到它們，或無法讀取檔案中它們的資料。等它們出現在燈光效果頁面後，請再次匯入該檔案。",
+  "profile.importWiringSkipped": "你的 LED 設定（LED 數量、各連接埠上的裝置、LED 對應）未還原。只有取代設定檔時才會還原。",
   "profile.label": "設定檔",
   "profile.library.decision.error": "無法連線雲端。未做任何變更。請重試。",
   "profile.library.decision.error.answered": "此事已決定，無須再回答。",

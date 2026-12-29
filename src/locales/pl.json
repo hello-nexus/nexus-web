@@ -6189,6 +6189,8 @@
   "profile.importReplaceMessage": "Profil o tej samej nazwie już istnieje. Zastąpić go tym, który importujesz?",
   "profile.importReplaceTitle": "Zastąpić istniejący profil?",
   "profile.importSetupSkipped": "Konfiguracja komputera nie została przywrócona. Zastępuje konfigurację tego komputera tylko wtedy, gdy zastępujesz profil z kopii zapasowej wykonanej na tym komputerze.",
+  "profile.importWiringPartial": "Konfiguracja LED (liczba diod, urządzenia na każdym porcie, mapy LED) nie została przywrócona dla niektórych urządzeń: nie są jeszcze wykrywane na tym komputerze albo nie udało się odczytać ich danych z pliku. Zaimportuj plik ponownie, gdy pojawią się na stronie Podświetlenie.",
+  "profile.importWiringSkipped": "Konfiguracja LED (liczba diod, urządzenia na każdym porcie, mapy LED) nie została przywrócona. Jest przywracana tylko wtedy, gdy zastępujesz profil.",
   "profile.label": "Profil",
   "profile.library.decision.error": "Nie można połączyć się z chmurą. Nic się nie zmieniło. Spróbuj ponownie.",
   "profile.library.decision.error.answered": "Już o tym zdecydowano, więc nie ma na co odpowiadać.",
