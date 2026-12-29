@@ -10,9 +10,10 @@ $pad-bottom: 8px;
 $gap: 8px;
 $info-gap: 2px;
 $value-em: 1.6em;
-// The value and the largest caption (--type-mini) at the root font size.
-$value-px: math.div($value-em, 1em) * 16px;
-$caption-px: 12px;
+// The slot inherits the root font size, so the value's em is a rem there; the
+// largest caption is --type-mini.
+$value-rem: math.div($value-em, 1em) * 1rem;
+$caption-rem: 0.75rem;
 $caption-leading: 1.5;
 
 // Compact stack.
@@ -27,10 +28,11 @@ $compact-slack: 2px;
 
 // Slot height below which a stack with this graphic needs the compact form.
 @function compact-threshold($graphic-height) {
-  @return $pad-top + $pad-bottom + $gap + $graphic-height + $value-px + $info-gap
-    + $caption-px * $caption-leading + $compact-slack;
+  @return calc(
+    #{$pad-top + $pad-bottom + $gap + $graphic-height + $info-gap + $compact-slack}
+    + #{$value-rem + $caption-rem * $caption-leading}
+  );
 }
-
 
 // The rules a gauge puts inside its compact @container block: tighter
 // spacing, a value sized to the height the graphic and caption leave, and a

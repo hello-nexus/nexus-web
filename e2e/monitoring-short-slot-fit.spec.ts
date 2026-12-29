@@ -133,8 +133,8 @@ async function renderOnLcd(page: Page, lcd: Lcd, config: Record<string, unknown>
   await expect(page.locator('[data-monitoring-slot-index]')).toHaveCount(slots, { timeout: 15_000 });
   // The readings arrive over the mocked socket; the captions prove they landed.
   await expect(page.getByText('Connector', { exact: true })).toBeVisible();
-  // Scale numbers to fit re-measures once the web fonts land; let that settle.
-  await page.evaluate(() => document.fonts.ready.then(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))));
+  // Scale numbers to fit re-measures once the web fonts land.
+  await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe('loaded');
 }
 
 // How far, in layout px, any box inside each slot reaches past the slot's edges,
@@ -177,19 +177,21 @@ test.describe('Monitoring gauges fit short slots on cooler LCDs', () => {
 
       test(`square 2x2 Hero bottom cells keep the whole ${design} inside the slot (${fit})`, async ({ page }) => {
         await renderOnLcd(page, SQUARE, { ...heroConfig(design), ...extra }, 3);
-        const overflow = await slotOverflow(page);
-        expect(overflow[1].height, 'the bottom cells are shorter than the gauge stack').toBeLessThan(80);
-        expectInside(overflow);
+        await expect(async () => {
+          const overflow = await slotOverflow(page);
+          expect(overflow[1].height, 'the bottom cells are shorter than the gauge stack').toBeLessThan(80);
+          expectInside(overflow);
+        }).toPass({ timeout: 5_000 });
       });
 
       test(`round 2x2 Hero bottom cells keep the whole ${design} inside the slot (${fit})`, async ({ page }) => {
         await renderOnLcd(page, ROUND, { ...heroConfig(design), ...extra }, 3);
-        expectInside(await slotOverflow(page));
+        await expect(async () => expectInside(await slotOverflow(page))).toPass({ timeout: 5_000 });
       });
 
       test(`square stacked split keeps the whole ${design} inside the slot (${fit})`, async ({ page }) => {
         await renderOnLcd(page, SQUARE, { ...splitRowsConfig(design), ...extra }, 2);
-        expectInside(await slotOverflow(page));
+        await expect(async () => expectInside(await slotOverflow(page))).toPass({ timeout: 5_000 });
       });
     }
   }
