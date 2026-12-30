@@ -2540,10 +2540,10 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                 />
               )}
               <PanelEmbedFrame
-                // The simulator takes its surfaces once, at init: a Widget size change remounts it.
-                key={`${glassSurface}:${surface}`}
+                // The simulator takes these once, at init: a Widget size change remounts it.
+                key={`${surface}:${servedOffHost}`}
                 surface={surface}
-                glassSurface={glassSurface}
+                servedOffHost={servedOffHost}
                 family={recordFamily}
                 captureRef={embedFrameRef}
                 layout={layout}

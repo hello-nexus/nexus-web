@@ -20,8 +20,8 @@ interface PanelLayoutState {
 export interface SimulatorRuntimeState {
   ready: boolean;
   surface: PanelSurface;
-  // See SimulatorInitMessage.glassSurface.
-  glassSurface: PanelSurface | undefined;
+  // See SimulatorInitMessage.servedOffHost.
+  servedOffHost: boolean;
   // Per-device touch capability (see SimulatorInitMessage.deviceTouch).
   deviceTouch: boolean | undefined;
   // CSS-px density from 'simulator/init' (see SimulatorInitMessage.dpi).
@@ -86,7 +86,7 @@ export function useSimulatorLayoutState(): SimulatorRuntimeState {
   const [chromeGrid, setChromeGrid] = useState<ChromeGrid | undefined>(undefined);
   const [previewScale, setPreviewScale] = useState(1);
   const [displayBound, setDisplayBound] = useState<boolean | undefined>(undefined);
-  const [glassSurface, setGlassSurface] = useState<PanelSurface | undefined>(undefined);
+  const [servedOffHost, setServedOffHost] = useState(false);
   const [genericDisplay, setGenericDisplay] = useState<boolean | undefined>(undefined);
   const [layout, setLayoutLocal] = useState<PanelLayout>(SIMULATOR_FALLBACK_LAYOUT);
   const [theme, setTheme] = useState<SimulatorTheme | null>(null);
@@ -105,7 +105,7 @@ export function useSimulatorLayoutState(): SimulatorRuntimeState {
       switch (data.type) {
         case 'simulator/init': {
           setSurface(data.surface);
-          setGlassSurface(data.glassSurface);
+          setServedOffHost(data.servedOffHost === true);
           setDeviceTouch(data.deviceTouch);
           setDpi(data.dpi);
           setShortSideSlots(data.shortSideSlots);
@@ -213,7 +213,7 @@ export function useSimulatorLayoutState(): SimulatorRuntimeState {
   return {
     ready,
     surface,
-    glassSurface,
+    servedOffHost,
     deviceTouch,
     dpi,
     shortSideSlots,

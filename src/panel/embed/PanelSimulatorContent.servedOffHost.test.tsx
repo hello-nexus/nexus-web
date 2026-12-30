@@ -1,6 +1,6 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PanelLayout, PanelSurface, PanelWidget } from '../types';
+import { panelServedOffHost, type PanelLayout, type PanelWidget } from '../types';
 import type { SimulatorParentToChild } from './simulatorProtocol';
 
 vi.mock('../../hooks/useMultiplexSocket', async importOriginal => ({
@@ -24,7 +24,7 @@ const LAYOUT: PanelLayout = {
   pages: [{ id: 'p0', widgets: [widget('a', 'clock', 0), widget('b', 'clipboard', 2)] }],
 };
 
-function mountWith(glassSurface: PanelSurface | undefined) {
+function mountWith(servedOffHost: boolean | undefined) {
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
   vi.spyOn(window, 'parent', 'get').mockReturnValue({ postMessage: vi.fn() } as unknown as Window);
   render(
@@ -35,7 +35,7 @@ function mountWith(glassSurface: PanelSurface | undefined) {
   const message: SimulatorParentToChild = {
     type: 'simulator/init',
     surface: 'monitor',
-    glassSurface,
+    servedOffHost,
     exactGrid: { columns: 4, rows: 4 },
     layout: LAYOUT,
     theme: buildPanelTheme(null, null),
@@ -57,7 +57,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('PanelSimulatorContent glass surface', () => {
+describe('PanelSimulatorContent off-host glass', () => {
   it('previews the clipboard widget on a monitor grid this PC renders', () => {
     mountWith(undefined);
     expect(shown('clock')).toBe(true);
@@ -65,7 +65,7 @@ describe('PanelSimulatorContent glass surface', () => {
   });
 
   it('drops the clipboard widget from a Q-series cooler preview, as the cooler does', () => {
-    mountWith('q60');
+    mountWith(panelServedOffHost('q60', false));
     expect(shown('clock')).toBe(true);
     expect(shown('clipboard')).toBe(false);
   });

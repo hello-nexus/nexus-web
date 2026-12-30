@@ -537,6 +537,7 @@ export function PanelContent({
   hoverResize = false,
   simulatorTheme,
   simulatorThemeMode,
+  simulatorServedOffHost,
   simulatorSelectedWidgetId,
   simulatorFlashSignal,
   simulatorPreviewScale = 1,
@@ -580,6 +581,8 @@ export function PanelContent({
   hoverResize?: boolean;
   simulatorTheme?: SimulatorTheme;
   simulatorThemeMode?: 'dark' | 'light';
+  // The device page's panelServedOffHost answer for the glass it previews.
+  simulatorServedOffHost?: boolean;
   simulatorSelectedWidgetId?: string | null;
   // Parent-driven one-shot flash (e.g. a resize the editor rejected). The
   // nonce re-fires the flash for repeat rejections of the same widget.
@@ -1037,7 +1040,7 @@ export function PanelContent({
   // A display's mouse reaches widgets that need a pointer, as the legacy desktop overlay's did.
   const widgetTouch = widgetInputOf(deviceTouch, displayBound);
   const cellTouch = cellInputOf(deviceTouch, genericDisplay);
-  const servedOffHost = panelServedOffHost(glassSurface, isRemotePaired, simulator);
+  const servedOffHost = simulatorServedOffHost ?? panelServedOffHost(glassSurface, isRemotePaired, simulator);
   const dragEditable = panelCanvasEditable(surface, deviceTouch, simulator, displayBound && kioskBehavior);
   const backgroundMenuEnabled = simulator && Boolean(onSimulatorBackgroundMenu);
   const singleSurface = isSingleWidgetSurface(surface);
