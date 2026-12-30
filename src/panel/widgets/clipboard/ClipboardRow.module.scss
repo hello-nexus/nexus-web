@@ -40,10 +40,21 @@
   &:hover { background: none; }
 }
 
+.icon,
 .thumb {
   flex: none;
   width: 1.8em;
   height: 1.8em;
+}
+
+.icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-dim);
+}
+
+.thumb {
   max-height: 100%;
   border-radius: var(--radius-sm);
   object-fit: cover;
@@ -57,37 +68,34 @@
 }
 
 .preview,
-.typeLabel,
-.reason {
+.reason,
+.detail {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.type {
+.sub {
   @include text-caption;
   display: flex;
-  align-items: center;
   min-width: 0;
-  color: var(--text-dim);
-  @include hgap(0.35em);
+  // One line tall and clipped: a detail that does not fit beside the status wraps out of view whole.
+  flex-wrap: wrap;
+  height: #{$caption-line-height}em;
+  overflow: hidden;
+  @include hgap(0.6em);
 }
 
-.typeIcon {
-  flex: none;
-  width: 1.1em;
-  height: 1.1em;
-}
-
-.typeLabel { flex: 0 1 auto; }
-
-// Full-strength text and an extra gap keep the reason from reading as part of the dim type label.
+// Full strength so the status reads apart from the dim detail beside it.
 .reason {
   flex: 0 1 auto;
-  max-width: 60%;
-  margin-inline-start: 0.35em;
   color: var(--text);
+}
+
+.detail {
+  flex: 0 1 auto;
+  color: var(--text-dim);
 }
 
 // Time, Copied and Failed share one grid cell so the slot keeps the widest one's width and the row never shifts.
