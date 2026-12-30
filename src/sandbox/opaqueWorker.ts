@@ -17,10 +17,14 @@ export interface SandboxErrorEvent {
   message: string;
   filename?: string;
   lineno?: number;
+  /** The shown frame was reloaded by a DOM move, which ends its worker. */
+  reloaded?: boolean;
 }
 
 export interface SandboxWorker {
   postMessage(message: unknown, transfer?: Transferable[]): void;
+  /** Sends `message` with `canvas` set to the frame's own OffscreenCanvas; only once, only with `canvasHost`. */
+  postWithFrameCanvas(message: object): void;
   addEventListener(type: 'message', listener: (ev: MessageEvent) => void): void;
   addEventListener(type: 'error', listener: (ev: SandboxErrorEvent) => void): void;
   terminate(): void;
@@ -31,6 +35,8 @@ export interface CreateSandboxWorkerOptions {
   bootPrefix: string;
   modules: Array<Blob | string> | Promise<Array<Blob | string>>;
   errorMsgType: string;
+  /** Shows the frame filling this element, with a canvas of its own for the worker. */
+  canvasHost?: HTMLElement;
 }
 
 // Registry mapping host-created blob URLs (from useSdkBundle) back to their
@@ -80,18 +86,28 @@ export function createSandboxWorker(opts: CreateSandboxWorkerOptions): SandboxWo
   const iframe = document.createElement('iframe');
   iframe.setAttribute('sandbox', 'allow-scripts');
   iframe.setAttribute('aria-hidden', 'true');
-  iframe.style.cssText = 'display:none;width:0;height:0;border:0;position:absolute';
+  iframe.tabIndex = -1;
+  // A color-scheme differing from the frame document's paints an opaque backdrop under the canvas.
+  iframe.style.cssText = opts.canvasHost
+    ? 'display:block;width:100%;height:100%;border:0;pointer-events:none;color-scheme:normal'
+    : 'display:none;width:0;height:0;border:0;position:absolute';
   iframe.src = SANDBOX_IFRAME_PATH;
 
   let terminated = false;
   let booted = false;
+  let loads = 0;
 
   const iframeLoaded = new Promise<void>((resolve, reject) => {
-    iframe.addEventListener('load', () => resolve(), { once: true });
+    iframe.addEventListener('load', () => {
+      loads++;
+      if (loads === 1) resolve();
+      // A shown frame moves with the page; reinserting it reloads it, which ends the worker.
+      else if (opts.canvasHost && !terminated) emitError({ message: 'sandbox frame reloaded', reloaded: true });
+    });
     iframe.addEventListener('error', () => reject(new Error('sandbox frame failed to load')), { once: true });
   });
 
-  (document.body ?? document.documentElement).appendChild(iframe);
+  (opts.canvasHost ?? document.body ?? document.documentElement).appendChild(iframe);
 
   void Promise.all([iframeLoaded, Promise.resolve(opts.modules)])
     .then(([, modules]) => {
@@ -109,6 +125,7 @@ export function createSandboxWorker(opts: CreateSandboxWorkerOptions): SandboxWo
           bootPrefix: opts.bootPrefix,
           modules,
           errorMsgType: opts.errorMsgType,
+          canvas: opts.canvasHost !== undefined,
         },
         '*',
         [channel.port2],
@@ -122,6 +139,10 @@ export function createSandboxWorker(opts: CreateSandboxWorkerOptions): SandboxWo
     postMessage(message: unknown, transfer?: Transferable[]) {
       if (terminated) return;
       channel.port1.postMessage(message, transfer ?? []);
+    },
+    postWithFrameCanvas(message: object) {
+      if (terminated) return;
+      channel.port1.postMessage({ __nexusSandboxCmd: 'canvas', message });
     },
     addEventListener(type: 'message' | 'error', listener: ((ev: MessageEvent) => void) | ((ev: SandboxErrorEvent) => void)) {
       if (type === 'message') messageListeners.push(listener as (ev: MessageEvent) => void);

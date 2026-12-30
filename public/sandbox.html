@@ -85,6 +85,15 @@
     var modules = Array.isArray(d.modules) ? d.modules : [];
     var bootPrefix = typeof d.bootPrefix === "string" ? d.bootPrefix : "";
     var name = typeof d.name === "string" ? d.name : "sdk";
+    // A canvas this frame shows: a page canvas cannot be handed to a worker in another renderer process.
+    var frameCanvas = null;
+    if (d.canvas === true) {
+      document.documentElement.style.cssText = "height:100%;overflow:hidden";
+      document.body.style.cssText = "margin:0;height:100%;overflow:hidden";
+      frameCanvas = document.createElement("canvas");
+      frameCanvas.style.cssText = "display:block;width:100%;height:100%";
+      document.body.appendChild(frameCanvas);
+    }
 
     try {
       // Classic, on a data: URL: an opaque-origin module worker fails its CORS fetch, and
@@ -113,6 +122,18 @@
         if (ce.data && ce.data.__nexusSandboxCmd === "terminate") {
           try { worker.terminate(); } catch (_) {}
           try { controlPort.close(); } catch (_) {}
+          return;
+        }
+        if (ce.data && ce.data.__nexusSandboxCmd === "canvas") {
+          var msg = ce.data.message;
+          if (!frameCanvas || !msg || typeof msg !== "object") return;
+          try {
+            msg.canvas = frameCanvas.transferControlToOffscreen();
+            frameCanvas = null;
+            worker.postMessage(msg, [msg.canvas]);
+          } catch (err) {
+            controlPort.postMessage({ __nexusSandboxError: { message: String((err && err.message) || err), filename: "", lineno: 0 } });
+          }
           return;
         }
         try {

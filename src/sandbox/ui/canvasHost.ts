@@ -53,6 +53,40 @@ export function inViewFromEntries(entries: ReadonlyArray<{ isIntersecting: boole
   return entries.length > 0 ? entries[entries.length - 1].isIntersecting : previous;
 }
 
+/**
+ * Whether the renderer draws on a canvas its sandbox frame shows. A page canvas
+ * cannot be handed to a worker in another renderer process (Chromium kills the
+ * frame under site isolation), and a shown frame keeps its document across a
+ * reparent only with moveBefore. Without moveBefore the page canvas is
+ * transferred, which needs the frame in the page's process.
+ */
+function drawsInFrame(): boolean {
+  return typeof Element !== 'undefined' && typeof (Element.prototype as { moveBefore?: unknown }).moveBefore === 'function';
+}
+
+type MoveBefore = (node: Node, child: Node | null) => void;
+
+/** Reparents `node`; moveBefore keeps an iframe inside it loaded, appendChild reloads it. */
+function place(parent: HTMLElement, node: HTMLElement): void {
+  const move = (parent as unknown as { moveBefore?: MoveBefore }).moveBefore;
+  if (typeof move === 'function' && parent.isConnected && node.isConnected) {
+    try { move.call(parent, node, null); return; } catch { /* appendChild below */ }
+  }
+  parent.appendChild(node);
+}
+
+let parking: HTMLDivElement | null = null;
+
+/** Holds a released frame-drawn session in the document, since a detached iframe unloads. */
+function parkingLot(): HTMLElement {
+  if (!parking?.isConnected) {
+    parking = document.createElement('div');
+    parking.style.cssText = 'display:none';
+    document.body.appendChild(parking);
+  }
+  return parking;
+}
+
 export interface AssetRef {
   /** Bundle-relative, segments percent-encoded. */
   path: string;
@@ -111,7 +145,9 @@ export class CanvasSession {
   private readonly listeners = new Set<() => void>();
   private readonly claims = new Map<HTMLElement, CanvasClaim>();
   private holder: HTMLElement | null = null;
-  private canvas: HTMLCanvasElement;
+  private readonly inFrame = drawsInFrame();
+  /** The page canvas, or with `inFrame` the box the sandbox frame fills; it takes the pointers. */
+  private surface: HTMLElement;
   private worker: SandboxWorker | null = null;
   private stopResolutionWatch: (() => void) | null = null;
   /** Forwarded pointers still down, with their last canvas position. */
@@ -136,8 +172,8 @@ export class CanvasSession {
     this.spec = spec;
     this.element = document.createElement('div');
     this.element.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;pointer-events:none';
-    this.canvas = this.newCanvas();
-    this.element.appendChild(this.canvas);
+    this.surface = this.newSurface();
+    this.element.appendChild(this.surface);
     for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const) {
       this.element.addEventListener(t, this.onPointer as EventListener);
     }
@@ -176,6 +212,7 @@ export class CanvasSession {
     this.holder = null;
     const survivor = [...this.claims.keys()].pop();
     if (survivor) this.attach(survivor);
+    else if (this.inFrame) place(parkingLot(), this.element);
   }
 
   update(wrap: HTMLElement, patch: Partial<CanvasClaim>): void {
@@ -207,10 +244,10 @@ export class CanvasSession {
     this.claims.clear();
   }
 
-  private newCanvas(): HTMLCanvasElement {
-    const canvas = document.createElement('canvas');
-    canvas.style.cssText = 'width:100%;height:100%;display:block;pointer-events:none';
-    return canvas;
+  private newSurface(): HTMLElement {
+    const surface = document.createElement(this.inFrame ? 'div' : 'canvas');
+    surface.style.cssText = 'width:100%;height:100%;display:block;pointer-events:none';
+    return surface;
   }
 
   private setPhase(phase: CanvasPhase): void {
@@ -224,7 +261,7 @@ export class CanvasSession {
     // Moving the element drops pointer capture, so pointers the renderer still
     // sees as down are cancelled first.
     this.cancelForwarded();
-    wrap.appendChild(this.element);
+    place(wrap, this.element);
     this.holder = wrap;
     const claim = this.claims.get(wrap);
     if (!claim) return;
@@ -235,8 +272,8 @@ export class CanvasSession {
   }
 
   private applyInteractive(claim: CanvasClaim): void {
-    this.canvas.style.pointerEvents = claim.interactive ? 'auto' : 'none';
-    this.canvas.style.touchAction = claim.interactive ? 'none' : '';
+    this.surface.style.pointerEvents = claim.interactive ? 'auto' : 'none';
+    this.surface.style.touchAction = claim.interactive ? 'none' : '';
   }
 
   /** Re-sends the size when the device pixel ratio changes at an unchanged CSS size. */
@@ -316,6 +353,7 @@ export class CanvasSession {
         bootPrefix: rendererBootScript(),
         modules: [blob],
         errorMsgType: 'error',
+        canvasHost: this.inFrame ? this.surface : undefined,
       });
     } catch (e) {
       this.fail(e);
@@ -326,6 +364,11 @@ export class CanvasSession {
     worker.addEventListener('message', (ev: MessageEvent) => this.onWorkerMessage(worker, ev.data as RendererToHost));
     worker.addEventListener('error', (ev) => {
       if (worker !== this.worker) return;
+      if (ev.reloaded) {
+        this.teardownWorker();
+        if (!this.disposed) this.respawn();
+        return;
+      }
       console.error(`[canvas:${this.spec.appId}] worker error`, ev.message);
       reportAppError(this.spec.appId, 'canvas-error', ev.message);
       // A live renderer that already used its respawn keeps running past a stray fault.
@@ -377,23 +420,26 @@ export class CanvasSession {
   }
 
   private init(worker: SandboxWorker): void {
-    let offscreen: OffscreenCanvas;
-    try {
-      offscreen = this.canvas.transferControlToOffscreen();
-    } catch (e) {
-      this.fail(e);
-      return;
+    let offscreen: OffscreenCanvas | null = null;
+    if (!this.inFrame) {
+      try {
+        offscreen = (this.surface as HTMLCanvasElement).transferControlToOffscreen();
+      } catch (e) {
+        this.fail(e);
+        return;
+      }
     }
     const claim = this.holderClaim();
     const size = (this.holder ? this.currentSize(this.holder) : null) ?? this.lastSize ?? { width: 1, height: 1, pixelRatio: cappedPixelRatio() };
     this.lastSize = size;
     this.lastPropsJson = JSON.stringify(claim?.props ?? {});
     this.lastVisible = claim?.visible ?? true;
-    const init: HostToRenderer = {
-      type: 'init', canvas: offscreen, size, props: claim?.props ?? {}, visible: this.lastVisible,
+    const init = {
+      type: 'init' as const, size, props: claim?.props ?? {}, visible: this.lastVisible,
       pacing: framePacing(window.location.search),
     };
-    worker.postMessage(init, [offscreen]);
+    if (offscreen) worker.postMessage({ ...init, canvas: offscreen } satisfies HostToRenderer, [offscreen]);
+    else worker.postWithFrameCanvas(init);
   }
 
   private async serveAsset(worker: SandboxWorker, id: number, path: string): Promise<void> {
@@ -447,10 +493,14 @@ export class CanvasSession {
     if (this.disposed) return;
     if (this.respawns >= MAX_RESPAWNS) { this.fail('renderer worker failed'); return; }
     this.respawns++;
-    // transferControlToOffscreen is one-shot per canvas element.
-    const next = this.newCanvas();
-    this.canvas.replaceWith(next);
-    this.canvas = next;
+    this.respawn();
+  }
+
+  /** A new worker on a new surface: transferControlToOffscreen is one-shot per canvas element. */
+  private respawn(): void {
+    const next = this.newSurface();
+    this.surface.replaceWith(next);
+    this.surface = next;
     const claim = this.holderClaim();
     if (claim) this.applyInteractive(claim);
     this.lastSize = null;
@@ -477,10 +527,10 @@ export class CanvasSession {
   }
 
   private local(e: MouseEvent): { x: number; y: number } {
-    const rect = this.canvas.getBoundingClientRect();
+    const rect = this.surface.getBoundingClientRect();
     // A scaled panel draws the canvas smaller or larger than its layout box.
-    const sx = rect.width > 0 && this.canvas.clientWidth > 0 ? this.canvas.clientWidth / rect.width : 1;
-    const sy = rect.height > 0 && this.canvas.clientHeight > 0 ? this.canvas.clientHeight / rect.height : 1;
+    const sx = rect.width > 0 && this.surface.clientWidth > 0 ? this.surface.clientWidth / rect.width : 1;
+    const sy = rect.height > 0 && this.surface.clientHeight > 0 ? this.surface.clientHeight / rect.height : 1;
     return { x: (e.clientX - rect.left) * sx, y: (e.clientY - rect.top) * sy };
   }
 
@@ -507,7 +557,7 @@ export class CanvasSession {
       }
     }
     if (type === 'down') {
-      try { this.canvas.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+      try { this.surface.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
     }
     const { x, y } = this.local(e);
     if (type === 'down') this.forwarded.set(e.pointerId, { pointerType: e.pointerType, x, y });
