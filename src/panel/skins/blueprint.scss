@@ -14,7 +14,7 @@
     linear-gradient(90deg, rgba(var(--bp-rgb), 0.07) 1px, transparent 1px);
   --skin-backdrop-size: 48px 48px, 48px 48px, 8px 8px, 8px 8px;
   --skin-card-bg: rgba(var(--skin-accent-rgb), 0.45);
-  --skin-card-radius: 0;
+  --skin-card-radius: 0px;
   --skin-card-frame: inset 0 0 0 1.5px var(--bp-line);
   --skin-card-deco:
     repeating-linear-gradient(90deg, var(--bp-line) 0, var(--bp-line) 1px, transparent 1px, transparent 10px),
@@ -32,7 +32,7 @@
   --radius: 0;
   --radius-lg: 0;
   --radius-pill: 0;
-  --panel-card-radius: 0;
+  --panel-card-radius: 0px;
   --panel-element-radius: 0;
   --bg: rgba(var(--skin-accent-rgb), 0.9);
   --bg-elevated: var(--skin-accent);
