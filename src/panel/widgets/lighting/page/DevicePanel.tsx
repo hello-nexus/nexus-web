@@ -41,7 +41,7 @@ import styles from '../LightingPage.module.scss';
  * using the same component/styling as a motherboard group: a chevron, the brand
  * name, a group power switch, and its lights as indented child cards.
  */
-export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, filtering = false, header, pins, versionForSlot, ledFullscreen, pinSource, pinDisabledReason, pinTargetName, onSetPin, pinHintIds, onPinHintPress, onPinHintTarget, pickTargetIds, pulse, selectedIds, onSetSelection, onTogglePower, onSetPower, onToggleControlled, onSetControlled, lightingOff, onOpenSettings, onOpenColorTuning, colorTunedIds, keyReactiveIds, keyReactiveOnIds, onOpenKeyReactions, onRenameDevice, onDeviceReorder, communityCounts, onOpenCommunity, lianLiFirmwareHubs, onLianLiTakeControl, firmwareDeviceIds, onFirmwareTakeControl, onOpenDevicePage, onOpenZoneSizes, zoneSizeDeviceIds, onOpenSmartLights, discovery, rgbRunning = false, groups = [], onGroupsChange, stacks = [], onStacksChange, runningApps, curatedControl, onOpenAppStrip, onOpenSaveToDevice, savedAnimatedIds, onOpenFixLighting, onOpenFixLightingLink, unboundWireless, onOpenWirelessBinding, wirelessEffectModes, onOpenWirelessEffects, collapsedGroups: collapsedGroupsProp, onCollapsedGroupsChange }: {
+export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, filtering = false, header, pins, versionForSlot, ledFullscreen, pinSource, pinDisabledReason, pinTargetName, onSetPin, pinHintIds, onPinHintPress, onPinHintTarget, pickTargetIds, pulse, selectedIds, onSetSelection, onTogglePower, onSetPower, onToggleControlled, onSetControlled, lightingOff, onOpenSettings, onOpenColorTuning, colorTunedIds, keyReactiveIds, keyReactiveOnIds, onOpenKeyReactions, onRenameDevice, onDeviceReorder, communityCounts, onOpenCommunity, lianLiFirmwareHubs, onLianLiTakeControl, firmwareDeviceIds, onFirmwareTakeControl, onOpenDevicePage, onOpenZoneSizes, zoneSizeDeviceIds, onOpenSmartLights, discovery, rgbRunning = false, groups = [], onGroupsChange, stacks = [], onStacksChange, runningApps, curatedControl, onOpenAppStrip, onOpenSaveToDevice, savedAnimatedIds, pausedAnimationIds, onOpenFixLighting, onOpenFixLightingLink, unboundWireless, onOpenWirelessBinding, wirelessEffectModes, onOpenWirelessEffects, collapsedGroups: collapsedGroupsProp, onCollapsedGroupsChange }: {
   devices: LightingDevice[];
   /** Optional control rendered at the top of the scrolling list (master brightness). */
   /** Every device before the Nexus-Control-off filter, so a group header can
@@ -146,6 +146,8 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
   onOpenSaveToDevice?: (deviceId: string) => (() => void) | null;
   /** Cards that keep their colors on the device while their effective look is animated. */
   savedAnimatedIds?: ReadonlySet<string>;
+  /** Static-only cards whose effective look is animated; they carry a notice saying so. */
+  pausedAnimationIds?: ReadonlySet<string>;
   /** Not-responding strip press, with the card's name. */
   onOpenFixLighting?: (deviceName: string) => void;
   /** Renders the "Lighting doesn't match?" link as the last entry of the list; opens the Fix lighting modal with no device named. */
@@ -424,7 +426,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
     const deviceId = d.deviceId;
     return deviceId !== undefined && onFirmwareTakeControl ? () => onFirmwareTakeControl(deviceId) : undefined;
   };
-  // A firmware-owned card's parentDeviceId is its device handler's id, which keys its device page.
+  // A firmware-owned card's device page is keyed by its devicePageId when set, else by its parentDeviceId (its handler's id).
   // A wireless chain with built-in effects opens the device page on its Lighting tab, whoever is driving it.
   const wirelessMacOf = (d: LightingDevice) => {
     const target = d.deviceId !== undefined && wirelessEffectModes?.has(d.deviceId) ? presetTarget(d.deviceId) : null;
@@ -433,7 +435,8 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
   const openDevicePageFor = (d: LightingDevice) => {
     const mac = wirelessMacOf(d);
     if (mac !== undefined && onOpenWirelessEffects) return () => onOpenWirelessEffects(mac);
-    return fwOf(d) && d.parentDeviceId && onOpenDevicePage ? () => onOpenDevicePage(`curated-${d.parentDeviceId}`) : undefined;
+    const page = d.devicePageId ?? d.parentDeviceId;
+    return fwOf(d) && page && onOpenDevicePage ? () => onOpenDevicePage(`curated-${page}`) : undefined;
   };
   // The built-in effect a firmware-owned wireless chain plays, by its Lighting tab name.
   const firmwareEffectFor = (d: LightingDevice) => {
@@ -534,7 +537,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
       firmwareEffect={firmwareEffectFor(d)}
       onOpenZoneSizes={zoneSizeDeviceIds?.has(d.id) ? onOpenZoneSizes : undefined}
       // Grouped members carry the notice on their group header instead.
-      notice={indent ? undefined : noticeFor(d)}
+      notice={pausedAnimationIds?.has(d.id) ? t('lighting.devices.staticOnlyPaused') : indent ? undefined : noticeFor(d)}
       bulk={bulkFor(d)}
       groupMove={groupMoveFor(d.id)}
       inStack={stackBadge(d)}

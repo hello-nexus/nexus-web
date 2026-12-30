@@ -6,11 +6,14 @@ import { setLightingMaxRate } from '../../../../api/lighting';
 import styles from './LedMapEditor.module.scss';
 
 export const RATE_CAP_OPTIONS_HZ = [30, 25, 20, 15, 10, 5, 1] as const;
+// Devices with a rate ceiling (keyboards that miss keys while lighting streams) get their own set, cut at the ceiling.
+const CEILING_OPTIONS_HZ = [30, 15, 10, 5, 3, 2, 1] as const;
 const OFF = '';
 
 /** The preset caps, plus the card's own value when a device reports one outside them, sorted into place. */
 function rateCapChoices(current: number | null, ceilingHz: number | null): number[] {
-  const hzs: number[] = RATE_CAP_OPTIONS_HZ.filter(hz => ceilingHz == null || hz <= ceilingHz);
+  const presets: number[] = ceilingHz == null ? [...RATE_CAP_OPTIONS_HZ] : [...CEILING_OPTIONS_HZ];
+  const hzs = presets.filter(hz => ceilingHz == null || hz <= ceilingHz).sort((a, b) => b - a);
   if (current != null && current >= 1 && !hzs.includes(current)) {
     hzs.push(current);
     hzs.sort((a, b) => b - a);

@@ -33,6 +33,7 @@ import {
   type LianLiWirelessMediaKind,
 } from '../../../api/lianli-wireless';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
+import { PanelRendererNotice } from './PanelRendererNotice';
 import { sharedValue } from './screenSelection';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { useTranslation } from '../../../lib/i18n';
@@ -496,8 +497,12 @@ export function LianLiWirelessScreenTab({
   // With only an AIO bound, the tab skips the fan screens' empty note and disabled controls.
   const fanScreens = !(loaded && orderedScreens.length === 0 && aioMacs.length > 0);
 
+  // One notice for every panel switch on the tab: the fan screens' and each USB-linked AIO's.
+  const panelSwitchShown = (loaded && orderedScreens.length > 0) || aioMacs.some(mac => usbMacs.includes(mac));
+
   return (
     <>
+      {panelSwitchShown && <PanelRendererNotice />}
       {aioMacs.map(mac => (
         <LianLiAioScreenSection key={mac} mac={mac} usbConnected={usbMacs.includes(mac)} onOpenPanel={panelOpener?.(mac)} />
       ))}
