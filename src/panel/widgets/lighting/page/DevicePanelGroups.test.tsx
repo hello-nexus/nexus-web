@@ -838,6 +838,34 @@ describe('DevicePanel firmware-played devices', () => {
   });
 });
 
+describe('DevicePanel board header chain of TL fans off the sync cable', () => {
+  const link = device('openrgb-s-1-2:z0', 'Lian Li TL', {
+    deviceId: 'openrgb-s-1-2', parentDeviceId: 'openrgb-s-1', devicePageReason: 'firmware', devicePageId: 'lianli-tl',
+  });
+
+  it('opens the TL page, not the board\'s', () => {
+    const onOpenDevicePage = vi.fn();
+    render(
+      <DevicePanel
+        devices={[link, devices[0]]}
+        selectedIds={new Set()}
+        onSetSelection={() => {}}
+        onTogglePower={() => {}}
+        onSetPower={() => {}}
+        onToggleControlled={() => {}}
+        onSetControlled={() => {}}
+        lightingOff={false}
+        onOpenSettings={() => {}}
+        onOpenDevicePage={onOpenDevicePage}
+      />,
+    );
+    const card = document.querySelector('[data-search-anchor="lighting-device:openrgb-s-1-2:z0"]') as HTMLElement;
+    fireEvent.click(within(card).getByRole('button', { name: 'lighting.devices.moreActions' }));
+    fireEvent.click(screen.getByText('lighting.devices.menuOpenDevicePage'));
+    expect(onOpenDevicePage).toHaveBeenCalledWith('curated-lianli-tl');
+  });
+});
+
 describe('DevicePanel wired hubs in firmware mode', () => {
   const port = (hub: string, n: number) => device(`${hub}:port${n}`, `${hub} Port ${n}`, { parentDeviceId: hub, deviceId: `${hub}:port${n}`, zoneIndex: n });
 
@@ -1212,5 +1240,34 @@ describe('DevicePanel Nexus Control on several devices', () => {
     const { onToggleControlled } = renderMixed(mixed, {});
     choose('Keyboard', 'lighting.devices.menuControlOn');
     expect(onToggleControlled).toHaveBeenCalledWith('k70');
+  });
+});
+
+describe('DevicePanel paused animation notice', () => {
+  const rail = (pausedAnimationIds: ReadonlySet<string>) =>
+    render(
+      <DevicePanel
+        devices={devices}
+        pausedAnimationIds={pausedAnimationIds}
+        selectedIds={new Set()}
+        onSetSelection={() => {}}
+        onTogglePower={() => {}}
+        onSetPower={() => {}}
+        onToggleControlled={() => {}}
+        onSetControlled={() => {}}
+        lightingOff={false}
+        onOpenSettings={() => {}}
+        groups={[{ id: 'g1', name: 'Desk', members: ['d2'] }]}
+      />,
+    );
+
+  it('marks the paused card, grouped or not', () => {
+    rail(new Set(['d2']));
+    expect(screen.getAllByLabelText('lighting.devices.staticOnlyPaused')).toHaveLength(1);
+  });
+
+  it('marks no card when none is paused', () => {
+    rail(new Set());
+    expect(screen.queryByLabelText('lighting.devices.staticOnlyPaused')).toBeNull();
   });
 });
