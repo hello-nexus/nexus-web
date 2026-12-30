@@ -784,6 +784,16 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     if (historyProfile !== null && historyProfile !== (activeProfileId ?? '')) resetHistory();
     historyProfile = activeProfileId ?? '';
   }, [activeProfileId, resetHistory]);
+
+  const handlePresetDelete = useCallback(async (id: string) => {
+    await deleteCoolingPreset(id);
+    // Deleting the active preset loads the next one. Entries hold the deleted
+    // preset's state, which undo would write onto it.
+    retryHistoryRef.current = null;
+    resetHistory();
+    await refreshCoolingConfig();
+    await loadPresets();
+  }, [resetHistory, refreshCoolingConfig, loadPresets]);
   pushHistoryRef.current = pushHistorySnapshot;
   pushHistoryGestureRef.current = pushHistoryGestureSnapshot;
 
@@ -809,7 +819,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
       return { error: true, msg: res?.msg };
     }
     await loadPresets();
-    return { error: false };
+    return { error: false, id: res.preset?.id ?? res.activeId ?? undefined };
   }, [loadPresets]);
 
   const handlePresetLoadWithHistory = useCallback(async (id: string) => {
@@ -819,11 +829,6 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
 
   const handlePresetRename = useCallback(async (id: string, name: string) => {
     await updateCoolingPreset(id, { name });
-    await loadPresets();
-  }, [loadPresets]);
-
-  const handlePresetDelete = useCallback(async (id: string) => {
-    await deleteCoolingPreset(id);
     await loadPresets();
   }, [loadPresets]);
 
@@ -2026,13 +2031,10 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                   onCreate={handlePresetCreate}
                   onRename={handlePresetRename}
                   onDelete={handlePresetDelete}
-                  onExport={id => {
-                    const preset = presets.find(p => p.id === id);
-                    void exportCoolingPreset(id, preset?.name ?? id);
-                  }}
-                  onImportPresetFile={file => {
+                  onExport={(id, name) => { void exportCoolingPreset(id, name); }}
+                  onImportPresetFile={(file, liveName) => {
                     void (async () => {
-                      const res = await importCoolingPreset(file);
+                      const res = await importCoolingPreset(file, liveName);
                       if (res.kind === 'ok') {
                         await refreshCoolingConfig();
                         await loadPresets();

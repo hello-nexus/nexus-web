@@ -700,8 +700,8 @@ export const activateLayoutPreset = (id: string) =>
 export const exportLayoutPreset = (id: string, name: string) =>
   exportPresetFile('/devices/lighting-devices/layout-presets/' + encodeURIComponent(id) + '/export', name);
 
-export const importLayoutPreset = (file: File) =>
-  importPresetFile<{ preset: LayoutPreset; activeId: string }>('/devices/lighting-devices/layout-presets/import', file);
+export const importLayoutPreset = (file: File, liveName?: string) =>
+  importPresetFile<{ preset: LayoutPreset; activeId: string }>('/devices/lighting-devices/layout-presets/import', file, liveName);
 
 export const applyDeviceLayouts = (layouts: Record<string, DeviceLayoutDto>) =>
   postService('/devices/lighting-devices/layouts', { layouts });

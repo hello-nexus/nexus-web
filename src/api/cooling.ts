@@ -298,8 +298,8 @@ export const activateCoolingPreset = (id: string) =>
 export const exportCoolingPreset = (id: string, name: string) =>
   exportPresetFile('/cooling/presets/' + encodeURIComponent(id) + '/export', name);
 
-export const importCoolingPreset = (file: File) =>
-  importPresetFile<{ preset: CoolingPreset | null; activeId: string | null }>('/cooling/presets/import', file);
+export const importCoolingPreset = (file: File, liveName?: string) =>
+  importPresetFile<{ preset: CoolingPreset | null; activeId: string | null }>('/cooling/presets/import', file, liveName);
 
 // ----- CPU thermal guard + auto-heal -----
 

@@ -10,6 +10,7 @@ import {
 import { saveBlobToFile } from '../lib/saveFile';
 import { sanitizeFileName } from '../panel/widgets/lighting/page/mappingUtils';
 import type { DeckConfig } from '../panel/widgets/deck/types';
+import { importUrl, privilegedKinds, type PrivilegedRefusal, type PrivilegedSend } from './presetTransfer';
 
 export type DeckInstanceMode = 'custom' | 'recentApps' | 'pageSwitcher';
 
@@ -115,7 +116,8 @@ export async function exportDeckPreset(id: string): Promise<boolean> {
 export type ImportDeckPresetResult =
   | { kind: 'ok'; preset: DeckPresetFull }
   | { kind: 'conflict'; msg: string }
-  | { kind: 'privileged'; msg: string }
+  | PrivilegedRefusal
+  | { kind: 'desktopOnly' }
   | { kind: 'failed' };
 
 interface ImportDeckPresetBody {
@@ -124,17 +126,16 @@ interface ImportDeckPresetBody {
 }
 
 /**
- * Uploads a `.nexus-deck` package as the raw zip body. `allowPrivileged`
- * retries past a 403 rejection for a package containing machine-specific
- * actions (file/hotkey/text/audio) - the caller shows that rejection's
- * message first and only sets this on an explicit "import anyway" retry. A
- * 400 (invalid or oversize package) falls through to `failed`, which the
- * caller shows with its own localized copy - never the server's raw text.
+ * Uploads a `.nexus-deck` package as the raw zip body. Machine-specific actions
+ * are dropped unless `privileged` is `keep`; with `ask`, a package holding some
+ * is refused with their kinds. A 400 (invalid or oversize package) falls through to
+ * `failed`, which the caller shows with its own localized copy, never the
+ * server's raw text.
  */
-export async function importDeckPreset(file: File, allowPrivileged: boolean): Promise<ImportDeckPresetResult> {
+export async function importDeckPreset(file: File, privileged?: PrivilegedSend): Promise<ImportDeckPresetResult> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const { response, status } = await postServiceBytesWithStatus(
-    `/deck/presets/import?allowPrivileged=${allowPrivileged ? 1 : 0}`,
+    importUrl('/deck/presets/import', { privileged }),
     bytes,
     'application/zip',
   );
@@ -147,7 +148,9 @@ export async function importDeckPreset(file: File, allowPrivileged: boolean): Pr
   }
   if (status === 200 && body?.preset) return { kind: 'ok', preset: body.preset };
   if (status === 409) return { kind: 'conflict', msg: body?.msg ?? '' };
-  if (status === 403) return { kind: 'privileged', msg: body?.msg ?? '' };
+  const kinds = privileged === 'ask' ? privilegedKinds(status, body) : null;
+  if (kinds) return { kind: 'privileged', kinds };
+  if (status === 403 && body?.msg === 'deck_action_requires_desktop') return { kind: 'desktopOnly' };
   return { kind: 'failed' };
 }
 

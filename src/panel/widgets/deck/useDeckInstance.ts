@@ -58,7 +58,7 @@ export interface UseDeckInstanceResult {
    * `source` is required: `{ fresh: true }` starts from the stock deck,
    * `{ copyOfPresetId }` duplicates that preset.
    */
-  createPreset: (name: string, activatePreset: ((id: string) => void | Promise<void>) | undefined, source: DeckPresetSource) => Promise<{ error: boolean; msg?: string }>;
+  createPreset: (name: string, activatePreset: ((id: string) => void | Promise<void>) | undefined, source: DeckPresetSource) => Promise<{ error: boolean; msg?: string; id?: string }>;
   renamePreset: (id: string, name: string) => Promise<void>;
   deletePreset: (id: string) => Promise<void>;
   canUndo: boolean;
@@ -356,7 +356,7 @@ function useOwnDeckInstance(
     name: string,
     activatePreset: (id: string) => void | Promise<void> = activate,
     source: DeckPresetSource,
-  ): Promise<{ error: boolean; msg?: string }> => {
+  ): Promise<{ error: boolean; msg?: string; id?: string }> => {
     const created = await createDeckPreset({ name, cols: instanceGrid.cols, rows: instanceGrid.rows, ...source });
     if (!created) return { error: true };
     setPresets(prev => [...prev, {
@@ -364,7 +364,7 @@ function useOwnDeckInstance(
       apps: created.apps, templateId: created.templateId, pageCount: created.pageCount,
     }]);
     await activatePreset(created.id);
-    return { error: false };
+    return { error: false, id: created.id };
   }, [instanceGrid.cols, instanceGrid.rows, activate]);
 
   const renamePreset = useCallback(async (id: string, name: string) => {

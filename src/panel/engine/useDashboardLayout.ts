@@ -35,9 +35,9 @@ export interface UseDashboardLayoutResult {
   /**
    * Flushes, runs `op` (which replaces the stored layout service-side) and
    * reloads. Edits made meanwhile are dropped: they would save the old layout
-   * over the new one.
+   * over the new one. When `replaced` returns false the layout and history stay.
    */
-  replaceFromService: <T>(op: () => Promise<T>) => Promise<T>;
+  replaceFromService: <T>(op: () => Promise<T>, replaced?: (result: T) => boolean) => Promise<T>;
   /** Writes a change the user did not make (a seed), so it is not an entry of the history. */
   setLayoutQuiet: (next: PanelLayout) => void;
   /** Ends the history: the layout was replaced from outside, so earlier states are not its past. */
@@ -161,11 +161,12 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
     await lastSave.current;
   }, [save]);
 
-  const replaceFromService = useCallback(async <T,>(op: () => Promise<T>): Promise<T> => {
+  const replaceFromService = useCallback(async <T,>(op: () => Promise<T>, replaced?: (result: T) => boolean): Promise<T> => {
     replacing.current++;
     try {
       await flush();
       const result = await op();
+      if (replaced && !replaced(result)) return result;
       await fetchLayout();
       // The service replaced the whole layout, so earlier states are not this one's past.
       resetHistory();

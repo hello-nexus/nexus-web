@@ -72,8 +72,8 @@ export const deleteSpeakerPreset = (name: string) =>
 export const exportSpeakerPreset = (name: string) =>
   exportPresetFile(`${BASE}/presets/${encodeURIComponent(name)}/export`, name);
 
-export const importSpeakerPreset = (file: File) =>
-  importPresetFile<SpeakerState>(`${BASE}/presets/import`, file);
+export const importSpeakerPreset = (file: File, liveName?: string) =>
+  importPresetFile<SpeakerState>(`${BASE}/presets/import`, file, liveName);
 
 /** Plays a short sound from one channel; null when it could not play. */
 export const testSpeakerChannel = (channel: number) =>
