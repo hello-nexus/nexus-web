@@ -1,16 +1,16 @@
-// Bracket drawing is sized in design units times --panel-scale (the cell over its design base),
-// so it is the same fraction of the tile on the device and in the canvas preview. The grab area
-// reads no skin or padding token: a screen-length minimum (the upscale undoes the preview
-// iframe's fit scale for mouse, touch is real px), floored at the stock skin's bracket at
-// default padding, whose radius is --panel-card-radius-auto with the --radius-lg floor inlined.
+// Bracket strokes are sized in design units times --panel-scale (the cell over its design base),
+// so they are the same fraction of the tile on the device and in the canvas preview. The bracket
+// and its grab box are one size that reads no skin or padding token, so every drawn pixel starts
+// a resize: a screen-length minimum (the upscale undoes the preview iframe's fit scale for mouse,
+// touch is real px), floored at the stock skin's bracket at the largest Widget padding (radius
+// factor 2), whose radius is --panel-card-radius-auto with the --radius-lg floor inlined.
 .frame {
   --_s: var(--panel-scale, 1);
   --_upscale: var(--panel-preview-upscale, 1);
   --_radius: var(--panel-card-radius, var(--radius));
   --_hit-min: calc(28px * var(--_upscale));
-  --_stock-arm: max(calc(19px * var(--_s)), calc(clamp(16px, 12.6px * var(--_s), 40px) + 6px * var(--_s)));
+  --_stock-arm: max(calc(19px * var(--_s)), calc(clamp(16px, 12.6px * var(--_s), 40px) * 2 + 6px * var(--_s)));
   --_hit: max(var(--_hit-min), var(--_stock-arm));
-  --_arm: max(calc(19px * var(--_s)), calc(var(--_radius) + 6px * var(--_s)));
   --_stroke: calc(5px * var(--_s));
   --_halo: rgb(0 0 0 / var(--alpha-strong));
   position: relative;
@@ -47,8 +47,8 @@
   &::before {
     content: '';
     position: absolute;
-    width: var(--_arm);
-    height: var(--_arm);
+    width: var(--_hit);
+    height: var(--_hit);
     pointer-events: none;
     border: 0 solid var(--accent);
     transition: opacity var(--ease-fast) ease-out;

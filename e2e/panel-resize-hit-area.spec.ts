@@ -84,6 +84,8 @@ async function measure(page: Page) {
         corner,
         width: Math.round(r.width),
         height: Math.round(r.height),
+        // The drawn bracket: it must be no bigger than what takes the press.
+        bracket: Math.round(parseFloat(getComputedStyle(h, '::before').width)),
         // Distance from the tile's matching corner: the box hugs it on every skin.
         dx: Math.round(corner.endsWith('l') ? r.left - tile.left : tile.right - r.right),
         dy: Math.round(corner.startsWith('t') ? r.top - tile.top : tile.bottom - r.bottom),
@@ -118,7 +120,7 @@ for (const input of INPUTS) {
       await page.goto(`/panel/${DEVICE_ID}`);
       await openResize(page, combo);
       const reference = await measure(page);
-      expect(reference.every(h => h.width === input.minHit && h.height === input.minHit && h.center && h.outer), JSON.stringify(reference)).toBe(true);
+      expect(reference.every(h => h.width >= input.minHit && h.height === h.width && h.bracket === h.width && h.center && h.outer), JSON.stringify(reference)).toBe(true);
 
       const mismatches: string[] = [];
       for (const skin of SKINS) {
@@ -137,5 +139,28 @@ for (const input of INPUTS) {
       }
       expect(mismatches, `reference ${JSON.stringify(reference)}`).toEqual([]);
     });
+
+    if (input.name === 'mouse') {
+      test('a press on the tile outside the corners still moves the widget', async ({ page }) => {
+        const combo: Combo = { skin: 'bubblegum', padding: PANEL_WIDGET_PADDING_MAX_PERCENT };
+        await stubService(page, () => combo, input.input);
+        await page.goto(`/panel/${DEVICE_ID}`);
+        await openResize(page, combo);
+        const tile = page.locator('[data-panel-widget-id="w1"]');
+        const before = (await tile.boundingBox())!;
+        const corner = (await page.locator('[data-freeform-frame] [data-corner="tl"]').boundingBox())!;
+        // Just past the corner's grab box, on the tile's own body.
+        const x = corner.x + corner.width + 4;
+        const y = corner.y + corner.height + 4;
+        expect(await page.evaluate(([px, py]) => document.elementFromPoint(px, py)?.closest('[data-corner]') == null, [x, y])).toBe(true);
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x, y + before.height * 1.25, { steps: 12 });
+        await page.mouse.move(x, y + before.height * 2.5, { steps: 12 });
+        await page.mouse.up();
+        await expect.poll(async () => Math.round((await tile.boundingBox())!.y - before.y)).toBeGreaterThan(before.height / 2);
+        expect(Math.round((await tile.boundingBox())!.height)).toBe(Math.round(before.height));
+      });
+    }
   });
 }
