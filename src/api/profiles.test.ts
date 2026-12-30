@@ -226,4 +226,13 @@ describe('wiringNoteKey', () => {
     expect(wiringNoteKey({ ...applied, absent: ['a'] })).toBe('profile.importWiringPartial');
     expect(wiringNoteKey({ ...applied, invalid: ['b'] })).toBe('profile.importWiringPartial');
   });
+
+  it('names a new-profile fill-in, and a partial one when devices kept their wiring or were skipped', () => {
+    const filled = { ...applied, outcome: 'filled' as const, kept: [] };
+    expect(wiringNoteKey(filled)).toBe('profile.importWiringFilled');
+    expect(wiringNoteKey({ ...filled, kept: ['openrgb-s-X-0'] })).toBe('profile.importWiringFilledSome');
+    expect(wiringNoteKey({ ...filled, absent: ['a'] })).toBe('profile.importWiringFilledSome');
+    expect(wiringNoteKey({ ...filled, restored: 0, kept: ['openrgb-s-X-0'] })).toBe('profile.importWiringNone');
+    expect(wiringNoteKey({ ...filled, restored: 0, absent: ['a'] })).toBe('profile.importWiringNone');
+  });
 });
