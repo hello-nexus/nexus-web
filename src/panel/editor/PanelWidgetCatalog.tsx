@@ -68,7 +68,7 @@ type CatalogEntry = ReturnType<typeof getCatalogEntries>[number];
 // bypass the curation so every installed widget is browseable for testing.
 export function catalogEntriesFor(
   surface: PanelSurface,
-  opts: { remote?: boolean; deviceTouch?: boolean; forcedGrid?: ForcedGrid; displayBound?: boolean; genericDisplay?: boolean; transposedTile?: boolean } = {},
+  opts: { remote?: boolean; servedOffHost?: boolean; deviceTouch?: boolean; forcedGrid?: ForcedGrid; displayBound?: boolean; genericDisplay?: boolean; transposedTile?: boolean } = {},
 ): CatalogEntry[] {
   return getCatalogEntries().filter(([, def]) => {
     if (!appAvailableForSurface(def.meta, surface, opts)) return false;
@@ -111,6 +111,8 @@ export interface PanelWidgetCatalogProps {
   // The target panel connects over the network (paired phone/browser/app), so
   // local-only widgets are hidden.
   remote?: boolean;
+  // The panel page is shown on another device (panelServedOffHost): local-only widgets are hidden too.
+  servedOffHost?: boolean;
   themeMode?: 'dark' | 'light';
   // Inline panel-theme CSS vars (--panel-accent + the --accent family from
   // buildPanelThemeVars). Inside desktop chrome (e.g. the device-management
@@ -154,6 +156,7 @@ export function PanelWidgetCatalog({
   searchable = true,
   variant = 'panel-sheet',
   remote = false,
+  servedOffHost = false,
   themeMode,
   themeStyle,
   skinAttrs: skinAttrsProp,
@@ -203,7 +206,7 @@ export function PanelWidgetCatalog({
 
   // Already-placed instances always render via lookupApp; listed apps
   // co-mingle in one grid - no separate section.
-  const catalogEntries = catalogEntriesFor(surface, { remote, deviceTouch, forcedGrid, displayBound, genericDisplay, transposedTile });
+  const catalogEntries = catalogEntriesFor(surface, { remote, servedOffHost, deviceTouch, forcedGrid, displayBound, genericDisplay, transposedTile });
   const playlistOrder = playlist
     ? playlistDisplayOrder(playlist.order, catalogEntries.map(([type]) => type))
     : null;

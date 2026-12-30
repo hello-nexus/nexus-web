@@ -50,7 +50,7 @@ export function PanelEditorSheet({
   genericDisplay,
   forcedGrid,
   transposedTile = false,
-  remoteSession = false,
+  servedOffHost = false,
   touchPanelChrome = false,
   editingWidget,
   dockAvailable = false,
@@ -136,8 +136,8 @@ export function PanelEditorSheet({
   // Forced short-axis slot count of the panel's grid, for size gating.
   forcedGrid?: ForcedGrid;
   transposedTile?: boolean;
-  // A session on another device (isRemotePanelSession): local-only widgets stay out of the catalog.
-  remoteSession?: boolean;
+  // The page is shown on another device (panelServedOffHost): local-only widgets stay out of the catalog.
+  servedOffHost?: boolean;
   // Touch-driven host display (usesTouchPanelChrome): the sheet scales with
   // the panel content like the Y70 instead of desktop-size chrome.
   touchPanelChrome?: boolean;
@@ -411,7 +411,10 @@ export function PanelEditorSheet({
             onAdd={onAdd}
             canAddSize={canAddSize}
             placedTypes={placedTypes}
-            remote={remoteSession}
+            // The on-device phone panel is itself the remote session, so hide
+            // local-only widgets there.
+            remote={surface === 'phone'}
+            servedOffHost={servedOffHost}
           />
         )}
 

@@ -1,33 +1,29 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  canEditFreeText, hostedDisplayKeyboard, isRemotePanelSession, surfaceSupportsTextInput, isGenericDisplayPanel, isStreamedPanelSurface, normalizeGridSlots, panelCanvasEditable, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, surfaceAllowsPages, genericSinglePage, isSingleWidgetSurface, LIANLI_SCREEN88_FAMILY,
+  canEditFreeText, hostedDisplayKeyboard, panelServedOffHost, surfaceSupportsTextInput, isGenericDisplayPanel, isStreamedPanelSurface, normalizeGridSlots, panelCanvasEditable, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, surfaceAllowsPages, genericSinglePage, isSingleWidgetSurface, LIANLI_SCREEN88_FAMILY,
   cellInputOf, HORIZON_FAMILY, PANEL_FAMILY_PREVIEW_CORNER_RATIO, panelFamilyDefaultWidgetPadding, panelPreviewCornerRadius, surfaceDisplayShape, surfaceInputMode, surfaceSupportsTouch, widgetDisplayShape, widgetInputOf, largeChromeGrid, type PanelSurface,
 } from './types';
 import { panelGridCapacityForCanvas } from './engine/grid';
 import { DEFAULT_SURFACE_DPI } from './engine/panelGrid';
 
-describe('isRemotePanelSession', () => {
-  it('treats a phone as remote wherever its page is served from', () => {
-    expect(isRemotePanelSession('phone', false)).toBe(true);
-    expect(isRemotePanelSession('phone', true)).toBe(true);
-  });
-
-  it('treats a surface this PC renders from localhost as local', () => {
-    for (const surface of ['desktop', 'y70', 'monitor', 'lcd-wide', 'lcd-square', 'lcd-round', 'q60'] as const) {
-      expect(isRemotePanelSession(surface, false), surface).toBe(false);
+describe('panelServedOffHost', () => {
+  it('is false for every surface this PC renders from localhost', () => {
+    for (const surface of ['desktop', 'y70', 'monitor', 'lcd-wide', 'lcd-square', 'lcd-round', 'q60', 'phone'] as const) {
+      expect(panelServedOffHost(surface, false), surface).toBe(false);
     }
   });
 
-  it('treats a kiosk page served to another device as remote', () => {
+  it('is true for a kiosk page shown on another device', () => {
     for (const surface of ['y70', 'monitor', 'lcd-wide', 'q60'] as const) {
-      expect(isRemotePanelSession(surface, true), surface).toBe(true);
+      expect(panelServedOffHost(surface, true), surface).toBe(true);
     }
   });
 
-  it('keeps the simulator and the dashboard local on a remote host', () => {
-    expect(isRemotePanelSession('y70', true, true)).toBe(false);
-    expect(isRemotePanelSession('desktop', true)).toBe(false);
+  it('leaves the phone to the remote flag, and the simulator and dashboard local', () => {
+    expect(panelServedOffHost('phone', true)).toBe(false);
+    expect(panelServedOffHost('y70', true, true)).toBe(false);
+    expect(panelServedOffHost('desktop', true)).toBe(false);
   });
 });
 

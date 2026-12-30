@@ -151,6 +151,33 @@ describe('appAvailableForSurface', () => {
     expect(getCatalogEntries().some(([type]) => type === 'clipboard')).toBe(true);
   });
 
+  it('hides the clipboard widget on a kiosk page shown on another device', () => {
+    const { meta } = APP_REGISTRY.clipboard;
+    for (const surface of ['y70', 'monitor', 'lcd-wide', 'lcd-square'] as const) {
+      expect(appAvailableForSurface(meta, surface, { servedOffHost: true }), surface).toBe(false);
+    }
+  });
+
+  it('changes only local-only widgets on a kiosk page shown on another device', () => {
+    const surfaces = ['desktop', 'y70', 'monitor', 'lcd-wide', 'lcd-square', 'lcd-round', 'q60', 'phone'] as const;
+    for (const [type, def] of Object.entries(APP_REGISTRY)) {
+      if (def.meta.localOnly) continue;
+      for (const surface of surfaces) {
+        for (const deviceTouch of [false, true]) {
+          expect(appAvailableForSurface(def.meta, surface, { deviceTouch, servedOffHost: true }), `${type} on ${surface}`)
+            .toBe(appAvailableForSurface(def.meta, surface, { deviceTouch }));
+        }
+      }
+    }
+    // Send to PC and Camera stay phone-only.
+    for (const type of ['transfer', 'camera']) {
+      for (const surface of surfaces) {
+        expect(appAvailableForSurface(APP_REGISTRY[type].meta, surface, { servedOffHost: true }), `${type} on ${surface}`)
+          .toBe(surface === 'phone');
+      }
+    }
+  });
+
   it('fits the clipboard widget on every LMK100 / MAX E87 widget size', () => {
     const { meta } = APP_REGISTRY.clipboard;
     // Large: the one wide tile.
