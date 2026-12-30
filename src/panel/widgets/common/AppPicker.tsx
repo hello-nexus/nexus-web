@@ -53,9 +53,11 @@ interface AppPickerProps {
    *  a stored custom target still reads as selected. `onBrowse` adds a native
    *  file dialog button. The caller owns the gating for both. */
   customPath?: { onUse?: (path: string) => void; onBrowse?: () => Promise<string | null | undefined> };
+  /** False on a panel with no keyboard (useCanEditFreeText): the list is browsed by scrolling. */
+  searchable?: boolean;
 }
 
-export function AppPicker({ selectedId, selectedIds, onSelect, showRunning = false, unavailableIds, customPath }: AppPickerProps) {
+export function AppPicker({ selectedId, selectedIds, onSelect, showRunning = false, unavailableIds, customPath, searchable = true }: AppPickerProps) {
   const { t } = useTranslation();
   const [apps, setApps] = useState<Shortcut[]>([]);
   const [loading, setLoading] = useState(true);
@@ -169,18 +171,22 @@ export function AppPicker({ selectedId, selectedIds, onSelect, showRunning = fal
 
   return (
     <div className={styles.picker}>
-      <div className={styles.searchRow}>
-        <SearchInput
-          value={query}
-          onChange={v => { setQuery(v); setBrowseRejected(false); }}
-          placeholder={t('panel.settings.searchApps')}
-        />
-        {customPath?.onBrowse && (
-          <Button type="button" size="sm" tone="neutral" icon={<FolderOpen size={14} aria-hidden />} disabled={browsing} onClick={handleBrowse}>
-            {t('panel.settings.deck.browse')}
-          </Button>
-        )}
-      </div>
+      {(searchable || customPath?.onBrowse) && (
+        <div className={styles.searchRow}>
+          {searchable && (
+            <SearchInput
+              value={query}
+              onChange={v => { setQuery(v); setBrowseRejected(false); }}
+              placeholder={t('panel.settings.searchApps')}
+            />
+          )}
+          {customPath?.onBrowse && (
+            <Button type="button" size="sm" tone="neutral" icon={<FolderOpen size={14} aria-hidden />} disabled={browsing} onClick={handleBrowse}>
+              {t('panel.settings.deck.browse')}
+            </Button>
+          )}
+        </div>
+      )}
       {customPath?.onUse && <div className={styles.hint}>{t('panel.settings.customAppHint')}</div>}
       <div className={styles.list} data-panel-scrollable="true">
         {loading && <div className={styles.empty}>{t('panel.settings.loadingApps')}</div>}

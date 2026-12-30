@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
-import { canEditFreeText, type PanelConfigValue } from '../../types';
+import type { PanelConfigValue } from '../../types';
 import {
   geocodeResultToLocation,
   sameWeatherLocation,
@@ -14,6 +14,7 @@ import { DesktopOnlyBadge } from '../../../components/common/DesktopOnlyBadge/De
 import type { WidgetSettingsProps } from '../types';
 import { SettingsSelect, SettingsSection, SettingsToggle } from '../common/SettingsRow/SettingsRow';
 import styles from './WeatherSettings.module.scss';
+import { useCanEditFreeText } from '../common/usePanelKeyboard';
 
 // PanelConfigValue needs an index signature; the interface has none.
 function toConfig(location: WeatherLocation): PanelConfigValue {
@@ -33,7 +34,7 @@ export function WeatherSettings({ widget, surface, desktopEditor, onUpdate }: Wi
   const accentBars = widget.config?.accentBars === true;
   const location = (widget.config?.location as WeatherLocation | null | undefined) ?? null;
 
-  const hasKeyboard = canEditFreeText(surface, desktopEditor);
+  const hasKeyboard = useCanEditFreeText(surface, desktopEditor);
   const [auto, setAuto] = useState(location === null);
 
   // The picker lists every saved place plus the widget's own pick when that

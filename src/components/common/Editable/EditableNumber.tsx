@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useEditable } from './useEditable';
+import { useCanEditFreeText } from '../../../panel/widgets/common/usePanelKeyboard';
 import styles from './Editable.module.scss';
 
 /*
@@ -32,7 +33,9 @@ export interface EditableNumberProps {
 }
 
 export function EditableNumber({ value, min, max, step = 1, onCommit, format, className, ariaLabel, disabled: disabledProp, mixed = false, mixedLabel, entryMap, unbounded = false, emptyValue }: EditableNumberProps) {
-  const disabled = disabledProp;
+  // With no keyboard on the panel's glass the value shows as text, as when disabled.
+  const canType = useCanEditFreeText();
+  const disabled = disabledProp || !canType;
   const fmt = format ?? ((v: number) => String(v));
   const editable = useEditable<number>({
     // NaN never equals a typed number, so a mixed edit always commits.

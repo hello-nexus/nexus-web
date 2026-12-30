@@ -1,6 +1,7 @@
 @use '../../../styles/text' as *;
 @use '../../styles/flexGap' as *;
 @use './weatherColors' as *;
+@use './weatherConditionsCell' as *;
 
 .root {
   display: flex;
@@ -94,4 +95,16 @@
   .column { @include vgap(0.25rem); }
   .icon { width: 1.6em; height: 1.6em; }
   .temp { font-size: var(--type-body); }
+}
+
+// A conditions cell shorter than the full stack (see WeatherHero) trims the
+// strip's vertical allowances.
+@container weather-conditions (max-height: #{$conditions-stack-height}) {
+  .immersive {
+    @include vgap(0.15rem);
+
+    .strip { padding-top: 0.3rem; padding-bottom: 0.3rem; }
+    .column { @include vgap(0.1rem); }
+    .icon { width: 1.4em; height: 1.4em; }
+  }
 }

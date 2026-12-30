@@ -11,7 +11,6 @@ import { MASTER_SLIDER_ID, orderSliders, readIdList } from './mixerSliders';
 import { SortableList } from '../../../components/common/SortableList/SortableList';
 import { MixerPresetRow } from './MixerPresetRow';
 import styles from './MixerSettings.module.scss';
-import { canEditFreeText } from '../../types';
 import type { WidgetSettingsProps } from '../types';
 import {
   SettingsActions,
@@ -22,6 +21,7 @@ import {
   SettingsSection,
   SettingsToggle,
 } from '../common/SettingsRow/SettingsRow';
+import { useCanEditFreeText } from '../common/usePanelKeyboard';
 
 export function MixerSettings({ widget, surface, desktopEditor, onUpdate }: WidgetSettingsProps) {
   const { t } = useTranslation();
@@ -48,7 +48,7 @@ export function MixerSettings({ widget, surface, desktopEditor, onUpdate }: Widg
   // A preset needs a typed name, so creation is offered only where a keyboard
   // exists. Applying and deleting stay available on every surface. The shared
   // helper also covers the native shell, which a surface test alone misses.
-  const canName = canEditFreeText(surface ?? 'desktop', desktopEditor);
+  const canName = useCanEditFreeText(surface ?? 'desktop', desktopEditor);
 
   const renamePreset = (id: string, next: string) => {
     if (presetNameTaken(mixer.presets, next, id)) {

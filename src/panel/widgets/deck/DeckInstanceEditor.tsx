@@ -13,7 +13,8 @@ import { ElgatoImportModal } from '../../../components/views/DevicePage/ElgatoIm
 import { StarterPresetsModal } from '../../../components/views/DevicePage/StarterPresetsModal';
 import type { UseDeckInstanceResult } from './useDeckInstance';
 import type { DeckInstanceMode } from '../../../api/deck';
-import { hostedDisplayKeyboard, type PanelSurface } from '../../types';
+import type { PanelSurface } from '../../types';
+import { usePanelKeyboard } from '../common/usePanelKeyboard';
 import { isLocalPanelClient } from '../../background/panelAudio';
 import { SettingsBlock } from '../../../components/common/SettingsSection/SettingsSection';
 import styles from './DeckInstanceEditor.module.scss';
@@ -95,7 +96,9 @@ export function DeckInstanceEditor({
   // offered and silently rejected. `desktopEditor` covers the desktop
   // dashboard's own simulated-panel preview, which is a real desktop request
   // despite a non-desktop `surface`.
-  const desktopActions = !surface || surface === 'desktop' || !!desktopEditor || (hostedDisplayKeyboard(surface) && isLocalPanelClient());
+  // A plain promoted monitor on this PC is driven by its own mouse and keyboard.
+  const hostedKeyboard = usePanelKeyboard(surface ?? 'desktop') === 'physical' && surface === 'monitor';
+  const desktopActions = !surface || surface === 'desktop' || !!desktopEditor || (hostedKeyboard && isLocalPanelClient());
 
   // Without a host override, a switched-to preset can have fewer pages/slots
   // than the one it replaced, so page/selectedSlot reset here too - otherwise

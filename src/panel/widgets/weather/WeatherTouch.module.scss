@@ -26,6 +26,14 @@
   flex: 1 1 auto;
 }
 
+// The hero and hourly strip tighten in a cell shorter than their full stack
+// (a 3-row wide grid); the side-by-side short-wide layout opts out.
+.grow {
+  container: weather-conditions / size;
+
+  @include short-wide { container-type: normal; }
+}
+
 // Short, wide page: the conditions beside the hourly strip.
 .grow {
   @include short-wide {
