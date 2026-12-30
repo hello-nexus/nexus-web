@@ -1,14 +1,33 @@
+@use 'sass:list';
+@use 'sass:string';
 @use 'mixins' as *;
 @use 'kit' as *;
 
 // Hand-drawn: paper tiles with a wobbly pencil outline and an offset hatch shadow, in a serif face.
+// The wobbly outline's corner radii, horizontal then vertical, before the padding factor.
+$sk-radii: (255px 15px 225px 15px) (15px 225px 15px 255px);
+// One radius list with every length scaled by the padding factor; $per-zoom also divides by the edge zoom for the zoomed card layers.
+@function sk-radius($per-zoom: false) {
+  $div: '';
+  @if $per-zoom { $div: ' / var(--panel-edge-zoom, 1)'; }
+  $axes: ();
+  @each $axis in $sk-radii {
+    $lens: ();
+    @each $len in $axis {
+      $lens: list.append($lens, string.unquote('calc(#{$len} * var(--panel-radius-factor, 1)#{$div})'), space);
+    }
+    $axes: list.append($axes, $lens, slash);
+  }
+  @return $axes;
+}
 @include skin('sketch') {
   @include kit(#26282c, #34373d, #f1efe6, #c4c1b4, #d9d6c8, var(--skin-accent-ink-dark), var(--skin-accent-rgb), #1b1c1f, #8fe0a6, #ffd479, #ff8a8a);
   @include kit-radius(0, 0, 0);
   @include kit-weights(500, 400, 600, 700, 400);
   --sk-line: #d9d6c8;
   --skin-card-border: 2px solid var(--sk-line);
-  --skin-card-radius: calc(255px * var(--panel-radius-factor, 1)) calc(15px * var(--panel-radius-factor, 1)) calc(225px * var(--panel-radius-factor, 1)) calc(15px * var(--panel-radius-factor, 1)) / calc(15px * var(--panel-radius-factor, 1)) calc(225px * var(--panel-radius-factor, 1)) calc(15px * var(--panel-radius-factor, 1)) calc(255px * var(--panel-radius-factor, 1));
+  --skin-card-radius: #{sk-radius()};
+  --skin-card-layer-radius: #{sk-radius(true)};
   --skin-card-shadow: #{edge(3px)} #{edge(3px)} 0 rgba(217, 214, 200, 0.35);
   --skin-bar-height: 6px;
   --skin-bar-radius: 3px;
