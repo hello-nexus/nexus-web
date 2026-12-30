@@ -162,4 +162,65 @@ describe('createSandboxWorker (H6 opaque-origin isolation)', () => {
 
     expect(postSpy).not.toHaveBeenCalled();
   });
+
+  describe('with a canvas host', () => {
+    const create = (canvasHost: HTMLElement) => createSandboxWorker({
+      name: 'canvas:com.test.app', bootPrefix: '', modules: [], errorMsgType: 'error', canvasHost,
+    });
+    const load = async (iframe: HTMLIFrameElement) => {
+      iframe.dispatchEvent(new Event('load'));
+      await Promise.resolve();
+      await Promise.resolve();
+    };
+
+    it('shows the frame inside the host and asks it for a canvas of its own', async () => {
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const w = create(host);
+      const iframe = host.querySelector('iframe')!;
+      expect(iframe.getAttribute('sandbox')).toBe('allow-scripts');
+      expect(iframe.style.display).toBe('block');
+      expect(iframe.style.pointerEvents).toBe('none');
+      const postSpy = vi.fn();
+      Object.defineProperty(iframe, 'contentWindow', { value: { postMessage: postSpy }, configurable: true });
+      await load(iframe);
+      expect(postSpy.mock.calls[0][0]).toMatchObject({ type: 'nexus.sandbox.boot', canvas: true });
+
+      w.postWithFrameCanvas({ type: 'init' });
+      expect(FakeMessageChannel.last.port1.posted).toContainEqual({ data: { __nexusSandboxCmd: 'canvas', message: { type: 'init' } }, transfer: [] });
+      w.terminate();
+      expect(host.querySelector('iframe')).toBeNull();
+    });
+
+    it('reports a reload of the shown frame, which ended its worker', async () => {
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const w = create(host);
+      const errs: unknown[] = [];
+      w.addEventListener('error', (ev) => errs.push(ev));
+      const iframe = host.querySelector('iframe')!;
+      Object.defineProperty(iframe, 'contentWindow', { value: { postMessage: vi.fn() }, configurable: true });
+      await load(iframe);
+      expect(errs).toEqual([]);
+      await load(iframe);
+      expect(errs).toEqual([{ message: 'sandbox frame reloaded', reloaded: true }]);
+      w.terminate();
+    });
+  });
+
+  it('a hidden frame boots without a canvas and ignores a second load', async () => {
+    const w = createSandboxWorker({ name: 'sdk:com.test.app', bootPrefix: '', modules: [], errorMsgType: 'nexus.error' });
+    const errs: unknown[] = [];
+    w.addEventListener('error', (ev) => errs.push(ev));
+    const iframe = document.querySelector('iframe')!;
+    const postSpy = vi.fn();
+    Object.defineProperty(iframe, 'contentWindow', { value: { postMessage: postSpy }, configurable: true });
+    iframe.dispatchEvent(new Event('load'));
+    await Promise.resolve();
+    await Promise.resolve();
+    iframe.dispatchEvent(new Event('load'));
+    expect(postSpy.mock.calls[0][0]).toMatchObject({ canvas: false });
+    expect(errs).toEqual([]);
+    w.terminate();
+  });
 });

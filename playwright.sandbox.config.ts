@@ -12,7 +12,19 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   reporter: 'list',
   use: { baseURL: BASE_URL, trace: 'on-first-retry' },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    // The headless shell keeps sandboxed frames in the page process; site isolation
+    // moves them out, as desktop Chrome and WebView2 do.
+    {
+      name: 'chromium-site-isolation',
+      testMatch: 'sandboxSecureContext.spec.ts',
+      use: { ...devices['Desktop Chrome'], launchOptions: { args: ['--site-per-process'] } },
+    },
+    ...(process.env.SANDBOX_CHROME === '1'
+      ? [{ name: 'chrome', testMatch: 'sandboxSecureContext.spec.ts', use: { ...devices['Desktop Chrome'], channel: 'chrome' } }]
+      : []),
+  ],
   webServer: {
     command: `SANDBOX_PORT=${PORT} node e2e-sandbox/server.mjs`,
     url: BASE_URL,
