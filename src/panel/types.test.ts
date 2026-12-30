@@ -552,10 +552,10 @@ describe('stored widget size per device', () => {
     for (const [surface, family] of [['q60', undefined], ['lcd-square', 'asus-glacial-lcd'], ['lcd-wide', 'lianli-hydroshift2-curve'], ['lcd-wide', 'zmatrices-lcd'], ['lcd-wide', 'arc']] as const) {
       expect([undefined, 'large', 'small', 'xsmall'].map(v => resolvePanelWidgetSize(surface, family, v))).toEqual(['large', 'large', 'small', 'large']);
     }
-    // ZMatrices MAX E87 and iBUYPOWER LMK100: unset stays the Large single tile; each stored grid size stays as chosen.
-    for (const family of ['zmatrices-max-e87', 'lmk100'] as const) {
+    // ZMatrices MAX E87: unset stays the Large single tile; iBUYPOWER LMK100: unset is the 100% 8x3 grid. Each stored size stays as chosen.
+    for (const [family, unset] of [['zmatrices-max-e87', 'large'], ['lmk100', 'medium']] as const) {
       expect([undefined, 'large', 'midlarge', 'medium', 'small', 'xsmall'].map(v => resolvePanelWidgetSize('lcd-wide', family, v))).toEqual([
-        'large', 'large', 'midlarge', 'medium', 'small', 'large',
+        unset, 'large', 'midlarge', 'medium', 'small', unset,
       ]);
     }
     // Grid devices: unset and small are 100%, a stored large keeps its own 200% stop, xsmall was never offered so it stays the default, compact is the 50%.

@@ -272,6 +272,16 @@ describe('buildPanelDevices streamed panels', () => {
     expect(device.iconSrc).toBe('/assets/devices/lianli.svg');
   });
 
+  it('brands the iBUYPOWER LMK100 keyboard screen with the iBUYPOWER logo', () => {
+    const device = firstDevice({
+      ...krakenRecord(),
+      displayName: 'LMK100',
+      capabilities: { surface: 'lcd-wide', family: 'lmk100', touch: true, cssWidth: 1280, cssHeight: 440, dpr: 1 },
+    });
+
+    expect(device.iconSrc).toBe('/assets/devices/ibuypower.svg');
+  });
+
   it('claims a cooler LCD for the curated device its family names', () => {
     const devices = buildPanelDevices({
       curatedDevices: [{

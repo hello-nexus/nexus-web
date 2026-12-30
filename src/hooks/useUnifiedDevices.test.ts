@@ -604,6 +604,19 @@ describe('sidebarDeviceName', () => {
     expect(sidebarDeviceName(entry)).toBe('Galleon K100 SD');
   });
 
+  it('gives the iBUYPOWER LMK100 the iBUYPOWER logo and keeps its sidebar label', () => {
+    mockUseDevices.mockReturnValue({
+      devices: [makeHandlerRow({ id: 'lmk100', name: 'LMK100', category: 'keyboard', connected: true })],
+      controlDevice: vi.fn(),
+    });
+
+    const { result } = renderHook(() => useUnifiedDevices(true));
+    const entry = result.current.unified.find(d => d.curatedId === 'lmk100')!;
+
+    expect(entry.iconSrc).toBe('/assets/devices/ibuypower.svg');
+    expect(sidebarDeviceName(entry)).toBe('LMK100');
+  });
+
   it('gives a HYTE device the HYTE logo, keeping the full name off the sidebar', () => {
     mockUseDevices.mockReturnValue({
       devices: [makeHandlerRow({ id: 'np50', name: 'HYTE NP50', category: 'cooler', connected: true })],

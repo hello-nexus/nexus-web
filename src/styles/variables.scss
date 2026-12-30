@@ -235,6 +235,10 @@
   // Caption under a gauge reading; a layout with short cells overrides it
   // (the monitoring Hero layout's small slots).
   --type-gauge-caption: var(--type-mini);
+  // Reading in a gauge slot, in em so it scales with the slot; a short slot
+  // overrides it (the compact Bar and Battery stack). Change it together
+  // with $value-em in _compactStack.scss, which sizes the compact threshold.
+  --type-gauge-value: 1.6em;
 
   // Legacy semantic aliases. New code should use the text mixins instead.
   --weight-heading: 700;
