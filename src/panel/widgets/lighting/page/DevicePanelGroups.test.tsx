@@ -1242,3 +1242,32 @@ describe('DevicePanel Nexus Control on several devices', () => {
     expect(onToggleControlled).toHaveBeenCalledWith('k70');
   });
 });
+
+describe('DevicePanel paused animation notice', () => {
+  const rail = (pausedAnimationIds: ReadonlySet<string>) =>
+    render(
+      <DevicePanel
+        devices={devices}
+        pausedAnimationIds={pausedAnimationIds}
+        selectedIds={new Set()}
+        onSetSelection={() => {}}
+        onTogglePower={() => {}}
+        onSetPower={() => {}}
+        onToggleControlled={() => {}}
+        onSetControlled={() => {}}
+        lightingOff={false}
+        onOpenSettings={() => {}}
+        groups={[{ id: 'g1', name: 'Desk', members: ['d2'] }]}
+      />,
+    );
+
+  it('marks the paused card, grouped or not', () => {
+    rail(new Set(['d2']));
+    expect(screen.getAllByLabelText('lighting.devices.staticOnlyPaused')).toHaveLength(1);
+  });
+
+  it('marks no card when none is paused', () => {
+    rail(new Set());
+    expect(screen.queryByLabelText('lighting.devices.staticOnlyPaused')).toBeNull();
+  });
+});

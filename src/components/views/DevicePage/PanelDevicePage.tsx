@@ -178,6 +178,7 @@ import { Card } from '../../common/Card/Card';
 import '../../../panel/styles/tokens.scss';
 import { useFocusStaticBackground } from '../../../panel/background/focusStaticBackground';
 import styles from './PanelDevicePage.module.scss';
+import { PanelRendererNotice } from './PanelRendererNotice';
 import { TabScroller } from './TabScroller';
 
 function isLandscapeCanvas(canvas?: { width?: number | null; height?: number | null }): boolean {
@@ -1902,6 +1903,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
             ) : (
               <>
                 <TabScroller tabKey={activeTab} className={`${styles.tabContent}${activeTab === 'widgets' ? ` ${styles.tabContentCatalog}` : ''}`}>
+                  {recordStreamed && !recordDisplayBound && <PanelRendererNotice className={styles.rendererNotice} />}
                   {activeTab === 'widgets' && (
                     <>
                       <div className={styles.catalogHost}>

@@ -497,6 +497,8 @@ export interface LightingDevice {
   hue?: number;
   /** Current saturation, 0..1. Set only for color-capable smart lights. */
   saturation?: number;
+  /** True when the device never streams animation: it shows an animated look as one paused frame. */
+  staticOnly?: boolean;
   /** True when the device offers a frame-rate cap (slow-bus hardware). */
   rateCapSupported?: boolean;
   /** The effective frame-rate cap in FPS (the user's choice, else the device default); null = Off. */
