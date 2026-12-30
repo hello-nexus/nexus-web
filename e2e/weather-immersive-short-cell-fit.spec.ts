@@ -91,7 +91,7 @@ function conditionsCellOverflow(page: Page) {
       const r = el.getBoundingClientRect();
       if (r.width && r.height) bottom = Math.max(bottom, (r.bottom - box.bottom) / scale);
     }
-    // The hero card (location > card body > card) drops its full 0.75rem padding only in the tight form.
+    // The hero card (location > card body > card) trims its top padding only in the tight form.
     const heroCard = hero?.parentElement?.parentElement;
     const tight = !!heroCard && parseFloat(getComputedStyle(heroCard).paddingTop) < 12;
     return { tight, bottom: Math.round(bottom * 10) / 10 };
