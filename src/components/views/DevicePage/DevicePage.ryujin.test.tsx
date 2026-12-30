@@ -45,7 +45,7 @@ beforeEach(() => {
 
 describe('DevicePage Ryujin initialModel routing', () => {
   it('routes ROG Ryujin III Extreme with brightness, rotation, and hardware monitor mode', async () => {
-    unifiedState.unified = [makeRyujinDevice('asus-ryujin-extreme:1bcb', 'ROG Ryujin III Extreme')];
+    unifiedState.unified = [makeRyujinDevice('asus-ryujin-extreme:1bcb', 'ASUS ROG Ryujin III Extreme')];
     await act(async () => {
       render(<DevicePage deviceKey="asus-ryujin-extreme:1bcb" serviceOnline connectionState="online" />);
     });
@@ -56,7 +56,7 @@ describe('DevicePage Ryujin initialModel routing', () => {
   });
 
   it('routes ROG Ryujin III White Edition with brightness and stored-only modes', async () => {
-    unifiedState.unified = [makeRyujinDevice('asus-ryujin-extreme:1ada', 'ROG Ryujin III White Edition')];
+    unifiedState.unified = [makeRyujinDevice('asus-ryujin-extreme:1ada', 'ASUS ROG Ryujin III White Edition')];
     await act(async () => {
       render(<DevicePage deviceKey="asus-ryujin-extreme:1ada" serviceOnline connectionState="online" />);
     });
@@ -67,7 +67,7 @@ describe('DevicePage Ryujin initialModel routing', () => {
   });
 
   it('routes ROG Ryujin II to the cooling-only view with no display controls', async () => {
-    unifiedState.unified = [makeRyujinDevice('asus-ryujin-extreme:1988', 'ROG Ryujin II')];
+    unifiedState.unified = [makeRyujinDevice('asus-ryujin-extreme:1988', 'ASUS ROG Ryujin II')];
     await act(async () => {
       render(<DevicePage deviceKey="asus-ryujin-extreme:1988" serviceOnline connectionState="online" />);
     });
@@ -77,7 +77,7 @@ describe('DevicePage Ryujin initialModel routing', () => {
   });
 
   it('routes ROG STRIX LC III LCD with brightness, 0/90/180/270 rotation, and stored-only modes', async () => {
-    unifiedState.unified = [makeRyujinDevice('asus-ryujin-extreme:1b4f', 'ROG STRIX LC III LCD')];
+    unifiedState.unified = [makeRyujinDevice('asus-ryujin-extreme:1b4f', 'ASUS ROG STRIX LC III LCD')];
     await act(async () => {
       render(<DevicePage deviceKey="asus-ryujin-extreme:1b4f" serviceOnline connectionState="online" />);
     });

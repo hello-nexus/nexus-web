@@ -478,6 +478,8 @@ export interface LightingDevice {
   name: string;
   /** The hardware name the rename replaced. Set only on a renamed card. */
   originalName?: string;
+  /** Retail brand of the card's hardware; null when unknown. A rename never changes it. */
+  brand?: string | null;
   /** Custom name for this card's group, set only when the group header itself was renamed. */
   parentName?: string;
   /** Custom name for the device this card's zone belongs to (deviceId), set only when that device was renamed. */
