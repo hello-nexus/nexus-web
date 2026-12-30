@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; worker-src blob:; connect-src blob: data:;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; worker-src blob: data:; connect-src blob: data:;">
 </head>
 <body>
 <script>
@@ -13,9 +13,52 @@
   // (e.g. direct navigation on a host that stripped the sandbox CSP header).
   if (self.origin !== "null" || window.parent === window) return;
 
-  function moduleToBlobUrl(mod) {
-    return URL.createObjectURL(new Blob([mod], { type: "text/javascript" }));
+  // Runs inside the worker. It makes its own blob: URLs, so modules of any size load (no data: URL cap).
+  function workerBootstrap() {
+    "use strict";
+    var post = self.postMessage.bind(self);
+    var runClassic = self.importScripts.bind(self);
+    self.onmessage = function (ev) {
+      self.onmessage = null;
+      var d = ev.data || {};
+      var errorMsgType = d.errorMsgType;
+      var urls = [];
+      var toUrl = function (src) {
+        var u = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+        urls.push(u);
+        return u;
+      };
+      var revokeAll = function () {
+        for (var i = 0; i < urls.length; i++) {
+          try { URL.revokeObjectURL(urls[i]); } catch (_) {}
+        }
+        urls = [];
+      };
+      var report = function (err) {
+        post({ type: errorMsgType, message: String((err && err.message) || err) });
+      };
+      var moduleUrls;
+      try {
+        moduleUrls = d.modules.map(toUrl);
+        // The prefix runs first and as a classic script: it locks globals before any app code.
+        if (d.bootPrefix) runClassic(toUrl(d.bootPrefix));
+      } catch (err) {
+        revokeAll();
+        report(err);
+        return;
+      }
+      (async function () {
+        try {
+          for (var i = 0; i < moduleUrls.length; i++) await import(moduleUrls[i]);
+        } catch (err) {
+          report(err);
+        } finally {
+          revokeAll();
+        }
+      })();
+    };
   }
+  var bootUrl = "data:text/javascript;charset=utf-8," + encodeURIComponent("(" + workerBootstrap.toString() + ")();");
 
   function collectTransferables(data, ports) {
     var xfer = ports && ports.length ? Array.prototype.slice.call(ports) : [];
@@ -28,14 +71,6 @@
       }
     }
     return xfer;
-  }
-
-  function makeNonce() {
-    var arr = new Uint8Array(16);
-    crypto.getRandomValues(arr);
-    var out = "";
-    for (var i = 0; i < arr.length; i++) out += arr[i].toString(16).padStart(2, "0");
-    return out;
   }
 
   var booted = false;
@@ -51,42 +86,19 @@
     var bootPrefix = typeof d.bootPrefix === "string" ? d.bootPrefix : "";
     var name = typeof d.name === "string" ? d.name : "sdk";
 
-    var urls = [];
-    var bootUrl = "";
-    var revokeAll = function () {
-      if (bootUrl) {
-        try { URL.revokeObjectURL(bootUrl); } catch (_) {}
-        bootUrl = "";
-      }
-      for (var i = 0; i < urls.length; i++) {
-        try { URL.revokeObjectURL(urls[i]); } catch (_) {}
-      }
-      urls = [];
-    };
-
     try {
-      var settledNonce = makeNonce();
-      urls = modules.map(moduleToBlobUrl);
-      var imports = urls.map(function (u) { return "    await import(" + JSON.stringify(u) + ");"; }).join("\n");
-      var bootSrc = bootPrefix + "\n(async function () {\n  var _sandboxPost = self.postMessage.bind(self);\n  try {\n" + imports + "\n  } catch (err) {\n    _sandboxPost({ type: " + JSON.stringify(errorMsgType) + ", message: String((err && err.message) || err) });\n  } finally {\n    _sandboxPost({ __nexusSandboxSettled: " + JSON.stringify(settledNonce) + " });\n  }\n})();\n";
-      bootUrl = URL.createObjectURL(new Blob([bootSrc], { type: "application/javascript" }));
-
-      // Classic worker on blob:null/... avoids Chromium's CORS-mode failure on
-      // opaque-origin module workers while dynamic import() still loads ESM
-      // modules of arbitrary size (no 2 MB data: URL cap).
+      // Classic, on a data: URL: an opaque-origin module worker fails its CORS fetch, and
+      // Chromium makes a blob:null worker a non-secure context (no crypto.subtle).
       var worker = new Worker(bootUrl, { name: name });
+      // First message, ahead of every forwarded host message.
+      worker.postMessage({ modules: modules, bootPrefix: bootPrefix, errorMsgType: errorMsgType });
 
       worker.onmessage = function (we) {
-        if (we.data && typeof we.data === "object" && we.data.__nexusSandboxSettled === settledNonce) {
-          revokeAll();
-          return;
-        }
         try {
           controlPort.postMessage({ __nexusSandboxMsg: we.data }, collectTransferables(we.data, we.ports));
         } catch (_) { /* port closed */ }
       };
       worker.onerror = function (we) {
-        revokeAll();
         try {
           controlPort.postMessage({
             __nexusSandboxError: {
@@ -99,7 +111,6 @@
       };
       controlPort.onmessage = function (ce) {
         if (ce.data && ce.data.__nexusSandboxCmd === "terminate") {
-          revokeAll();
           try { worker.terminate(); } catch (_) {}
           try { controlPort.close(); } catch (_) {}
           return;
@@ -110,7 +121,6 @@
       };
       controlPort.start();
     } catch (err) {
-      revokeAll();
       try {
         controlPort.postMessage({
           __nexusSandboxError: {

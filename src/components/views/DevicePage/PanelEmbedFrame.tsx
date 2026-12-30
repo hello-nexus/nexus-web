@@ -62,6 +62,8 @@ interface PanelEmbedFrameProps {
   displayBound?: boolean;
   // Precomputed by the editor from the record family, forwarded so the preview classifies like the kiosk.
   genericDisplay?: boolean;
+  // Forwarded in 'simulator/init' (see SimulatorInitMessage.servedOffHost).
+  servedOffHost?: boolean;
   canvasSize?: { width: number; height: number };
   // Device DPI. Converts native canvas dimensions into the CSS-pixel
   // viewport the device exposes to its WebView, so the iframe reproduces
@@ -242,6 +244,7 @@ export function PanelEmbedFrame({
   deviceTouch,
   displayBound,
   genericDisplay,
+  servedOffHost,
   family,
 }: PanelEmbedFrameProps) {
   const { t } = useTranslation();
@@ -397,6 +400,7 @@ export function PanelEmbedFrame({
     post({
       type: 'simulator/init',
       surface,
+      servedOffHost,
       deviceTouch,
       displayBound,
       genericDisplay,

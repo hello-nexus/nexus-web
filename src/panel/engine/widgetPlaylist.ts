@@ -48,13 +48,14 @@ export function playingPlaylistTypes(
   surface: PanelSurface,
   deviceTouch?: boolean,
   transposedTile = false,
+  servedOffHost = false,
 ): string[] | null {
   if (singleWidgetSurfaceSize(surface) === undefined) return null;
   const playlist = widgetPlaylistOf(layout);
   if (!playlist.enabled) return null;
   const types = playlist.types.filter(type => {
     const def = lookupApp(type);
-    return !def || appAvailableForSurface(def.meta, surface, { deviceTouch, transposedTile });
+    return !def || appAvailableForSurface(def.meta, surface, { deviceTouch, transposedTile, servedOffHost });
   });
   return types.length > 0 ? types : null;
 }
