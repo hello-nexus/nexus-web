@@ -40,6 +40,7 @@ export const SIMULATED_SCREEN_CATALOG: readonly SimulatedScreen[] = [
   { id: 'lianli-hydroshift2-lcd-c', name: 'Lian Li HydroShift II LCD-C', vendor: 'Lian Li', surface: 'lcd-round', family: 'lianli-hydroshift2', width: 480, height: 480, dpi: LCD_DPI },
   { id: 'lianli-hydroshift2-curve', name: 'Lian Li HydroShift II OLED Curved', vendor: 'Lian Li', surface: 'lcd-wide', family: 'lianli-hydroshift2-curve', width: 2288, height: 1080, dpi: 379 },
   { id: 'lianli-screen88', name: 'Lian Li Universal Screen 8.8', vendor: 'Lian Li', surface: 'monitor', family: 'lianli-screen88', width: 1920, height: 480, dpi: 225 },
+  { id: 'lianli-screen92', name: 'Lian Li 9.2 LCD Kit', vendor: 'Lian Li', surface: 'monitor', family: 'lianli-screen92', width: 1920, height: 462, dpi: 215 },
   { id: 'lianli-tl-lcd', name: 'Lian Li Uni Fan TL LCD', vendor: 'Lian Li', surface: 'lcd-round', family: 'lianli-tl-lcd', width: 400, height: 400, dpi: LCD_DPI },
   { id: 'lianli-wireless-lcd', name: 'Lian Li Uni Fan SL/TL LCD Wireless', vendor: 'Lian Li', surface: 'lcd-round', family: 'lianli-wireless-lcd', width: 400, height: 400, dpi: LCD_DPI },
   { id: 'lianli-tl-lcd-flex', name: 'Lian Li Uni Fan TL LCD Flex', vendor: 'Lian Li', surface: 'lcd-round', family: 'lianli-flex-lcd', width: 400, height: 400, dpi: LCD_DPI },

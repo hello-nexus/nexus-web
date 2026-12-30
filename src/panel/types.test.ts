@@ -209,6 +209,12 @@ describe('Widget size', () => {
     expect(panelShortSideSlots('q60', undefined, 'large')).toBeUndefined();
   });
 
+  it('gives the Lian Li 9.2 LCD the Universal Screen 8.8 widget sizes', () => {
+    expect(panelWidgetSizeOptions('monitor', 'lianli-screen92')).toEqual(panelWidgetSizeOptions('monitor', 'lianli-screen88'));
+    expect(panelWidgetSizeOptions('monitor', 'lianli-screen92')).toBeDefined();
+    expect(panelShortSideSlots('monitor', 'lianli-screen92', 'large')).toBe(2);
+  });
+
   it('starts a plain monitor on its density grid, and a stored Large is its original half-count 200%', () => {
     expect(resolvePanelWidgetSize('monitor', undefined, null)).toBe('small');
     expect(resolvePanelWidgetSize('monitor', null, 'small')).toBe('small');

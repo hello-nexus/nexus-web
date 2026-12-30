@@ -209,6 +209,7 @@ export type PanelWidgetSizeMode = typeof PANEL_WIDGET_SIZE_MODES[number];
 export const ICUE_LINK_LCD5_FAMILY = 'icue-link-lcd5';
 export const HYDROSHIFT2_CURVE_FAMILY = 'lianli-hydroshift2-curve';
 export const LIANLI_SCREEN88_FAMILY = 'lianli-screen88';
+export const LIANLI_SCREEN92_FAMILY = 'lianli-screen92';
 export const HYTE_Y60_FAMILY = 'hyte-y60';
 export const HORIZON_FAMILY = 'horizon';
 export const MERIDIAN_FAMILY = 'meridian';
@@ -302,8 +303,8 @@ export function panelWidgetSizeOptions(surface: PanelSurface, family?: string | 
   if (surface === 'lcd-wide' && family && ZMATRICES_FAMILIES.includes(family)) {
     return { default: 'large', layoutSurface: { large: 'lcd-wide', small: 'monitor' }, percentLabels: TILE_AND_GRID_LABELS };
   }
-  // Lian Li Universal Screen 8.8: Large forces a coarse short axis, so cells are fewer and bigger.
-  if (surface === 'monitor' && family === LIANLI_SCREEN88_FAMILY) {
+  // Lian Li Universal Screen 8.8 and 9.2 LCD: Large forces a coarse short axis, so cells are fewer and bigger.
+  if (surface === 'monitor' && (family === LIANLI_SCREEN88_FAMILY || family === LIANLI_SCREEN92_FAMILY)) {
     return {
       default: 'small',
       layoutSurface: { large: 'monitor', small: 'monitor', medium: 'monitor', compact: 'monitor' },
