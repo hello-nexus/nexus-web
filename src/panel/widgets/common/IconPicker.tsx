@@ -6,7 +6,7 @@ import { IconLabelButton } from '../../../components/common/IconLabelButton/Icon
 import { SearchInput } from '../../../components/common/SearchInput/SearchInput';
 import { Button } from '../../../components/common/Button/Button';
 import { MediaCropper, type NormalizedCrop } from '../../../components/common/MediaCropper/MediaCropper';
-import { canEditFreeText, type PanelSurface } from '../../types';
+import type { PanelSurface } from '../../types';
 import { DECK_ICONS, DECK_ICON_NAMES } from '../deck/deckIcons';
 import { EmojiPicker } from './EmojiPicker';
 import { useDeckImage } from '../deck/useDeckImage';
@@ -21,6 +21,7 @@ import { cancelMediaStage, mediaStagePreviewUrl, mediaStageRawUrl, stagePreviewF
 import type { DeckIcon } from '../deck/types';
 import styles from './IconPicker.module.scss';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
+import { useCanEditFreeText } from './usePanelKeyboard';
 
 const TAB_DEFS = [
   { key: 'auto', icon: Sparkles, labelKey: 'panel.iconPicker.auto' },
@@ -81,7 +82,7 @@ export function IconPicker({ value, onChange, surface, desktopEditor, tabs }: Ic
     };
   }, []);
   const fileRef = useRef<HTMLInputElement>(null);
-  const showSearch = canEditFreeText(surface, desktopEditor);
+  const showSearch = useCanEditFreeText(surface, desktopEditor);
   const { url: previewUrl, isVideo: previewIsVideo } = useDeckImage(value?.kind === 'image' ? value.value : undefined);
 
   // Remembers the last uploaded/selected image id across a round trip through

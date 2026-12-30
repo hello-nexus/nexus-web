@@ -30,6 +30,8 @@ import {
 } from './HomeAssistantDashboard';
 import { pickView } from './lovelaceLayout';
 import styles from './HomeAssistantPage.module.scss';
+import { DesktopOnlyBadge } from '../../../components/common/DesktopOnlyBadge/DesktopOnlyBadge';
+import { useCanEditFreeText } from '../common/usePanelKeyboard';
 
 export interface HomeAssistantController {
   config: HaConfig | null;
@@ -306,6 +308,8 @@ export function HomeAssistantSetupForm({
   immersive?: boolean;
 }) {
   const { t } = useTranslation();
+  // The address and token are typed, so a panel with no keyboard connects from the desktop.
+  const canType = useCanEditFreeText();
   const { url, token, connecting, connectError, configured } = ctrl;
   // The intro is for first-time setup; a configured instance that went offline
   // keeps the one-line prompt.
@@ -342,41 +346,45 @@ export function HomeAssistantSetupForm({
             {t('homeAssistant.guideLink')}
           </a>
         )}
-        <div className={styles.formRow}>
-          <label className={styles.formLabel} htmlFor="ha-url">{t('homeAssistant.urlLabel')}</label>
-          <input
-            id="ha-url"
-            type="text"
-            className={styles.formInput}
-            value={url}
-            onChange={e => ctrl.setUrl(e.target.value)}
-            placeholder={DEFAULT_HA_URL}
-            autoComplete="url"
-          />
-        </div>
-        <div className={styles.formRow}>
-          <label className={styles.formLabel} htmlFor="ha-token">{t('homeAssistant.tokenLabel')}</label>
-          <input
-            id="ha-token"
-            type="password"
-            className={styles.formInput}
-            value={token}
-            onChange={e => ctrl.setToken(e.target.value)}
-            autoComplete="new-password"
-          />
-        </div>
-        <div className={styles.connectRow}>
-          <Button
-            size="sm"
-            tone="accent"
-            loading={connecting}
-            disabled={!url.trim() || !token.trim()}
-            onClick={ctrl.handleConnect}
-          >
-            {t('homeAssistant.connect')}
-          </Button>
-          {connectError && <span className={styles.error}>{connectError}</span>}
-        </div>
+        {canType ? (
+          <>
+            <div className={styles.formRow}>
+              <label className={styles.formLabel} htmlFor="ha-url">{t('homeAssistant.urlLabel')}</label>
+              <input
+                id="ha-url"
+                type="text"
+                className={styles.formInput}
+                value={url}
+                onChange={e => ctrl.setUrl(e.target.value)}
+                placeholder={DEFAULT_HA_URL}
+                autoComplete="url"
+              />
+            </div>
+            <div className={styles.formRow}>
+              <label className={styles.formLabel} htmlFor="ha-token">{t('homeAssistant.tokenLabel')}</label>
+              <input
+                id="ha-token"
+                type="password"
+                className={styles.formInput}
+                value={token}
+                onChange={e => ctrl.setToken(e.target.value)}
+                autoComplete="new-password"
+              />
+            </div>
+            <div className={styles.connectRow}>
+              <Button
+                size="sm"
+                tone="accent"
+                loading={connecting}
+                disabled={!url.trim() || !token.trim()}
+                onClick={ctrl.handleConnect}
+              >
+                {t('homeAssistant.connect')}
+              </Button>
+              {connectError && <span className={styles.error}>{connectError}</span>}
+            </div>
+          </>
+        ) : <DesktopOnlyBadge />}
       </div>
     </div>
   );

@@ -38,6 +38,7 @@ import { usePanelAudioReactive } from '../background/panelAudio';
 import type { PanelThemeState } from '../theme/panelTheme';
 import styles from '../PanelApp.module.scss';
 import { usePanelSkinAttrs } from '../../components/common/ThemeScope/PanelSkinScope';
+import { useCanEditFreeText } from '../widgets/common/usePanelKeyboard';
 
 export type SheetMode = 'catalog' | 'settings' | 'panelSettings' | 'pairRemote' | 'pairedPcs';
 
@@ -235,6 +236,7 @@ export function PanelEditorSheet({
   onEditViewChange: (view: DeckEditView) => void;
 }) {
   const skinAttrs = usePanelSkinAttrs();
+  const canType = useCanEditFreeText(surface);
   const audioReactive = usePanelAudioReactive(surface);
   const { t, language } = useTranslation();
   const def = editingWidget ? lookupApp(editingWidget.type) : undefined;
@@ -507,7 +509,7 @@ export function PanelEditorSheet({
 
         {mode === 'panelSettings' && (
           <div className={`${styles.settingsBody} ${styles.panelSettingsStack}`}>
-            {showHostName && panelSettingsSection !== 'background' && (
+            {showHostName && canType && panelSettingsSection !== 'background' && (
               <PanelHostNameSetting
                 machineName={machineName}
                 onCommit={onMachineNameCommit}

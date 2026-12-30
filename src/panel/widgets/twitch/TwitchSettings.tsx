@@ -9,9 +9,12 @@ import { useTopic } from '../../../hooks/useMultiplexSocket';
 import { useTranslation } from '../../../lib/i18n';
 import type { WidgetSettingsProps } from '../types';
 import { SettingsHint, SettingsInput, SettingsRow, SettingsSection } from '../common/SettingsRow/SettingsRow';
+import { DesktopOnlyBadge } from '../../../components/common/DesktopOnlyBadge/DesktopOnlyBadge';
+import { useCanEditFreeText } from '../common/usePanelKeyboard';
 
-export function TwitchSettings({ widget, onUpdate }: WidgetSettingsProps) {
+export function TwitchSettings({ widget, surface, desktopEditor, onUpdate }: WidgetSettingsProps) {
   const { t } = useTranslation();
+  const hasKeyboard = useCanEditFreeText(surface, desktopEditor);
   const raw = ((widget.config?.channel as string | undefined) ?? '');
   const typed = raw.trim().replace(/^#/, '');
   const channel = normalizeTwitchChannel(raw);
@@ -28,15 +31,18 @@ export function TwitchSettings({ widget, onUpdate }: WidgetSettingsProps) {
   return (
     <SettingsSection title={t('panel.widget.twitch.settings.title')}>
       <SettingsRow label={t('panel.settings.channel')}>
-        <SettingsInput
-          type="text"
-          value={raw}
-          // eslint-disable-next-line i18next/no-literal-string -- channel handle format hint
-          placeholder="channel_name"
-          onChange={e => onUpdate({ channel: e.target.value })}
-        />
+        {hasKeyboard ? (
+          <SettingsInput
+            type="text"
+            value={raw}
+            // eslint-disable-next-line i18next/no-literal-string -- channel handle format hint
+            placeholder="channel_name"
+            onChange={e => onUpdate({ channel: e.target.value })}
+          />
+        ) : <SettingsHint>{raw}</SettingsHint>}
       </SettingsRow>
       <SettingsHint>{t(statusKey())}</SettingsHint>
+      {!hasKeyboard && <DesktopOnlyBadge />}
     </SettingsSection>
   );
 

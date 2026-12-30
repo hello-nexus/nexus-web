@@ -86,36 +86,39 @@ export function isStreamedPanelSurface(surface: PanelSurface, displayBound = tru
   return surface === 'monitor' && !displayBound;
 }
 
-// Whether the operator at this surface has a usable text-entry method: desktop
-// (physical keyboard) and phone/tablet (on-screen keyboard). The Y70 kiosk is
-// touch-only with no keyboard and the Q-series is display-only, so neither
-// should render text inputs. Gate any free-text field on this; when the panel
-// is edited remotely from a desktop modal the operator's own keyboard applies,
-// not the target surface's.
-export function surfaceSupportsTextInput(surface: PanelSurface): boolean {
-  return surface === 'desktop' || surface === 'phone' || hostedDisplayKeyboard(surface);
+// What the panel knows about its glass beyond the surface id; PanelApp supplies both through context.
+export interface PanelInputFacts {
+  displayBound?: boolean;
+  // The record's digitizer flag; null or undefined means unknown.
+  deviceTouch?: boolean | null;
 }
 
-// A PC display panel under a kiosk host takes the keyboard via nexus.panel.activatable; the Y70 is its own surface.
-export function hostedDisplayKeyboard(surface: PanelSurface): boolean {
-  return surface === 'monitor' && panelHostAvailable();
+export type PanelKeyboard = 'physical' | 'on-screen' | 'none';
+
+// The keyboard the operator at a panel's glass types on. Pass the GLASS
+// surface: a grid size lays streamed glass (LMK100, E87, Q-series Small) out as
+// 'monitor', and a streamed page also runs under a WebView2 host. A promoted
+// monitor counts only when its digitizer check came back negative: the host then
+// hands it the PC keyboard (nexus.panel.activatable). Touch screens, unknown
+// touch and streamed glass have none.
+export function panelKeyboard(surface: PanelSurface, input: PanelInputFacts = {}): PanelKeyboard {
+  if (surface === 'desktop') return 'physical';
+  if (surface === 'phone') return 'on-screen';
+  if (surface === 'monitor' && input.displayBound === true && input.deviceTouch === false && panelHostAvailable()) return 'physical';
+  return 'none';
 }
 
-// Whether the operator editing a panel can type into free-text fields.
-// True when: the settings sheet is rendered in a desktop editor context
-// (desktopEditor=true), the native app shell is running (nexusShellPlatform
-// global set by the Windows/macOS shell), or the target surface itself has a
-// keyboard (phone/desktop). False only on the on-device Y70/Q60 kiosk sheet
-// where no keyboard is present.
-// Reads nexusShellPlatform directly rather than importing windowActions to
-// avoid a circular dependency between panel/types.ts and app/windowActions.ts.
-export function canEditFreeText(surface?: PanelSurface, desktopEditor?: boolean): boolean {
+// Whether free-text fields may render in a settings sheet: the glass has a
+// keyboard, or the sheet is edited from a desktop editor or the native app
+// shell, where the operator types on the PC's own keyboard.
+export function canEditFreeText(surface?: PanelSurface, desktopEditor?: boolean, input?: PanelInputFacts): boolean {
   if (desktopEditor) return true;
+  // Read directly: importing windowActions here would be circular.
   const w = typeof window !== 'undefined' ? (window as Window & { nexusShellPlatform?: string }) : null;
   const shell = w?.nexusShellPlatform;
   if (shell === 'windows-app' || shell === 'mac-app') return true;
   if (surface === undefined) return true;
-  return surfaceSupportsTextInput(surface);
+  return panelKeyboard(surface, input) !== 'none';
 }
 
 // Surfaces hosting one widget at a fixed size. Add a surface by adding an

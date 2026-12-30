@@ -4,6 +4,8 @@ import { DeckInstanceEditor } from './DeckInstanceEditor';
 import type { UseDeckInstanceResult } from './useDeckInstance';
 import type { DeckTarget } from './deckTarget';
 import type { DeckConfig } from './types';
+import { PanelDigitizerProvider } from '../common/PanelDisplayBoundContext';
+import type { PanelSurface } from '../../types';
 
 vi.mock('./DeckPresetToolbar', () => ({
   DeckPresetToolbar: (props: { desktopActions: boolean; activatePreset: (id: string) => void; onDelete: (id: string) => void; onImport?: () => void; onImportStarters?: () => void; rail?: boolean }) => (
@@ -188,14 +190,17 @@ describe('DeckInstanceEditor - inline preset toolbar', () => {
     expect(screen.getByTestId('preset-toolbar')).toHaveAttribute('data-desktop', 'true');
   });
 
-  it('offers desktop actions on a monitor panel under a local kiosk host only', () => {
+  it('offers desktop actions on a plain monitor panel under a local kiosk host only', () => {
     vi.stubGlobal('chrome', { webview: { postMessage: () => {} } });
-    const { rerender } = render(<DeckInstanceEditor {...baseProps({ surface: 'monitor' })} />);
+    const on = (surface: PanelSurface, touch: boolean) => <PanelDigitizerProvider value={touch}><DeckInstanceEditor {...baseProps({ surface })} /></PanelDigitizerProvider>;
+    const { rerender } = render(on('monitor', false));
     expect(screen.getByTestId('preset-toolbar')).toHaveAttribute('data-desktop', 'true');
-    rerender(<DeckInstanceEditor {...baseProps({ surface: 'y70' })} />);
+    rerender(on('monitor', true));
+    expect(screen.getByTestId('preset-toolbar')).toHaveAttribute('data-desktop', 'false');
+    rerender(on('y70', false));
     expect(screen.getByTestId('preset-toolbar')).toHaveAttribute('data-desktop', 'false');
     vi.unstubAllGlobals();
-    rerender(<DeckInstanceEditor {...baseProps({ surface: 'monitor' })} />);
+    rerender(on('monitor', false));
     expect(screen.getByTestId('preset-toolbar')).toHaveAttribute('data-desktop', 'false');
   });
 

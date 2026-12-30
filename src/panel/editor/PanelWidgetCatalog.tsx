@@ -8,7 +8,7 @@ import { ChipGroup } from '../../components/common/ChipGroup/ChipGroup';
 import { SearchInput } from '../../components/common/SearchInput/SearchInput';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useTranslation } from '../../lib/i18n';
-import { hostedDisplayKeyboard, singleWidgetSurfaceSize, surfaceSupportsTextInput, type ForcedGrid, type PanelLayout, type PanelSurface, type PanelWidget, type PanelWidgetSize } from '../types';
+import { singleWidgetSurfaceSize, type ForcedGrid, type PanelLayout, type PanelSurface, type PanelWidget, type PanelWidgetSize } from '../types';
 import { sizeToSpan } from '../engine/grid';
 import { catalogRowSizeForGlass } from './catalogTileAspect';
 import { PHONE_WIDGET_REFERENCE_CELL } from '../engine/panelGrid';
@@ -27,6 +27,7 @@ import { SIZE_ICONS } from '../widgets/common/SizeIcons';
 import panelStyles from '../PanelApp.module.scss';
 import styles from './PanelWidgetCatalog.module.scss';
 import { usePanelSkinAttrs, type PanelSkinAttributes } from '../../components/common/ThemeScope/PanelSkinScope';
+import { usePanelKeyboard } from '../widgets/common/usePanelKeyboard';
 
 // The catalog IS a panel grid. The column count is a multiple of 4 sized so
 // each cell lands near this target, then widgets pack row-major via the panel's
@@ -223,12 +224,13 @@ export function PanelWidgetCatalog({
   const visibleCount = visible.length;
 
 
-  // No search field on a keyboard-less surface (Y70 kiosk, Q-series): it
-  // can't be typed into on-device. A desktop modal editing such a panel
-  // keeps it: the operator types on their own keyboard, not the target
-  // surface's. The size chips are tap-driven so they stay; single-widget
-  // surfaces are locked to one size and get no chips.
-  const showSearch = searchable && (variant === 'desktop-modal' || surfaceSupportsTextInput(surface));
+  // No search field where the glass has no keyboard (every touch screen and
+  // streamed glass): it can't be typed into on-device. A desktop modal editing
+  // such a panel keeps it: the operator types on their own keyboard. The size
+  // chips are tap-driven so they stay; single-widget surfaces are locked to one
+  // size and get no chips.
+  const keyboard = usePanelKeyboard(surface);
+  const showSearch = searchable && (variant === 'desktop-modal' || keyboard !== 'none');
   const showSizeChips = singleWidgetSurfaceSize(surface) === undefined;
 
   // Measure the available width, then pick a multiple-of-4 column count sized so
@@ -433,11 +435,9 @@ export function PanelWidgetCatalog({
               value={query}
               onChange={setQuery}
               placeholder={t('panel.add.searchPlaceholder')}
-              // Autofocus only where a keyboard is present and focus is wanted:
-              // the desktop modal and the desktop dashboard's add-widget sheet.
-              // The phone renders the field but stays unfocused so the on-screen
-              // keyboard doesn't pop up.
-              autoFocus={variant === 'desktop-modal' || surface === 'desktop' || hostedDisplayKeyboard(surface)}
+              // Autofocus only behind a physical keyboard: the phone renders the
+              // field unfocused so the on-screen keyboard doesn't pop up.
+              autoFocus={variant === 'desktop-modal' || keyboard === 'physical'}
             />
           )}
           {showSizeChips && (

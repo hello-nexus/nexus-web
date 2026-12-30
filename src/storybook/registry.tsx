@@ -3835,7 +3835,7 @@ export const REGISTRY: StorybookEntry[] = [
   {
     name: 'DesktopOnlyBadge', category: 'status',
     filePath: 'src/components/common/DesktopOnlyBadge/DesktopOnlyBadge.tsx',
-    description: 'Pill badge shown below a field or control that is unavailable on keyboard-less surfaces (Y70 / Q-series). Monitor icon + caption from common.desktopOnly. No props required; usable anywhere a feature is gated on surfaceSupportsTextInput returning false.',
+    description: 'Pill badge shown below a field or control that is unavailable on keyboard-less surfaces (touch screens, streamed glass). Monitor icon + caption from common.desktopOnly. No props required; usable anywhere a feature is gated on useCanEditFreeText returning false.',
     Preview: PreviewDesktopOnlyBadge,
   },
   {
