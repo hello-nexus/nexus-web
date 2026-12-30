@@ -1395,6 +1395,7 @@
   "devices.lianli-flex.zoneOuter": "Vnější",
   "devices.lianli-flex.zoneUp": "Horní",
   "devices.lianli-tl.addColor": "Přidat barvu",
+  "devices.lianli-tl.argbSyncOffHint": "Ventilátory přehrávají vlastní efekt nastavený níže. Chcete-li je synchronizovat s ostatními zařízeními, zapojte ARGB kabel ovladače do konektoru na základní desce a zapněte tuto volbu.",
   "devices.lianli-tl.colorsNote": "Barvy platí jen pro režimy, které je používají, řadič případné další ignoruje.",
   "devices.lianli-tl.directionN": "Směr {n}",
   "devices.lianli-tl.fanLabel": "Port {port}, ventilátor {n}",

@@ -1386,6 +1386,7 @@
   "devices.lianli-flex.zoneOuter": "Outer",
   "devices.lianli-flex.zoneUp": "Up",
   "devices.lianli-tl.addColor": "Add color",
+  "devices.lianli-tl.argbSyncOffHint": "The fans play their own effect, set below. To sync them with your other devices, plug the controller's ARGB cable into a motherboard header and turn this on.",
   "devices.lianli-tl.colorsNote": "Colors apply only to the modes that use them; the controller ignores any extras.",
   "devices.lianli-tl.directionN": "Direction {n}",
   "devices.lianli-tl.fanLabel": "Port {port} Fan {n}",

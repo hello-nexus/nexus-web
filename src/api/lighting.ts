@@ -490,6 +490,8 @@ export interface LightingDevice {
   controlled?: boolean;
   /** Set when the device's lighting is set on its device page, so the card has no engine frame: its firmware plays an effect, or it follows a motherboard ARGB header. */
   devicePageReason?: 'firmware' | 'argbInput';
+  /** Curated handler id of the device page that sets this card's lighting, when it is not parentDeviceId's (a board header chain of Lian Li TL fans). */
+  devicePageId?: string;
   brightness?: number;
   /** Current hue, 0..1. Set only for color-capable smart lights. */
   hue?: number;

@@ -838,6 +838,34 @@ describe('DevicePanel firmware-played devices', () => {
   });
 });
 
+describe('DevicePanel board header chain of TL fans off the sync cable', () => {
+  const link = device('openrgb-s-1-2:z0', 'Lian Li TL', {
+    deviceId: 'openrgb-s-1-2', parentDeviceId: 'openrgb-s-1', devicePageReason: 'firmware', devicePageId: 'lianli-tl',
+  });
+
+  it('opens the TL page, not the board\'s', () => {
+    const onOpenDevicePage = vi.fn();
+    render(
+      <DevicePanel
+        devices={[link, devices[0]]}
+        selectedIds={new Set()}
+        onSetSelection={() => {}}
+        onTogglePower={() => {}}
+        onSetPower={() => {}}
+        onToggleControlled={() => {}}
+        onSetControlled={() => {}}
+        lightingOff={false}
+        onOpenSettings={() => {}}
+        onOpenDevicePage={onOpenDevicePage}
+      />,
+    );
+    const card = document.querySelector('[data-search-anchor="lighting-device:openrgb-s-1-2:z0"]') as HTMLElement;
+    fireEvent.click(within(card).getByRole('button', { name: 'lighting.devices.moreActions' }));
+    fireEvent.click(screen.getByText('lighting.devices.menuOpenDevicePage'));
+    expect(onOpenDevicePage).toHaveBeenCalledWith('curated-lianli-tl');
+  });
+});
+
 describe('DevicePanel wired hubs in firmware mode', () => {
   const port = (hub: string, n: number) => device(`${hub}:port${n}`, `${hub} Port ${n}`, { parentDeviceId: hub, deviceId: `${hub}:port${n}`, zoneIndex: n });
 
