@@ -3744,6 +3744,7 @@
   "lighting.devices.stackedCount.other": "{count} 台のデバイスをスタック中",
   "lighting.devices.stateLightsOff": "ライトオフ",
   "lighting.devices.stateNotControlled": "Nexus Control なし",
+  "lighting.devices.staticOnlyPaused": "このキーボードは静的ライティングのみに対応しています。アニメーションは一時停止した状態で表示されます。",
   "lighting.devices.unpin": "ピン留めを解除",
   "lighting.devices.unpinCount.one": "ピン留めを解除（{count} 台）",
   "lighting.devices.unpinCount.other": "ピン留めを解除（{count} 台）",

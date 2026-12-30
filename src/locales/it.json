@@ -3744,6 +3744,7 @@
   "lighting.devices.stackedCount.other": "{count} dispositivi impilati",
   "lighting.devices.stateLightsOff": "Luci spente",
   "lighting.devices.stateNotControlled": "Nessun Nexus Control",
+  "lighting.devices.staticOnlyPaused": "Questa tastiera supporta solo l'illuminazione statica. Le animazioni vengono mostrate in pausa.",
   "lighting.devices.unpin": "Stacca",
   "lighting.devices.unpinCount.one": "Stacca ({count} dispositivo)",
   "lighting.devices.unpinCount.other": "Stacca ({count} dispositivi)",

@@ -3744,6 +3744,7 @@
   "lighting.devices.stackedCount.other": "{count}개 장치 스택됨",
   "lighting.devices.stateLightsOff": "조명 꺼짐",
   "lighting.devices.stateNotControlled": "Nexus Control 없음",
+  "lighting.devices.staticOnlyPaused": "이 키보드는 정적 조명만 지원합니다. 애니메이션은 일시 정지된 상태로 표시됩니다.",
   "lighting.devices.unpin": "고정 해제",
   "lighting.devices.unpinCount.one": "고정 해제 ({count}개 장치)",
   "lighting.devices.unpinCount.other": "고정 해제 ({count}개 장치)",

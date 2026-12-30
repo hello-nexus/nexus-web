@@ -3744,6 +3744,7 @@
   "lighting.devices.stackedCount.other": "{count} dispositîfs intassâts",
   "lighting.devices.stateLightsOff": "Lûs distudadis",
   "lighting.devices.stateNotControlled": "Nissun Nexus Control",
+  "lighting.devices.staticOnlyPaused": "Cheste tastiere e supuarte dome la iluminazion statiche. Lis animazions si mostrin in pause.",
   "lighting.devices.unpin": "Sfisse",
   "lighting.devices.unpinCount.one": "Sfisse ({count} dispositîf)",
   "lighting.devices.unpinCount.other": "Sfisse ({count} dispositîfs)",

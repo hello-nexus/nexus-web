@@ -87,6 +87,32 @@ describe('LedMapEditor frame-rate cap', () => {
   });
 });
 
+describe('LedMapEditor paused animation notice', () => {
+  const mount = (pausedAnimationIds: ReadonlySet<string>) =>
+    render(
+      <LedMapEditor
+        deviceId={ZONE_B}
+        initialZoneId={ZONE_B}
+        devices={[card(ZONE_A), card(ZONE_B)]}
+        pausedAnimationIds={pausedAnimationIds}
+        zoneCustomizable={false}
+        onClose={() => {}}
+      />,
+    );
+
+  it('shows for a selected card that is paused on an animated look', async () => {
+    mount(new Set([ZONE_B]));
+    await screen.findByLabelText('lighting.ledMap.selectAll');
+    expect(screen.getByText('lighting.devices.staticOnlyPaused')).toBeTruthy();
+  });
+
+  it('is absent for every other card', async () => {
+    mount(new Set([ZONE_A]));
+    await screen.findByLabelText('lighting.ledMap.selectAll');
+    expect(screen.queryByText('lighting.devices.staticOnlyPaused')).toBeNull();
+  });
+});
+
 describe('LedMapEditor area sampling boxes', () => {
   afterEach(() => { api.postLedPreviewLayout.mockResolvedValue(null); });
   it('underlays a cell per enabled LED for an area-sampled card', async () => {

@@ -3744,6 +3744,7 @@
   "lighting.devices.stackedCount.other": "{count} appareils empilés",
   "lighting.devices.stateLightsOff": "Éclairage éteint",
   "lighting.devices.stateNotControlled": "Pas de Nexus Control",
+  "lighting.devices.staticOnlyPaused": "Ce clavier prend uniquement en charge l'éclairage statique. Les animations sont affichées en pause.",
   "lighting.devices.unpin": "Désépingler",
   "lighting.devices.unpinCount.one": "Désépingler ({count} appareil)",
   "lighting.devices.unpinCount.other": "Désépingler ({count} appareils)",

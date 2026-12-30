@@ -3744,6 +3744,7 @@
   "lighting.devices.stackedCount.other": "已堆疊 {count} 台裝置",
   "lighting.devices.stateLightsOff": "燈光已關閉",
   "lighting.devices.stateNotControlled": "無 Nexus Control",
+  "lighting.devices.staticOnlyPaused": "此鍵盤僅支援靜態燈光。動畫會以暫停狀態顯示。",
   "lighting.devices.unpin": "取消釘選",
   "lighting.devices.unpinCount.one": "取消釘選（{count} 台裝置）",
   "lighting.devices.unpinCount.other": "取消釘選（{count} 台裝置）",

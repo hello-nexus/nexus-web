@@ -3744,6 +3744,7 @@
   "lighting.devices.stackedCount.other": "{count} apparaten gestapeld",
   "lighting.devices.stateLightsOff": "Verlichting uit",
   "lighting.devices.stateNotControlled": "Geen Nexus Control",
+  "lighting.devices.staticOnlyPaused": "Dit toetsenbord ondersteunt alleen statische verlichting. Animaties worden gepauzeerd weergegeven.",
   "lighting.devices.unpin": "Losmaken",
   "lighting.devices.unpinCount.one": "Losmaken ({count} apparaat)",
   "lighting.devices.unpinCount.other": "Losmaken ({count} apparaten)",

@@ -3744,6 +3744,7 @@
   "lighting.devices.stackedCount.other": "{count} Geräte gestapelt",
   "lighting.devices.stateLightsOff": "Licht aus",
   "lighting.devices.stateNotControlled": "Keine Nexus-Steuerung",
+  "lighting.devices.staticOnlyPaused": "Diese Tastatur unterstützt nur statische Beleuchtung. Animationen werden angehalten angezeigt.",
   "lighting.devices.unpin": "Lösen",
   "lighting.devices.unpinCount.one": "Lösen ({count} Gerät)",
   "lighting.devices.unpinCount.other": "Lösen ({count} Geräte)",
