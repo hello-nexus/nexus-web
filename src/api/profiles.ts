@@ -358,7 +358,12 @@ export interface ProfileFetchResult<T> {
 }
 
 /** A profile import the service answered, or the privileged Deck actions it listed instead after an ask. */
-export type ProfileImportResult = ({ kind: 'done' } & ProfileFetchResult<ProfileResponse>) | PrivilegedRefusal;
+/** An import's answer for the file's Deck keys while Devices is shared and they differ: keep makes Devices per-profile. */
+export type DeviceKeysMode = 'keep' | 'drop';
+export type ProfileImportResult =
+  | ({ kind: 'done' } & ProfileFetchResult<ProfileResponse>)
+  | PrivilegedRefusal
+  | { kind: 'deviceKeys' };
 
 interface SwitchProfileResponse {
   switched: string;
@@ -492,12 +497,13 @@ export async function inspectProfileFile(file: File): Promise<ProfileFileInfo | 
 
 /** Imports a profile file; with `privileged` `ask`, a file holding privileged Deck actions comes back as their kinds instead. */
 export async function importProfileFile(
-  file: File, replace = false, includeAppData = true, privileged?: PrivilegedSend,
+  file: File, replace = false, includeAppData = true, privileged?: PrivilegedSend, deviceKeys?: DeviceKeysMode | 'ask',
 ): Promise<ProfileImportResult> {
   const query = [
     replace ? 'replace=true' : '',
     includeAppData ? '' : 'appData=skip',
     privileged ? `privileged=${privileged}` : '',
+    deviceKeys ? `deviceKeys=${deviceKeys}` : '',
   ].filter(Boolean).join('&');
   const path = query ? `/profiles/import?${query}` : '/profiles/import';
   try {
@@ -506,6 +512,7 @@ export async function importProfileFile(
     if (!response) return { kind: 'done', status, body: null };
     let body: ProfileResponse | null = null;
     try { body = (await response.json()) as ProfileResponse; } catch { body = null; }
+    if (deviceKeys === 'ask' && status === 409 && body?.msg === 'device_keys_shared') return { kind: 'deviceKeys' };
     const kinds = privileged === 'ask' ? privilegedKinds(status, body) : null;
     return kinds ? { kind: 'privileged', kinds } : { kind: 'done', status, body };
   } catch {

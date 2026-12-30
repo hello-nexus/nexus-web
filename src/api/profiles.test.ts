@@ -106,6 +106,15 @@ describe('importProfileFile', () => {
     expect(await importProfileFile(file, false, true, 'keep')).toEqual({ kind: 'done', status: 403, body: refusal });
   });
 
+  it('reports the shared Deck keys question only for a deviceKeys ask', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(409, { error: true, msg: 'device_keys_shared' }));
+    vi.stubGlobal('fetch', fetchMock);
+    const file = new File(['{}'], 'Gaming.nexusprofile');
+    expect(await importProfileFile(file, false, true, 'ask', 'ask')).toEqual({ kind: 'deviceKeys' });
+    expect((fetchMock.mock.calls[0] as [string, RequestInit])[0]).toContain('/profiles/import?privileged=ask&deviceKeys=ask');
+    expect(await importProfileFile(file, false, true, 'ask', 'keep')).toEqual({ kind: 'done', status: 409, body: { error: true, msg: 'device_keys_shared' } });
+  });
+
   it('adds appData=skip when app data is left out', async () => {
     const fetchMock = vi.fn(async () => jsonResponse(200, { error: false, msg: 'Ok' }));
     vi.stubGlobal('fetch', fetchMock);

@@ -259,7 +259,7 @@ describe('ProfilesTab import', () => {
     fireEvent.click(screen.getByRole('button', { name: 'profile.importReplaceAction' }));
 
     await waitFor(() => expect(importProfile).toHaveBeenCalledTimes(2));
-    expect(importProfile).toHaveBeenNthCalledWith(2, file, true, true, 'drop');
+    expect(importProfile).toHaveBeenNthCalledWith(2, file, true, true, 'drop', 'drop');
     expect(screen.queryByText('profile.importReplaceTitle')).not.toBeInTheDocument();
   });
 
@@ -279,6 +279,51 @@ describe('ProfilesTab import', () => {
 
     await waitFor(() => expect(importProfile).toHaveBeenCalledTimes(3));
     expect(importProfile.mock.calls.map(c => c[3])).toEqual(['ask', 'keep', 'keep']);
+  });
+
+  it('asks about shared Deck keys before the privileged question, and keeps both answers for the replace', async () => {
+    const importProfile = vi.fn()
+      .mockResolvedValueOnce({ kind: 'deviceKeys' })
+      .mockResolvedValueOnce({ kind: 'privileged', kinds: ['hotkey'] })
+      .mockResolvedValueOnce(done(taken()))
+      .mockResolvedValue(done(ok(PROFILE_A)));
+    render(<ProfilesTab profiles={buildProfiles({ importProfile })} onPreferencesChanged={vi.fn()} />);
+    const file = new File([JSON.stringify({ name: 'Gaming' })], 'profile.json', { type: 'application/json' });
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'profile.importDeviceKeysKeep' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'presets.transfer.privileged.withThem' }));
+    await waitFor(() => expect(screen.getByText('profile.importReplaceTitle')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'profile.importReplaceAction' }));
+
+    await waitFor(() => expect(importProfile).toHaveBeenCalledTimes(4));
+    expect(importProfile.mock.calls.map(c => [c[3], c[4]])).toEqual([['ask', 'ask'], ['ask', 'keep'], ['keep', 'keep'], ['keep', 'keep']]);
+  });
+
+  it('keeping the shared Deck keys sends drop and asks nothing more when the service does not', async () => {
+    const importProfile = vi.fn()
+      .mockResolvedValueOnce({ kind: 'deviceKeys' })
+      .mockResolvedValue(done(ok(PROFILE_A)));
+    render(<ProfilesTab profiles={buildProfiles({ importProfile })} onPreferencesChanged={vi.fn()} />);
+    const file = new File([JSON.stringify({ name: 'Gaming' })], 'profile.json', { type: 'application/json' });
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'profile.importDeviceKeysShared' }));
+
+    await waitFor(() => expect(importProfile).toHaveBeenCalledTimes(2));
+    expect(importProfile).toHaveBeenNthCalledWith(2, file, false, true, 'ask', 'drop');
+    expect(screen.queryByText('presets.transfer.privileged.title')).not.toBeInTheDocument();
+  });
+
+  it('imports nothing when the shared Deck keys question is cancelled', async () => {
+    const importProfile = vi.fn().mockResolvedValue({ kind: 'deviceKeys' });
+    render(<ProfilesTab profiles={buildProfiles({ importProfile })} onPreferencesChanged={vi.fn()} />);
+    const file = new File([JSON.stringify({ name: 'Gaming' })], 'profile.json', { type: 'application/json' });
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'confirm.cancel' }));
+    await waitFor(() => expect(screen.queryByText('profile.importDeviceKeysTitle')).not.toBeInTheDocument());
+    expect(importProfile).toHaveBeenCalledTimes(1);
   });
 
   it('imports nothing when the privileged question is cancelled', async () => {
@@ -336,7 +381,7 @@ describe('ProfilesTab import', () => {
     fireEvent.click(screen.getByRole('switch'));
     fireEvent.click(screen.getByRole('button', { name: 'profile.restore.importAction' }));
 
-    await waitFor(() => expect(profiles.importProfile).toHaveBeenCalledWith(file, false, false, 'ask'));
+    await waitFor(() => expect(profiles.importProfile).toHaveBeenCalledWith(file, false, false, 'ask', 'ask'));
   });
 
   it('keeps the app-data choice through the replace dialog', async () => {
@@ -351,7 +396,7 @@ describe('ProfilesTab import', () => {
 
     await waitFor(() => expect(screen.getByText('profile.importReplaceTitle')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'profile.importReplaceAction' }));
-    await waitFor(() => expect(importProfile).toHaveBeenNthCalledWith(2, file, true, true, 'drop'));
+    await waitFor(() => expect(importProfile).toHaveBeenNthCalledWith(2, file, true, true, 'drop', 'drop'));
   });
 });
 
