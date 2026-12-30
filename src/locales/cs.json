@@ -3777,6 +3777,7 @@
   "lighting.devices.stackedCount.other": "{count} seskupených zařízení",
   "lighting.devices.stateLightsOff": "Světla zhasnuta",
   "lighting.devices.stateNotControlled": "Bez Nexus Control",
+  "lighting.devices.staticOnlyPaused": "Tato klávesnice podporuje pouze statické osvětlení. Animace se zobrazují pozastavené.",
   "lighting.devices.unpin": "Odepnout",
   "lighting.devices.unpinCount.few": "Odepnout ({count} zařízení)",
   "lighting.devices.unpinCount.one": "Odepnout ({count} zařízení)",

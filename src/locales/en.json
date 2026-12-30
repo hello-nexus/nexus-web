@@ -3741,6 +3741,7 @@
   "lighting.devices.stackedCount.other": "{count} devices stacked",
   "lighting.devices.stateLightsOff": "Lights off",
   "lighting.devices.stateNotControlled": "No Nexus Control",
+  "lighting.devices.staticOnlyPaused": "This keyboard supports static lighting only. Animations are shown paused.",
   "lighting.devices.unpin": "Unpin",
   "lighting.devices.unpinCount.one": "Unpin ({count} device)",
   "lighting.devices.unpinCount.other": "Unpin ({count} devices)",

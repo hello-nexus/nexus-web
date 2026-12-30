@@ -3777,6 +3777,7 @@
   "lighting.devices.stackedCount.other": "{count} устройств в стопке",
   "lighting.devices.stateLightsOff": "Подсветка выключена",
   "lighting.devices.stateNotControlled": "Без Nexus Control",
+  "lighting.devices.staticOnlyPaused": "Эта клавиатура поддерживает только статичную подсветку. Анимации отображаются на паузе.",
   "lighting.devices.unpin": "Открепить",
   "lighting.devices.unpinCount.few": "Открепить ({count} устройства)",
   "lighting.devices.unpinCount.one": "Открепить ({count} устройство)",

@@ -52,6 +52,7 @@ import type { DashboardSectionNavigate } from '../../engine/panelLayoutHelpers';
 import { isColorAdjusted } from './page/colorTuning';
 import { buildDeviceBlocks, COLLAPSED_GROUPS_KEY, deviceFirmwareControlled, deviceGroupKeys, sortZonesWithinDevice, type ZoneBlock } from './page/deviceBlocks';
 import { usePins } from './page/usePins';
+import { showsPausedAnimation } from './page/lightingDeviceNotices';
 import { canStack, isStackedSet, rowOfDevice, setStackLayout, stackDevices, stackOf, unstackDevices, withStacked, type DeviceStack } from './page/deviceStacks';
 import { hiddenCardIds, reconcileDeviceOrder } from '../../../lib/lightingVisibility';
 import { controlGroupOf } from './page/controlGroupOf';
@@ -2936,6 +2937,11 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     () => new Set(visibleDevices.filter(d => savesColorsToDevice(d) && modeBlockedBySavedColors(cardMode(d.id))).map(d => d.id)),
     [visibleDevices, cardMode],
   );
+  // Off overrides pins, so a pinned card's own mode does not count then.
+  const pausedAnimationIds = useMemo(
+    () => new Set(visibleDevices.filter(d => showsPausedAnimation(d, mode === 'none' ? 'none' : cardMode(d.id))).map(d => d.id)),
+    [visibleDevices, cardMode, mode],
+  );
   // What a tab press gives the selected cards: that mode's global look, or the
   // one shared Mirror or Media. Off cannot be pinned, so it
   // always changes everything.
@@ -3570,6 +3576,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
               curatedControl={curatedControl}
               onOpenAppStrip={setAppStripIds}
               savedAnimatedIds={savedAnimatedIds}
+              pausedAnimationIds={pausedAnimationIds}
               onOpenSaveToDevice={onSectionNavigate ? deviceId => {
                 const deviceKey = galleonDeviceKey(deviceId, galleonDeckSerials, galleonKeyboardCards(devices).length);
                 return deviceKey ? () => onSectionNavigate('device', { deviceKey, scrollAnchors: [GALLEON_SAVE_ANCHOR] }) : null;
@@ -3811,6 +3818,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
           deviceId={editorTarget.deviceId}
           initialZoneId={editorTarget.zoneId}
           devices={devices}
+          pausedAnimationIds={pausedAnimationIds}
           zoneCustomizable={editorTarget.zoneCustomizable}
           initialCommunityOpen={editorCommunityOpen}
           // LED colour picks apply as they are made; the cards read them back on close.

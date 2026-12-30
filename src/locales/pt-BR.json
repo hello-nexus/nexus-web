@@ -3741,6 +3741,7 @@
   "lighting.devices.stackedCount.other": "{count} dispositivos empilhados",
   "lighting.devices.stateLightsOff": "Luzes desligadas",
   "lighting.devices.stateNotControlled": "Sem Nexus Control",
+  "lighting.devices.staticOnlyPaused": "Este teclado é compatível apenas com iluminação estática. As animações são mostradas em pausa.",
   "lighting.devices.unpin": "Desafixar",
   "lighting.devices.unpinCount.one": "Desafixar ({count} dispositivo)",
   "lighting.devices.unpinCount.other": "Desafixar ({count} dispositivos)",

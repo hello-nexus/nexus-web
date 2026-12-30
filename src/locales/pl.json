@@ -3777,6 +3777,7 @@
   "lighting.devices.stackedCount.other": "{count} urządzeń w stosie",
   "lighting.devices.stateLightsOff": "Podświetlenie wyłączone",
   "lighting.devices.stateNotControlled": "Brak Nexus Control",
+  "lighting.devices.staticOnlyPaused": "Ta klawiatura obsługuje tylko statyczne podświetlenie. Animacje są wyświetlane jako wstrzymane.",
   "lighting.devices.unpin": "Odepnij",
   "lighting.devices.unpinCount.few": "Odepnij ({count} urządzenia)",
   "lighting.devices.unpinCount.one": "Odepnij ({count} urządzenie)",
