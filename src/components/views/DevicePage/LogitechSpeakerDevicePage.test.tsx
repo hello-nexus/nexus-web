@@ -181,6 +181,16 @@ describe('LogitechSpeakerDevicePage', () => {
     expect(bar().activeId).toBeNull();
   });
 
+  it('has a live setup to save only while Advanced EQ is on', async () => {
+    await mount(state({ eqEnabled: false }));
+    expect(bar().noLiveSetup).toBe(true);
+  });
+
+  it('counts the Manual state as a live setup', async () => {
+    await mount(state());
+    expect(bar().noLiveSetup).toBe(false);
+  });
+
   it('ignores a click on the Manual entry', async () => {
     await mount(state());
     await act(async () => { bar().onSelectBuiltin?.('__manual__'); });

@@ -8,6 +8,7 @@ vi.mock('../../../api/dashboardPresets', () => ({
   createDashboardPreset: vi.fn().mockResolvedValue({ presets: [{ id: 'a', name: 'A' }], activeId: 'a' }),
   deleteDashboardPreset: vi.fn(),
   renameDashboardPreset: vi.fn(),
+  importDashboardPreset: vi.fn(),
 }));
 vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopicCallback: () => {} }));
 vi.mock('../../../lib/i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -15,6 +16,7 @@ vi.mock('../../../lib/platform', () => ({ isApplePlatform: () => false }));
 vi.mock('../../common/Select/Select', () => ({ Select: () => <div /> }));
 
 import { DashboardPresetToolbar } from './DashboardPresetToolbar';
+import { importDashboardPreset } from '../../../api/dashboardPresets';
 
 function state(over: Partial<UseDashboardLayoutResult>): UseDashboardLayoutResult {
   return {
@@ -31,5 +33,19 @@ describe('DashboardPresetToolbar history', () => {
     fireEvent.click(screen.getByRole('button', { name: 'lighting.layoutPresets.undo' }));
     expect(layoutState.undo).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'lighting.layoutPresets.redo' })).toBeDisabled();
+  });
+});
+
+describe('DashboardPresetToolbar import', () => {
+  it('asks about privileged actions and resends with the answer', async () => {
+    vi.mocked(importDashboardPreset)
+      .mockResolvedValueOnce({ kind: 'privileged', kinds: ['hotkey'] })
+      .mockResolvedValueOnce({ kind: 'ok', data: { presets: [], activeId: null } });
+    const replaceFromService = vi.fn(<T,>(op: () => Promise<T>) => op());
+    const { container } = render(<DashboardPresetToolbar layoutState={state({ replaceFromService })} />);
+    const file = new File(['x'], 'a.nexus-preset');
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
+    fireEvent.click(await screen.findByRole('button', { name: 'presets.transfer.privileged.withoutThem' }));
+    await waitFor(() => expect(importDashboardPreset).toHaveBeenLastCalledWith(file, expect.anything(), 'drop'));
   });
 });

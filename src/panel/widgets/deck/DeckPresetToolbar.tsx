@@ -4,6 +4,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { useToastSafe } from '../../../components/common/Toast/Toast';
 import { PresetToolbar } from '../../../components/common/PresetToolbar/PresetToolbar';
 import { PresetAppsModal } from '../lighting/page/PresetAppsModal';
+import { usePrivilegedImport } from '../../../components/common/PrivilegedImportDialog/usePrivilegedImport';
 import {
   exportDeckPreset, importDeckPreset, setDeckPresetApps,
   type DeckInstanceMode, type PresetApp,
@@ -32,7 +33,6 @@ export function modeOnPick(deck: Pick<UseDeckInstanceResult, 'instance'>): DeckI
 
 const RECENT_APPS_ID = 'recentApps';
 const PAGE_SWITCHER_ID = 'pageSwitcher';
-const IMPORT_RETRY_TOAST_MS = 15000;
 
 export interface DeckPresetToolbarProps {
   deck: UseDeckInstanceResult;
@@ -64,6 +64,7 @@ export function DeckPresetToolbar({
 }: DeckPresetToolbarProps) {
   const { t } = useTranslation();
   const toast = useToastSafe();
+  const privilegedImport = usePrivilegedImport();
   const recentApps = deck.instance?.mode === 'recentApps';
   const pageSwitcher = deck.instance?.mode === 'pageSwitcher';
   // Snapshot taken on open: an app focus can switch the active preset while the modal is up.
@@ -88,8 +89,9 @@ export function DeckPresetToolbar({
     activatePreset(id, modeOnPick(deck));
   };
 
-  const runImport = async (file: File, allowPrivileged: boolean) => {
-    const result = await importDeckPreset(file, allowPrivileged);
+  const runImport = async (file: File) => {
+    const result = await privilegedImport.run(mode => importDeckPreset(file, mode));
+    if (!result) return;
     if (result.kind === 'ok') {
       pick(result.preset.id);
       return;
@@ -98,21 +100,13 @@ export function DeckPresetToolbar({
       toast.push({ title: result.msg || t('panel.settings.deck.presets.duplicateName') });
       return;
     }
-    if (result.kind === 'privileged') {
-      toast.push({
-        title: result.msg || t('panel.settings.deck.presets.importPrivileged'),
-        action: { label: t('panel.settings.deck.presets.importAnyway'), onClick: () => void runImport(file, true) },
-        durationMs: IMPORT_RETRY_TOAST_MS,
-      });
-      return;
-    }
     toast.push({ title: t('panel.settings.deck.presets.importFailed') });
   };
 
   const onImportFileSelected = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (file) void runImport(file, false);
+    if (file) void runImport(file);
   };
 
   const saveApps = async (apps: PresetApp[]) => {
@@ -134,6 +128,8 @@ export function DeckPresetToolbar({
         rail={rail}
         cap={DECK_PRESET_CAP}
         allowDelete={desktopActions}
+        // A deck always points at a preset.
+        noLiveSetup
         presets={deck.presets.map(p => ({ id: p.id, name: deckPresetDisplayName(p, t), hasApps: !!p.apps?.length }))}
         activeId={activeId}
         presetCount={deck.presets.length}
@@ -174,6 +170,7 @@ export function DeckPresetToolbar({
           onChange={onImportFileSelected}
         />
       )}
+      {privilegedImport.dialog}
       {appsTarget && (
         <PresetAppsModal
           presetName={appsTarget.name}

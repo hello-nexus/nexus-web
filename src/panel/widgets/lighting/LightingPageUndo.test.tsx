@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { renameLightingDevice, fetchAnimateSettings, fetchLightingDevices, fetchPins, fetchStaticSettings, saveAnimateTemplates, setPins, startAnimate, startStatic, type Pin } from '../../../api/lighting';
+import { fetchLayoutPresets, renameLightingDevice, fetchAnimateSettings, fetchLightingDevices, fetchPins, fetchStaticSettings, saveAnimateTemplates, setPins, startAnimate, startStatic, type Pin } from '../../../api/lighting';
 import { UiSettingsProvider } from '../../../hooks/useUiSettings';
 import { LightingPage } from './LightingPage';
 import { clearHistorySessionStoresForTests } from '../../../hooks/historySessionStore';
@@ -185,6 +185,7 @@ vi.mock('../../../api/lighting', async importOriginal => {
     fetchLedMap: vi.fn(() => Promise.resolve(null)),
     fetchAvailableMappings: vi.fn(() => Promise.resolve(null)),
     fetchLayoutPresets: vi.fn(() => Promise.resolve(null)),
+    deleteLayoutPreset: vi.fn(() => Promise.resolve(null)),
     saveAnimateTemplates: vi.fn(() => Promise.resolve(null)),
     startAnimate: vi.fn(() => Promise.resolve(null)),
     startStatic: vi.fn(() => Promise.resolve(null)),
@@ -308,6 +309,19 @@ describe('LightingPage undo', () => {
 
     fireEvent.click(redoButton());
     await waitFor(() => expect(lastPinsCall()[1]).toMatchObject({ kind: 'static' }));
+  });
+
+  it('ends the undo history when the active preset is deleted', async () => {
+    vi.mocked(fetchLayoutPresets).mockResolvedValue({ presets: [{ id: 'x', name: 'Desk', layouts: {} }], activeId: 'x' });
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('rail').dataset.source).not.toBe(''));
+    fireEvent.click(screen.getByText('toggle'));
+    await waitFor(() => expect(undoButton()).toBeEnabled());
+    fireEvent.click(await screen.findByText('Desk'));
+    fireEvent.click(await screen.findByText('lighting.layoutPresets.delete'));
+    fireEvent.click(screen.getByRole('button', { name: 'confirm.ok' }));
+    await waitFor(() => expect(undoButton()).toBeDisabled());
+    vi.mocked(fetchLayoutPresets).mockResolvedValue(null as never);
   });
 
   it('a pin press is undoable', async () => {

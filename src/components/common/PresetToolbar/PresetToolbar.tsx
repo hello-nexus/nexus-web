@@ -120,6 +120,9 @@ interface PresetToolbarProps {
   reservedNames?: readonly string[];
   /** Group header over the presets in the menu, below the built-ins. Omit for the plain divider. */
   presetsHeader?: string;
+  /** The caller has no unsaved live setup to save right now, so having no
+   *  active preset offers no preset actions and takes no extra import slot. */
+  noLiveSetup?: boolean;
 }
 
 export function PresetToolbar({
@@ -131,7 +134,7 @@ export function PresetToolbar({
   resetLabelKey, resetConfirmKey,
   allowCreateRename = true,
   allowDelete = true,
-  builtins = [], activeBuiltinId = null, onSelectBuiltin, reservedNames = [], presetsHeader,
+  builtins = [], activeBuiltinId = null, onSelectBuiltin, reservedNames = [], presetsHeader, noLiveSetup,
   rail,
 }: PresetToolbarProps) {
   const { t } = useTranslation();
@@ -156,7 +159,7 @@ export function PresetToolbar({
   const atCap = presetCount >= cap;
 
   const presetActionsOn = !!activeId && !activeBuiltinId;
-  const noPreset = !activeId && (!activeBuiltinId || !!builtins.find(b => b.id === activeBuiltinId)?.live);
+  const noPreset = !noLiveSetup && !activeId && (!activeBuiltinId || !!builtins.find(b => b.id === activeBuiltinId)?.live);
   // With no preset active, an import saves the live setup first, so it needs two slots.
   const importAtCap = noPreset ? presetCount >= cap - 1 : atCap;
   const reserved = reservedNames.map(name => ({ id: name, name }));

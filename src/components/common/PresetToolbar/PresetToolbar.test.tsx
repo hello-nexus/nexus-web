@@ -504,3 +504,12 @@ describe('PresetToolbar with no preset active', () => {
     expect(option('delete')).toBeNull();
   });
 });
+
+describe('PresetToolbar with no live setup to save', () => {
+  it('offers no preset actions and keeps the plain import cap', () => {
+    const presets = Array.from({ length: 9 }, (_, i) => ({ id: `p${i}`, name: `P ${i}` }));
+    render(<PresetToolbar {...defaultProps({ presets, presetCount: 9, noLiveSetup: true, onExport: vi.fn(), onImport: vi.fn() })} />);
+    for (const k of ['rename', 'export']) expect(screen.queryByRole('option', { name: `lighting.layoutPresets.${k}` })).toBeNull();
+    expect(screen.getByRole('option', { name: 'lighting.layoutPresets.importOption' })).not.toBeDisabled();
+  });
+});

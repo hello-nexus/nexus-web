@@ -784,6 +784,16 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     if (historyProfile !== null && historyProfile !== (activeProfileId ?? '')) resetHistory();
     historyProfile = activeProfileId ?? '';
   }, [activeProfileId, resetHistory]);
+
+  const handlePresetDelete = useCallback(async (id: string) => {
+    await deleteCoolingPreset(id);
+    // Deleting the active preset loads the next one. Entries hold the deleted
+    // preset's state, which undo would write onto it.
+    retryHistoryRef.current = null;
+    resetHistory();
+    await refreshCoolingConfig();
+    await loadPresets();
+  }, [resetHistory, refreshCoolingConfig, loadPresets]);
   pushHistoryRef.current = pushHistorySnapshot;
   pushHistoryGestureRef.current = pushHistoryGestureSnapshot;
 
@@ -822,12 +832,6 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     await loadPresets();
   }, [loadPresets]);
 
-  const handlePresetDelete = useCallback(async (id: string) => {
-    await deleteCoolingPreset(id);
-    // Deleting the active preset loads the next one.
-    await refreshCoolingConfig();
-    await loadPresets();
-  }, [refreshCoolingConfig, loadPresets]);
 
   const pushCurves = useCallback((defs: CurveDef[], states: Record<string, FanState>) => {
     const apiCurves = defs.map(c => curveDefToApi(

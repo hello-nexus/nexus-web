@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PresetToolbar } from '../../common/PresetToolbar/PresetToolbar';
 import { useToastSafe } from '../../common/Toast/Toast';
+import { usePrivilegedImport } from '../../common/PrivilegedImportDialog/usePrivilegedImport';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { useTranslation } from '../../../lib/i18n';
 import { presetImportErrorKey } from '../../../api/presetTransfer';
@@ -23,6 +24,7 @@ interface DashboardPresetToolbarProps {
 export function DashboardPresetToolbar({ layoutState }: DashboardPresetToolbarProps) {
   const { t } = useTranslation();
   const toast = useToastSafe();
+  const privilegedImport = usePrivilegedImport();
   const { flush, replaceFromService, resetHistory, canUndo, canRedo, undo, redo } = layoutState;
   const [state, setState] = useState<DashboardPresetsResponse | null>(null);
 
@@ -40,41 +42,44 @@ export function DashboardPresetToolbar({ layoutState }: DashboardPresetToolbarPr
   const presets = state?.presets ?? [];
 
   return (
-    <PresetToolbar
-      rail
-      canUndo={canUndo}
-      canRedo={canRedo}
-      onUndo={undo}
-      onRedo={redo}
-      presets={presets}
-      activeId={state?.activeId ?? null}
-      presetCount={presets.length}
-      onLoad={id => { void replaceFromService(() => activateDashboardPreset(id)).then(apply); }}
-      onCreate={async (name, { fresh }) => {
-        await flush();
-        const res = await createDashboardPreset(name, fresh);
-        if (!res) return { error: true };
-        // A fresh preset replaces the layout; a copy leaves it as it is.
-        if (fresh) resetHistory();
-        setState(res);
-        return { error: false, id: res.activeId ?? undefined };
-      }}
-      onRename={(id, name) => { void renameDashboardPreset(id, name).then(apply); }}
-      onDelete={id => { void replaceFromService(() => deleteDashboardPreset(id)).then(apply); }}
-      onExport={(id, name) => {
-        void (async () => {
+    <>
+      <PresetToolbar
+        rail
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onUndo={undo}
+        onRedo={redo}
+        presets={presets}
+        activeId={state?.activeId ?? null}
+        presetCount={presets.length}
+        onLoad={id => { void replaceFromService(() => activateDashboardPreset(id)).then(apply); }}
+        onCreate={async (name, { fresh }) => {
           await flush();
-          await exportDashboardPreset(id, name);
-        })();
-      }}
-      onImportPresetFile={(file, liveName) => {
-        void replaceFromService(async () => {
-          const res = await importDashboardPreset(file, liveName);
-          if (res.kind === 'ok') return res.data;
-          toast.push({ title: t(presetImportErrorKey(res.code)) });
-          return null;
-        }).then(apply);
-      }}
-    />
+          const res = await createDashboardPreset(name, fresh);
+          if (!res) return { error: true };
+          // A fresh preset replaces the layout; a copy leaves it as it is.
+          if (fresh) resetHistory();
+          setState(res);
+          return { error: false, id: res.activeId ?? undefined };
+        }}
+        onRename={(id, name) => { void renameDashboardPreset(id, name).then(apply); }}
+        onDelete={id => { void replaceFromService(() => deleteDashboardPreset(id)).then(apply); }}
+        onExport={(id, name) => {
+          void (async () => {
+            await flush();
+            await exportDashboardPreset(id, name);
+          })();
+        }}
+        onImportPresetFile={(file, liveName) => {
+          // Each send replaces the layout on its own, so the history guard is not held while the dialog is up.
+          void privilegedImport.run(mode => replaceFromService(() => importDashboardPreset(file, liveName, mode))).then(res => {
+            if (!res) return;
+            if (res.kind === 'ok') apply(res.data);
+            else toast.push({ title: t(presetImportErrorKey(res.code)) });
+          });
+        }}
+      />
+      {privilegedImport.dialog}
+    </>
   );
 }

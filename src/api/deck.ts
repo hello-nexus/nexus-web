@@ -10,6 +10,7 @@ import {
 import { saveBlobToFile } from '../lib/saveFile';
 import { sanitizeFileName } from '../panel/widgets/lighting/page/mappingUtils';
 import type { DeckConfig } from '../panel/widgets/deck/types';
+import { importUrl, privilegedKinds, type PrivilegedMode, type PrivilegedRefusal } from './presetTransfer';
 
 export type DeckInstanceMode = 'custom' | 'recentApps' | 'pageSwitcher';
 
@@ -115,7 +116,7 @@ export async function exportDeckPreset(id: string): Promise<boolean> {
 export type ImportDeckPresetResult =
   | { kind: 'ok'; preset: DeckPresetFull }
   | { kind: 'conflict'; msg: string }
-  | { kind: 'privileged'; msg: string }
+  | PrivilegedRefusal
   | { kind: 'failed' };
 
 interface ImportDeckPresetBody {
@@ -124,17 +125,16 @@ interface ImportDeckPresetBody {
 }
 
 /**
- * Uploads a `.nexus-deck` package as the raw zip body. `allowPrivileged`
- * retries past a 403 rejection for a package containing machine-specific
- * actions (file/hotkey/text/audio) - the caller shows that rejection's
- * message first and only sets this on an explicit "import anyway" retry. A
- * 400 (invalid or oversize package) falls through to `failed`, which the
- * caller shows with its own localized copy - never the server's raw text.
+ * Uploads a `.nexus-deck` package as the raw zip body. A package holding
+ * machine-specific actions is refused with their kinds until `privileged` says
+ * to keep or drop them. A 400 (invalid or oversize package) falls through to
+ * `failed`, which the caller shows with its own localized copy, never the
+ * server's raw text.
  */
-export async function importDeckPreset(file: File, allowPrivileged: boolean): Promise<ImportDeckPresetResult> {
+export async function importDeckPreset(file: File, privileged?: PrivilegedMode): Promise<ImportDeckPresetResult> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const { response, status } = await postServiceBytesWithStatus(
-    `/deck/presets/import?allowPrivileged=${allowPrivileged ? 1 : 0}`,
+    importUrl('/deck/presets/import', { privileged }),
     bytes,
     'application/zip',
   );
@@ -147,7 +147,8 @@ export async function importDeckPreset(file: File, allowPrivileged: boolean): Pr
   }
   if (status === 200 && body?.preset) return { kind: 'ok', preset: body.preset };
   if (status === 409) return { kind: 'conflict', msg: body?.msg ?? '' };
-  if (status === 403) return { kind: 'privileged', msg: body?.msg ?? '' };
+  const kinds = privileged ? null : privilegedKinds(status, body);
+  if (kinds) return { kind: 'privileged', kinds };
   return { kind: 'failed' };
 }
 

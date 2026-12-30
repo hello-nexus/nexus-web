@@ -238,6 +238,7 @@ function SpeakerPresets({ state, change, report }: TabProps) {
       activeBuiltinId={manual ? MANUAL_ID : current?.builtIn ? current.name : null}
       onSelectBuiltin={id => { if (id !== MANUAL_ID) select(id); }}
       presetsHeader={t(`${P}presetsCustom`)}
+      noLiveSetup={!eqOn}
       onLoad={select}
       reservedNames={builtIns.map(p => p.name)}
       onCreate={async name => {

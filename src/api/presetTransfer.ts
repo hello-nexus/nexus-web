@@ -41,19 +41,46 @@ export async function exportPresetFile(path: string, suggestedName: string): Pro
   return saveBlobToFile(blob, `${sanitizeFileName(suggestedName)}${PRESET_FILE_EXT}`);
 }
 
-/** Uploads a `.nexus-preset` archive to `path` and returns the typed response or a structured error code.
- *  `liveName` names the preset the service saves the live setup as first, when none is active. */
-export async function importPresetFile<T>(path: string, file: File, liveName?: string): Promise<PresetImportResult<T>> {
-  const url = liveName ? `${path}?liveName=${encodeURIComponent(liveName)}` : path;
+/** What to do with the privileged Deck actions a file holds; absent, the service refuses and lists them. */
+export type PrivilegedMode = 'keep' | 'drop';
+
+export interface PrivilegedRefusal {
+  kind: 'privileged';
+  /** One per kind of action present: hotkey, hotkeySwitch, text, openFile, openFolder, playAudio, deviceSetting, unlistedApp. */
+  kinds: string[];
+}
+
+/** The kinds listed by an import the service refused to run unasked, or null for any other answer. */
+export function privilegedKinds(status: number, body: unknown): string[] | null {
+  const kinds = (body as { privileged?: unknown } | null)?.privileged;
+  return status === 403 && Array.isArray(kinds) ? kinds.map(String) : null;
+}
+
+/** `path` with the import query parameters that are set. */
+export function importUrl(path: string, params: { liveName?: string; privileged?: PrivilegedMode }): string {
+  const query = Object.entries(params)
+    .filter((e): e is [string, string] => !!e[1])
+    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+    .join('&');
+  return query ? `${path}?${query}` : path;
+}
+
+async function uploadPreset(url: string, file: File): Promise<{ status: number; body: unknown } | null> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const { response, status } = await postServiceBytesWithStatus(url, bytes, 'application/zip');
-  if (!response) return { kind: 'error', code: 'preset_invalid_file' };
+  if (!response) return null;
   let body: unknown = null;
   try {
     body = await response.json();
   } catch {
     body = null;
   }
+  return { status, body };
+}
+
+function presetResult<T>(res: { status: number; body: unknown } | null): PresetImportResult<T> {
+  if (!res) return { kind: 'error', code: 'preset_invalid_file' };
+  const { status, body } = res;
   if (status >= 200 && status < 300 && body !== null) {
     return { kind: 'ok', data: body as T };
   }
@@ -64,4 +91,19 @@ export async function importPresetFile<T>(path: string, file: File, liveName?: s
     ? (msg as PresetImportErrorCode)
     : 'preset_invalid_file';
   return { kind: 'error', code };
+}
+
+/** Uploads a `.nexus-preset` archive to `path` and returns the typed response or a structured error code.
+ *  `liveName` names the preset the service saves the live setup as first, when none is active. */
+export async function importPresetFile<T>(path: string, file: File, liveName?: string): Promise<PresetImportResult<T>> {
+  return presetResult<T>(await uploadPreset(importUrl(path, { liveName }), file));
+}
+
+/** importPresetFile for a preset that can carry Deck keys, whose actions may need the user's yes. */
+export async function importDeckKeyPresetFile<T>(
+  path: string, file: File, liveName?: string, privileged?: PrivilegedMode,
+): Promise<PresetImportResult<T> | PrivilegedRefusal> {
+  const res = await uploadPreset(importUrl(path, { liveName, privileged }), file);
+  const kinds = res && !privileged ? privilegedKinds(res.status, res.body) : null;
+  return kinds ? { kind: 'privileged', kinds } : presetResult<T>(res);
 }

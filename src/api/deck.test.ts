@@ -165,27 +165,27 @@ describe('exportDeckPreset', () => {
 describe('importDeckPreset', () => {
   const file = new File(['zip bytes'], 'Streaming.nexus-deck');
 
-  it('POSTs the raw zip body with allowPrivileged=0 by default and returns the created preset', async () => {
+  it('POSTs the raw zip body with no privileged mode by default and returns the created preset', async () => {
     vi.mocked(postServiceBytesWithStatus).mockResolvedValue({
       response: new Response(JSON.stringify({ preset: PRESET })),
       status: 200,
     });
 
-    const result = await importDeckPreset(file, false);
+    const result = await importDeckPreset(file);
     expect(result).toEqual({ kind: 'ok', preset: PRESET });
     const [path, bytes, contentType] = vi.mocked(postServiceBytesWithStatus).mock.calls[0];
-    expect(path).toBe('/deck/presets/import?allowPrivileged=0');
+    expect(path).toBe('/deck/presets/import');
     expect(bytes).toBeInstanceOf(Uint8Array);
     expect(contentType).toBe('application/zip');
   });
 
-  it('sends allowPrivileged=1 when the caller retries with allowPrivileged', async () => {
+  it.each(['keep', 'drop'] as const)('sends privileged=%s when the caller answered', async mode => {
     vi.mocked(postServiceBytesWithStatus).mockResolvedValue({
       response: new Response(JSON.stringify({ preset: PRESET })),
       status: 200,
     });
-    await importDeckPreset(file, true);
-    expect(vi.mocked(postServiceBytesWithStatus).mock.calls[0][0]).toBe('/deck/presets/import?allowPrivileged=1');
+    await importDeckPreset(file, mode);
+    expect(vi.mocked(postServiceBytesWithStatus).mock.calls[0][0]).toBe(`/deck/presets/import?privileged=${mode}`);
   });
 
   it('reports a 409 as a name conflict with the server message', async () => {
@@ -193,19 +193,22 @@ describe('importDeckPreset', () => {
       response: new Response(JSON.stringify({ error: true, msg: 'A preset named "Streaming" already exists.' })),
       status: 409,
     });
-    expect(await importDeckPreset(file, false)).toEqual({
+    expect(await importDeckPreset(file)).toEqual({
       kind: 'conflict', msg: 'A preset named "Streaming" already exists.',
     });
   });
 
-  it('reports a 403 as a privileged-package rejection with the server message', async () => {
+  it('reports a 403 listing privileged kinds, and any other 403 as failed', async () => {
     vi.mocked(postServiceBytesWithStatus).mockResolvedValue({
-      response: new Response(JSON.stringify({ error: true, msg: 'This package needs extra permission.' })),
+      response: new Response(JSON.stringify({ error: true, msg: 'deck_action_requires_desktop', privileged: ['hotkey', 'text'] })),
       status: 403,
     });
-    expect(await importDeckPreset(file, false)).toEqual({
-      kind: 'privileged', msg: 'This package needs extra permission.',
+    expect(await importDeckPreset(file)).toEqual({ kind: 'privileged', kinds: ['hotkey', 'text'] });
+    vi.mocked(postServiceBytesWithStatus).mockResolvedValue({
+      response: new Response(JSON.stringify({ error: true, msg: 'refused' })),
+      status: 403,
     });
+    expect(await importDeckPreset(file)).toEqual({ kind: 'failed' });
   });
 
   it('reports a 400 (invalid/oversize package) as failed, not the server message', async () => {
@@ -213,12 +216,12 @@ describe('importDeckPreset', () => {
       response: new Response(JSON.stringify({ error: true, msg: 'Package exceeds the size limit.' })),
       status: 400,
     });
-    expect(await importDeckPreset(file, false)).toEqual({ kind: 'failed' });
+    expect(await importDeckPreset(file)).toEqual({ kind: 'failed' });
   });
 
   it('reports failed on a transport failure (no response)', async () => {
     vi.mocked(postServiceBytesWithStatus).mockResolvedValue({ response: null, status: 0 });
-    expect(await importDeckPreset(file, false)).toEqual({ kind: 'failed' });
+    expect(await importDeckPreset(file)).toEqual({ kind: 'failed' });
   });
 
   it('reports failed on an unrecognized 200 body', async () => {
@@ -226,6 +229,6 @@ describe('importDeckPreset', () => {
       response: new Response(JSON.stringify({ nonsense: true })),
       status: 200,
     });
-    expect(await importDeckPreset(file, false)).toEqual({ kind: 'failed' });
+    expect(await importDeckPreset(file)).toEqual({ kind: 'failed' });
   });
 });

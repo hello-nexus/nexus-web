@@ -2386,9 +2386,11 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   // Deleting the active preset loads the next one, so devices and pins change with it.
   const handlePresetDeleteAndRefresh = useCallback(async (id: string) => {
     await handlePresetDelete(id);
+    // Entries hold the deleted preset's state, which undo would write onto the next one.
+    resetLayoutHistory();
     await refreshDevices();
     await refreshPins();
-  }, [handlePresetDelete, refreshDevices, refreshPins]);
+  }, [handlePresetDelete, resetLayoutHistory, refreshDevices, refreshPins]);
 
   const handleResetWithHistory = useCallback(async () => {
     pushLayout({ layout: captureLayoutRef.current([]) });
