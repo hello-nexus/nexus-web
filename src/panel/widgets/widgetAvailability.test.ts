@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest';
-import { isSingleWidgetSurface, surfaceSupportsTouch } from '../types';
+import { forcedGridOf, isSingleWidgetSurface, surfaceSupportsTouch } from '../types';
 import {
   sizesForSurface,
   APP_REGISTRY,
@@ -132,16 +132,35 @@ describe('appAvailableForSurface', () => {
     expect(appAvailableForSurface(APP_REGISTRY.clock.meta, 'phone', { remote: true })).toBe(true);
   });
 
-  it('keeps the clipboard widget off the phone panel but on the dashboard', () => {
+  it('offers the clipboard widget on every surface this PC renders, never on a remote session', () => {
     const { meta } = APP_REGISTRY.clipboard;
     expect(meta.localOnly).toBe(true);
+    expect(meta.surfaces).toBeUndefined();
+    for (const surface of ['desktop', 'y70', 'monitor', 'lcd-wide', 'lcd-square'] as const) {
+      expect(appAvailableForSurface(meta, surface, { remote: false }), surface).toBe(true);
+      expect(appAvailableForSurface(meta, surface, { remote: true }), `${surface} remote`).toBe(false);
+    }
+    // A touch-only display and a mouse-driven one both take it: rows are plain buttons.
+    expect(appAvailableForSurface(meta, 'monitor', { deviceTouch: true, displayBound: true })).toBe(true);
+    expect(appAvailableForSurface(meta, 'lcd-wide', { deviceTouch: false })).toBe(true);
+    // No declared size fits the round tile or the Q-series strip.
+    expect(appAvailableForSurface(meta, 'lcd-round', { remote: false })).toBe(false);
+    expect(appAvailableForSurface(meta, 'q60', { remote: false })).toBe(false);
     expect(appAvailableForSurface(meta, 'phone')).toBe(false);
     expect(appAvailableForSurface(meta, 'phone', { remote: true })).toBe(false);
-    for (const surface of ['y70', 'monitor', 'lcd-wide', 'lcd-round', 'lcd-square', 'q60'] as const) {
-      expect(appAvailableForSurface(meta, surface, { remote: false }), surface).toBe(false);
-    }
-    expect(appAvailableForSurface(meta, 'desktop', { remote: false })).toBe(true);
     expect(getCatalogEntries().some(([type]) => type === 'clipboard')).toBe(true);
+  });
+
+  it('fits the clipboard widget on every LMK100 / MAX E87 widget size', () => {
+    const { meta } = APP_REGISTRY.clipboard;
+    // Large: the one wide tile.
+    expect(appAvailableForSurface(meta, 'lcd-wide')).toBe(true);
+    // Medium (8x3, the LMK100 default), Midlarge (6x2) and Small (10x4) lay out as a monitor grid.
+    for (const grid of [{ columns: 8, rows: 3 }, { columns: 6, rows: 2 }, { columns: 10, rows: 4 }]) {
+      const forcedGrid = forcedGridOf(undefined, true, grid);
+      expect(appAvailableForSurface(meta, 'monitor', { forcedGrid }), `${grid.columns}x${grid.rows}`).toBe(true);
+      expect(appAvailableForSurface(meta, 'monitor', { forcedGrid, remote: true }), `${grid.columns}x${grid.rows} remote`).toBe(false);
+    }
   });
 
   it('exposes every widget on the desktop dashboard (pointer + every multi-widget size)', () => {

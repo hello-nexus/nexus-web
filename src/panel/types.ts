@@ -43,6 +43,14 @@ export function surfaceSupportsTouch(surface: PanelSurface, deviceTouch?: boolea
   return true;
 }
 
+// Whether a panel page is a session on another device (a paired phone, or a
+// LAN or relay browser) rather than a surface this PC renders and drives itself.
+// The simulator previews a hardwired panel and the dashboard is always this PC's.
+export function isRemotePanelSession(surface: PanelSurface, pageOnRemoteHost: boolean, simulator = false): boolean {
+  if (surface === 'phone') return true;
+  return pageOnRemoteHost && !simulator && surface !== 'desktop';
+}
+
 export type SurfaceInputMode = 'touch' | 'pointer' | 'none';
 
 // The operator's input method at this surface, for SDK widgets branching on
