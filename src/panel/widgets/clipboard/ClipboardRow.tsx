@@ -1,10 +1,11 @@
 import { memo } from 'react';
-import { FileText, Files, Image as ImageIcon, X } from 'lucide-react';
+import { FileText, Files, Image as ImageIcon, Images, Link, X } from 'lucide-react';
 import type { ClipboardHistoryItem } from '../../../api/clipboardHistory';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
 import { relativeTimeLabel } from '../../../components/views/DiagnosticsView/diagnosticsHelpers';
 import { useTranslation } from '../../../lib/i18n';
-import { summarizeFiles, unavailableReason } from './clipboardData';
+import { pluralKey } from '../../../lib/pluralKey';
+import { clipboardEntryType, summarizeFiles, unavailableReason } from './clipboardData';
 import { useClipboardThumbnail } from './useClipboardThumbnail';
 import styles from './ClipboardRow.module.scss';
 
@@ -26,7 +27,15 @@ interface ClipboardRowProps {
   thumbnailSrc?: string;
 }
 
-const KIND_ICON = { text: FileText, image: ImageIcon, files: Files } as const;
+const TYPE_ICON = { text: FileText, link: Link, image: ImageIcon, images: Images, files: Files } as const;
+
+const TYPE_KEY = {
+  text: 'panel.widget.clipboard.type.text',
+  link: 'panel.widget.clipboard.type.link',
+  image: 'panel.widget.clipboard.type.image',
+  images: 'panel.widget.clipboard.type.images',
+  files: 'panel.widget.clipboard.type.files',
+} as const;
 
 const REASON_KEY = {
   files: 'panel.widget.clipboard.unavailable.files',
@@ -37,17 +46,21 @@ const REASON_KEY = {
 export const ClipboardRow = memo(function ClipboardRow({
   item, nowMs, status, failureKey, compact = false, onCopy, onRemove, loadThumbnail, thumbnailSrc,
 }: ClipboardRowProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const reason = unavailableReason(item);
   const fetched = useClipboardThumbnail(item.id, loadThumbnail && item.kind === 'image');
   const thumb = thumbnailSrc ?? fetched;
-  const Icon = KIND_ICON[item.kind];
+  const entry = clipboardEntryType(item);
+  const TypeIcon = TYPE_ICON[entry.type];
+  const typeLabel = 'count' in entry
+    ? t(pluralKey(TYPE_KEY[entry.type], language, entry.count), { count: String(entry.count) })
+    : t(TYPE_KEY[entry.type]);
 
   let preview: string;
   if (item.kind === 'text') {
     preview = item.text ?? '';
   } else if (item.kind === 'image') {
-    preview = t('panel.widget.clipboard.imageSize', {
+    preview = t('panel.widget.clipboard.imageDimensions', {
       width: String(item.image?.width ?? 0),
       height: String(item.image?.height ?? 0),
     });
@@ -68,14 +81,14 @@ export const ClipboardRow = memo(function ClipboardRow({
         aria-disabled={reason ? true : undefined}
         onClick={() => { if (!reason) onCopy(item.id); }}
       >
-        {thumb ? (
-          <img className={styles.thumb} src={thumb} alt="" draggable={false} />
-        ) : (
-          <span className={styles.icon} aria-hidden><Icon size="1.35em" /></span>
-        )}
+        {thumb && <img className={styles.thumb} src={thumb} alt="" draggable={false} />}
         <span className={styles.body}>
           <span className={styles.preview}>{preview}</span>
-          {reason && <span className={styles.reason}>{t(REASON_KEY[reason])}</span>}
+          <span className={styles.type}>
+            <TypeIcon className={styles.typeIcon} aria-hidden />
+            <span className={styles.typeLabel}>{typeLabel}</span>
+            {reason && <span className={styles.reason}>{t(REASON_KEY[reason])}</span>}
+          </span>
         </span>
         <span className={styles.meta} aria-live="polite">
           <span className={styles.metaTime} data-active={status === 'idle' ? 'true' : undefined}>

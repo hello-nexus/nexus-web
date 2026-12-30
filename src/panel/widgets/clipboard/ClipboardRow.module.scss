@@ -15,6 +15,7 @@
 
 .main {
   @include text-body;
+  font-size: var(--type-small);
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -39,21 +40,10 @@
   &:hover { background: none; }
 }
 
-.icon,
 .thumb {
   flex: none;
   width: 1.8em;
   height: 1.8em;
-}
-
-.icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-dim);
-}
-
-.thumb {
   max-height: 100%;
   border-radius: var(--radius-sm);
   object-fit: cover;
@@ -63,26 +53,41 @@
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: baseline;
-  @include hgap(0.5em);
+  flex-direction: column;
 }
 
-.preview {
-  flex: 1 1 auto;
+.preview,
+.typeLabel,
+.reason {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.reason {
+.type {
   @include text-caption;
-  flex: 0 1 auto;
-  max-width: 50%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  min-width: 0;
   color: var(--text-dim);
+  @include hgap(0.35em);
+}
+
+.typeIcon {
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.typeLabel { flex: 0 1 auto; }
+
+// Full-strength text and an extra gap keep the reason from reading as part of the dim type label.
+.reason {
+  flex: 0 1 auto;
+  max-width: 60%;
+  margin-inline-start: 0.35em;
+  color: var(--text);
 }
 
 // Time, Copied and Failed share one grid cell so the slot keeps the widest one's width and the row never shifts.

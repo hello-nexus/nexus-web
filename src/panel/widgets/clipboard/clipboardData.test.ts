@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ClipboardHistoryItem } from '../../../api/clipboardHistory';
-import { MAX_CLIPBOARD_ITEMS, clipboardRowCap, copyErrorKey, isCompactSize, summarizeFiles, unavailableReason, visibleItems } from './clipboardData';
+import { MAX_CLIPBOARD_ITEMS, clipboardEntryType, clipboardRowCap, copyErrorKey, isCompactSize, summarizeFiles, unavailableReason, visibleItems } from './clipboardData';
 
 function text(id: string, copiedAt: string, extra: Partial<ClipboardHistoryItem> = {}): ClipboardHistoryItem {
   return { id, kind: 'text', copiedAt, text: id, available: true, ...extra };
@@ -104,5 +104,31 @@ describe('copyErrorKey', () => {
     expect(copyErrorKey('notFound')).toBe('panel.widget.clipboard.copyError.notFound');
     expect(copyErrorKey('copyFailed')).toBe('panel.widget.clipboard.copyFailed');
     expect(copyErrorKey(null)).toBe('panel.widget.clipboard.copyFailed');
+  });
+});
+
+describe('clipboardEntryType', () => {
+  const at = '2026-01-01T00:00:00Z';
+  const files = (...names: string[]): ClipboardHistoryItem => ({
+    id: 'f', kind: 'files', copiedAt: at, available: true,
+    files: names.map(name => ({ name, path: `C:\\${name}`, exists: true })),
+  });
+
+  it('reads a lone web address as a link and anything else as text', () => {
+    expect(clipboardEntryType(text('https://example.com/a?b=1', at))).toEqual({ type: 'link' });
+    expect(clipboardEntryType(text('  http://example.com  ', at))).toEqual({ type: 'link' });
+    expect(clipboardEntryType(text('see https://example.com', at))).toEqual({ type: 'text' });
+    expect(clipboardEntryType(text('example.com', at))).toEqual({ type: 'text' });
+  });
+
+  it('counts files, and calls a list of only pictures images', () => {
+    expect(clipboardEntryType(files('a.PNG', 'b.jpg', 'c.webp'))).toEqual({ type: 'images', count: 3 });
+    expect(clipboardEntryType(files('a.png', 'notes.txt'))).toEqual({ type: 'files', count: 2 });
+    expect(clipboardEntryType(files())).toEqual({ type: 'files', count: 0 });
+  });
+
+  it('keeps a copied bitmap as one image', () => {
+    expect(clipboardEntryType({ id: 'i', kind: 'image', copiedAt: at, available: true, image: { width: 1, height: 1, tooLarge: false } }))
+      .toEqual({ type: 'image' });
   });
 });
