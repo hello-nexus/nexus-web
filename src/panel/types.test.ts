@@ -1,11 +1,36 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  canEditFreeText, hostedDisplayKeyboard, surfaceSupportsTextInput, isGenericDisplayPanel, isStreamedPanelSurface, normalizeGridSlots, panelCanvasEditable, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, surfaceAllowsPages, genericSinglePage, isSingleWidgetSurface, LIANLI_SCREEN88_FAMILY,
+  canEditFreeText, hostedDisplayKeyboard, panelServedOffHost, surfaceSupportsTextInput, isGenericDisplayPanel, isStreamedPanelSurface, normalizeGridSlots, panelCanvasEditable, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, surfaceAllowsPages, genericSinglePage, isSingleWidgetSurface, LIANLI_SCREEN88_FAMILY,
   cellInputOf, HORIZON_FAMILY, PANEL_FAMILY_PREVIEW_CORNER_RATIO, panelFamilyDefaultWidgetPadding, panelPreviewCornerRadius, surfaceDisplayShape, surfaceInputMode, surfaceSupportsTouch, widgetDisplayShape, widgetInputOf, largeChromeGrid, type PanelSurface,
 } from './types';
 import { panelGridCapacityForCanvas } from './engine/grid';
 import { DEFAULT_SURFACE_DPI } from './engine/panelGrid';
+
+describe('panelServedOffHost', () => {
+  it('is false for every surface this PC renders from localhost', () => {
+    for (const surface of ['desktop', 'y70', 'monitor', 'lcd-wide', 'lcd-square', 'lcd-round', 'phone'] as const) {
+      expect(panelServedOffHost(surface, false), surface).toBe(false);
+    }
+  });
+
+  it('is true for a kiosk page shown on another device', () => {
+    for (const surface of ['y70', 'monitor', 'lcd-wide', 'q60'] as const) {
+      expect(panelServedOffHost(surface, true), surface).toBe(true);
+    }
+  });
+
+  it('is true for a Q-series cooler, whose own WebView runs the page', () => {
+    expect(panelServedOffHost('q60', false)).toBe(true);
+    expect(panelServedOffHost('q60', false, true)).toBe(true);
+  });
+
+  it('leaves the phone to the remote flag, and the simulator and dashboard local', () => {
+    expect(panelServedOffHost('phone', true)).toBe(false);
+    expect(panelServedOffHost('y70', true, true)).toBe(false);
+    expect(panelServedOffHost('desktop', true)).toBe(false);
+  });
+});
 
 describe('surfaceInputMode', () => {
   it('maps every surface to its input method', () => {

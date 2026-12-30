@@ -263,7 +263,17 @@ describe('LightingPage music reactive source picker', () => {
     expect(audioOutputEnabled.calls.at(-1)).toBe(false);
   });
 
-  it('hides the picker off Windows', async () => {
+  it('shows the picker on Linux', async () => {
+    vi.mocked(fetchPins).mockImplementation(() => Promise.resolve({ a: { kind: 'animate', effect: 'spectrumbars' } }) as never);
+    renderPage('linux');
+    await waitFor(() => expect(screen.getByTestId('rail').dataset.pin).not.toBe(''));
+    fireEvent.click(screen.getByText('select-a'));
+    fireEvent.click(screen.getByText('tab:animate'));
+
+    await waitFor(() => expect(sourcePicker()).toBeInTheDocument());
+  });
+
+  it('hides the picker on macOS', async () => {
     vi.mocked(fetchPins).mockImplementation(() => Promise.resolve({ a: { kind: 'animate', effect: 'spectrumbars' } }) as never);
     renderPage('macos');
     await waitFor(() => expect(screen.getByTestId('rail').dataset.pin).not.toBe(''));

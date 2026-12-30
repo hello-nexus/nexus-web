@@ -12,7 +12,7 @@ vi.mock('../../../api/deck', async importOriginal => {
   return {
     ...actual,
     exportDeckPreset: (id: string) => mockExport(id),
-    importDeckPreset: (file: File, allow: boolean) => mockImport(file, allow),
+    importDeckPreset: (file: File, mode?: string) => mockImport(file, mode),
     setDeckPresetApps: (id: string, apps: unknown[]) => mockSetApps(id, apps),
   };
 });
@@ -93,6 +93,12 @@ describe('DeckPresetToolbar - dropdown contents', () => {
     open();
     expect(optionNames().slice(0, 3)).toEqual(['panel.settings.deck.mode.recentApps', 'A', 'B']);
     expect(screen.getByRole('option', { name: 'panel.settings.deck.presets.apps' })).toBeInTheDocument();
+  });
+
+  it('has no live setup to save while no preset is known yet', () => {
+    setup({ deck: deckResult({ instance: null }) });
+    open();
+    expect(screen.queryByRole('option', { name: 'panel.settings.deck.presets.apps' })).toBeNull();
   });
 
   it('hides Apps and Export on a non-desktop surface', () => {
@@ -251,7 +257,7 @@ describe('DeckPresetToolbar - import file flow', () => {
     const props = setup();
     pickFile();
     await waitFor(() => expect(props.activatePreset).toHaveBeenCalledWith('p-new', undefined));
-    expect(mockImport).toHaveBeenCalledWith(FILE, false);
+    expect(mockImport).toHaveBeenCalledWith(FILE, 'ask');
   });
 
   it('a 409 conflict toasts the server message with no retry action', async () => {
@@ -261,19 +267,16 @@ describe('DeckPresetToolbar - import file flow', () => {
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith({ title: 'Already exists.' }));
   });
 
-  it('a privileged rejection toasts with an Import anyway action that resends with allowPrivileged', async () => {
+  it('a privileged refusal asks, and keeping resends with keep', async () => {
     mockImport
-      .mockResolvedValueOnce({ kind: 'privileged', msg: 'Needs permission.' })
+      .mockResolvedValueOnce({ kind: 'privileged', kinds: ['hotkey'] })
       .mockResolvedValueOnce({ kind: 'ok', preset: IMPORTED });
     const props = setup();
     pickFile();
-    await waitFor(() => expect(mockPush).toHaveBeenCalled());
-    const toast = mockPush.mock.calls[0][0];
-    expect(toast.title).toBe('Needs permission.');
-    expect(toast.action.label).toBe('panel.settings.deck.presets.importAnyway');
-    toast.action.onClick();
-    await waitFor(() => expect(mockImport).toHaveBeenLastCalledWith(FILE, true));
+    fireEvent.click(await screen.findByRole('button', { name: 'presets.transfer.privileged.withThem' }));
+    await waitFor(() => expect(mockImport).toHaveBeenLastCalledWith(FILE, 'keep'));
     await waitFor(() => expect(props.activatePreset).toHaveBeenCalledWith('p-new', undefined));
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it('a transport failure toasts the generic import-failed message', async () => {

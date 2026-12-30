@@ -9,6 +9,8 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { SandboxedWidget } from '../../src/sandbox/SandboxedWidget';
 import { setForceLanMode, postService } from '../../src/api/service';
+import { createSandboxWorker } from '../../src/sandbox/opaqueWorker';
+import { _seedMarketplaceRegistryForTests } from '../../src/widgets/marketplaceRegistry';
 
 // The harness runs on a non-service port (so isRemoteOrigin is true) but fakes
 // the service at its own origin. forceLanMode makes the relay-aware service
@@ -27,6 +29,10 @@ try { settings = JSON.parse(params.get('s') ?? '{}'); } catch { settings = {}; }
 const netFetch = (params.get('nf') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 const n = Math.max(1, Number(params.get('n') ?? 1));
 const surface = params.get('surface') === 'page' ? 'page' : 'cell';
+// listed=1 registers the widget as an installed app, which a <Canvas> needs to load its renderer.
+if (params.get('listed') === '1') {
+  _seedMarketplaceRegistryForTests([{ id: widgetId, name: widgetId, version: '1.0.0', surfaces: ['cell'], capabilities: { 'sensors.read': [], 'rgb.read': false, 'rgb.write': false, 'net.fetch': [], config: false }, source: 'user' }]);
+}
 
 async function asBlobUrl(url: string): Promise<string> {
   const src = await fetch(url).then((r) => r.text());
@@ -67,4 +73,4 @@ createRoot(document.getElementById('root')!).render(
   </div>,
 );
 
-(window as unknown as { __harnessReady: boolean }).__harnessReady = true;
+Object.assign(window as unknown as Record<string, unknown>, { __harnessReady: true, __createSandboxWorker: createSandboxWorker });

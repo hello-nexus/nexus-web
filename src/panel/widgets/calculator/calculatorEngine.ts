@@ -248,3 +248,11 @@ export function tapeOf(s: CalcState, fmt: NumberFormat, error: string): Tape {
     value: typed ? formatTyped(shown, fmt) : formatValue(shown, fmt, error),
   };
 }
+
+/** The number on show as the clipboard gets it: as displayed at this size, minus grouping, with an ASCII minus; empty for an error. */
+export function clipboardValue(s: CalcState, fmt: NumberFormat | null): string {
+  if ((s.second || s.operand) === ERROR) return '';
+  if (!fmt) return plainDisplay(s);
+  const decimal = decimalSeparator(fmt);
+  return [...tapeOf(s, fmt, ERROR).value.replace(/−/g, '-')].filter(c => c === decimal || /[0-9eE+-]/.test(c)).join('');
+}

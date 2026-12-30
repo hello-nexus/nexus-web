@@ -351,6 +351,19 @@ describe('useDashboardLayout history', () => {
     expect(result.current.canUndo).toBe(false);
   });
 
+  it('keeps the history and drops edits made meanwhile when replaceFromService reports nothing replaced', async () => {
+    const { result } = await load(layoutOf({ id: 'p1', widgets: [widget('a', 0)] }));
+    act(() => { result.current.setLayout(layoutOf({ id: 'p1', widgets: [widget('a', 0), widget('b', 4)] })); });
+    let finish!: (v: boolean) => void;
+    let done!: Promise<boolean>;
+    act(() => { done = result.current.replaceFromService(() => new Promise<boolean>(r => { finish = r; }), ok => ok); });
+    await waitFor(() => expect(finish).toBeDefined());
+    act(() => { result.current.setLayout(layoutOf({ id: 'p1', widgets: [widget('c', 8)] })); });
+    await act(async () => { finish(false); await done; });
+    expect(result.current.canUndo).toBe(true);
+    expect(ids(result.current.layout)).toEqual([['a', 'b']]);
+  });
+
   it('keeps the history across a remount, and clears it when the service replaces the layout', async () => {
     const hook = await load(layoutOf({ id: 'p1', widgets: [widget('a', 0)] }));
     const edited = layoutOf({ id: 'p1', widgets: [widget('a', 0), widget('b', 4)] });

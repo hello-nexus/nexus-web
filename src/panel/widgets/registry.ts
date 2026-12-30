@@ -117,7 +117,7 @@ export const APP_REGISTRY: Record<string, AppManifest> = {
 export function appAvailableForSurface(
   meta: AppManifest['meta'],
   surface: PanelSurface,
-  opts?: { remote?: boolean; deviceTouch?: boolean; forcedGrid?: ForcedGrid; displayBound?: boolean; genericDisplay?: boolean; transposedTile?: boolean },
+  opts?: { remote?: boolean; servedOffHost?: boolean; deviceTouch?: boolean; forcedGrid?: ForcedGrid; displayBound?: boolean; genericDisplay?: boolean; transposedTile?: boolean },
 ): boolean {
   if (meta.portraitOnly && opts?.genericDisplay) return false;
   if (meta.touch && !surfaceSupportsTouch(surface, opts?.deviceTouch)) return false;
@@ -130,7 +130,8 @@ export function appAvailableForSurface(
   const remote = opts?.remote ?? (surface === 'phone');
   // Local-only widgets are hidden on remotely-connected panels: a remote panel
   // is the thing being paired, not the pairer.
-  if (meta.localOnly && remote) return false;
+  // A kiosk page shown on another device (panelServedOffHost) cannot reach the host's local-only routes either.
+  if (meta.localOnly && (remote || opts?.servedOffHost)) return false;
   // Remote-only widgets (e.g. transfer) act on the host from a paired remote;
   // on the PC's own surfaces they have nothing to send to.
   if (meta.remoteOnly && !remote) return false;

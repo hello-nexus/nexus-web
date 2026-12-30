@@ -189,67 +189,61 @@ export function SidebarDevicesSection({
     <section className={styles.section}>
       {compact ? <HoverTooltip body={label} side="right">{headerBtn}</HoverTooltip> : headerBtn}
 
-      {sorted.length === 0 ? (
-        !compact && (
-          <div className={styles.empty}>{t('sidebar.devices.empty')}</div>
-        )
-      ) : (
-        sorted.map(device => {
-          const isActive = device.key === activeDeviceKey || claimsKey(device, activeDeviceKey);
-          const isSimulated = isSimulatedDevice(device);
-          const controlOff = device.supportsNexusControl && !device.nexusControlEnabled;
-          const baseName = sidebarDeviceName(device);
-          // A branded panel is numbered only to tell apart same-named siblings.
-          const numbered = device.kind === 'panel' && (device.panelDevice?.genericDisplay || (nameCounts.get(baseName) ?? 0) > 1);
-          const displayNumber = displayListNumber(topology?.displays ?? [], numbered ? device.panelDevice?.displayId : undefined);
-          const name = displayNumber ? t('displays.numberedName', { name: baseName, n: displayNumber }) : baseName;
-          const tooltip = isSimulated
-            ? `${name} (${t('devices.simulated')})`
-            : name;
-          const row = (
-            <button
-              key={device.key}
-              type="button"
-              className={classNames(styles.item, {
-                [styles.active]: isActive,
-                [styles.itemCompact]: compact,
-                [styles.itemOffline]: !device.connected,
-              })}
-              onClick={() => onSelect(device.key)}
-              onContextMenu={e => {
-                e.preventDefault();
-                setCtxMenu({ key: device.key, x: e.clientX, y: e.clientY });
-              }}
-              aria-label={compact ? tooltip : undefined}
-            >
-              <span
-                className={styles.icon}
-                role="img"
-                aria-label={device.shortName}
-                style={{ ['--device-icon' as string]: `url(${device.iconSrc})` }}
-              />
-              {!compact && (
-                <>
-                  <span className={styles.label}>{name}</span>
-                  {isSimulated && (
-                    <HoverTooltip body={t('devices.simulated')} side="top">
-                      <span className={styles.simulatedBadge} role="img" aria-label={t('devices.simulated')}>
-                        <Ghost size={14} aria-hidden />
-                      </span>
-                    </HoverTooltip>
-                  )}
-                  {device.warning && !controlOff && <DeviceWarningIcon code={device.warning} />}
-                  {onOpenFirmware && !isSimulated && !controlOff && device.curatedId && firmwareUpdates.has(device.curatedId) && <DeviceUpdateIcon onActivate={onOpenFirmware} />}
-                  {controlOff && <NexusControlOffIcon className={styles.controlOff} />}
-                </>
-              )}
-            </button>
-          );
-          return compact ? (
-            <HoverTooltip key={device.key} body={tooltip} side="right">{row}</HoverTooltip>
-          ) : row;
-        })
-      )}
+      {sorted.map(device => {
+        const isActive = device.key === activeDeviceKey || claimsKey(device, activeDeviceKey);
+        const isSimulated = isSimulatedDevice(device);
+        const controlOff = device.supportsNexusControl && !device.nexusControlEnabled;
+        const baseName = sidebarDeviceName(device);
+        // A branded panel is numbered only to tell apart same-named siblings.
+        const numbered = device.kind === 'panel' && (device.panelDevice?.genericDisplay || (nameCounts.get(baseName) ?? 0) > 1);
+        const displayNumber = displayListNumber(topology?.displays ?? [], numbered ? device.panelDevice?.displayId : undefined);
+        const name = displayNumber ? t('displays.numberedName', { name: baseName, n: displayNumber }) : baseName;
+        const tooltip = isSimulated
+          ? `${name} (${t('devices.simulated')})`
+          : name;
+        const row = (
+          <button
+            key={device.key}
+            type="button"
+            className={classNames(styles.item, {
+              [styles.active]: isActive,
+              [styles.itemCompact]: compact,
+              [styles.itemOffline]: !device.connected,
+            })}
+            onClick={() => onSelect(device.key)}
+            onContextMenu={e => {
+              e.preventDefault();
+              setCtxMenu({ key: device.key, x: e.clientX, y: e.clientY });
+            }}
+            aria-label={compact ? tooltip : undefined}
+          >
+            <span
+              className={styles.icon}
+              role="img"
+              aria-label={device.shortName}
+              style={{ ['--device-icon' as string]: `url(${device.iconSrc})` }}
+            />
+            {!compact && (
+              <>
+                <span className={styles.label}>{name}</span>
+                {isSimulated && (
+                  <HoverTooltip body={t('devices.simulated')} side="top">
+                    <span className={styles.simulatedBadge} role="img" aria-label={t('devices.simulated')}>
+                      <Ghost size={14} aria-hidden />
+                    </span>
+                  </HoverTooltip>
+                )}
+                {device.warning && !controlOff && <DeviceWarningIcon code={device.warning} />}
+                {onOpenFirmware && !isSimulated && !controlOff && device.curatedId && firmwareUpdates.has(device.curatedId) && <DeviceUpdateIcon onActivate={onOpenFirmware} />}
+                {controlOff && <NexusControlOffIcon className={styles.controlOff} />}
+              </>
+            )}
+          </button>
+        );
+        return compact ? (
+          <HoverTooltip key={device.key} body={tooltip} side="right">{row}</HoverTooltip>
+        ) : row;
+      })}
 
       {ctxMenu && hasCtxItems && (
         <SidebarContextMenu

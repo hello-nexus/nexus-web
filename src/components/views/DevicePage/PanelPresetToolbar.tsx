@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PresetToolbar } from '../../common/PresetToolbar/PresetToolbar';
 import { useToastSafe } from '../../common/Toast/Toast';
+import { usePrivilegedImport } from '../../common/PrivilegedImportDialog/usePrivilegedImport';
 import { PresetAppsModal } from '../../../panel/widgets/lighting/page/PresetAppsModal';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { useTranslation } from '../../../lib/i18n';
@@ -29,6 +30,7 @@ interface PanelPresetToolbarProps {
 export function PanelPresetToolbar({ deviceId, history }: PanelPresetToolbarProps) {
   const { t } = useTranslation();
   const toast = useToastSafe();
+  const privilegedImport = usePrivilegedImport();
   const [state, setState] = useState<PanelPresetsResponse>({ presets: [], activeId: null });
   const [appsTarget, setAppsTarget] = useState<PanelPreset | null>(null);
 
@@ -78,20 +80,17 @@ export function PanelPresetToolbar({ deviceId, history }: PanelPresetToolbarProp
           // A fresh preset replaces the layout and theme; a copy leaves them as they are.
           if (fresh) history?.onReplaced();
           setState(res);
-          return { error: false };
+          return { error: false, id: res.activeId ?? undefined };
         }}
         onRename={(id, name) => { void renamePanelPreset(deviceId, id, name).then(apply); }}
         onDelete={id => { void deletePanelPreset(deviceId, id).then(res => { if (res) history?.onReplaced(); apply(res); }); }}
-        onManageApps={() => {
-          const preset = state.presets.find(p => p.id === state.activeId);
-          if (preset) setAppsTarget(preset);
+        onManageApps={({ id, name }) => {
+          setAppsTarget(state.presets.find(p => p.id === id) ?? { id, name, apps: [] });
         }}
-        onExport={id => {
-          const preset = state.presets.find(p => p.id === id);
-          void exportPanelPreset(deviceId, id, preset?.name ?? id);
-        }}
-        onImportPresetFile={file => {
-          void importPanelPreset(deviceId, file).then(res => {
+        onExport={(id, name) => { void exportPanelPreset(deviceId, id, name); }}
+        onImportPresetFile={(file, liveName) => {
+          void privilegedImport.run(mode => importPanelPreset(deviceId, file, liveName, mode)).then(res => {
+            if (!res) return;
             if (res.kind === 'ok') {
               history?.onReplaced();
               apply(res.data);
@@ -101,6 +100,7 @@ export function PanelPresetToolbar({ deviceId, history }: PanelPresetToolbarProp
           });
         }}
       />
+      {privilegedImport.dialog}
       {appsTarget && (
         <PresetAppsModal
           presetName={appsTarget.name}

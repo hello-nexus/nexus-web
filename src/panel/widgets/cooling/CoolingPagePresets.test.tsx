@@ -116,6 +116,18 @@ describe('CoolingPage saved presets', () => {
     expect(vi.mocked(updateCoolingPreset)).not.toHaveBeenCalled();
   });
 
+  it('ends the undo history when the active preset is deleted', async () => {
+    renderAdvanced();
+    await screen.findByText('Quiet night');
+    fireEvent.click(screen.getByRole('tab', { name: /cooling\.mode\.turbo/ }));
+    const undo = () => screen.getByRole('button', { name: 'cooling.presets.undo' });
+    await waitFor(() => expect(undo()).toBeEnabled());
+    fireEvent.click(screen.getByText('Quiet night'));
+    fireEvent.click(await screen.findByText('cooling.presets.delete'));
+    fireEvent.click(screen.getByRole('button', { name: 'confirm.ok' }));
+    await waitFor(() => expect(undo()).toBeDisabled());
+  });
+
   it('New preset posts fresh and Duplicate current does not', async () => {
     renderAdvanced();
     await screen.findByText('Quiet night');

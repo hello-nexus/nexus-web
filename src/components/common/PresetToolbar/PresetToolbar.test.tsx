@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { PresetToolbar, type PresetToolbarPreset } from './PresetToolbar';
 
@@ -269,7 +269,7 @@ describe('PresetToolbar (onImport)', () => {
 
   it('does not disable the import option below the cap', () => {
     const presets = Array.from({ length: 9 }, (_, i) => ({ id: `p${i}`, name: `Preset ${i}` }));
-    render(<PresetToolbar {...defaultProps({ presets, presetCount: 9, onImport: vi.fn() })} />);
+    render(<PresetToolbar {...defaultProps({ presets, activeId: 'p0', presetCount: 9, onImport: vi.fn() })} />);
     expect(screen.getByRole('option', { name: 'lighting.layoutPresets.importOption' })).not.toBeDisabled();
   });
 
@@ -285,9 +285,9 @@ describe('PresetToolbar (onImport)', () => {
     expect(screen.getByRole('option', { name: 'lighting.layoutPresets.apps' })).toBeTruthy();
   });
 
-  it('hides the apps option with no preset active - it edits the active one', () => {
+  it('offers the apps option with no preset active', () => {
     render(<PresetToolbar {...defaultProps({ presets: [PRESET_A], activeId: null, presetCount: 1, onManageApps: vi.fn() })} />);
-    expect(screen.queryByRole('option', { name: 'lighting.layoutPresets.apps' })).toBeNull();
+    expect(screen.getByRole('option', { name: 'lighting.layoutPresets.apps' })).toBeTruthy();
   });
 
   it('fires onManageApps when the apps option is selected', () => {
@@ -311,16 +311,16 @@ describe('PresetToolbar (onExport)', () => {
     expect(screen.queryByRole('option', { name: 'lighting.layoutPresets.export' })).toBeNull();
   });
 
-  it('hides the export option with no preset active - it exports the active one', () => {
+  it('offers the export option with no preset active', () => {
     render(<PresetToolbar {...defaultProps({ presets: [PRESET_A], activeId: null, presetCount: 1, onExport: vi.fn() })} />);
-    expect(screen.queryByRole('option', { name: 'lighting.layoutPresets.export' })).toBeNull();
+    expect(screen.getByRole('option', { name: 'lighting.layoutPresets.export' })).toBeTruthy();
   });
 
-  it('fires onExport with the active preset id when the export option is selected', () => {
+  it('fires onExport with the active preset id and name when the export option is selected', () => {
     const onExport = vi.fn();
     render(<PresetToolbar {...defaultProps({ presets: [PRESET_A], activeId: 'a', presetCount: 1, onExport })} />);
     fireEvent.change(screen.getByTestId('preset-select'), { target: { value: '__export__' } });
-    expect(onExport).toHaveBeenCalledWith('a');
+    expect(onExport).toHaveBeenCalledWith('a', 'My Preset');
   });
 });
 
@@ -341,7 +341,7 @@ describe('PresetToolbar (onImportFile)', () => {
 
   it('fires onImportFile (no arguments - the caller owns the file input) when selected', () => {
     const onImportFile = vi.fn();
-    render(<PresetToolbar {...defaultProps({ onImportFile })} />);
+    render(<PresetToolbar {...defaultProps({ presets: [PRESET_A], activeId: 'a', presetCount: 1, onImportFile })} />);
     fireEvent.change(screen.getByTestId('preset-select'), { target: { value: '__importFile__' } });
     expect(onImportFile).toHaveBeenCalledWith();
   });
@@ -355,7 +355,7 @@ describe('PresetToolbar (onImportFile)', () => {
   it('renders a hidden file input and invokes onImportPresetFile when a file is chosen', () => {
     const onImportPresetFile = vi.fn();
     const { container } = render(
-      <PresetToolbar {...defaultProps({ onImportPresetFile, importFileAccept: '.nexus-preset' })} />,
+      <PresetToolbar {...defaultProps({ presets: [PRESET_A], activeId: 'a', presetCount: 1, onImportPresetFile, importFileAccept: '.nexus-preset' })} />,
     );
     const input = container.querySelector('input[type="file"]') as HTMLInputElement | null;
     expect(input).not.toBeNull();
@@ -423,5 +423,93 @@ describe('PresetToolbar import starter presets option', () => {
     const presets = Array.from({ length: 10 }, (_, i) => ({ id: `p${i}`, name: `Preset ${i}` }));
     render(<PresetToolbar {...defaultProps({ presets, presetCount: 10, onImportStarters: vi.fn() })} />);
     expect(screen.getByRole('option', { name: 'lighting.layoutPresets.importStartersOption' })).toBeDisabled();
+  });
+});
+
+describe('PresetToolbar with no preset active', () => {
+  const DEFAULT = (n: number) => `lighting.layoutPresets.defaultName:{"n":${n}}`;
+  const option = (k: string) => screen.queryByRole('option', { name: `lighting.layoutPresets.${k}` });
+  const pick = (value: string) => fireEvent.change(screen.getByTestId('preset-select'), { target: { value } });
+  const handlers = () => ({ onManageApps: vi.fn(), onExport: vi.fn() });
+  const full = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P ${i}` }));
+  const created = () => vi.fn(() => Promise.resolve({ error: false, id: 'new' }));
+
+  it('offers Delete only with a preset active; Rename, Apps and Export in both states', () => {
+    const { unmount } = render(<PresetToolbar {...defaultProps({ presets: [PRESET_A], activeId: 'a', presetCount: 1, ...handlers() })} />);
+    for (const k of ['rename', 'apps', 'export', 'delete']) expect(option(k)).not.toBeNull();
+    unmount();
+    render(<PresetToolbar {...defaultProps({ presets: [PRESET_A], presetCount: 1, ...handlers() })} />);
+    for (const k of ['rename', 'apps', 'export']) expect(option(k)).not.toBeNull();
+    expect(option('delete')).toBeNull();
+  });
+
+  it.each([['__apps__', 'onManageApps'], ['__export__', 'onExport']] as const)('%s saves the live setup, then acts on the new preset', async (value, handler) => {
+    const onCreate = created();
+    const h = handlers();
+    // The next default name is taken (without case), so the one after is used.
+    const presets = [{ id: 'a', name: DEFAULT(2).toUpperCase() }];
+    render(<PresetToolbar {...defaultProps({ presets, presetCount: 1, onCreate, ...h })} />);
+    pick(value);
+    await waitFor(() => expect(h[handler]).toHaveBeenCalled());
+    expect(onCreate).toHaveBeenCalledWith(DEFAULT(3), { fresh: false });
+    if (handler === 'onManageApps') expect(h.onManageApps).toHaveBeenCalledWith({ id: 'new', name: DEFAULT(3) });
+    else expect(h.onExport).toHaveBeenCalledWith('new', DEFAULT(3));
+  });
+
+  it('does not run the action when saving fails', async () => {
+    const onCreate = vi.fn(() => Promise.resolve({ error: true, msg: 'Nope' }));
+    const h = handlers();
+    render(<PresetToolbar {...defaultProps({ onCreate, ...h })} />);
+    pick('__export__');
+    await waitFor(() => expect(onCreate).toHaveBeenCalled());
+    expect(h.onExport).not.toHaveBeenCalled();
+  });
+
+  it('disables Rename, Apps and Export at the cap', () => {
+    render(<PresetToolbar {...defaultProps({ presets: full(10), presetCount: 10, ...handlers() })} />);
+    for (const k of ['rename', 'apps', 'export']) expect(option(k)).toBeDisabled();
+  });
+
+  it('needs two free slots to import, one with a preset active', () => {
+    const imports = () => ({ onImport: vi.fn(), onImportStarters: vi.fn(), onImportFile: vi.fn() });
+    const keys = ['importOption', 'importStartersOption', 'importFileOption'];
+    const { unmount } = render(<PresetToolbar {...defaultProps({ presets: full(9), presetCount: 9, ...imports() })} />);
+    for (const k of keys) expect(option(k)).toBeDisabled();
+    unmount();
+    render(<PresetToolbar {...defaultProps({ presets: full(9), activeId: 'p0', presetCount: 9, ...imports() })} />);
+    for (const k of keys) expect(option(k)).not.toBeDisabled();
+  });
+
+  it('passes a live name to the importers only with no preset active', () => {
+    const file = new File(['x'], 'a.nexus-preset');
+    const run = (activeId: string | null) => {
+      const h = { onImport: vi.fn(), onImportPresetFile: vi.fn() };
+      const onImportFile = vi.fn();
+      const props = defaultProps({ presets: [PRESET_A], activeId, presetCount: 1, ...h });
+      const { container, rerender, unmount } = render(<PresetToolbar {...props} />);
+      pick('__import__');
+      fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
+      rerender(<PresetToolbar {...props} onImportFile={onImportFile} />);
+      pick('__importFile__');
+      unmount();
+      return [h.onImport.mock.calls[0], h.onImportPresetFile.mock.calls[0], onImportFile.mock.calls[0]];
+    };
+    expect(run(null)).toEqual([[DEFAULT(2)], [file, DEFAULT(2)], [DEFAULT(2)]]);
+    expect(run('a')).toEqual([[], [file], []]);
+  });
+
+  it('treats a live built-in as no preset', () => {
+    render(<PresetToolbar {...defaultProps({ builtins: [{ id: 'manual', label: 'Manual', live: true }], activeBuiltinId: 'manual', ...handlers() })} />);
+    for (const k of ['rename', 'apps', 'export']) expect(option(k)).not.toBeNull();
+    expect(option('delete')).toBeNull();
+  });
+});
+
+describe('PresetToolbar with no live setup to save', () => {
+  it('offers no preset actions and keeps the plain import cap', () => {
+    const presets = Array.from({ length: 9 }, (_, i) => ({ id: `p${i}`, name: `P ${i}` }));
+    render(<PresetToolbar {...defaultProps({ presets, presetCount: 9, noLiveSetup: true, onExport: vi.fn(), onImport: vi.fn() })} />);
+    for (const k of ['rename', 'export']) expect(screen.queryByRole('option', { name: `lighting.layoutPresets.${k}` })).toBeNull();
+    expect(screen.getByRole('option', { name: 'lighting.layoutPresets.importOption' })).not.toBeDisabled();
   });
 });

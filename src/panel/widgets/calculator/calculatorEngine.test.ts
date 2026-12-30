@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { INITIAL_STATE, plainDisplay, pressKey, tapeOf, type CalcState } from './calculatorEngine';
+import { INITIAL_STATE, clipboardValue, plainDisplay, pressKey, tapeOf, type CalcState } from './calculatorEngine';
 
 const run = (keys: string, exact = true, from: CalcState = INITIAL_STATE) =>
   keys.split(' ').flatMap(k => (/^[\d.]{2,}$/.test(k) ? [...k] : [k])).reduce((s, k) => pressKey(s, k, exact), from);
@@ -156,5 +156,25 @@ describe('4x2 and 4x4 rules', () => {
   it('show a full-precision result carried over from another size', () => {
     expect(plainDisplay(run('123456789 x 987654321 ='))).toBe('1.219e+17');
     expect(plainDisplay(run('1 / 3 ='))).toBe('0.3333333');
+  });
+});
+
+describe('calculator clipboard value', () => {
+  it.each([
+    ['1250 x 12 =', 'dot', '15000'],
+    ['1234.5 +/-', 'comma', '-1234,5'],
+    ['12.50', 'dot', '12.50'],
+    ['99999999 x 99999999 =', 'dot', '1E16'],
+  ] as const)('copies %s as shown, minus the grouping (%s)', (keys, fmt, copied) => {
+    expect(clipboardValue(run(keys), fmt)).toBe(copied);
+  });
+
+  it('copies the plain display at 4x2 and 4x4', () => {
+    expect(clipboardValue(run('5 +/- x 3 =', false), null)).toBe('-15');
+  });
+
+  it('copies nothing for an error', () => {
+    expect(clipboardValue(run('1 / 0 ='), 'dot')).toBe('');
+    expect(clipboardValue(run('1 / 0 =', false), null)).toBe('');
   });
 });

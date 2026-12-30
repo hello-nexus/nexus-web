@@ -569,7 +569,17 @@ describe('LightingCoolingSection audio-reactive output', () => {
     await waitFor(() => expect(trigger()).toHaveTextContent('lighting.audioOutput.disconnected'));
   });
 
-  it('is hidden off Windows, where capture takes the whole system mix', () => {
+  it('shows on Linux and persists a picked microphone', async () => {
+    render(<LightingCoolingSection serviceOnline platform="linux" />);
+    await waitFor(() => expect(lightingApi.fetchAudioOutput).toHaveBeenCalled());
+
+    fireEvent.click(trigger());
+    fireEvent.click(within(screen.getByRole('listbox')).getByText('Yeti Nano'));
+
+    expect(lightingApi.setAudioOutput).toHaveBeenCalledWith({ deviceId: 'in-mic', deviceName: 'Yeti Nano', direction: 'input' });
+  });
+
+  it('is hidden on macOS, where capture takes the whole system mix', () => {
     render(<LightingCoolingSection serviceOnline platform="macos" />);
 
     expect(screen.queryByRole('button', { name: 'lighting.audioOutput.label' })).not.toBeInTheDocument();
