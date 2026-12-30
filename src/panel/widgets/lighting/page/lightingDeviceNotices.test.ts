@@ -6,8 +6,8 @@ import { lightingDeviceNoticeKey } from './lightingDeviceNotices';
 const dev = (id: string): LightingDevice => ({ id } as LightingDevice);
 
 describe('lightingDeviceNoticeKey', () => {
-  it('returns the partial-streaming notice for Lian Li hubs, the HydroShift II ring Kraken zones and the MEK 4', () => {
-    for (const id of ['lianli-wireless:998D1DE566E1:inner', 'lianli-flex:AA11:up', 'lianli-flex:BB22:inner', 'lianli-wireless:64F271E566E1:z0', 'lianli:port0', 'lianli:port2:inner', 'nzxt-kraken:abc', 'lianli-hydroshift2:ring', 'ibp:mek4-keyboard:MEK1:leds']) {
+  it('returns the partial-streaming notice for Lian Li hubs, the HydroShift II ring Kraken zones, the MEK 4 and the MK11', () => {
+    for (const id of ['lianli-wireless:998D1DE566E1:inner', 'lianli-flex:AA11:up', 'lianli-flex:BB22:inner', 'lianli-wireless:64F271E566E1:z0', 'lianli:port0', 'lianli:port2:inner', 'nzxt-kraken:abc', 'lianli-hydroshift2:ring', 'ibp:mek4-keyboard:MEK1:leds', 'ibp:mk11-keyboard:M11:leds']) {
       expect(lightingDeviceNoticeKey(dev(id))).toBe('lighting.devices.partialStreaming');
     }
   });
