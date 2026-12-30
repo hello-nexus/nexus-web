@@ -157,6 +157,7 @@ describe('appAvailableForSurface', () => {
   it('hides the clipboard widget on a kiosk page shown on another device', () => {
     const { meta } = APP_REGISTRY.clipboard;
     for (const surface of ['y70', 'monitor', 'lcd-wide', 'lcd-square'] as const) {
+      expect(appAvailableForSurface(meta, surface), `${surface} local`).toBe(true);
       expect(appAvailableForSurface(meta, surface, { servedOffHost: true }), surface).toBe(false);
     }
   });
@@ -206,6 +207,8 @@ describe('appAvailableForSurface', () => {
       const layoutSurface = panelLayoutSurface('q60', undefined, mode);
       const forcedGrid = forcedGridOf(undefined, false, panelExactGrid('q60', undefined, mode));
       expect(appAvailableForSurface(meta, layoutSurface, { forcedGrid, servedOffHost }), mode).toBe(false);
+      // Only the off-host rule hides it: the same grid on a display this PC renders offers it.
+      if (layoutSurface === 'monitor') expect(appAvailableForSurface(meta, layoutSurface, { forcedGrid }), `${mode} local`).toBe(true);
     }
   });
 

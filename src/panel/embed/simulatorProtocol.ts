@@ -17,6 +17,8 @@ export interface SimulatorReadyMessage {
 export interface SimulatorInitMessage {
   type: 'simulator/init';
   surface: PanelSurface;
+  // The device's own surface when Widget size lays it out as another (a Q-series cooler in Grid size).
+  glassSurface?: PanelSurface;
   // Per-device touch capability (promoted monitors). Undefined falls back to
   // the surface default in surfaceSupportsTouch; widget interactivity and the
   // immersive menu item follow it, while preview editing does not.

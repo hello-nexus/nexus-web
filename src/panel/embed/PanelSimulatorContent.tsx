@@ -21,6 +21,7 @@ export function PanelSimulatorContent() {
       {sim.showPanel ? (
         <PanelContent
           surface={sim.surface}
+          glassSurface={sim.glassSurface}
           deviceId={sim.deviceId ?? undefined}
           deviceTouch={sim.deviceTouch}
           deviceDpi={sim.dpi}
