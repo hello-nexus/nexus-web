@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ClipboardHistoryItem } from '../../../api/clipboardHistory';
-import { MAX_CLIPBOARD_ITEMS, clipboardEntryType, clipboardRowCap, copyErrorKey, isCompactSize, summarizeFiles, unavailableReason, visibleItems } from './clipboardData';
+import { LONG_TEXT_CHARS, MAX_CLIPBOARD_ITEMS, clipboardDetail, clipboardRowCap, copyErrorKey, isCompactSize, summarizeFiles, unavailableReason, visibleItems } from './clipboardData';
 
 function text(id: string, copiedAt: string, extra: Partial<ClipboardHistoryItem> = {}): ClipboardHistoryItem {
   return { id, kind: 'text', copiedAt, text: id, available: true, ...extra };
@@ -107,28 +107,38 @@ describe('copyErrorKey', () => {
   });
 });
 
-describe('clipboardEntryType', () => {
+describe('clipboardDetail', () => {
   const at = '2026-01-01T00:00:00Z';
   const files = (...names: string[]): ClipboardHistoryItem => ({
     id: 'f', kind: 'files', copiedAt: at, available: true,
     files: names.map(name => ({ name, path: `C:\\${name}`, exists: true })),
   });
 
-  it('reads a lone web address as a link and anything else as text', () => {
-    expect(clipboardEntryType(text('https://example.com/a?b=1', at))).toEqual({ type: 'link' });
-    expect(clipboardEntryType(text('  http://example.com  ', at))).toEqual({ type: 'link' });
-    expect(clipboardEntryType(text('see https://example.com', at))).toEqual({ type: 'text' });
-    expect(clipboardEntryType(text('example.com', at))).toEqual({ type: 'text' });
+  it('gives a lone web address its domain and leaves short text without a detail', () => {
+    expect(clipboardDetail(text('https://www.Example.com/a?b=1', at))).toEqual({ kind: 'domain', host: 'example.com' });
+    expect(clipboardDetail(text('  http://docs.example.com  ', at))).toEqual({ kind: 'domain', host: 'docs.example.com' });
+    expect(clipboardDetail(text('see you at 3', at))).toBeNull();
   });
 
-  it('counts files, and calls a list of only pictures images', () => {
-    expect(clipboardEntryType(files('a.PNG', 'b.jpg', 'c.webp'))).toEqual({ type: 'images', count: 3 });
-    expect(clipboardEntryType(files('a.png', 'notes.txt'))).toEqual({ type: 'files', count: 2 });
-    expect(clipboardEntryType(files())).toEqual({ type: 'files', count: 0 });
+  it('counts the lines of multi-line text, and the characters of long or truncated text', () => {
+    expect(clipboardDetail(text('a', at, { text: 'one\ntwo\r\nthree\n' }))).toEqual({ kind: 'lines', count: 3 });
+    const long = 'x'.repeat(LONG_TEXT_CHARS);
+    expect(clipboardDetail(text('l', at, { text: long, charCount: LONG_TEXT_CHARS }))).toEqual({ kind: 'chars', count: LONG_TEXT_CHARS });
+    expect(clipboardDetail(text('l', at, { text: long.slice(1) }))).toBeNull();
+    expect(clipboardDetail(text('t', at, { text: 'one\ntwo', charCount: 5000, truncated: true }))).toEqual({ kind: 'chars', count: 5000 });
+    expect(clipboardDetail(text('p', at, { text: 'one\ntwo', charCount: 3000 }))).toEqual({ kind: 'chars', count: 3000 });
   });
 
-  it('keeps a copied bitmap as one image', () => {
-    expect(clipboardEntryType({ id: 'i', kind: 'image', copiedAt: at, available: true, image: { width: 1, height: 1, tooLarge: false } }))
-      .toEqual({ type: 'image' });
+  it('counts two or more files, calling a list of only pictures images', () => {
+    expect(clipboardDetail(files('a.PNG', 'b.jpg', 'c.webp'))).toEqual({ kind: 'images', count: 3 });
+    expect(clipboardDetail(files('a.png', 'notes.txt'))).toEqual({ kind: 'files', count: 2 });
+    expect(clipboardDetail(files('notes.txt'))).toBeNull();
+    expect(clipboardDetail(files('a.png'))).toBeNull();
+  });
+
+  it('gives a copied picture its dimensions', () => {
+    expect(clipboardDetail({ id: 'i', kind: 'image', copiedAt: at, available: true, image: { width: 1920, height: 1080, tooLarge: false } }))
+      .toEqual({ kind: 'dimensions', width: 1920, height: 1080 });
+    expect(clipboardDetail({ id: 'i', kind: 'image', copiedAt: at, available: true })).toBeNull();
   });
 });

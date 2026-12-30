@@ -48,25 +48,40 @@ export function summarizeFiles(item: ClipboardHistoryItem): FilesSummary {
   return { name: files[0]?.name ?? '', more: Math.max(0, files.length - 1) };
 }
 
-/** What a row holds, for its type line: a text item that is one web address is a link, a file list of only pictures is images. */
-export type ClipboardEntryType =
-  | { type: 'text' }
-  | { type: 'link' }
-  | { type: 'image' }
-  | { type: 'images'; count: number }
-  | { type: 'files'; count: number };
+/** What a row's dim second line adds that its main line lacks. */
+export type ClipboardDetail =
+  | { kind: 'chars' | 'lines' | 'files' | 'images'; count: number }
+  | { kind: 'dimensions'; width: number; height: number }
+  | { kind: 'domain'; host: string };
 
+// Text this long or longer counts its characters on the second line.
+export const LONG_TEXT_CHARS = 40;
 const LINK_RE = /^https?:\/\/\S+$/i;
 const IMAGE_FILE_RE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|heif|avif|svg|ico)$/i;
 
-export function clipboardEntryType(item: ClipboardHistoryItem): ClipboardEntryType {
-  if (item.kind === 'image') return { type: 'image' };
+/** The second-line detail, or null when the main line already says everything (short text, a single file). */
+export function clipboardDetail(item: ClipboardHistoryItem): ClipboardDetail | null {
+  if (item.kind === 'image') return item.image ? { kind: 'dimensions', width: item.image.width, height: item.image.height } : null;
   if (item.kind === 'files') {
     const files = item.files ?? [];
-    const allImages = files.length > 0 && files.every(f => IMAGE_FILE_RE.test(f.name));
-    return { type: allImages ? 'images' : 'files', count: files.length };
+    if (files.length < 2) return null;
+    return { kind: files.every(f => IMAGE_FILE_RE.test(f.name)) ? 'images' : 'files', count: files.length };
   }
-  return LINK_RE.test((item.text ?? '').trim()) ? { type: 'link' } : { type: 'text' };
+  const text = item.text ?? '';
+  const trimmed = text.trim();
+  if (LINK_RE.test(trimmed)) {
+    try {
+      return { kind: 'domain', host: new URL(trimmed).hostname.replace(/^www\./i, '') };
+    } catch {
+      return null;
+    }
+  }
+  const chars = item.charCount ?? text.length;
+  // The service sends only a leading preview of long text, so lines are counted only when text is the whole item.
+  const whole = !item.truncated && chars <= text.length;
+  const lines = trimmed === '' ? 0 : trimmed.split(/\r?\n/).length;
+  if (lines > 1 && whole) return { kind: 'lines', count: lines };
+  return chars >= LONG_TEXT_CHARS ? { kind: 'chars', count: chars } : null;
 }
 
 const COPY_ERROR_KEYS: Record<string, string> = {

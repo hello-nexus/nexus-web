@@ -83,18 +83,27 @@ describe('ClipboardWidget', () => {
     await renderWidget(payload([filesItem, textItem, imageItem]));
     expect(fetchService).toHaveBeenCalledWith('/clipboard/history');
     expect(screen.getByText('hello world')).toBeTruthy();
-    expect(screen.getByText('panel.widget.clipboard.imageDimensions')).toBeTruthy();
+    expect(screen.getByText('panel.widget.clipboard.image')).toBeTruthy();
     expect(screen.getByText('panel.widget.clipboard.filesMore')).toBeTruthy();
     const order = screen.getAllByRole('listitem').map(li => li.textContent ?? '');
     expect(order[0]).toContain('panel.widget.clipboard.filesMore');
     expect(order[1]).toContain('hello world');
   });
 
-  it('puts each entry\'s type under its text, counted with the plural form', async () => {
+  it('adds a second line only where it says more than the main line', async () => {
     await renderWidget(payload([filesItem, textItem, imageItem]));
-    expect(within(rowOf('hello world')).getByText('panel.widget.clipboard.type.text')).toBeTruthy();
-    expect(within(rowOf('panel.widget.clipboard.imageDimensions')).getByText('panel.widget.clipboard.type.image')).toBeTruthy();
-    expect(within(rowOf('panel.widget.clipboard.filesMore')).getByText('panel.widget.clipboard.type.files.other')).toBeTruthy();
+    expect(within(rowOf('panel.widget.clipboard.filesMore')).getByText('panel.widget.clipboard.detail.files.other')).toBeTruthy();
+    expect(within(rowOf('panel.widget.clipboard.image')).getByText('panel.widget.clipboard.imageDimensions')).toBeTruthy();
+    expect(rowOf('hello world').textContent).not.toContain('panel.widget.clipboard.detail');
+  });
+
+  it('puts the status ahead of the detail on the second line', async () => {
+    const gone: ClipboardHistoryItem = { ...filesItem, id: 'e', available: false, files: [...filesItem.files!, { name: 'gone.zip', path: '/gone.zip', exists: false }] };
+    await renderWidget(payload([gone]));
+    const reason = screen.getByText('panel.widget.clipboard.unavailable.files');
+    const detail = screen.getByText('panel.widget.clipboard.detail.files.other');
+    expect(reason.parentElement).toBe(detail.parentElement);
+    expect(reason.compareDocumentPosition(detail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('shows the not-supported state with no controls', async () => {
@@ -132,7 +141,7 @@ describe('ClipboardWidget', () => {
       const active = rowOf('hello world').querySelector('[data-active="true"]');
       expect(active?.textContent).toBe('panel.widget.clipboard.copied');
     });
-    expect(screen.getAllByRole('listitem')[0].textContent).toContain('panel.widget.clipboard.imageDimensions');
+    expect(screen.getAllByRole('listitem')[0].textContent).toContain('panel.widget.clipboard.image');
   });
 
   it('maps a refused copy code to its own message, never the raw msg', async () => {
@@ -216,7 +225,7 @@ describe('ClipboardWidget', () => {
     await renderWidget(payload([textItem]));
     act(() => { topicListener?.(payload([imageItem])); });
     expect(screen.queryByText('hello world')).toBeNull();
-    expect(screen.getByText('panel.widget.clipboard.imageDimensions')).toBeTruthy();
+    expect(screen.getByText('panel.widget.clipboard.image')).toBeTruthy();
   });
 
   it('ignores a malformed frame', async () => {
