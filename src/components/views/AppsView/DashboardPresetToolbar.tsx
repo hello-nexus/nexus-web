@@ -71,13 +71,9 @@ export function DashboardPresetToolbar({ layoutState }: DashboardPresetToolbarPr
           })();
         }}
         onImportPresetFile={(file, liveName) => {
-          // replaceFromService ends the layout history, so an unasked send goes through it only once it imported.
-          void privilegedImport.run(async mode => {
-            if (mode) return replaceFromService(() => importDashboardPreset(file, liveName, mode));
-            await flush();
-            const res = await importDashboardPreset(file, liveName);
-            return res.kind === 'ok' ? replaceFromService(() => Promise.resolve(res)) : res;
-          }).then(res => {
+          void privilegedImport.run(mode =>
+            replaceFromService(() => importDashboardPreset(file, liveName, mode), res => res.kind === 'ok'),
+          ).then(res => {
             if (!res) return;
             if (res.kind === 'ok') apply(res.data);
             else toast.push({ title: t(presetImportErrorKey(res.code)) });

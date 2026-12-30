@@ -51,24 +51,34 @@ describe('DashboardPresetToolbar import', () => {
 });
 
 describe('DashboardPresetToolbar import history', () => {
+  const replacer = (reloaded: () => void) => vi.fn(async <T,>(op: () => Promise<T>, replaced?: (result: T) => boolean) => {
+    const result = await op();
+    if (!replaced || replaced(result)) reloaded();
+    return result;
+  });
+
   it('leaves the layout history alone when the question is cancelled', async () => {
     vi.mocked(importDashboardPreset).mockReset();
     vi.mocked(importDashboardPreset).mockResolvedValue({ kind: 'privileged', kinds: ['hotkey'] });
-    const replaceFromService = vi.fn(<T,>(op: () => Promise<T>) => op());
+    const reloaded = vi.fn();
+    const replaceFromService = replacer(reloaded);
     const { container } = render(<DashboardPresetToolbar layoutState={state({ replaceFromService, flush: vi.fn().mockResolvedValue(undefined) })} />);
     fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'a.nexus-preset')] } });
     fireEvent.click(await screen.findByRole('button', { name: 'confirm.cancel' }));
     await waitFor(() => expect(screen.queryByRole('list')).toBeNull());
     expect(importDashboardPreset).toHaveBeenCalledTimes(1);
-    expect(replaceFromService).not.toHaveBeenCalled();
+    expect(replaceFromService).toHaveBeenCalledTimes(1);
+    expect(reloaded).not.toHaveBeenCalled();
   });
 
   it('refreshes the layout after an unasked import', async () => {
     vi.mocked(importDashboardPreset).mockReset();
     vi.mocked(importDashboardPreset).mockResolvedValue({ kind: 'ok', data: { presets: [], activeId: null } });
-    const replaceFromService = vi.fn(<T,>(op: () => Promise<T>) => op());
+    const reloaded = vi.fn();
+    const replaceFromService = replacer(reloaded);
     const { container } = render(<DashboardPresetToolbar layoutState={state({ replaceFromService, flush: vi.fn().mockResolvedValue(undefined) })} />);
     fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'a.nexus-preset')] } });
-    await waitFor(() => expect(replaceFromService).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(reloaded).toHaveBeenCalledTimes(1));
+    expect(replaceFromService).toHaveBeenCalledTimes(1);
   });
 });
