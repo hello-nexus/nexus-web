@@ -9,8 +9,17 @@
   list-style: none;
   border-radius: var(--panel-element-radius, var(--radius));
   @include hgap(0.25em);
+}
 
-  &:hover { background: var(--panel-element-bg); }
+// The fill lasts exactly as long as Copied or Failed shows.
+.row[data-status='copied'],
+.row[data-status='failed'] { background: var(--panel-element-bg); }
+
+// Hand-written guards: the build's hover guard skips src/panel/, and touch
+// latches :hover on the tapped row, so hover lights only under a real mouse
+// and stands down from a press until the pointer moves (src/lib/hoverGuard.ts).
+:global(html:not([data-nx-hover='off'])) :global(body[data-pointer='mouse']) .row:not([data-unavailable='true']):hover {
+  background: var(--panel-element-bg);
 }
 
 .main {
@@ -37,7 +46,6 @@
 
 .row[data-unavailable='true'] {
   .main { cursor: default; opacity: 0.5; }
-  &:hover { background: none; }
 }
 
 .icon,

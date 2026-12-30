@@ -165,6 +165,23 @@ describe('ClipboardWidget', () => {
     });
   });
 
+  it.each([
+    ['copied', answer(200, payload([textItem, imageItem]))],
+    ['failed', { response: null, status: 0 }],
+  ] as const)('returns every row to idle once %s clears', async (status, res) => {
+    authFetchWithStatus.mockResolvedValue(res);
+    await renderWidget(payload([textItem, imageItem]));
+    vi.useFakeTimers();
+    try {
+      await act(async () => { fireEvent.click(within(rowOf('hello world')).getAllByRole('button')[0]); });
+      expect(rowOf('hello world').dataset.status).toBe(status);
+      await act(async () => { vi.runOnlyPendingTimers(); });
+      expect(screen.getAllByRole('listitem').map(li => li.dataset.status)).toEqual(['idle', 'idle']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('removes one item', async () => {
     deleteService.mockResolvedValue(payload([imageItem]));
     await renderWidget(payload([textItem, imageItem]));
