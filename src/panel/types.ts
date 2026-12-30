@@ -43,11 +43,13 @@ export function surfaceSupportsTouch(surface: PanelSurface, deviceTouch?: boolea
   return true;
 }
 
-// Whether a non-phone panel page is shown on another device (a LAN or relay
-// browser) rather than by this PC. Gates local-only widgets only. The simulator
-// previews a hardwired panel and the dashboard is always this PC's.
-export function panelServedOffHost(surface: PanelSurface, pageOnRemoteHost: boolean, simulator = false): boolean {
-  return pageOnRemoteHost && !simulator && surface !== 'desktop' && surface !== 'phone';
+// Whether a panel's page runs on another device rather than on this PC: a LAN or
+// relay browser, or a Q-series cooler, whose own WebView reaches the service over
+// adb with a panel-only token. Gates local-only widgets only; phone and desktop
+// reach are left to the remote flag and the surfaces list.
+export function panelServedOffHost(glassSurface: PanelSurface, pageOnRemoteHost: boolean, simulator = false): boolean {
+  if (glassSurface === 'q60') return true;
+  return pageOnRemoteHost && !simulator && glassSurface !== 'desktop' && glassSurface !== 'phone';
 }
 
 export type SurfaceInputMode = 'touch' | 'pointer' | 'none';

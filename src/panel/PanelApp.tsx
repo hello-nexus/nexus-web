@@ -1037,7 +1037,7 @@ export function PanelContent({
   // A display's mouse reaches widgets that need a pointer, as the legacy desktop overlay's did.
   const widgetTouch = widgetInputOf(deviceTouch, displayBound);
   const cellTouch = cellInputOf(deviceTouch, genericDisplay);
-  const servedOffHost = panelServedOffHost(surface, isRemotePaired, simulator);
+  const servedOffHost = panelServedOffHost(glassSurface, isRemotePaired, simulator);
   const dragEditable = panelCanvasEditable(surface, deviceTouch, simulator, displayBound && kioskBehavior);
   const backgroundMenuEnabled = simulator && Boolean(onSimulatorBackgroundMenu);
   const singleSurface = isSingleWidgetSurface(surface);
@@ -1317,8 +1317,8 @@ export function PanelContent({
   // one selected, so its settings preview what they change.
   const widgetPlaylist = widgetPlaylistOf(layout);
   const playlistTypes = useMemo(
-    () => playingPlaylistTypes(layout, surface, deviceTouch, transposedTile),
-    [layout, surface, deviceTouch, transposedTile],
+    () => playingPlaylistTypes(layout, surface, deviceTouch, transposedTile, servedOffHost),
+    [layout, surface, deviceTouch, transposedTile, servedOffHost],
   );
   const playlistType = useWidgetPlaylistRotation(
     playlistTypes,

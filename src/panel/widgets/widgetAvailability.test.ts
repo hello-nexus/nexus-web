@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest';
-import { forcedGridOf, isSingleWidgetSurface, surfaceSupportsTouch } from '../types';
+import {
+  forcedGridOf, isSingleWidgetSurface, LMK100_FAMILY, PANEL_WIDGET_SIZE_MODES, panelExactGrid, panelLayoutSurface,
+  panelServedOffHost, panelWidgetSizeOptions, surfaceSupportsTouch, ZMATRICES_MAX_E87_FAMILY,
+} from '../types';
 import {
   sizesForSurface,
   APP_REGISTRY,
@@ -180,13 +183,29 @@ describe('appAvailableForSurface', () => {
 
   it('fits the clipboard widget on every LMK100 / MAX E87 widget size', () => {
     const { meta } = APP_REGISTRY.clipboard;
-    // Large: the one wide tile.
-    expect(appAvailableForSurface(meta, 'lcd-wide')).toBe(true);
-    // Medium (8x3, the LMK100 default), Midlarge (6x2) and Small (10x4) lay out as a monitor grid.
-    for (const grid of [{ columns: 8, rows: 3 }, { columns: 6, rows: 2 }, { columns: 10, rows: 4 }]) {
-      const forcedGrid = forcedGridOf(undefined, true, grid);
-      expect(appAvailableForSurface(meta, 'monitor', { forcedGrid }), `${grid.columns}x${grid.rows}`).toBe(true);
-      expect(appAvailableForSurface(meta, 'monitor', { forcedGrid, remote: true }), `${grid.columns}x${grid.rows} remote`).toBe(false);
+    for (const family of [LMK100_FAMILY, ZMATRICES_MAX_E87_FAMILY]) {
+      const modes = PANEL_WIDGET_SIZE_MODES.filter(m => panelWidgetSizeOptions('lcd-wide', family)?.layoutSurface[m]);
+      expect(modes.length, family).toBeGreaterThan(1);
+      for (const mode of modes) {
+        const layoutSurface = panelLayoutSurface('lcd-wide', family, mode);
+        const forcedGrid = forcedGridOf(undefined, true, panelExactGrid('lcd-wide', family, mode));
+        const servedOffHost = panelServedOffHost('lcd-wide', false);
+        expect(appAvailableForSurface(meta, layoutSurface, { forcedGrid, servedOffHost }), `${family} ${mode}`).toBe(true);
+        expect(appAvailableForSurface(meta, layoutSurface, { forcedGrid, remote: true }), `${family} ${mode} remote`).toBe(false);
+      }
+    }
+  });
+
+  it('keeps the clipboard widget off a Q-series cooler in every widget size', () => {
+    // The cooler runs its own page with a panel-only token, which the clipboard routes refuse.
+    const { meta } = APP_REGISTRY.clipboard;
+    const servedOffHost = panelServedOffHost('q60', false);
+    const modes = PANEL_WIDGET_SIZE_MODES.filter(m => panelWidgetSizeOptions('q60')?.layoutSurface[m]);
+    expect(modes.map(m => panelLayoutSurface('q60', undefined, m))).toContain('monitor');
+    for (const mode of modes) {
+      const layoutSurface = panelLayoutSurface('q60', undefined, mode);
+      const forcedGrid = forcedGridOf(undefined, false, panelExactGrid('q60', undefined, mode));
+      expect(appAvailableForSurface(meta, layoutSurface, { forcedGrid, servedOffHost }), mode).toBe(false);
     }
   });
 

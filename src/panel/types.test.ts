@@ -9,7 +9,7 @@ import { DEFAULT_SURFACE_DPI } from './engine/panelGrid';
 
 describe('panelServedOffHost', () => {
   it('is false for every surface this PC renders from localhost', () => {
-    for (const surface of ['desktop', 'y70', 'monitor', 'lcd-wide', 'lcd-square', 'lcd-round', 'q60', 'phone'] as const) {
+    for (const surface of ['desktop', 'y70', 'monitor', 'lcd-wide', 'lcd-square', 'lcd-round', 'phone'] as const) {
       expect(panelServedOffHost(surface, false), surface).toBe(false);
     }
   });
@@ -18,6 +18,11 @@ describe('panelServedOffHost', () => {
     for (const surface of ['y70', 'monitor', 'lcd-wide', 'q60'] as const) {
       expect(panelServedOffHost(surface, true), surface).toBe(true);
     }
+  });
+
+  it('is true for a Q-series cooler, whose own WebView runs the page', () => {
+    expect(panelServedOffHost('q60', false)).toBe(true);
+    expect(panelServedOffHost('q60', false, true)).toBe(true);
   });
 
   it('leaves the phone to the remote flag, and the simulator and dashboard local', () => {

@@ -73,7 +73,7 @@ import {
   isImmersiveOnLoadWidget,
   setImmersiveOnLoadWidgetId,
 } from '../../../panel/engine/immersiveOnLoad';
-import { MERIDIAN_FAMILY, allLayoutWidgets, canDockWidget, isWidgetDocked, largeChromeGrid, previewChromeGrid, forcedGridOf, isSingleWidgetSurface, PANEL_WIDGET_SIZE_MODES, panelExactGrid, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, singleWidgetSurfaceSize, surfaceAllowsDock, surfaceAllowsPages, isGenericDisplayPanel, genericSinglePage, surfaceSupportsMountOrientation, surfaceDisplayShape, surfaceSupportsTouch, widgetSizeExactGrid, widgetSizeShortSideSlots, type ForcedGrid, type PanelWidgetSizeMode } from '../../../panel/types';
+import { MERIDIAN_FAMILY, allLayoutWidgets, panelServedOffHost, canDockWidget, isWidgetDocked, largeChromeGrid, previewChromeGrid, forcedGridOf, isSingleWidgetSurface, PANEL_WIDGET_SIZE_MODES, panelExactGrid, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, singleWidgetSurfaceSize, surfaceAllowsDock, surfaceAllowsPages, isGenericDisplayPanel, genericSinglePage, surfaceSupportsMountOrientation, surfaceDisplayShape, surfaceSupportsTouch, widgetSizeExactGrid, widgetSizeShortSideSlots, type ForcedGrid, type PanelWidgetSizeMode } from '../../../panel/types';
 import { supportsDesktopWallpaper } from '../../../panel/device/wiredPanel';
 import { fetchService, postService } from '../../../api/service';
 import {
@@ -1240,12 +1240,14 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
   const widgetPlaylist = singleWidget ? widgetPlaylistOf(layout) : null;
   const playlistMode = widgetPlaylist?.enabled === true;
   const remotePanel = isRemotePanel(device?.connectionKind);
+  // This page edits the panel from the PC, so only the glass decides (a Q-series cooler runs its own page).
+  const servedOffHost = panelServedOffHost(glassSurface, false);
   // What the preview's rotation shows, reported by the simulator iframe.
   const [previewPlaylist, setPreviewPlaylist] = useState<{ type: string | null; at: number }>({ type: null, at: 0 });
   const handlePlaylistShown = useCallback((type: string | null) => setPreviewPlaylist({ type, at: Date.now() }), []);
   const playingTypes = useMemo(
-    () => (playlistMode ? playingPlaylistTypes(layout, surface, registryTouch, transposedTile) ?? [] : []),
-    [registryTouch, layout, playlistMode, surface, transposedTile],
+    () => (playlistMode ? playingPlaylistTypes(layout, surface, registryTouch, transposedTile, servedOffHost) ?? [] : []),
+    [registryTouch, layout, playlistMode, surface, transposedTile, servedOffHost],
   );
   const stepPlaylist = useCallback((delta: 1 | -1) => {
     // A jump the preview has not reported yet is the newer position.
@@ -1912,7 +1914,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                                 onChange={on => updateLayout(setWidgetPlaylistEnabled(
                                   layout,
                                   on,
-                                  catalogEntriesFor(surface, { remote: remotePanel, deviceTouch: registryTouch, displayBound: isMonitorPanel, genericDisplay }).map(([type]) => type),
+                                  catalogEntriesFor(surface, { remote: remotePanel, servedOffHost, deviceTouch: registryTouch, displayBound: isMonitorPanel, genericDisplay }).map(([type]) => type),
                                 ))}
                               />
                             )}
@@ -1938,6 +1940,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                           placedTypes={placedTypes}
                           variant="desktop-modal"
                           remote={remotePanel}
+                          servedOffHost={servedOffHost}
                           className={styles.catalog}
                           selectedWidgetType={currentSingleWidget?.type}
                           playlist={playlistMode && widgetPlaylist ? {
