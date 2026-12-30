@@ -4838,6 +4838,8 @@
   "panel.background.edit": "Hintergrund bearbeiten",
   "panel.background.importMedia": "Medien importieren",
   "panel.background.options": "Hintergrundoptionen",
+  "panel.calculator.copied": "In die Zwischenablage kopiert",
+  "panel.calculator.copyValue": "{value} kopieren",
   "panel.calculator.error": "Fehler",
   "panel.connectedTo": "Verbunden mit",
   "panel.controlCenter.airplane": "Flugmodus",

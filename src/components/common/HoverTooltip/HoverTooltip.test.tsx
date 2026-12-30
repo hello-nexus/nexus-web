@@ -18,6 +18,23 @@ describe('HoverTooltip', () => {
     vi.useRealTimers();
   });
 
+  it('shows while `show` holds it, through a press, and hides when it drops', () => {
+    const { rerender } = render(
+      <HoverTooltip body="Copied" show>
+        <button type="button">trigger</button>
+      </HoverTooltip>,
+    );
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'trigger' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Copied');
+    expect(screen.getByRole('tooltip').style.visibility).toBe('visible');
+    rerender(
+      <HoverTooltip body="Copied" show={false}>
+        <button type="button">trigger</button>
+      </HoverTooltip>,
+    );
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
   it('opens on keyboard focus', () => {
     const btn = renderTrigger();
     fireEvent.focus(btn);

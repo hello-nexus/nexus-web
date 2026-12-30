@@ -4838,6 +4838,8 @@
   "panel.background.edit": "Achtergrond bewerken",
   "panel.background.importMedia": "Media importeren",
   "panel.background.options": "Achtergrondopties",
+  "panel.calculator.copied": "Gekopieerd naar klembord",
+  "panel.calculator.copyValue": "{value} kopiëren",
   "panel.calculator.error": "Fout",
   "panel.connectedTo": "Verbonden met",
   "panel.controlCenter.airplane": "Vliegtuigmodus",

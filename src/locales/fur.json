@@ -4838,6 +4838,8 @@
   "panel.background.edit": "Modifiche sfont",
   "panel.background.importMedia": "Impuarte media",
   "panel.background.options": "Opzions dal sfont",
+  "panel.calculator.copied": "Copiât tai aponts",
+  "panel.calculator.copyValue": "Copie {value}",
   "panel.calculator.error": "Erôr",
   "panel.connectedTo": "Conetût a",
   "panel.controlCenter.airplane": "Mode aereo",

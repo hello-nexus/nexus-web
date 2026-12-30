@@ -4887,6 +4887,8 @@
   "panel.background.edit": "Edytuj tło",
   "panel.background.importMedia": "Importuj media",
   "panel.background.options": "Opcje tła",
+  "panel.calculator.copied": "Skopiowano do schowka",
+  "panel.calculator.copyValue": "Kopiuj {value}",
   "panel.calculator.error": "Błąd",
   "panel.connectedTo": "Połączono z",
   "panel.controlCenter.airplane": "Tryb samolotowy",

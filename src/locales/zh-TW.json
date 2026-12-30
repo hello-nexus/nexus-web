@@ -4838,6 +4838,8 @@
   "panel.background.edit": "編輯背景",
   "panel.background.importMedia": "匯入媒體",
   "panel.background.options": "背景選項",
+  "panel.calculator.copied": "已複製到剪貼簿",
+  "panel.calculator.copyValue": "複製 {value}",
   "panel.calculator.error": "錯誤",
   "panel.connectedTo": "已連線到",
   "panel.controlCenter.airplane": "飛航模式",

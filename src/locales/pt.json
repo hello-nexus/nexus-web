@@ -4838,6 +4838,8 @@
   "panel.background.edit": "Editar fundo",
   "panel.background.importMedia": "Importar mídia",
   "panel.background.options": "Opções de fundo",
+  "panel.calculator.copied": "Copiado para a área de transferência",
+  "panel.calculator.copyValue": "Copiar {value}",
   "panel.calculator.error": "Erro",
   "panel.connectedTo": "Ligado a",
   "panel.controlCenter.airplane": "Modo de avião",

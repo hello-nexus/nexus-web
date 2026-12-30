@@ -4838,6 +4838,8 @@
   "panel.background.edit": "Arka planı düzenle",
   "panel.background.importMedia": "Medya aktar",
   "panel.background.options": "Arka plan seçenekleri",
+  "panel.calculator.copied": "Panoya kopyalandı",
+  "panel.calculator.copyValue": "{value} değerini kopyala",
   "panel.calculator.error": "Hata",
   "panel.connectedTo": "Bağlanılan",
   "panel.controlCenter.airplane": "Uçak modu",
