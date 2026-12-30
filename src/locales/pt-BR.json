@@ -1760,7 +1760,6 @@
   "devices.logitechSpeaker.presetsCustom": "Presets personalizados",
   "devices.logitechSpeaker.renameIncomplete": "O preset foi salvo com o novo nome, mas não foi possível remover o anterior.",
   "devices.logitechSpeaker.reset": "Redefinir",
-  "devices.logitechSpeaker.savePreset": "Salvar preset",
   "devices.logitechSpeaker.speakers": "Alto-falantes",
   "devices.logitechSpeaker.speakersHint": "Defina o volume de cada alto-falante. Clique em um alto-falante para ouvir o som de teste dele.",
   "devices.logitechSpeaker.subwoofer": "Nível do subwoofer",

@@ -1760,7 +1760,6 @@
   "devices.logitechSpeaker.presetsCustom": "カスタムプリセット",
   "devices.logitechSpeaker.renameIncomplete": "プリセットを新しい名前で保存しましたが、古いプリセットを削除できませんでした。",
   "devices.logitechSpeaker.reset": "リセット",
-  "devices.logitechSpeaker.savePreset": "プリセットを保存",
   "devices.logitechSpeaker.speakers": "スピーカー",
   "devices.logitechSpeaker.speakersHint": "各スピーカーの音量を設定します。スピーカーをクリックするとテスト音が鳴ります。",
   "devices.logitechSpeaker.subwoofer": "サブウーファーのレベル",

@@ -1760,7 +1760,6 @@
   "devices.logitechSpeaker.presetsCustom": "Eigene Presets",
   "devices.logitechSpeaker.renameIncomplete": "Das Preset wurde unter dem neuen Namen gespeichert, das alte konnte aber nicht entfernt werden.",
   "devices.logitechSpeaker.reset": "Zurücksetzen",
-  "devices.logitechSpeaker.savePreset": "Preset speichern",
   "devices.logitechSpeaker.speakers": "Lautsprecher",
   "devices.logitechSpeaker.speakersHint": "Stellen Sie die Lautstärke jedes Lautsprechers ein. Klicken Sie auf einen Lautsprecher, um seinen Testton zu hören.",
   "devices.logitechSpeaker.subwoofer": "Subwoofer-Pegel",

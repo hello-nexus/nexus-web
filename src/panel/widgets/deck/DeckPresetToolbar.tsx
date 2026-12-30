@@ -71,7 +71,6 @@ export function DeckPresetToolbar({
   const importFileInputRef = useRef<HTMLInputElement>(null);
 
   const activeId = deck.instance?.activePresetId ?? null;
-  const activeSummary = deck.presets.find(p => p.id === activeId) ?? null;
 
   const takenApps = useMemo(() => {
     const out: Record<string, string> = {};
@@ -151,7 +150,7 @@ export function DeckPresetToolbar({
         onCreate={(name, { fresh }) => deck.createPreset(name, pick, fresh || !activeId ? { fresh: true } : { copyOfPresetId: activeId })}
         onRename={deck.renamePreset}
         onDelete={onDelete}
-        onManageApps={desktopActions ? () => { if (activeSummary) setAppsTarget({ id: activeSummary.id, name: deckPresetDisplayName(activeSummary, t), apps: activeSummary.apps ?? [] }); } : undefined}
+        onManageApps={desktopActions ? ({ id, name }) => setAppsTarget({ id, name, apps: deck.presets.find(p => p.id === id)?.apps ?? [] }) : undefined}
         onImport={onImport}
         importNoRep
         onImportStarters={onImportStarters}

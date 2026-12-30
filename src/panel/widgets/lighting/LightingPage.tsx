@@ -2383,6 +2383,13 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     await refreshPins();
   }, [pushLayout, handlePresetLoad, refreshDevices, refreshPins]);
 
+  // Deleting the active preset loads the next one, so devices and pins change with it.
+  const handlePresetDeleteAndRefresh = useCallback(async (id: string) => {
+    await handlePresetDelete(id);
+    await refreshDevices();
+    await refreshPins();
+  }, [handlePresetDelete, refreshDevices, refreshPins]);
+
   const handleResetWithHistory = useCallback(async () => {
     pushLayout({ layout: captureLayoutRef.current([]) });
     await resetDeviceLayouts();
@@ -3361,23 +3368,18 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
                   onLoad={handlePresetLoadWithHistory}
                   onCreate={handlePresetCreate}
                   onRename={handlePresetRename}
-                  onDelete={handlePresetDelete}
-                  onManageApps={() => {
-                    const preset = presets.find(p => p.id === layoutActiveId);
-                    if (preset) {
-                      setPresetAppsTarget({ id: preset.id, name: preset.name, apps: preset.apps ?? [] });
-                    }
+                  onDelete={handlePresetDeleteAndRefresh}
+                  onManageApps={({ id, name }) => {
+                    const preset = presets.find(p => p.id === id);
+                    setPresetAppsTarget({ id, name, apps: preset?.apps ?? [] });
                   }}
                   onReset={handleResetWithHistory}
                   onUndo={handleUndoLayout}
                   onRedo={handleRedoLayout}
-                  onExport={id => {
-                    const preset = presets.find(p => p.id === id);
-                    void exportLayoutPreset(id, preset?.name ?? id);
-                  }}
-                  onImportPresetFile={file => {
+                  onExport={(id, name) => { void exportLayoutPreset(id, name); }}
+                  onImportPresetFile={(file, liveName) => {
                     void (async () => {
-                      const res = await importLayoutPreset(file);
+                      const res = await importLayoutPreset(file, liveName);
                       if (res.kind === 'ok') {
                         await loadPresets();
                         await refreshDevices();

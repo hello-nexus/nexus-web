@@ -809,7 +809,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
       return { error: true, msg: res?.msg };
     }
     await loadPresets();
-    return { error: false };
+    return { error: false, id: res.preset?.id ?? res.activeId ?? undefined };
   }, [loadPresets]);
 
   const handlePresetLoadWithHistory = useCallback(async (id: string) => {
@@ -824,8 +824,10 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
 
   const handlePresetDelete = useCallback(async (id: string) => {
     await deleteCoolingPreset(id);
+    // Deleting the active preset loads the next one.
+    await refreshCoolingConfig();
     await loadPresets();
-  }, [loadPresets]);
+  }, [refreshCoolingConfig, loadPresets]);
 
   const pushCurves = useCallback((defs: CurveDef[], states: Record<string, FanState>) => {
     const apiCurves = defs.map(c => curveDefToApi(
@@ -2026,13 +2028,10 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                   onCreate={handlePresetCreate}
                   onRename={handlePresetRename}
                   onDelete={handlePresetDelete}
-                  onExport={id => {
-                    const preset = presets.find(p => p.id === id);
-                    void exportCoolingPreset(id, preset?.name ?? id);
-                  }}
-                  onImportPresetFile={file => {
+                  onExport={(id, name) => { void exportCoolingPreset(id, name); }}
+                  onImportPresetFile={(file, liveName) => {
                     void (async () => {
-                      const res = await importCoolingPreset(file);
+                      const res = await importCoolingPreset(file, liveName);
                       if (res.kind === 'ok') {
                         await refreshCoolingConfig();
                         await loadPresets();

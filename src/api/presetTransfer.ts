@@ -41,10 +41,12 @@ export async function exportPresetFile(path: string, suggestedName: string): Pro
   return saveBlobToFile(blob, `${sanitizeFileName(suggestedName)}${PRESET_FILE_EXT}`);
 }
 
-/** Uploads a `.nexus-preset` archive to `path` and returns the typed response or a structured error code. */
-export async function importPresetFile<T>(path: string, file: File): Promise<PresetImportResult<T>> {
+/** Uploads a `.nexus-preset` archive to `path` and returns the typed response or a structured error code.
+ *  `liveName` names the preset the service saves the live setup as first, when none is active. */
+export async function importPresetFile<T>(path: string, file: File, liveName?: string): Promise<PresetImportResult<T>> {
+  const url = liveName ? `${path}?liveName=${encodeURIComponent(liveName)}` : path;
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const { response, status } = await postServiceBytesWithStatus(path, bytes, 'application/zip');
+  const { response, status } = await postServiceBytesWithStatus(url, bytes, 'application/zip');
   if (!response) return { kind: 'error', code: 'preset_invalid_file' };
   let body: unknown = null;
   try {

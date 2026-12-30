@@ -1769,7 +1769,6 @@
   "devices.logitechSpeaker.presetsCustom": "Własne presety",
   "devices.logitechSpeaker.renameIncomplete": "Preset zapisano pod nową nazwą, ale nie udało się usunąć starego.",
   "devices.logitechSpeaker.reset": "Resetuj",
-  "devices.logitechSpeaker.savePreset": "Zapisz preset",
   "devices.logitechSpeaker.speakers": "Głośniki",
   "devices.logitechSpeaker.speakersHint": "Ustaw głośność każdego głośnika. Kliknij głośnik, aby usłyszeć jego dźwięk testowy.",
   "devices.logitechSpeaker.subwoofer": "Poziom subwoofera",

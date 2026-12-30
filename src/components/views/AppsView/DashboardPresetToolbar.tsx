@@ -57,20 +57,19 @@ export function DashboardPresetToolbar({ layoutState }: DashboardPresetToolbarPr
         // A fresh preset replaces the layout; a copy leaves it as it is.
         if (fresh) resetHistory();
         setState(res);
-        return { error: false };
+        return { error: false, id: res.activeId ?? undefined };
       }}
       onRename={(id, name) => { void renameDashboardPreset(id, name).then(apply); }}
       onDelete={id => { void replaceFromService(() => deleteDashboardPreset(id)).then(apply); }}
-      onExport={id => {
-        const preset = presets.find(p => p.id === id);
+      onExport={(id, name) => {
         void (async () => {
           await flush();
-          await exportDashboardPreset(id, preset?.name ?? id);
+          await exportDashboardPreset(id, name);
         })();
       }}
-      onImportPresetFile={file => {
+      onImportPresetFile={(file, liveName) => {
         void replaceFromService(async () => {
-          const res = await importDashboardPreset(file);
+          const res = await importDashboardPreset(file, liveName);
           if (res.kind === 'ok') return res.data;
           toast.push({ title: t(presetImportErrorKey(res.code)) });
           return null;

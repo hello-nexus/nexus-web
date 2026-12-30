@@ -163,24 +163,22 @@ describe('LogitechSpeakerDevicePage', () => {
     expect(bar().activeId).toBeNull();
   });
 
-  it('shows Manual first when EQ is on and no preset matches, and enables Save', async () => {
+  it('shows Manual first, as the live setup, when EQ is on and no preset matches', async () => {
     await mount(state());
     expect(bar().activeBuiltinId).toBe('__manual__');
     expect(bar().builtins?.[0].id).toBe('__manual__');
-    expect(bar().inlineSave?.disabled).toBe(false);
+    expect(bar().builtins?.[0].live).toBe(true);
   });
 
-  it('has no Manual entry and no save while a preset matches', async () => {
+  it('has no Manual entry while a preset matches', async () => {
     await mount(state({ preset: 'Flat' }));
     expect(bar().builtins?.some(b => b.id === '__manual__')).toBe(false);
-    expect(bar().inlineSave?.disabled).toBe(true);
   });
 
-  it('selects nothing and disables save while Advanced EQ is off', async () => {
+  it('selects nothing while Advanced EQ is off', async () => {
     await mount(state({ eqEnabled: false, preset: 'Flat' }));
     expect(bar().activeBuiltinId).toBeNull();
     expect(bar().activeId).toBeNull();
-    expect(bar().inlineSave?.disabled).toBe(true);
   });
 
   it('ignores a click on the Manual entry', async () => {
@@ -206,18 +204,19 @@ describe('LogitechSpeakerDevicePage', () => {
 
   it('saves the live bands as a new preset and selects it', async () => {
     await mount(state({ bands: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0] }));
-    let result: { error: boolean } | undefined;
-    await act(async () => { result = await bar().onCreate(' Night '); });
+    let result: { error: boolean; id?: string } | undefined;
+    await act(async () => { result = await bar().onCreate(' Night ', { fresh: false }); });
     expect(api.saveSpeakerPreset).toHaveBeenCalledWith('Night', [2, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(api.setSpeakerEq).toHaveBeenCalledWith({ preset: 'Night' });
     expect(result?.error).toBe(false);
+    expect(result?.id).toBe('Night');
   });
 
   it('reports a failed save of a new preset to the prompt', async () => {
     await mount(state());
     api.saveSpeakerPreset.mockResolvedValueOnce(null);
     let result: { error: boolean } | undefined;
-    await act(async () => { result = await bar().onCreate('Night'); });
+    await act(async () => { result = await bar().onCreate('Night', { fresh: false }); });
     expect(result?.error).toBe(true);
   });
 

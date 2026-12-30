@@ -1760,7 +1760,6 @@
   "devices.logitechSpeaker.presetsCustom": "Predefinições personalizadas",
   "devices.logitechSpeaker.renameIncomplete": "A predefinição foi guardada com o novo nome, mas não foi possível remover a anterior.",
   "devices.logitechSpeaker.reset": "Redefinir",
-  "devices.logitechSpeaker.savePreset": "Guardar predefinição",
   "devices.logitechSpeaker.speakers": "Colunas",
   "devices.logitechSpeaker.speakersHint": "Defina o volume de cada coluna. Clique numa coluna para ouvir o seu som de teste.",
   "devices.logitechSpeaker.subwoofer": "Nível do subwoofer",

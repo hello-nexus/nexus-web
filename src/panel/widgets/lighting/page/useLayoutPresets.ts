@@ -34,7 +34,7 @@ export interface UseLayoutPresetsResult {
   activePreset: LayoutPreset | null;
   presetCount: number;
   loadPresets: () => Promise<void>;
-  handleCreate: (name: string, opts: { fresh: boolean }) => Promise<{ error: boolean; msg?: string }>;
+  handleCreate: (name: string, opts: { fresh: boolean }) => Promise<{ error: boolean; msg?: string; id?: string }>;
   handleRename: (id: string, name: string) => Promise<void>;
   handleDelete: (id: string) => Promise<void>;
   handleLoad: (id: string) => Promise<void>;
@@ -66,11 +66,11 @@ export function useLayoutPresets(serviceOnline: boolean, activeProfileId?: strin
     void loadPresets();
   }, [serviceOnline, activeProfileId, loadPresets]);
 
-  const handleCreate = useCallback(async (name: string, opts: { fresh: boolean }): Promise<{ error: boolean; msg?: string }> => {
+  const handleCreate = useCallback(async (name: string, opts: { fresh: boolean }): Promise<{ error: boolean; msg?: string; id?: string }> => {
     const res = await createLayoutPreset(name, opts.fresh);
     if (!res) return { error: true };
     await loadPresets();
-    return { error: false };
+    return { error: false, id: res.preset?.id ?? res.activeId ?? undefined };
   }, [loadPresets]);
 
   const handleRename = useCallback(async (id: string, name: string) => {

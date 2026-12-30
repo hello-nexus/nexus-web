@@ -1760,7 +1760,6 @@
   "devices.logitechSpeaker.presetsCustom": "Presets personnalisés",
   "devices.logitechSpeaker.renameIncomplete": "Le preset a été enregistré sous le nouveau nom, mais l'ancien n'a pas pu être supprimé.",
   "devices.logitechSpeaker.reset": "Réinitialiser",
-  "devices.logitechSpeaker.savePreset": "Enregistrer le preset",
   "devices.logitechSpeaker.speakers": "Enceintes",
   "devices.logitechSpeaker.speakersHint": "Réglez le volume de chaque enceinte. Cliquez sur une enceinte pour entendre son son de test.",
   "devices.logitechSpeaker.subwoofer": "Niveau du caisson de basses",

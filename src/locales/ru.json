@@ -1769,7 +1769,6 @@
   "devices.logitechSpeaker.presetsCustom": "Свои пресеты",
   "devices.logitechSpeaker.renameIncomplete": "Пресет сохранён под новым названием, но старый удалить не удалось.",
   "devices.logitechSpeaker.reset": "Сброс",
-  "devices.logitechSpeaker.savePreset": "Сохранить пресет",
   "devices.logitechSpeaker.speakers": "Колонки",
   "devices.logitechSpeaker.speakersHint": "Задайте громкость каждой колонки. Нажмите на колонку, чтобы услышать её тестовый звук.",
   "devices.logitechSpeaker.subwoofer": "Уровень сабвуфера",

@@ -27,5 +27,5 @@ export const activateDashboardPreset = (presetId: string) =>
 export const exportDashboardPreset = (presetId: string, name: string) =>
   exportPresetFile(`${presetPath(presetId)}/export`, name);
 
-export const importDashboardPreset = (file: File) =>
-  importPresetFile<DashboardPresetsResponse>(`${PATH}/import`, file);
+export const importDashboardPreset = (file: File, liveName?: string) =>
+  importPresetFile<DashboardPresetsResponse>(`${PATH}/import`, file, liveName);

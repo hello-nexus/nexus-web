@@ -1760,7 +1760,6 @@
   "devices.logitechSpeaker.presetsCustom": "Eigen presets",
   "devices.logitechSpeaker.renameIncomplete": "De preset is opgeslagen onder de nieuwe naam, maar de oude kon niet worden verwijderd.",
   "devices.logitechSpeaker.reset": "Herstellen",
-  "devices.logitechSpeaker.savePreset": "Preset opslaan",
   "devices.logitechSpeaker.speakers": "Luidsprekers",
   "devices.logitechSpeaker.speakersHint": "Stel het volume van elke luidspreker in. Klik op een luidspreker om het testgeluid te horen.",
   "devices.logitechSpeaker.subwoofer": "Subwooferniveau",

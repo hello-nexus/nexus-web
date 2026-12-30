@@ -424,8 +424,8 @@ export const activatePanelPreset = (id: string, presetId: string) =>
 export const exportPanelPreset = (id: string, presetId: string, name: string) =>
   exportPresetFile(`${panelPresetsPath(id)}/${encodeURIComponent(presetId)}/export`, name);
 
-export const importPanelPreset = (id: string, file: File) =>
-  importPresetFile<PanelPresetsResponse>(`${panelPresetsPath(id)}/import`, file);
+export const importPanelPreset = (id: string, file: File, liveName?: string) =>
+  importPresetFile<PanelPresetsResponse>(`${panelPresetsPath(id)}/import`, file, liveName);
 
 /** Same contract as setLayoutPresetApps; an app triggers one preset per panel. */
 export async function setPanelPresetApps(id: string, presetId: string, apps: PresetApp[]): Promise<SetPresetAppsResult> {

@@ -1760,7 +1760,6 @@
   "devices.logitechSpeaker.presetsCustom": "自訂預設",
   "devices.logitechSpeaker.renameIncomplete": "預設已用新名稱儲存，但無法刪除舊預設。",
   "devices.logitechSpeaker.reset": "重設",
-  "devices.logitechSpeaker.savePreset": "儲存預設",
   "devices.logitechSpeaker.speakers": "喇叭",
   "devices.logitechSpeaker.speakersHint": "設定每個喇叭的音量。點選喇叭即可聽到它的測試音。",
   "devices.logitechSpeaker.subwoofer": "重低音音量",

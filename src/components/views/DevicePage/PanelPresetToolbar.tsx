@@ -78,20 +78,16 @@ export function PanelPresetToolbar({ deviceId, history }: PanelPresetToolbarProp
           // A fresh preset replaces the layout and theme; a copy leaves them as they are.
           if (fresh) history?.onReplaced();
           setState(res);
-          return { error: false };
+          return { error: false, id: res.activeId ?? undefined };
         }}
         onRename={(id, name) => { void renamePanelPreset(deviceId, id, name).then(apply); }}
         onDelete={id => { void deletePanelPreset(deviceId, id).then(res => { if (res) history?.onReplaced(); apply(res); }); }}
-        onManageApps={() => {
-          const preset = state.presets.find(p => p.id === state.activeId);
-          if (preset) setAppsTarget(preset);
+        onManageApps={({ id, name }) => {
+          setAppsTarget(state.presets.find(p => p.id === id) ?? { id, name, apps: [] });
         }}
-        onExport={id => {
-          const preset = state.presets.find(p => p.id === id);
-          void exportPanelPreset(deviceId, id, preset?.name ?? id);
-        }}
-        onImportPresetFile={file => {
-          void importPanelPreset(deviceId, file).then(res => {
+        onExport={(id, name) => { void exportPanelPreset(deviceId, id, name); }}
+        onImportPresetFile={(file, liveName) => {
+          void importPanelPreset(deviceId, file, liveName).then(res => {
             if (res.kind === 'ok') {
               history?.onReplaced();
               apply(res.data);

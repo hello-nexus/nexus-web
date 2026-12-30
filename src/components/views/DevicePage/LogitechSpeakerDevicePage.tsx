@@ -214,7 +214,7 @@ function AcousticsTab({ state, change, report }: TabProps) {
 
 /** The EQ presets as the shared preset dropdown: G HUB's own first, then the user's, with new, rename and delete. */
 function SpeakerPresets({ state, change, report }: TabProps) {
-  // With Advanced EQ off nothing is selected and saving is off; on, an unmatched curve is Manual.
+  // With Advanced EQ off nothing is selected; on, an unmatched curve is Manual.
   const eqOn = state.eqEnabled;
   const current = eqOn ? currentPreset(state.presets, state.preset) : undefined;
   const manual = eqOn && !current;
@@ -234,18 +234,17 @@ function SpeakerPresets({ state, change, report }: TabProps) {
       presetCount={own.length}
       presets={own.map(p => ({ id: p.name, name: p.name }))}
       activeId={current && !current.builtIn ? current.name : null}
-      builtins={[...(manual ? [{ id: MANUAL_ID, label: t(`${P}manual`) }] : []), ...builtIns.map(p => ({ id: p.name, label: labelOf(p.name) }))]}
+      builtins={[...(manual ? [{ id: MANUAL_ID, label: t(`${P}manual`), live: true }] : []), ...builtIns.map(p => ({ id: p.name, label: labelOf(p.name) }))]}
       activeBuiltinId={manual ? MANUAL_ID : current?.builtIn ? current.name : null}
       onSelectBuiltin={id => { if (id !== MANUAL_ID) select(id); }}
       presetsHeader={t(`${P}presetsCustom`)}
-      inlineSave={{ label: t(`${P}savePreset`), disabled: !manual }}
       onLoad={select}
       reservedNames={builtIns.map(p => p.name)}
       onCreate={async name => {
         const trimmed = name.trim();
         if (!(await change(() => saveSpeakerPreset(trimmed, state.bands)))) return { error: true, msg: t(`${P}failed`) };
         await change(() => setSpeakerEq({ preset: trimmed }));
-        return { error: false };
+        return { error: false, id: trimmed };
       }}
       onRename={(id, name) => {
         const preset = own.find(p => p.name === id);
@@ -263,9 +262,9 @@ function SpeakerPresets({ state, change, report }: TabProps) {
       }}
       onDelete={id => { void change(() => deleteSpeakerPreset(id)); }}
       onExport={id => { void exportSpeakerPreset(id); }}
-      onImportPresetFile={file => {
+      onImportPresetFile={(file, liveName) => {
         void (async () => {
-          const res = await importSpeakerPreset(file);
+          const res = await importSpeakerPreset(file, liveName);
           if (res.kind === 'ok') {
             await change(() => Promise.resolve(res.data));
           } else {

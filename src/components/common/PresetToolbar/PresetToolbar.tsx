@@ -7,6 +7,7 @@ import { HistoryButtons } from './HistoryButtons';
 import { Select } from '../Select/Select';
 import { ConfirmModal } from '../ConfirmModal/ConfirmModal';
 import { PromptModal } from '../PromptModal/PromptModal';
+import { useToastSafe } from '../Toast/Toast';
 import styles from './PresetToolbar.module.scss';
 
 export const PRESET_CAP = 10;
@@ -17,6 +18,8 @@ export interface PresetToolbarEntry {
   label: string;
   icon?: ReactNode;
   disabled?: boolean;
+  /** A built-in that is the unsaved live setup, so preset actions treat it as no preset. */
+  live?: boolean;
 }
 
 const BUILTIN_PREFIX = '__builtin__:';
@@ -34,14 +37,15 @@ interface PresetToolbarProps {
   presetCount: number;
   cap?: number;
   onLoad: (id: string) => void;
-  /** `fresh`: true starts from the stock defaults, false copies the active preset. */
-  onCreate: (name: string, opts: { fresh: boolean }) => Promise<{ error: boolean; msg?: string }>;
+  /** `fresh`: true starts from the stock defaults, false copies the active preset,
+   *  or saves the live setup when none is active. `id` is the new preset's. */
+  onCreate: (name: string, opts: { fresh: boolean }) => Promise<{ error: boolean; msg?: string; id?: string }>;
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
   /** Appends an "Import preset..." option after "New preset...", disabled at
    *  cap the same way. Omit to hide the option entirely (every existing
    *  caller). */
-  onImport?: () => void;
+  onImport?: (liveName?: string) => void;
   /** i18n key for the import option's label, falling back to
    *  `${translationPrefix}.importOption` like resetLabelKey does for reset. */
   importLabelKey?: string;
@@ -52,15 +56,16 @@ interface PresetToolbarProps {
    *  labelled `${translationPrefix}.importStartersOption`. Omit to hide it. */
   onImportStarters?: () => void;
   /** Appends an "Export..." option next to Rename/Apps/Delete, for the
-   *  active preset. Omit to hide the option entirely (every existing caller). */
-  onExport?: (id: string) => void;
+   *  active preset (with none, the live setup is saved first). Omit to hide
+   *  the option entirely. */
+  onExport?: (id: string, name: string) => void;
   /** Appends an "Import file..." option after "New preset..."/"Import...",
    *  for a local package distinct from onImport's own source (e.g. Elgato).
    *  Omit to hide the option entirely (every existing caller). */
-  onImportFile?: () => void;
+  onImportFile?: (liveName?: string) => void;
   /** Like onImportFile, but PresetToolbar owns the hidden file input and hands
    *  the chosen File directly to the caller. */
-  onImportPresetFile?: (file: File) => void;
+  onImportPresetFile?: (file: File, liveName?: string) => void;
   /** File accept filter for onImportPresetFile (defaults to ".nexus-preset"). */
   importFileAccept?: string;
   /** Marks the import options as off limits to a Remote Assist rep. */
@@ -87,9 +92,10 @@ interface PresetToolbarProps {
    *  `${translationPrefix}.reset` / `.resetConfirm`. */
   resetLabelKey?: string;
   resetConfirmKey?: string;
-  /** Adds an "Apps" option that opens the caller's app-binding modal. Omit to
-   *  hide the option entirely (every existing caller). */
-  onManageApps?: () => void;
+  /** Adds an "Apps" option that opens the caller's app-binding modal (with no
+   *  preset active, the live setup is saved first, and the caller may not hold
+   *  the new preset yet). Omit to hide the option entirely. */
+  onManageApps?: (preset: { id: string; name: string }) => void;
   /** Renders as a page-header rail: a fixed-width control that every page
    *  hands to ViewHeader's tabActions slot, so the preset box sits identically
    *  on all of them. Off for the in-modal callers, which size themselves. */
@@ -105,7 +111,8 @@ interface PresetToolbarProps {
   allowDelete?: boolean;
   /** Built-in entries listed before the presets (e.g. a mode that is not a preset).
    *  While one is active (`activeBuiltinId`), the per-preset actions (rename,
-   *  apps, export, delete) and Reset are not offered; Undo/Redo stay. */
+   *  apps, export, delete) and Reset are not offered; Undo/Redo stay. A `live`
+   *  one counts as no preset for those actions instead. */
   builtins?: PresetToolbarEntry[];
   activeBuiltinId?: string | null;
   onSelectBuiltin?: (id: string) => void;
@@ -113,8 +120,6 @@ interface PresetToolbarProps {
   reservedNames?: readonly string[];
   /** Group header over the presets in the menu, below the built-ins. Omit for the plain divider. */
   presetsHeader?: string;
-  /** A Save button beside the select that opens the new-preset prompt. */
-  inlineSave?: { label: string; disabled?: boolean };
 }
 
 export function PresetToolbar({
@@ -126,16 +131,20 @@ export function PresetToolbar({
   resetLabelKey, resetConfirmKey,
   allowCreateRename = true,
   allowDelete = true,
-  builtins = [], activeBuiltinId = null, onSelectBuiltin, reservedNames = [], presetsHeader, inlineSave,
+  builtins = [], activeBuiltinId = null, onSelectBuiltin, reservedNames = [], presetsHeader,
   rail,
 }: PresetToolbarProps) {
   const { t } = useTranslation();
+  const toast = useToastSafe();
   const key = (suffix: string) => `${translationPrefix}.${suffix}`;
   const resetKey = resetLabelKey ?? key('reset');
   const resetConfirmMessageKey = resetConfirmKey ?? key('resetConfirm');
   const importKey = importLabelKey ?? key('importOption');
   const [promptOpen, setPromptOpen] = useState(false);
-  const [promptMode, setPromptMode] = useState<'create' | 'rename'>('create');
+  // saveAs: Rename with no preset active, which saves the live setup under the typed name.
+  const [promptMode, setPromptMode] = useState<'create' | 'rename' | 'saveAs'>('create');
+  const [saveAsName, setSaveAsName] = useState('');
+  const savingRef = useRef(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -147,6 +156,17 @@ export function PresetToolbar({
   const atCap = presetCount >= cap;
 
   const presetActionsOn = !!activeId && !activeBuiltinId;
+  const noPreset = !activeId && (!activeBuiltinId || !!builtins.find(b => b.id === activeBuiltinId)?.live);
+  // With no preset active, an import saves the live setup first, so it needs two slots.
+  const importAtCap = noPreset ? presetCount >= cap - 1 : atCap;
+  const reserved = reservedNames.map(name => ({ id: name, name }));
+  const nameTaken = (v: string, excludeId?: string) => isNameTaken(presets, v, excludeId) || isNameTaken(reserved, v);
+  const nextDefaultName = (): string => {
+    let n = presetCount + 1;
+    let name = t(key('defaultName'), { n });
+    while (nameTaken(name)) name = t(key('defaultName'), { n: ++n });
+    return name;
+  };
   const divider = (id: string) => ({ value: `__sep__${id}`, label: '', divider: true });
   const entryOption = (prefix: string) => (e: PresetToolbarEntry) => ({
     value: `${prefix}${e.id}`,
@@ -166,27 +186,61 @@ export function PresetToolbar({
   ].filter(g => g.length > 0);
   const actionOptions = [
     ...(allowCreateRename ? [{ value: '__create__', label: t(key('newOption')), className: styles.createOption, disabled: atCap, icon: <Plus size={14} /> }] : []),
-    ...(onImport ? [{ value: '__import__', label: t(importKey), className: styles.createOption, disabled: atCap || !!importDisabled, noRep: importNoRep, icon: <Import size={14} /> }] : []),
-    ...(onImportStarters ? [{ value: '__importStarters__', label: t(key('importStartersOption')), className: styles.createOption, disabled: atCap, noRep: importNoRep, icon: <Sparkles size={14} /> }] : []),
-    ...(hasImportFile ? [{ value: '__importFile__', label: t(key('importFileOption')), className: styles.createOption, disabled: atCap, noRep: importNoRep, icon: <Upload size={14} /> }] : []),
+    ...(onImport ? [{ value: '__import__', label: t(importKey), className: styles.createOption, disabled: importAtCap || !!importDisabled, noRep: importNoRep, icon: <Import size={14} /> }] : []),
+    ...(onImportStarters ? [{ value: '__importStarters__', label: t(key('importStartersOption')), className: styles.createOption, disabled: importAtCap, noRep: importNoRep, icon: <Sparkles size={14} /> }] : []),
+    ...(hasImportFile ? [{ value: '__importFile__', label: t(key('importFileOption')), className: styles.createOption, disabled: importAtCap, noRep: importNoRep, icon: <Upload size={14} /> }] : []),
   ];
+
+  // With no preset active these save the live setup first, so they need a free slot.
+  const savedOption = (value: string, label: string, icon: ReactNode) => ({
+    value, label: t(key(label)), className: styles.actionOption, icon, ...(noPreset && atCap ? { disabled: true } : {}),
+  });
+  const savedActions = presetActionsOn || noPreset ? [
+    ...(allowCreateRename ? [savedOption('__rename__', 'rename', <Pencil size={14} />)] : []),
+    ...(onManageApps ? [savedOption('__apps__', 'apps', <AppWindow size={14} />)] : []),
+    ...(onExport ? [savedOption('__export__', 'export', <Download size={14} />)] : []),
+    ...(allowDelete && presetActionsOn ? [savedOption('__delete__', 'delete', <Trash2 size={14} />)] : []),
+  ] : [];
 
   const selectOptions = [
     ...groups.flatMap((g, i) => (i === 0 || presetsHeader ? g : [divider(`g${i}`), ...g])),
-    ...(presetActionsOn ? [
-      divider('actions'),
-      ...(allowCreateRename ? [{ value: '__rename__', label: t(key('rename')), className: styles.actionOption, icon: <Pencil size={14} /> }] : []),
-      ...(onManageApps ? [{ value: '__apps__', label: t(key('apps')), className: styles.actionOption, icon: <AppWindow size={14} /> }] : []),
-      ...(onExport ? [{ value: '__export__', label: t(key('export')), className: styles.actionOption, icon: <Download size={14} /> }] : []),
-      ...(allowDelete ? [{ value: '__delete__', label: t(key('delete')), className: styles.actionOption, icon: <Trash2 size={14} /> }] : []),
+    ...(savedActions.length > 0 ? [
+      ...(groups.length > 0 ? [divider('actions')] : []),
+      ...savedActions,
     ] : builtins.length > 0 && actionOptions.length > 0 ? [divider('create')] : []),
     ...actionOptions,
   ];
 
+  const createFailedMessage = (msg?: string) =>
+    msg ?? (createFailedKey && !atCap ? t(createFailedKey) : t(key('capReached'), { max: cap }));
+
+  // Saves the live setup under the next default name, then runs `action` on the new preset.
+  const saveThen = async (action: (id: string, name: string) => void) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    try {
+      const name = nextDefaultName();
+      const result = await onCreate(name, { fresh: false });
+      if (result.error) toast.push({ title: createFailedMessage(result.msg) });
+      else if (result.id) action(result.id, name);
+    } finally {
+      savingRef.current = false;
+    }
+  };
+
+  const runPresetAction = (action: (id: string, name: string) => void) => {
+    if (noPreset) void saveThen(action);
+    else if (activeId) action(activeId, activePreset?.name ?? activeId);
+  };
+
   const handleSelectChange = (value: string) => {
     if (value.startsWith(BUILTIN_PREFIX)) { onSelectBuiltin?.(value.slice(BUILTIN_PREFIX.length)); return; }
     if (presets.some(p => p.id === value)) { onLoad(value); return; }
-    if (value === '__import__') { onImport?.(); return; }
+    if (value === '__import__') {
+      if (noPreset) onImport?.(nextDefaultName());
+      else onImport?.();
+      return;
+    }
     if (value === '__importStarters__') { onImportStarters?.(); return; }
     if (value === '__create__') {
       setPromptMode('create');
@@ -194,13 +248,20 @@ export function PresetToolbar({
       setPromptOpen(true);
       return;
     }
-    if (value === '__rename__') { setPromptMode('rename'); setPromptOpen(true); return; }
-    if (value === '__apps__') { onManageApps?.(); return; }
-    if (value === '__export__') { if (activeId) onExport?.(activeId); return; }
+    if (value === '__rename__') {
+      if (noPreset) setSaveAsName(nextDefaultName());
+      setPromptMode(noPreset ? 'saveAs' : 'rename');
+      setCreateError(null);
+      setPromptOpen(true);
+      return;
+    }
+    if (value === '__apps__') { if (onManageApps) runPresetAction((id, name) => onManageApps({ id, name })); return; }
+    if (value === '__export__') { if (onExport) runPresetAction(onExport); return; }
     if (value === '__delete__') { setDeleteConfirmOpen(true); return; }
     if (value === '__importFile__') {
       if (onImportFile) {
-        onImportFile();
+        if (noPreset) onImportFile(nextDefaultName());
+        else onImportFile();
       } else if (onImportPresetFile) {
         importFileInputRef.current?.click();
       }
@@ -219,15 +280,15 @@ export function PresetToolbar({
 
   const validate = (v: string): string | null => {
     const excludeId = promptMode === 'rename' ? (activeId ?? undefined) : undefined;
-    if (isNameTaken(presets, v, excludeId) || isNameTaken(reservedNames.map(name => ({ id: name, name })), v)) return t(key('duplicateName'));
-    return promptMode === 'create' ? createValidate(v) : null;
+    if (nameTaken(v, excludeId)) return t(key('duplicateName'));
+    return promptMode === 'rename' ? null : createValidate(v);
   };
 
   const runCreate = async (name: string, fresh: boolean): Promise<string | null> => {
     setLastAttemptedValue(name);
     const result = await onCreate(name, { fresh });
     if (result.error) {
-      const msg = result.msg ?? (createFailedKey && !atCap ? t(createFailedKey) : t(key('capReached'), { max: cap }));
+      const msg = createFailedMessage(result.msg);
       setCreateError(msg);
       return msg;
     }
@@ -237,8 +298,8 @@ export function PresetToolbar({
   };
 
   const handlePromptConfirm = async (name: string) => {
-    if (promptMode === 'create') {
-      return runCreate(name, true);
+    if (promptMode !== 'rename') {
+      return runCreate(name, promptMode === 'create');
     }
     if (activeId) onRename(activeId, name);
     setPromptOpen(false);
@@ -250,7 +311,9 @@ export function PresetToolbar({
   const handlePresetFileSelected = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (file) onImportPresetFile?.(file);
+    if (!file) return;
+    if (noPreset) onImportPresetFile?.(file, nextDefaultName());
+    else onImportPresetFile?.(file);
   };
 
   return (
@@ -272,15 +335,6 @@ export function PresetToolbar({
         placeholder={t(key('placeholder'))}
         className={styles.presetSelect}
       />
-      {inlineSave && (
-        <Button
-          size="sm"
-          disabled={inlineSave.disabled || atCap}
-          onClick={() => { setPromptMode('create'); setCreateError(null); setPromptOpen(true); }}
-        >
-          {inlineSave.label}
-        </Button>
-      )}
       {showHistory && (
         <>
           {onReset && !activeBuiltinId && (
@@ -309,9 +363,10 @@ export function PresetToolbar({
       <PromptModal
         open={promptOpen}
         title={t(promptMode === 'create' ? key('createTitle') : key('namePrompt'))}
-        initialValue={promptMode === 'rename' ? (activePreset?.name ?? '') : t(key('defaultName'), { n: presetCount + 1 })}
+        initialValue={promptMode === 'rename' ? (activePreset?.name ?? '')
+          : promptMode === 'saveAs' ? saveAsName : t(key('defaultName'), { n: presetCount + 1 })}
         maxLength={20}
-        confirmLabel={promptMode === 'rename' ? t(key('rename')) : t(key('new'))}
+        confirmLabel={promptMode === 'create' ? t(key('new')) : t(key('rename'))}
         validate={validate}
         secondary={canDuplicate ? { label: t(key('duplicateCurrent')), onClick: name => runCreate(name, false) } : undefined}
         onConfirm={handlePromptConfirm}
