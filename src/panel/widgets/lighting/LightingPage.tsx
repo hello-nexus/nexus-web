@@ -2383,6 +2383,15 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     await refreshPins();
   }, [pushLayout, handlePresetLoad, refreshDevices, refreshPins]);
 
+  // Deleting the active preset loads the next one, so devices and pins change with it.
+  const handlePresetDeleteAndRefresh = useCallback(async (id: string) => {
+    await handlePresetDelete(id);
+    // Entries hold the deleted preset's state, which undo would write onto the next one.
+    resetLayoutHistory();
+    await refreshDevices();
+    await refreshPins();
+  }, [handlePresetDelete, resetLayoutHistory, refreshDevices, refreshPins]);
+
   const handleResetWithHistory = useCallback(async () => {
     pushLayout({ layout: captureLayoutRef.current([]) });
     await resetDeviceLayouts();
@@ -3067,9 +3076,9 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const showMusicButton = shaderMode && !!dockEffect && !!dockState && !mixedSelection
     && !!(EFFECTS.find(e => e.key === dockEffect)?.audio || dockCustom?.audio);
   const audioRef = useAudioState(musicReactive && showMusicButton);
-  // Windows only: the macOS capture takes the whole system mix, so there is no
-  // source to name or switch.
-  const showAudioOutput = musicReactive && isWindows && showMusicButton;
+  // Windows and Linux only: the macOS capture takes the whole system mix, so
+  // it has no source to name or switch.
+  const showAudioOutput = musicReactive && (isWindows || platform === 'linux') && showMusicButton;
   const audioOutput = useLightingAudioOutput(showAudioOutput);
   // The device list is the canvas filter: the canvas draws exactly what the
   // list has selected. Which of those frames is focused is the canvas's own
@@ -3361,23 +3370,18 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
                   onLoad={handlePresetLoadWithHistory}
                   onCreate={handlePresetCreate}
                   onRename={handlePresetRename}
-                  onDelete={handlePresetDelete}
-                  onManageApps={() => {
-                    const preset = presets.find(p => p.id === layoutActiveId);
-                    if (preset) {
-                      setPresetAppsTarget({ id: preset.id, name: preset.name, apps: preset.apps ?? [] });
-                    }
+                  onDelete={handlePresetDeleteAndRefresh}
+                  onManageApps={({ id, name }) => {
+                    const preset = presets.find(p => p.id === id);
+                    setPresetAppsTarget({ id, name, apps: preset?.apps ?? [] });
                   }}
                   onReset={handleResetWithHistory}
                   onUndo={handleUndoLayout}
                   onRedo={handleRedoLayout}
-                  onExport={id => {
-                    const preset = presets.find(p => p.id === id);
-                    void exportLayoutPreset(id, preset?.name ?? id);
-                  }}
-                  onImportPresetFile={file => {
+                  onExport={(id, name) => { void exportLayoutPreset(id, name); }}
+                  onImportPresetFile={(file, liveName) => {
                     void (async () => {
-                      const res = await importLayoutPreset(file);
+                      const res = await importLayoutPreset(file, liveName);
                       if (res.kind === 'ok') {
                         await loadPresets();
                         await refreshDevices();

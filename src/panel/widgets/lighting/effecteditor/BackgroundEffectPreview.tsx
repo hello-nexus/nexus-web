@@ -64,7 +64,7 @@ function BackgroundEffectPreviewCanvas({ effect, template, effectState, audioRea
   const music = useMusicReactive(audioShown);
   const audioRef = useAudioState(audioShown && music.enabled);
   const platform = useServicePlatform(audioShown);
-  const showSource = platform === 'windows' && music.enabled;
+  const showSource = (platform === 'windows' || platform === 'linux') && music.enabled;
   const audioOutput = useLightingAudioOutput(audioShown && showSource);
   const { ready, error } = useShaderRenderer(canvasRef, fx, stateRef, audioRef, RENDER_OPTIONS);
 

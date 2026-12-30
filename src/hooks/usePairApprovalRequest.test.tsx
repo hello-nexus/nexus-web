@@ -3,10 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let topicEnabled = false;
 let onFrame: (frame: unknown) => void = () => {};
+let broadcastEnabled = false;
+let onBroadcast: (frame: unknown) => void = () => {};
 const decideMock = vi.fn();
+const setBroadcastMock = vi.fn();
 
 vi.mock('./useMultiplexSocket', () => ({
-  useTopicCallback: (_topic: string, enabled: boolean, cb: (frame: unknown) => void) => {
+  useTopicCallback: (topic: string, enabled: boolean, cb: (frame: unknown) => void) => {
+    if (topic === 'panel/phone/pair-broadcast') {
+      broadcastEnabled = enabled;
+      onBroadcast = cb;
+      return;
+    }
     topicEnabled = enabled;
     onFrame = cb;
   },
@@ -14,6 +22,7 @@ vi.mock('./useMultiplexSocket', () => ({
 
 vi.mock('../api/panel', () => ({
   decidePanelPhonePairCode: (...args: unknown[]) => decideMock(...args),
+  setPanelPairBroadcast: (...args: unknown[]) => setBroadcastMock(...args),
 }));
 
 import { usePairApprovalRequest } from './usePairApprovalRequest';
@@ -30,7 +39,7 @@ const request = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-beforeEach(() => { decideMock.mockReset(); vi.useFakeTimers(); });
+beforeEach(() => { decideMock.mockReset(); setBroadcastMock.mockReset(); vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('usePairApprovalRequest', () => {
@@ -91,5 +100,65 @@ describe('usePairApprovalRequest', () => {
     rerender({ on: false });
     expect(result.current.active).toBeNull();
     expect(topicEnabled).toBe(false);
+  });
+
+  describe('turning off Find on Wi-Fi', () => {
+    it('is offered only for a Find on Wi-Fi request while discovery is on', () => {
+      const { result } = renderHook(() => usePairApprovalRequest(true));
+      act(() => onFrame(request({ source: 'wifi', wifiDiscoveryOn: true })));
+      expect(result.current.offerDiscoveryOff).toBe(true);
+      for (const over of [
+        { source: 'code', wifiDiscoveryOn: true },
+        { source: 'qr', wifiDiscoveryOn: true },
+        { source: 'usb', wifiDiscoveryOn: true },
+        { source: 'wifi', wifiDiscoveryOn: false },
+        {},
+      ]) {
+        act(() => onFrame(request({ requestId: 'req-2', ...over })));
+        expect(result.current.offerDiscoveryOff).toBe(false);
+      }
+    });
+
+    it('is withdrawn when Find on Wi-Fi is turned off on another surface', () => {
+      const { result } = renderHook(() => usePairApprovalRequest(true));
+      expect(broadcastEnabled).toBe(false);
+      act(() => onFrame(request({ source: 'wifi', wifiDiscoveryOn: true })));
+      expect(broadcastEnabled).toBe(true);
+      act(() => onBroadcast({ mode: 'never', untilUnixSeconds: 0 }));
+      expect(result.current.offerDiscoveryOff).toBe(false);
+    });
+
+    it.each([true, false])('sets Find on Wi-Fi to Never, then sends the decision (approved=%s)', async approved => {
+      setBroadcastMock.mockResolvedValueOnce({ mode: 'never', untilUnixSeconds: 0 });
+      decideMock.mockResolvedValueOnce({ status: approved ? 'approved' : 'denied' });
+      const { result } = renderHook(() => usePairApprovalRequest(true));
+      act(() => onFrame(request({ source: 'wifi', wifiDiscoveryOn: true })));
+      await act(async () => { await result.current.decide(approved, true); });
+      expect(setBroadcastMock).toHaveBeenCalledWith('never');
+      expect(setBroadcastMock.mock.invocationCallOrder[0]).toBeLessThan(decideMock.mock.invocationCallOrder[0]);
+      expect(decideMock).toHaveBeenCalledWith('req-1', approved);
+      expect(result.current.active).toBeNull();
+    });
+
+    it('leaves Find on Wi-Fi alone when the box is not ticked, or for a code request', async () => {
+      decideMock.mockResolvedValue({ status: 'approved' });
+      const { result } = renderHook(() => usePairApprovalRequest(true));
+      act(() => onFrame(request({ source: 'wifi', wifiDiscoveryOn: true })));
+      await act(async () => { await result.current.decide(true); });
+      act(() => onFrame(request({ requestId: 'req-2', source: 'code', wifiDiscoveryOn: true })));
+      await act(async () => { await result.current.decide(true, true); });
+      expect(setBroadcastMock).not.toHaveBeenCalled();
+      expect(decideMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the prompt undecided when Find on Wi-Fi cannot be turned off', async () => {
+      setBroadcastMock.mockResolvedValueOnce(null);
+      const { result } = renderHook(() => usePairApprovalRequest(true));
+      act(() => onFrame(request({ source: 'wifi', wifiDiscoveryOn: true })));
+      await act(async () => { await result.current.decide(true, true); });
+      expect(decideMock).not.toHaveBeenCalled();
+      expect(result.current.active).not.toBeNull();
+      expect(result.current.error).toBe('phonePair.code.errorDiscoveryOff');
+    });
   });
 });

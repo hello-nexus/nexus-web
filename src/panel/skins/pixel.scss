@@ -4,7 +4,7 @@
 // no filter), a limited palette, Pixeloid Sans, segmented bars and
 // stepped easing. The accent snaps to the palette (see snapToPixelPalette).
 @mixin pixel-common {
-  --skin-card-radius: 0;
+  --skin-card-radius: 0px;
   // NES-style border: four offset rules give the stepped corners.
   --skin-card-shadow: 0 #{edge(-2px)} 0 0 var(--px-line), 0 #{edge(2px)} 0 0 var(--px-line), #{edge(-2px)} 0 0 0 var(--px-line), #{edge(2px)} 0 0 0 var(--px-line);
   --skin-card-frame: inset 0 -6px 0 0 rgba(0, 0, 0, 0.2);
@@ -24,7 +24,7 @@
   --radius: 0;
   --radius-lg: 0;
   --radius-pill: 0;
-  --panel-card-radius: 0;
+  --panel-card-radius: 0px;
   --panel-element-radius: 0;
   --accent: var(--skin-accent-ink-dark);
   --accent-glow: var(--skin-accent-ink-dark);

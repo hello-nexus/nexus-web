@@ -4,7 +4,7 @@
 // lines in the card decoration layer, tick marks on bar tracks. The accent is
 // the line and glow color. Tektur by default (a panel font).
 @mixin hud-common {
-  --skin-card-radius: 0;
+  --skin-card-radius: 0px;
   --skin-card-clip: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
   --skin-card-frame: inset 0 0 0 1px rgba(var(--hud-rgb), 0.35);
   --skin-card-deco:
@@ -27,7 +27,7 @@
   --radius: 0;
   --radius-lg: 0;
   --radius-pill: 0;
-  --panel-card-radius: 0;
+  --panel-card-radius: 0px;
   --panel-element-radius: 0;
   --accent: var(--hud-line);
   --accent-glow: var(--hud-line);

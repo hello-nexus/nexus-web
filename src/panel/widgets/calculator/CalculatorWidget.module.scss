@@ -1,4 +1,23 @@
 @use '../../styles/keySurface' as *;
+@use '../../../styles/interactions' as *;
+
+// The number on show, as a copy button; declared first so each line's own font rules win.
+.copyTarget {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+
+  &:focus-visible { @include focus-ring-inset; }
+}
 
 .calculator {
   display: flex;

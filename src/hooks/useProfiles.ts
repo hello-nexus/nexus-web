@@ -3,6 +3,7 @@ import { onLibraryRestorePending } from '../api/libraryNotice';
 import { useTranslation } from '../lib/i18n';
 import { useToastSafe } from '../components/common/Toast/Toast';
 import { useTopicCallback } from './useMultiplexSocket';
+import type { PrivilegedSend } from '../api/presetTransfer';
 import {
   fetchProfiles, createProfile as apiCreate, switchProfileDetailed as apiSwitch,
   setProfileAssignment as apiSetAssignment, clearProfileAssignment as apiClearAssignment,
@@ -12,7 +13,7 @@ import {
   fetchSharing, setPrimaryProfile as apiSetPrimary, setCategoryShared as apiSetCategoryShared,
   resetProfile as apiResetProfile, resetProfileCategory as apiResetProfileCategory,
   type ProfileEntry, type Preferences, type ProfileCategory, type SharingConfig,
-  type ProfileFetchResult, type ProfileResponse,
+  type DeviceKeysMode, type ProfileFetchResult, type ProfileImportResult, type ProfileResponse,
 } from '../api/profiles';
 
 /** How often the list is re-read while the service reports the restore as still running. */
@@ -53,7 +54,9 @@ export interface UseProfilesResult {
   renameProfile: (id: string, name: string) => Promise<ProfileFetchResult<ProfileResponse>>;
   deleteProfile: (id: string) => Promise<void>;
   exportProfile: (id: string) => Promise<void>;
-  importProfile: (file: File, replace?: boolean, includeAppData?: boolean) => Promise<ProfileFetchResult<ProfileResponse>>;
+  importProfile: (
+    file: File, replace?: boolean, includeAppData?: boolean, privileged?: PrivilegedSend, deviceKeys?: DeviceKeysMode | 'ask',
+  ) => Promise<ProfileImportResult>;
   reorderProfiles: (ids: string[]) => void;
   /** Absent in test doubles and from a service without per-account profiles. */
   assignments?: ProfileAssignment[];
@@ -176,9 +179,11 @@ export function useProfiles(enabled: boolean): UseProfilesResult {
     await apiExport(id, entry?.name ?? 'profile');
   }, [profiles]);
 
-  const importProfileFn = useCallback(async (file: File, replace = false, includeAppData = true) => {
-    const result = await apiImport(file, replace, includeAppData);
-    if (result.status >= 200 && result.status < 300) await refresh();
+  const importProfileFn = useCallback(async (
+    file: File, replace = false, includeAppData = true, privileged?: PrivilegedSend, deviceKeys?: DeviceKeysMode | 'ask',
+  ) => {
+    const result = await apiImport(file, replace, includeAppData, privileged, deviceKeys);
+    if (result.kind === 'done' && result.status >= 200 && result.status < 300) await refresh();
     return result;
   }, [refresh]);
 

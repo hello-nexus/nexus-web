@@ -26,6 +26,9 @@ class FakeWorker {
   constructor(public url: string, public options: unknown) { FakeWorker.all.push(this); }
   addEventListener(type: string, cb: (ev: unknown) => void) { (this.listeners[type] ??= []).push(cb); }
   postMessage(data: Record<string, unknown>, transfer: unknown[] = []) { this.posted.push({ data, transfer }); }
+  framed: Array<Record<string, unknown>> = [];
+  postWithFrameCanvas(data: Record<string, unknown>) { this.framed.push(data); }
+  reload() { for (const cb of this.listeners.error ?? []) cb({ message: 'sandbox frame reloaded', reloaded: true }); }
   terminate() { this.terminated = true; }
   emit(data: Record<string, unknown>) { for (const cb of this.listeners.message ?? []) cb({ data }); }
   fault() { for (const cb of this.listeners.error ?? []) cb({ message: 'fault' }); }
@@ -260,6 +263,66 @@ describe('sharing and reparenting', () => {
     await vi.advanceTimersByTimeAsync(6000);
     expect(worker.terminated).toBe(true);
     expect(acquireCanvas(key, spec, makeWrap(), claimOf())).not.toBe(session);
+  });
+});
+
+describe('frame-drawn canvas (engines with moveBefore)', () => {
+  let moves: Array<[Node, Node]> = [];
+  beforeEach(() => {
+    moves = [];
+    (Element.prototype as unknown as { moveBefore: (node: Node, child: Node | null) => void }).moveBefore = function (this: Element, node: Node, child: Node | null) {
+      moves.push([this, node]);
+      this.insertBefore(node, child);
+    };
+  });
+  afterEach(() => { delete (Element.prototype as unknown as { moveBefore?: unknown }).moveBefore; });
+
+  it('hands the sandbox frame the surface and inits through its canvas, transferring no page canvas', async () => {
+    const transfer = vi.fn();
+    (HTMLCanvasElement.prototype as unknown as { transferControlToOffscreen: () => unknown }).transferControlToOffscreen = transfer;
+    const { session, worker } = await readySession({ props: { a: 1 } });
+    const surface = session.element.firstElementChild;
+    expect(surface?.tagName).toBe('DIV');
+    expect((worker.options as { canvasHost?: unknown }).canvasHost).toBe(surface);
+    expect(worker.framed).toEqual([expect.objectContaining({ type: 'init', props: { a: 1 }, size: expect.objectContaining({ width: 300, height: 150 }) })]);
+    expect(worker.framed[0]).not.toHaveProperty('canvas');
+    expect(worker.sent('init')).toHaveLength(0);
+    expect(transfer).not.toHaveBeenCalled();
+  });
+
+  it('reparents with moveBefore and parks a released session in the document', async () => {
+    const { key, session, worker, wrap } = await readySession();
+    const overlay = makeWrap(800, 600);
+    acquireCanvas(key, spec, overlay, claimOf());
+    expect(moves.at(-1)).toEqual([overlay, session.element]);
+    releaseCanvas(key, session, overlay);
+    expect(moves.at(-1)).toEqual([wrap, session.element]);
+
+    releaseCanvas(key, session, wrap);
+    const lot = session.element.parentElement!;
+    expect(lot).not.toBe(wrap);
+    expect(lot.isConnected).toBe(true);
+    expect(moves.at(-1)).toEqual([lot, session.element]);
+    const remount = makeWrap();
+    acquireCanvas(key, spec, remount, claimOf());
+    expect(moves.at(-1)).toEqual([remount, session.element]);
+    expect(FakeWorker.all).toEqual([worker]);
+  });
+
+  it('restarts on a frame reload without spending the fault respawn', async () => {
+    const { session, worker } = await readySession();
+    worker.reload();
+    expect(worker.terminated).toBe(true);
+    expect(session.phase).toBe('loading');
+    await flush();
+    expect(FakeWorker.all).toHaveLength(2);
+    expect(reportAppError).not.toHaveBeenCalled();
+    FakeWorker.all[1].fault();
+    await flush();
+    expect(FakeWorker.all).toHaveLength(3);
+    expect(session.phase).toBe('loading');
+    FakeWorker.all[2].fault();
+    expect(session.phase).toBe('error');
   });
 });
 
