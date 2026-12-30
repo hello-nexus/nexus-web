@@ -41,7 +41,7 @@ function radii(value: string, factor: number, zoom: number): number[] {
 }
 
 describe('zoomed card layers match the card radius', () => {
-  // The face and frame layers carry the edge zoom; WebKit zooms an inherited radius again, so the layers rounded past the card's clip (a gap between the face and the rim).
+  // The face and frame layers carry the edge zoom; WebKit and recent Chromium zoom an inherited radius again, which rounds the layers past the card's clip and leaves a gap between the face and the rim.
   it('the zoomed layers never inherit their radius', () => {
     const zoomed: Record<string, string>[] = [];
     compile('skinBase.scss').walkRules((rule: Rule) => {

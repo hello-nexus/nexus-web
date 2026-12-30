@@ -121,7 +121,7 @@ $edge-ref-scale: 1.13608;
   bottom: 0;
   left: 0;
   pointer-events: none;
-  // The card's radius in the layer's zoomed units. WebKit zooms an inherited radius a second time, which rounds the layers past the card's clip.
+  // The card's radius in the layer's zoomed units. WebKit and recent Chromium zoom an inherited radius a second time, which rounds the layers past the card's clip.
   border-radius: var(--skin-card-layer-radius, calc(var(--radius-skin-card) / var(--panel-edge-zoom, 1)));
   zoom: var(--panel-edge-zoom, 1);
   opacity: var(--panel-card-bg-alpha, 1);
