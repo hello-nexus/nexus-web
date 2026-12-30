@@ -17,6 +17,8 @@ export interface SimulatorReadyMessage {
 export interface SimulatorInitMessage {
   type: 'simulator/init';
   surface: PanelSurface;
+  // The device runs its own page (panelServedOffHost), so local-only widgets stay out of the preview.
+  servedOffHost?: boolean;
   // Per-device touch capability (promoted monitors). Undefined falls back to
   // the surface default in surfaceSupportsTouch; widget interactivity and the
   // immersive menu item follow it, while preview editing does not.
