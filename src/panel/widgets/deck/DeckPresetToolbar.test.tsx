@@ -257,7 +257,7 @@ describe('DeckPresetToolbar - import file flow', () => {
     const props = setup();
     pickFile();
     await waitFor(() => expect(props.activatePreset).toHaveBeenCalledWith('p-new', undefined));
-    expect(mockImport).toHaveBeenCalledWith(FILE, undefined);
+    expect(mockImport).toHaveBeenCalledWith(FILE, 'ask');
   });
 
   it('a 409 conflict toasts the server message with no retry action', async () => {

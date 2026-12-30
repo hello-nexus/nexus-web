@@ -44,8 +44,10 @@ export async function exportPresetFile(path: string, suggestedName: string): Pro
   return saveBlobToFile(blob, `${sanitizeFileName(suggestedName)}${PRESET_FILE_EXT}`);
 }
 
-/** What to do with the privileged Deck actions a file holds; absent, the service refuses and lists them. */
+/** What to do with the privileged Deck actions a file holds; absent, the service drops them. */
 export type PrivilegedMode = 'keep' | 'drop';
+/** An import's `privileged` parameter: `ask` makes the service refuse and list them instead. */
+export type PrivilegedSend = PrivilegedMode | 'ask';
 
 export interface PrivilegedRefusal {
   kind: 'privileged';
@@ -60,7 +62,7 @@ export function privilegedKinds(status: number, body: unknown): string[] | null 
 }
 
 /** `path` with the import query parameters that are set. */
-export function importUrl(path: string, params: { liveName?: string; privileged?: PrivilegedMode }): string {
+export function importUrl(path: string, params: { liveName?: string; privileged?: PrivilegedSend }): string {
   const query = Object.entries(params)
     .filter((e): e is [string, string] => !!e[1])
     .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
@@ -104,9 +106,9 @@ export async function importPresetFile<T>(path: string, file: File, liveName?: s
 
 /** importPresetFile for a preset that can carry Deck keys, whose actions may need the user's yes. */
 export async function importDeckKeyPresetFile<T>(
-  path: string, file: File, liveName?: string, privileged?: PrivilegedMode,
+  path: string, file: File, liveName?: string, privileged?: PrivilegedSend,
 ): Promise<PresetImportResult<T> | PrivilegedRefusal> {
   const res = await uploadPreset(importUrl(path, { liveName, privileged }), file);
-  const kinds = res && !privileged ? privilegedKinds(res.status, res.body) : null;
+  const kinds = res && privileged === 'ask' ? privilegedKinds(res.status, res.body) : null;
   return kinds ? { kind: 'privileged', kinds } : presetResult<T>(res);
 }

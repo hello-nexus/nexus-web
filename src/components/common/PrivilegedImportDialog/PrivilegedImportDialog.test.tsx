@@ -10,13 +10,13 @@ const P = 'presets.transfer.privileged.';
 const done = { kind: 'ok' as const };
 const done$ = vi.fn();
 
-function Host({ send }: { send: (mode?: string) => Promise<{ kind: 'ok' } | { kind: 'privileged'; kinds: string[] }> }) {
+function Host({ send }: { send: (mode: string) => Promise<{ kind: 'ok' } | { kind: 'privileged'; kinds: string[] }> }) {
   const { run, dialog } = usePrivilegedImport();
   return <><button onClick={() => { void run(send).then(done$); }}>go</button>{dialog}</>;
 }
 
 async function start(kinds: string[]) {
-  const send = vi.fn(async (mode?: string) => (mode ? done : { kind: 'privileged' as const, kinds }));
+  const send = vi.fn(async (mode: string) => (mode === 'ask' ? { kind: 'privileged' as const, kinds } : done));
   render(<Host send={send} />);
   await act(async () => { fireEvent.click(screen.getByText('go')); });
   return send;
@@ -46,7 +46,7 @@ describe('privileged import', () => {
   it.each([['withThem', 'keep'], ['withoutThem', 'drop']])('%s sends %s', async (button, mode) => {
     const send = await start(['text']);
     await press(P + button);
-    expect(send.mock.calls).toEqual([[undefined], [mode]]);
+    expect(send.mock.calls).toEqual([['ask'], [mode]]);
     expect(done$).toHaveBeenCalledWith(done);
   });
 
@@ -60,7 +60,7 @@ describe('privileged import', () => {
     remote.on = true;
     remote.forceLan = true;
     const send = await start(['text']);
-    expect(send.mock.calls).toEqual([[undefined]]);
+    expect(send.mock.calls).toEqual([['ask']]);
     expect(screen.getByRole('list')).toBeInTheDocument();
   });
 

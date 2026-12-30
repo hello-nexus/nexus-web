@@ -10,7 +10,7 @@ import {
 import { saveBlobToFile } from '../lib/saveFile';
 import { sanitizeFileName } from '../panel/widgets/lighting/page/mappingUtils';
 import type { DeckConfig } from '../panel/widgets/deck/types';
-import { importUrl, privilegedKinds, type PrivilegedMode, type PrivilegedRefusal } from './presetTransfer';
+import { importUrl, privilegedKinds, type PrivilegedRefusal, type PrivilegedSend } from './presetTransfer';
 
 export type DeckInstanceMode = 'custom' | 'recentApps' | 'pageSwitcher';
 
@@ -126,13 +126,13 @@ interface ImportDeckPresetBody {
 }
 
 /**
- * Uploads a `.nexus-deck` package as the raw zip body. A package holding
- * machine-specific actions is refused with their kinds until `privileged` says
- * to keep or drop them. A 400 (invalid or oversize package) falls through to
+ * Uploads a `.nexus-deck` package as the raw zip body. Machine-specific actions
+ * are dropped unless `privileged` is `keep`; with `ask`, a package holding some
+ * is refused with their kinds. A 400 (invalid or oversize package) falls through to
  * `failed`, which the caller shows with its own localized copy, never the
  * server's raw text.
  */
-export async function importDeckPreset(file: File, privileged?: PrivilegedMode): Promise<ImportDeckPresetResult> {
+export async function importDeckPreset(file: File, privileged?: PrivilegedSend): Promise<ImportDeckPresetResult> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const { response, status } = await postServiceBytesWithStatus(
     importUrl('/deck/presets/import', { privileged }),
@@ -148,7 +148,7 @@ export async function importDeckPreset(file: File, privileged?: PrivilegedMode):
   }
   if (status === 200 && body?.preset) return { kind: 'ok', preset: body.preset };
   if (status === 409) return { kind: 'conflict', msg: body?.msg ?? '' };
-  const kinds = privileged ? null : privilegedKinds(status, body);
+  const kinds = privileged === 'ask' ? privilegedKinds(status, body) : null;
   if (kinds) return { kind: 'privileged', kinds };
   if (status === 403 && body?.msg === 'deck_action_requires_desktop') return { kind: 'desktopOnly' };
   return { kind: 'failed' };

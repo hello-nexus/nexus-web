@@ -101,9 +101,10 @@ describe('importDeckKeyPresetFile', () => {
     expect(mockPostServiceBytesWithStatus.mock.calls.at(-1)?.[0]).toBe('/dashboard/presets/import?liveName=Preset%201&privileged=keep');
   });
 
-  it('reports a refusal only for a send that named no mode', async () => {
+  it('reports a refusal only for a send that asked', async () => {
     mockPostServiceBytesWithStatus.mockResolvedValue(refusal);
-    expect(await importDeckKeyPresetFile('/dashboard/presets/import', file)).toEqual({ kind: 'privileged', kinds: ['text'] });
+    expect(await importDeckKeyPresetFile('/dashboard/presets/import', file, undefined, 'ask')).toEqual({ kind: 'privileged', kinds: ['text'] });
+    expect((await importDeckKeyPresetFile('/dashboard/presets/import', file)).kind).toBe('error');
     expect((await importDeckKeyPresetFile('/dashboard/presets/import', file, undefined, 'keep')).kind).toBe('error');
   });
 

@@ -179,7 +179,7 @@ describe('importDeckPreset', () => {
     expect(contentType).toBe('application/zip');
   });
 
-  it.each(['keep', 'drop'] as const)('sends privileged=%s when the caller answered', async mode => {
+  it.each(['keep', 'drop', 'ask'] as const)('sends privileged=%s when the caller names it', async mode => {
     vi.mocked(postServiceBytesWithStatus).mockResolvedValue({
       response: new Response(JSON.stringify({ preset: PRESET })),
       status: 200,
@@ -198,17 +198,17 @@ describe('importDeckPreset', () => {
     });
   });
 
-  it('reports a 403 listing privileged kinds, and any other 403 as failed', async () => {
+  it('reports a 403 listing privileged kinds after an ask, and any other 403 as failed', async () => {
     vi.mocked(postServiceBytesWithStatus).mockResolvedValue({
       response: new Response(JSON.stringify({ error: true, msg: 'deck_action_requires_desktop', privileged: ['hotkey', 'text'] })),
       status: 403,
     });
-    expect(await importDeckPreset(file)).toEqual({ kind: 'privileged', kinds: ['hotkey', 'text'] });
+    expect(await importDeckPreset(file, 'ask')).toEqual({ kind: 'privileged', kinds: ['hotkey', 'text'] });
     vi.mocked(postServiceBytesWithStatus).mockResolvedValue({
       response: new Response(JSON.stringify({ error: true, msg: 'refused' })),
       status: 403,
     });
-    expect(await importDeckPreset(file)).toEqual({ kind: 'failed' });
+    expect(await importDeckPreset(file, 'ask')).toEqual({ kind: 'failed' });
   });
 
   it('names a refused keep as desktop only', async () => {

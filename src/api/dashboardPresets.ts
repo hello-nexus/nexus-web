@@ -1,5 +1,5 @@
 import { deleteService, fetchService, postService, putService } from './service';
-import { exportPresetFile, importDeckKeyPresetFile, type PrivilegedMode } from './presetTransfer';
+import { exportPresetFile, importDeckKeyPresetFile, type PrivilegedSend } from './presetTransfer';
 
 export interface DashboardPresetsResponse {
   presets: Array<{ id: string; name: string }>;
@@ -27,5 +27,5 @@ export const activateDashboardPreset = (presetId: string) =>
 export const exportDashboardPreset = (presetId: string, name: string) =>
   exportPresetFile(`${presetPath(presetId)}/export`, name);
 
-export const importDashboardPreset = (file: File, liveName?: string, privileged?: PrivilegedMode) =>
+export const importDashboardPreset = (file: File, liveName?: string, privileged?: PrivilegedSend) =>
   importDeckKeyPresetFile<DashboardPresetsResponse>(`${PATH}/import`, file, liveName, privileged);
