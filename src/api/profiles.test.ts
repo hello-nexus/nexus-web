@@ -69,7 +69,7 @@ describe('importProfileFile', () => {
     const file = new File([fileText], 'Imported.nexusprofile');
 
     const result = await importProfileFile(file);
-    expect(result).toEqual({ status: 200, body: { error: false, msg: 'Ok', profile } });
+    expect(result).toEqual({ kind: 'done', status: 200, body: { error: false, msg: 'Ok', profile } });
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(new TextDecoder().decode(init.body as ArrayBuffer)).toBe(fileText);
   });
@@ -79,7 +79,7 @@ describe('importProfileFile', () => {
 
     const file = new File([JSON.stringify({ name: 'Dup', settings: {} })], 'profile.json', { type: 'application/json' });
     const result = await importProfileFile(file);
-    expect(result).toEqual({ status: 409, body: { error: true, msg: 'profile_name_taken' } });
+    expect(result).toEqual({ kind: 'done', status: 409, body: { error: true, msg: 'profile_name_taken' } });
   });
 
   it('leaves an unreadable file to the service, which answers 400', async () => {
@@ -87,7 +87,23 @@ describe('importProfileFile', () => {
 
     const file = new File(['not json'], 'profile.json', { type: 'application/json' });
     const result = await importProfileFile(file);
-    expect(result).toEqual({ status: 400, body: { error: true, msg: 'Invalid profile JSON.' } });
+    expect(result).toEqual({ kind: 'done', status: 400, body: { error: true, msg: 'Invalid profile JSON.' } });
+  });
+
+  it.each(['ask', 'keep', 'drop'] as const)('sends privileged=%s when named', async mode => {
+    const fetchMock = vi.fn(async () => jsonResponse(200, { error: false, msg: 'Ok' }));
+    vi.stubGlobal('fetch', fetchMock);
+    await importProfileFile(new File(['{}'], 'Gaming.nexusprofile'), true, true, mode);
+    const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain(`/profiles/import?replace=true&privileged=${mode}`);
+  });
+
+  it('reports the listed privileged kinds only for an ask', async () => {
+    const refusal = { error: true, msg: 'deck_action_requires_desktop', privileged: ['hotkey', 'text'] };
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(403, refusal)));
+    const file = new File(['{}'], 'Gaming.nexusprofile');
+    expect(await importProfileFile(file, false, true, 'ask')).toEqual({ kind: 'privileged', kinds: ['hotkey', 'text'] });
+    expect(await importProfileFile(file, false, true, 'keep')).toEqual({ kind: 'done', status: 403, body: refusal });
   });
 
   it('adds appData=skip when app data is left out', async () => {
@@ -137,7 +153,7 @@ describe('importProfileFile', () => {
     const file = new File([zipBytes], 'nexus-Gaming.nexusprofile');
     const result = await importProfileFile(file);
 
-    expect(result).toEqual({ status: 200, body: { error: false, msg: 'Ok', profile } });
+    expect(result).toEqual({ kind: 'done', status: 200, body: { error: false, msg: 'Ok', profile } });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toContain('/profiles/import');
     expect(url).not.toContain('replace');
@@ -165,7 +181,7 @@ describe('importProfileFile', () => {
     vi.spyOn(file, 'arrayBuffer').mockRejectedValue(new Error('read failed'));
 
     const result = await importProfileFile(file);
-    expect(result).toEqual({ status: 0, body: null });
+    expect(result).toEqual({ kind: 'done', status: 0, body: null });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProfilesTab } from './ProfilesTab';
 import type { UseProfilesResult, UseProfileSharingResult } from '../../../hooks/useProfiles';
-import type { ProfileAssignment, ProfileEntry, ProfileFetchResult, ProfileResponse, SessionUser } from '../../../api/profiles';
+import type { ProfileAssignment, ProfileEntry, ProfileFetchResult, ProfileImportResult, ProfileResponse, SessionUser } from '../../../api/profiles';
 
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({
@@ -50,6 +50,10 @@ function taken(): ProfileFetchResult<ProfileResponse> {
   return { status: 409, body: { error: true, msg: 'profile_name_taken' } };
 }
 
+function done(result: ProfileFetchResult<ProfileResponse>): ProfileImportResult {
+  return { kind: 'done', ...result };
+}
+
 function buildProfiles(overrides: Partial<UseProfilesResult> = {}): UseProfilesResult {
   return {
     profiles: [PROFILE_A, PROFILE_B],
@@ -62,7 +66,7 @@ function buildProfiles(overrides: Partial<UseProfilesResult> = {}): UseProfilesR
     renameProfile: vi.fn().mockResolvedValue(ok(PROFILE_A)),
     deleteProfile: vi.fn().mockResolvedValue(undefined),
     exportProfile: vi.fn().mockResolvedValue(undefined),
-    importProfile: vi.fn().mockResolvedValue(ok(PROFILE_A)),
+    importProfile: vi.fn().mockResolvedValue(done(ok(PROFILE_A))),
     reorderProfiles: vi.fn(),
     refresh: vi.fn().mockResolvedValue(undefined),
     loading: false,
@@ -182,7 +186,7 @@ describe('ProfilesTab import', () => {
 
   it('says so when the imported file carried a PC setup the service skipped', async () => {
     const result = { status: 200, body: { error: false, msg: 'Ok', profile: PROFILE_A, pcSetup: 'skipped_new_profile' } };
-    const profiles = buildProfiles({ importProfile: vi.fn().mockResolvedValue(result) });
+    const profiles = buildProfiles({ importProfile: vi.fn().mockResolvedValue(done(result)) });
     render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
 
     const file = new File([JSON.stringify({ name: 'Gaming' })], 'profile.json', { type: 'application/json' });
@@ -195,7 +199,7 @@ describe('ProfilesTab import', () => {
   it('says so when the file carried LED wiring a new-profile import left alone', async () => {
     const wiring = { outcome: 'skipped_new_profile' as const, restored: 0, absent: [], invalid: [] };
     const result = { status: 200, body: { error: false, msg: 'Ok', profile: PROFILE_A, wiring } };
-    const profiles = buildProfiles({ importProfile: vi.fn().mockResolvedValue(result) });
+    const profiles = buildProfiles({ importProfile: vi.fn().mockResolvedValue(done(result)) });
     render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
 
     const file = new File([JSON.stringify({ name: 'Gaming' })], 'profile.json', { type: 'application/json' });
@@ -208,9 +212,9 @@ describe('ProfilesTab import', () => {
   it('after a replace, says so when some devices could not take the file\'s LED wiring, and stays quiet when all did', async () => {
     const partial = { outcome: 'applied' as const, restored: 3, absent: ['openrgb-s-X-0'], invalid: [] };
     const importProfile = vi.fn()
-      .mockResolvedValueOnce(taken())
-      .mockResolvedValueOnce({ status: 200, body: { error: false, msg: 'Ok', profile: PROFILE_A, wiring: partial } })
-      .mockResolvedValue({ status: 200, body: { error: false, msg: 'Ok', profile: PROFILE_A, wiring: { ...partial, absent: [] } } });
+      .mockResolvedValueOnce(done(taken()))
+      .mockResolvedValueOnce({ kind: 'done', status: 200, body: { error: false, msg: 'Ok', profile: PROFILE_A, wiring: partial } })
+      .mockResolvedValue({ kind: 'done', status: 200, body: { error: false, msg: 'Ok', profile: PROFILE_A, wiring: { ...partial, absent: [] } } });
     const profiles = buildProfiles({ importProfile });
     render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
     const file = new File([JSON.stringify({ name: 'Gaming' })], 'profile.json', { type: 'application/json' });
@@ -227,7 +231,7 @@ describe('ProfilesTab import', () => {
   });
 
   it('on a 409 profile_name_taken, opens the replace confirm dialog instead of the inline error', async () => {
-    const profiles = buildProfiles({ importProfile: vi.fn().mockResolvedValue(taken()) });
+    const profiles = buildProfiles({ importProfile: vi.fn().mockResolvedValue(done(taken())) });
     render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
 
     const file = new File([JSON.stringify({ name: 'Gaming' })], 'profile.json', { type: 'application/json' });
@@ -242,8 +246,8 @@ describe('ProfilesTab import', () => {
 
   it('confirming the replace dialog re-imports the same file with replace=true', async () => {
     const importProfile = vi.fn()
-      .mockResolvedValueOnce(taken())
-      .mockResolvedValue(ok(PROFILE_A));
+      .mockResolvedValueOnce(done(taken()))
+      .mockResolvedValue(done(ok(PROFILE_A)));
     const profiles = buildProfiles({ importProfile });
     render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
 
@@ -255,12 +259,43 @@ describe('ProfilesTab import', () => {
     fireEvent.click(screen.getByRole('button', { name: 'profile.importReplaceAction' }));
 
     await waitFor(() => expect(importProfile).toHaveBeenCalledTimes(2));
-    expect(importProfile).toHaveBeenNthCalledWith(2, file, true, true);
+    expect(importProfile).toHaveBeenNthCalledWith(2, file, true, true, 'drop');
+    expect(screen.queryByText('profile.importReplaceTitle')).not.toBeInTheDocument();
+  });
+
+  it('asks about privileged Deck actions, sends the answer, and keeps it for the replace after a name clash', async () => {
+    const importProfile = vi.fn()
+      .mockResolvedValueOnce({ kind: 'privileged', kinds: ['hotkey'] })
+      .mockResolvedValueOnce(done(taken()))
+      .mockResolvedValue(done(ok(PROFILE_A)));
+    const profiles = buildProfiles({ importProfile });
+    render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
+    const file = new File([JSON.stringify({ name: 'Gaming' })], 'profile.json', { type: 'application/json' });
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'presets.transfer.privileged.withThem' }));
+    await waitFor(() => expect(screen.getByText('profile.importReplaceTitle')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'profile.importReplaceAction' }));
+
+    await waitFor(() => expect(importProfile).toHaveBeenCalledTimes(3));
+    expect(importProfile.mock.calls.map(c => c[3])).toEqual(['ask', 'keep', 'keep']);
+  });
+
+  it('imports nothing when the privileged question is cancelled', async () => {
+    const importProfile = vi.fn().mockResolvedValue({ kind: 'privileged', kinds: ['text'] });
+    const profiles = buildProfiles({ importProfile });
+    render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
+    const file = new File([JSON.stringify({ name: 'Gaming' })], 'profile.json', { type: 'application/json' });
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'confirm.cancel' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'confirm.cancel' })).not.toBeInTheDocument());
+    expect(importProfile).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('profile.importReplaceTitle')).not.toBeInTheDocument();
   });
 
   it('canceling the replace dialog closes it without re-importing', async () => {
-    const profiles = buildProfiles({ importProfile: vi.fn().mockResolvedValue(taken()) });
+    const profiles = buildProfiles({ importProfile: vi.fn().mockResolvedValue(done(taken())) });
     render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
 
     const file = new File([JSON.stringify({ name: 'Gaming' })], 'profile.json', { type: 'application/json' });
@@ -301,12 +336,12 @@ describe('ProfilesTab import', () => {
     fireEvent.click(screen.getByRole('switch'));
     fireEvent.click(screen.getByRole('button', { name: 'profile.restore.importAction' }));
 
-    await waitFor(() => expect(profiles.importProfile).toHaveBeenCalledWith(file, false, false));
+    await waitFor(() => expect(profiles.importProfile).toHaveBeenCalledWith(file, false, false, 'ask'));
   });
 
   it('keeps the app-data choice through the replace dialog', async () => {
     inspectProfileFile.mockResolvedValue({ name: 'Gaming', appIds: ['com.hellonexus.aquarium'], format: 'json' });
-    const importProfile = vi.fn().mockResolvedValueOnce(taken()).mockResolvedValue(ok(PROFILE_A));
+    const importProfile = vi.fn().mockResolvedValueOnce(done(taken())).mockResolvedValue(done(ok(PROFILE_A)));
     render(<ProfilesTab profiles={buildProfiles({ importProfile })} onPreferencesChanged={vi.fn()} />);
 
     const file = new File(['{}'], 'Gaming.nexusprofile');
@@ -316,7 +351,7 @@ describe('ProfilesTab import', () => {
 
     await waitFor(() => expect(screen.getByText('profile.importReplaceTitle')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'profile.importReplaceAction' }));
-    await waitFor(() => expect(importProfile).toHaveBeenNthCalledWith(2, file, true, true));
+    await waitFor(() => expect(importProfile).toHaveBeenNthCalledWith(2, file, true, true, 'drop'));
   });
 });
 

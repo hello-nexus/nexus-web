@@ -21,6 +21,9 @@ import { useTranslation } from '../../../lib/i18n';
 import { assignmentFor, assignmentsSupported, canManageAssignments, isLockedForSession, lockTooltipKey, NOBODY, sameUser } from './profileAssignmentUtils';
 import { SharingSection } from './SharingSection';
 import { ProfileRestoreModal } from './ProfileRestoreModal';
+import { usePrivilegedImport } from '../../common/PrivilegedImportDialog/usePrivilegedImport';
+import { presetImportErrorKey, type PrivilegedMode } from '../../../api/presetTransfer';
+import type { ProfileResponse } from '../../../api/profiles';
 import styles from './SettingsView.module.scss';
 
 type ConfirmKind =
@@ -28,12 +31,13 @@ type ConfirmKind =
   | { kind: 'resetProfile'; profileId: string; name: string }
   | { kind: 'resetCategory'; profileId: string; category: ProfileCategory; shared: boolean }
   | { kind: 'shareCategory'; category: ProfileCategory; primaryName: string }
-  | { kind: 'replaceImport'; file: File; includeAppData: boolean }
+  | { kind: 'replaceImport'; file: File; includeAppData: boolean; privileged: PrivilegedMode }
   | { kind: 'moveAssignment'; profileId: string; targetName: string; userId: string; accountName: string; fromName: string };
 
 export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseProfilesResult; onPreferencesChanged: (prefs: Preferences) => void }) {
   const { t } = useTranslation();
   const sharing = useProfileSharing(true);
+  const privilegedImport = usePrivilegedImport();
   const [confirmTarget, setConfirmTarget] = useState<ConfirmKind | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [renameError, setRenameError] = useState<{ profileId: string; message: string } | null>(null);
@@ -126,13 +130,27 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
     await runImport(file, true);
   };
 
+  const showImported = useCallback((body: ProfileResponse | null) => {
+    if (body?.msg === 'deck_action_requires_desktop') {
+      setImportError(t(presetImportErrorKey('deck_action_requires_desktop')));
+      return;
+    }
+    if (setupSkipped(body?.pcSetup)) setSetupSkippedNote(true);
+    setWiringNote(wiringNoteKey(body?.wiring));
+  }, [t]);
+
   const runImport = async (file: File, includeAppData: boolean) => {
-    const result = await profiles.importProfile(file, false, includeAppData);
+    // The answer about privileged Deck actions is kept for a replace that follows a name clash.
+    let answered: PrivilegedMode = 'drop';
+    const result = await privilegedImport.run(mode => {
+      if (mode !== 'ask') answered = mode;
+      return profiles.importProfile(file, false, includeAppData, mode);
+    });
+    if (!result) return;
     if (result.body?.msg === 'profile_name_taken') {
-      setConfirmTarget({ kind: 'replaceImport', file, includeAppData });
+      setConfirmTarget({ kind: 'replaceImport', file, includeAppData, privileged: answered });
     } else {
-      if (setupSkipped(result.body?.pcSetup)) setSetupSkippedNote(true);
-      setWiringNote(wiringNoteKey(result.body?.wiring));
+      showImported(result.body);
     }
   };
 
@@ -162,15 +180,15 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
       const result = await profiles.setAssignment?.(target.profileId, target.userId, true);
       if (result && (result.status < 200 || result.status >= 300)) setAssignError(assignmentErrorText(result));
     } else if (target.kind === 'replaceImport') {
-      const result = await profiles.importProfile(target.file, true, target.includeAppData);
+      const result = await profiles.importProfile(target.file, true, target.includeAppData, target.privileged);
+      if (result.kind !== 'done') return;
       if (result.body?.msg === 'profile_name_taken') {
         setImportError(t('profile.importDuplicateName'));
       } else {
-        if (setupSkipped(result.body?.pcSetup)) setSetupSkippedNote(true);
-        setWiringNote(wiringNoteKey(result.body?.wiring));
+        showImported(result.body);
       }
     }
-  }, [confirmTarget, profiles, sharing, t, assignmentErrorText]);
+  }, [confirmTarget, profiles, sharing, t, assignmentErrorText, showImported]);
 
   const confirmCopy = useMemo(() => {
     if (!confirmTarget) return null;
@@ -424,6 +442,7 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
           {t('profile.import')}
         </Button>
         <input ref={fileRef} type="file" accept=".nexusprofile,.json" style={{ display: 'none' }} onChange={handleImport} />
+        {privilegedImport.dialog}
       </div>
       {atLimit && <p className={styles.note} data-settings-aside="true">{t('profile.maxReached')}</p>}
       {setupSkippedNote && <Notice tone="info" role="status">{t('profile.importSetupSkipped')}</Notice>}

@@ -1,5 +1,6 @@
 import { fetchService, postService, putService, deleteService, loopbackFetchInit, resolveHttp, authFetchWithStatus, postServiceBytesWithStatus } from './service';
 import { getToken } from './auth';
+import { privilegedKinds, type PrivilegedRefusal, type PrivilegedSend } from './presetTransfer';
 import type { PanelLayout } from '../panel/types';
 import type { PanelGaugeGradientStopDto } from './panel';
 import type { UpdateChannel, UpdateMode } from './update';
@@ -356,6 +357,9 @@ export interface ProfileFetchResult<T> {
   body: T | null;
 }
 
+/** A profile import the service answered, or the privileged Deck actions it listed instead after an ask. */
+export type ProfileImportResult = ({ kind: 'done' } & ProfileFetchResult<ProfileResponse>) | PrivilegedRefusal;
+
 interface SwitchProfileResponse {
   switched: string;
   prefs: Preferences;
@@ -446,7 +450,7 @@ export const resetProfileCategory = (profileId: string, category: ProfileCategor
 /** Characters Windows, macOS, or Linux refuse in a file name; the browser drops control characters itself. */
 const UNSAFE_FILE_CHARS = /[<>:"/\\|?*]/g;
 
-/** `<profile name>.nexusprofile`: the readable JSON bundle of the profile's settings and app data. */
+/** `<profile name>.nexusprofile`: the profile's settings and app data, with the uploaded images and media its presets use. */
 export async function exportProfile(id: string, name: string): Promise<void> {
   try {
     const token = await getToken();
@@ -486,17 +490,25 @@ export async function inspectProfileFile(file: File): Promise<ProfileFileInfo | 
   }
 }
 
-export async function importProfileFile(file: File, replace = false, includeAppData = true): Promise<ProfileFetchResult<ProfileResponse>> {
-  const query = [replace ? 'replace=true' : '', includeAppData ? '' : 'appData=skip'].filter(Boolean).join('&');
+/** Imports a profile file; with `privileged` `ask`, a file holding privileged Deck actions comes back as their kinds instead. */
+export async function importProfileFile(
+  file: File, replace = false, includeAppData = true, privileged?: PrivilegedSend,
+): Promise<ProfileImportResult> {
+  const query = [
+    replace ? 'replace=true' : '',
+    includeAppData ? '' : 'appData=skip',
+    privileged ? `privileged=${privileged}` : '',
+  ].filter(Boolean).join('&');
   const path = query ? `/profiles/import?${query}` : '/profiles/import';
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const { response, status } = await postServiceBytesWithStatus(path, bytes, 'application/octet-stream');
-    if (!response) return { status, body: null };
+    if (!response) return { kind: 'done', status, body: null };
     let body: ProfileResponse | null = null;
     try { body = (await response.json()) as ProfileResponse; } catch { body = null; }
-    return { status, body };
+    const kinds = privileged === 'ask' ? privilegedKinds(status, body) : null;
+    return kinds ? { kind: 'privileged', kinds } : { kind: 'done', status, body };
   } catch {
-    return { status: 0, body: null };
+    return { kind: 'done', status: 0, body: null };
   }
 }
