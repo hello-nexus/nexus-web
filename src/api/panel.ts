@@ -3,7 +3,7 @@ import { authFetchWithStatus, deleteService, fetchService, isForceLanMode, isLoc
 import { deriveDeviceLabel } from '../lib/platform';
 import { KRAKEN_PANEL_DPI, LEGACY_KRAKEN_SURFACE, NZXT_KRAKEN_FAMILY, type PanelConfigValue, type PanelLayout, type PanelSurface, type PanelWidgetSizeMode } from '../panel/types';
 import type { PresetApp, PresetAppConflict, SetPresetAppsResult } from './lighting';
-import { exportPresetFile, importPresetFile } from './presetTransfer';
+import { exportPresetFile, importDeckKeyPresetFile, type PrivilegedSend } from './presetTransfer';
 
 // Init for the direct localhost fetches below. The phone-session cookie only
 // ever rides a same-origin request; cross-origin from the website the service
@@ -424,8 +424,8 @@ export const activatePanelPreset = (id: string, presetId: string) =>
 export const exportPanelPreset = (id: string, presetId: string, name: string) =>
   exportPresetFile(`${panelPresetsPath(id)}/${encodeURIComponent(presetId)}/export`, name);
 
-export const importPanelPreset = (id: string, file: File) =>
-  importPresetFile<PanelPresetsResponse>(`${panelPresetsPath(id)}/import`, file);
+export const importPanelPreset = (id: string, file: File, liveName?: string, privileged?: PrivilegedSend) =>
+  importDeckKeyPresetFile<PanelPresetsResponse>(`${panelPresetsPath(id)}/import`, file, liveName, privileged);
 
 /** Same contract as setLayoutPresetApps; an app triggers one preset per panel. */
 export async function setPanelPresetApps(id: string, presetId: string, apps: PresetApp[]): Promise<SetPresetAppsResult> {

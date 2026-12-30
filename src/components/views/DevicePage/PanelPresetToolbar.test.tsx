@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   renamePanelPreset: vi.fn(),
   deletePanelPreset: vi.fn(),
   setPanelPresetApps: vi.fn(),
+  importPanelPreset: vi.fn(),
 }));
 vi.mock('../../../api/panel', () => api);
 
@@ -126,5 +127,20 @@ describe('PanelPresetToolbar', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Fresh' } });
     fireEvent.click(screen.getByRole('button', { name: 'lighting.layoutPresets.new' }));
     await waitFor(() => expect(history.onReplaced).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('PanelPresetToolbar import', () => {
+  it('asks about privileged actions and resends with the answer', async () => {
+    api.fetchPanelPresets.mockResolvedValue(PRESETS);
+    api.importPanelPreset
+      .mockResolvedValueOnce({ kind: 'privileged', kinds: ['openFile'] })
+      .mockResolvedValueOnce({ kind: 'ok', data: PRESETS });
+    const { container } = render(<PanelPresetToolbar deviceId="q60" />);
+    await waitFor(() => expect((screen.getByTestId('preset-select') as HTMLSelectElement).value).toBe('desk'));
+    const file = new File(['x'], 'a.nexus-preset');
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
+    fireEvent.click(await screen.findByRole('button', { name: 'presets.transfer.privileged.withThem' }));
+    await waitFor(() => expect(api.importPanelPreset).toHaveBeenLastCalledWith('q60', file, undefined, 'keep'));
   });
 });

@@ -423,7 +423,7 @@ describe('useDeckInstance - mode and preset management', () => {
     await act(async () => { outcome = await result.current.createPreset('New preset', undefined, { fresh: true }); });
 
     expect(createDeckPresetMock).toHaveBeenCalledWith({ name: 'New preset', cols: 5, rows: 3, fresh: true });
-    expect(outcome).toEqual({ error: false });
+    expect(outcome).toEqual({ error: false, id: 'p3' });
     expect(result.current.presets.some(p => p.id === 'p3')).toBe(true);
     expect(result.current.preset?.id).toBe('p3');
   });
@@ -448,7 +448,7 @@ describe('useDeckInstance - mode and preset management', () => {
     let outcome: { error: boolean } | undefined;
     await act(async () => { outcome = await result.current.createPreset('New preset', activatePreset, { fresh: true }); });
 
-    expect(outcome).toEqual({ error: false });
+    expect(outcome).toEqual({ error: false, id: 'p3' });
     expect(activatePreset).toHaveBeenCalledWith('p3');
     expect(updateDeckInstanceMock).not.toHaveBeenCalled();
   });

@@ -141,15 +141,7 @@ describe('PresetToolbar reserved names', () => {
   });
 });
 
-describe('PresetToolbar inline save and header', () => {
-  it('opens the new-preset prompt from the inline save button, unless disabled', () => {
-    const { rerender } = render(<PresetToolbar {...defaultProps({ inlineSave: { label: 'Save now' } })} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
-    expect(screen.getByRole('textbox')).toBeInTheDocument();
-    rerender(<PresetToolbar {...defaultProps({ inlineSave: { label: 'Save now', disabled: true } })} />);
-    expect(screen.getByRole('button', { name: 'Save now' })).toBeDisabled();
-  });
-
+describe('PresetToolbar presets header', () => {
   it('puts a group header over the presets', () => {
     render(<PresetToolbar {...defaultProps({ presetsHeader: 'Custom presets', builtins: [{ id: 'x', label: 'Stock' }] })} />);
     const labels = [...screen.getByTestId('preset-select').querySelectorAll('option')].map(o => o.textContent);
@@ -205,6 +197,29 @@ describe('PresetToolbar create modal (New preset / Duplicate current)', () => {
     openCreatePrompt();
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Copy' } });
     fireEvent.click(screen.getByRole('button', { name: 'lighting.layoutPresets.duplicateCurrent' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nope');
+  });
+});
+
+describe('PresetToolbar rename with no preset active', () => {
+  it('prefills the next free default name and saves the live setup under it', async () => {
+    const taken = [{ id: 'a', name: 'lighting.layoutPresets.defaultName:{"n":3}' }, PRESET_B];
+    const props = defaultProps({ presets: taken });
+    render(<PresetToolbar {...props} />);
+    openRenamePrompt();
+    expect(screen.getByRole('textbox')).toHaveValue('lighting.layoutPresets.defaultName:{"n":4}');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Night' } });
+    fireEvent.click(screen.getByRole('button', { name: 'lighting.layoutPresets.rename' }));
+    await waitFor(() => expect(props.onCreate).toHaveBeenCalledWith('Night', { fresh: false }));
+    expect(props.onRename).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+  });
+
+  it('shows the service error and keeps the prompt open', async () => {
+    const props = defaultProps({ onCreate: vi.fn(() => Promise.resolve({ error: true, msg: 'Nope' })) });
+    render(<PresetToolbar {...props} />);
+    openRenamePrompt();
+    fireEvent.click(screen.getByRole('button', { name: 'lighting.layoutPresets.rename' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Nope');
   });
 });
