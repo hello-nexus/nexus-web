@@ -199,7 +199,7 @@ describe('ProfilesTab import', () => {
   it('says which devices a new-profile import filled with the file\'s LED wiring', async () => {
     const wiring = { outcome: 'filled' as const, restored: 2, absent: [], invalid: [], kept: ['openrgb-s-X-0'] };
     const result = { status: 200, body: { error: false, msg: 'Ok', profile: PROFILE_A, wiring } };
-    const profiles = buildProfiles({ importProfile: vi.fn().mockResolvedValue(result) });
+    const profiles = buildProfiles({ importProfile: vi.fn().mockResolvedValue(done(result)) });
     render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
 
     const file = new File([JSON.stringify({ name: 'Gaming' })], 'profile.json', { type: 'application/json' });
