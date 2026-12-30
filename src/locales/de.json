@@ -6084,6 +6084,7 @@
   "phonePair.unknown": "Unbekannt",
   "placeholder.badge": "Demnächst verfügbar",
   "presets.transfer.error.capReached": "Vorlagenlimit erreicht. Lösche eine Vorlage, bevor du importierst.",
+  "presets.transfer.error.desktopOnly": "Nur die Nexus-Desktop-App auf diesem PC kann diese Aktionen importieren. Importieren Sie die Datei stattdessen ohne sie.",
   "presets.transfer.error.deviceMismatch": "Diese Vorlage ist für einen anderen Panel-Typ bestimmt.",
   "presets.transfer.error.invalidFile": "Diese Datei ist keine gültige Nexus-Vorlage.",
   "presets.transfer.error.unsupportedVersion": "Diese Vorlage wurde mit einer neueren oder nicht unterstützten Nexus-Version erstellt.",

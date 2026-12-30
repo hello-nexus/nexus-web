@@ -6135,6 +6135,7 @@
   "phonePair.unknown": "Neznámé",
   "placeholder.badge": "Již brzy",
   "presets.transfer.error.capReached": "Byl dosažen limit předvoleb. Před importem některou odstraňte.",
+  "presets.transfer.error.desktopOnly": "Tyto akce může importovat jen desktopová aplikace Nexus na tomto PC. Importujte soubor raději bez nich.",
   "presets.transfer.error.deviceMismatch": "Tato předvolba je určena pro jiný typ panelu.",
   "presets.transfer.error.invalidFile": "Tento soubor není platná předvolba Nexus.",
   "presets.transfer.error.unsupportedVersion": "Tato předvolba byla vytvořena novější nebo nepodporovanou verzí Nexus.",

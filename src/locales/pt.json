@@ -6084,6 +6084,7 @@
   "phonePair.unknown": "Desconhecido",
   "placeholder.badge": "Em breve",
   "presets.transfer.error.capReached": "Limite de predefinições atingido. Elimine uma predefinição antes de importar.",
+  "presets.transfer.error.desktopOnly": "Apenas a aplicação de ambiente de trabalho Nexus neste PC pode importar estas ações. Em alternativa, importe o ficheiro sem elas.",
   "presets.transfer.error.deviceMismatch": "Esta predefinição é para outro tipo de painel.",
   "presets.transfer.error.invalidFile": "Este ficheiro não é uma predefinição Nexus válida.",
   "presets.transfer.error.unsupportedVersion": "Esta predefinição foi criada numa versão mais recente ou não suportada do Nexus.",

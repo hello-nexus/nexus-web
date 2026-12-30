@@ -6135,6 +6135,7 @@
   "phonePair.unknown": "Nieznane",
   "placeholder.badge": "Już wkrótce",
   "presets.transfer.error.capReached": "Osiągnięto limit presetów. Usuń jeden przed importem.",
+  "presets.transfer.error.desktopOnly": "Tylko aplikacja komputerowa Nexus na tym PC może zaimportować te akcje. Zaimportuj plik bez nich.",
   "presets.transfer.error.deviceMismatch": "Ten preset jest przeznaczony dla innego typu panelu.",
   "presets.transfer.error.invalidFile": "Ten plik nie jest prawidłowym presetem Nexus.",
   "presets.transfer.error.unsupportedVersion": "Ten preset został utworzony w nowszej lub nieobsługiwanej wersji Nexus.",

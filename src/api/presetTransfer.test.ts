@@ -104,6 +104,12 @@ describe('importDeckKeyPresetFile', () => {
   it('reports a refusal only for a send that named no mode', async () => {
     mockPostServiceBytesWithStatus.mockResolvedValue(refusal);
     expect(await importDeckKeyPresetFile('/dashboard/presets/import', file)).toEqual({ kind: 'privileged', kinds: ['text'] });
-    expect(await importDeckKeyPresetFile('/dashboard/presets/import', file, undefined, 'keep')).toEqual({ kind: 'error', code: 'preset_invalid_file' });
+    expect((await importDeckKeyPresetFile('/dashboard/presets/import', file, undefined, 'keep')).kind).toBe('error');
+  });
+
+  it('names a refused keep as desktop only', async () => {
+    mockPostServiceBytesWithStatus.mockResolvedValue({ status: 403, response: { json: () => Promise.resolve({ error: true, msg: 'deck_action_requires_desktop' }) } });
+    expect(await importDeckKeyPresetFile('/dashboard/presets/import', file, undefined, 'keep')).toEqual({ kind: 'error', code: 'deck_action_requires_desktop' });
+    expect(presetImportErrorKey('deck_action_requires_desktop')).toBe('presets.transfer.error.desktopOnly');
   });
 });

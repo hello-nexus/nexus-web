@@ -9,6 +9,7 @@ import {
   exportDeckPreset, importDeckPreset, setDeckPresetApps,
   type DeckInstanceMode, type PresetApp,
 } from '../../../api/deck';
+import { presetImportErrorKey } from '../../../api/presetTransfer';
 import type { UseDeckInstanceResult } from './useDeckInstance';
 
 export const DECK_PRESET_CAP = 50;
@@ -100,7 +101,7 @@ export function DeckPresetToolbar({
       toast.push({ title: result.msg || t('panel.settings.deck.presets.duplicateName') });
       return;
     }
-    toast.push({ title: t('panel.settings.deck.presets.importFailed') });
+    toast.push({ title: t(result.kind === 'desktopOnly' ? presetImportErrorKey('deck_action_requires_desktop') : 'panel.settings.deck.presets.importFailed') });
   };
 
   const onImportFileSelected = (e: ChangeEvent<HTMLInputElement>) => {

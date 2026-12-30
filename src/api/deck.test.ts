@@ -211,6 +211,14 @@ describe('importDeckPreset', () => {
     expect(await importDeckPreset(file)).toEqual({ kind: 'failed' });
   });
 
+  it('names a refused keep as desktop only', async () => {
+    vi.mocked(postServiceBytesWithStatus).mockResolvedValue({
+      response: new Response(JSON.stringify({ error: true, msg: 'deck_action_requires_desktop' })),
+      status: 403,
+    });
+    expect(await importDeckPreset(file, 'keep')).toEqual({ kind: 'desktopOnly' });
+  });
+
   it('reports a 400 (invalid/oversize package) as failed, not the server message', async () => {
     vi.mocked(postServiceBytesWithStatus).mockResolvedValue({
       response: new Response(JSON.stringify({ error: true, msg: 'Package exceeds the size limit.' })),

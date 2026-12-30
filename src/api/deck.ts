@@ -117,6 +117,7 @@ export type ImportDeckPresetResult =
   | { kind: 'ok'; preset: DeckPresetFull }
   | { kind: 'conflict'; msg: string }
   | PrivilegedRefusal
+  | { kind: 'desktopOnly' }
   | { kind: 'failed' };
 
 interface ImportDeckPresetBody {
@@ -149,6 +150,7 @@ export async function importDeckPreset(file: File, privileged?: PrivilegedMode):
   if (status === 409) return { kind: 'conflict', msg: body?.msg ?? '' };
   const kinds = privileged ? null : privilegedKinds(status, body);
   if (kinds) return { kind: 'privileged', kinds };
+  if (status === 403 && body?.msg === 'deck_action_requires_desktop') return { kind: 'desktopOnly' };
   return { kind: 'failed' };
 }
 

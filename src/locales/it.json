@@ -6084,6 +6084,7 @@
   "phonePair.unknown": "Sconosciuto",
   "placeholder.badge": "Prossimamente",
   "presets.transfer.error.capReached": "Limite di preset raggiunto. Elimina un preset prima di importare.",
+  "presets.transfer.error.desktopOnly": "Solo l'app desktop di Nexus su questo PC può importare queste azioni. Importa invece il file senza di esse.",
   "presets.transfer.error.deviceMismatch": "Questo preset è destinato a un altro tipo di pannello.",
   "presets.transfer.error.invalidFile": "Questo file non è un preset Nexus valido.",
   "presets.transfer.error.unsupportedVersion": "Questo preset è stato creato con una versione più recente o non supportata di Nexus.",

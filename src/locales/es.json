@@ -6084,6 +6084,7 @@
   "phonePair.unknown": "Desconocido",
   "placeholder.badge": "Próximamente",
   "presets.transfer.error.capReached": "Se alcanzó el límite de preajustes. Elimina uno antes de importar.",
+  "presets.transfer.error.desktopOnly": "Solo la aplicación de escritorio de Nexus en este PC puede importar estas acciones. Importa el archivo sin ellas.",
   "presets.transfer.error.deviceMismatch": "Este preajuste es para otro tipo de panel.",
   "presets.transfer.error.invalidFile": "Este archivo no es un preajuste válido de Nexus.",
   "presets.transfer.error.unsupportedVersion": "Este preajuste se creó con una versión más reciente o no compatible de Nexus.",

@@ -6084,6 +6084,7 @@
   "phonePair.unknown": "알 수 없음",
   "placeholder.badge": "출시 예정",
   "presets.transfer.error.capReached": "프리셋 한도에 도달했습니다. 가져오기 전에 기존 프리셋을 삭제하세요.",
+  "presets.transfer.error.desktopOnly": "이 동작은 이 PC의 Nexus 데스크톱 앱에서만 가져올 수 있습니다. 대신 동작을 제외하고 파일을 가져오세요.",
   "presets.transfer.error.deviceMismatch": "이 프리셋은 다른 패널 유형용입니다.",
   "presets.transfer.error.invalidFile": "이 파일은 올바른 Nexus 프리셋이 아닙니다.",
   "presets.transfer.error.unsupportedVersion": "이 프리셋은 더 최신 버전이거나 지원되지 않는 Nexus 버전에서 만들어졌습니다.",

@@ -6135,6 +6135,7 @@
   "phonePair.unknown": "Неизвестно",
   "placeholder.badge": "Скоро",
   "presets.transfer.error.capReached": "Достигнут лимит пресетов. Удалите один перед импортом.",
+  "presets.transfer.error.desktopOnly": "Импортировать эти действия может только настольное приложение Nexus на этом ПК. Импортируйте файл без них.",
   "presets.transfer.error.deviceMismatch": "Этот пресет предназначен для другого типа панели.",
   "presets.transfer.error.invalidFile": "Этот файл не является корректным пресетом Nexus.",
   "presets.transfer.error.unsupportedVersion": "Этот пресет создан в более новой или неподдерживаемой версии Nexus.",

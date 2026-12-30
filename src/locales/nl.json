@@ -6084,6 +6084,7 @@
   "phonePair.unknown": "Onbekend",
   "placeholder.badge": "Binnenkort beschikbaar",
   "presets.transfer.error.capReached": "Presetlimiet bereikt. Verwijder een preset voordat je importeert.",
+  "presets.transfer.error.desktopOnly": "Alleen de Nexus-desktopapp op deze pc kan deze acties importeren. Importeer het bestand zonder deze acties.",
   "presets.transfer.error.deviceMismatch": "Deze preset is bedoeld voor een ander type paneel.",
   "presets.transfer.error.invalidFile": "Dit bestand is geen geldige Nexus-preset.",
   "presets.transfer.error.unsupportedVersion": "Deze preset is gemaakt met een nieuwere of niet-ondersteunde versie van Nexus.",

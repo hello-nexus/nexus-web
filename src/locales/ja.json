@@ -6084,6 +6084,7 @@
   "phonePair.unknown": "不明",
   "placeholder.badge": "近日公開",
   "presets.transfer.error.capReached": "プリセットの上限に達しました。インポート前にいずれかを削除してください。",
+  "presets.transfer.error.desktopOnly": "これらのアクションをインポートできるのは、このPCのNexusデスクトップアプリだけです。代わりにアクションを除いてインポートしてください。",
   "presets.transfer.error.deviceMismatch": "このプリセットは別のパネルタイプ用です。",
   "presets.transfer.error.invalidFile": "このファイルは有効なNexusプリセットではありません。",
   "presets.transfer.error.unsupportedVersion": "このプリセットは新しいバージョンまたは未対応のNexusで作成されました。",

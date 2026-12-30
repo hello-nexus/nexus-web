@@ -42,10 +42,33 @@ describe('DashboardPresetToolbar import', () => {
       .mockResolvedValueOnce({ kind: 'privileged', kinds: ['hotkey'] })
       .mockResolvedValueOnce({ kind: 'ok', data: { presets: [], activeId: null } });
     const replaceFromService = vi.fn(<T,>(op: () => Promise<T>) => op());
-    const { container } = render(<DashboardPresetToolbar layoutState={state({ replaceFromService })} />);
+    const { container } = render(<DashboardPresetToolbar layoutState={state({ replaceFromService, flush: vi.fn().mockResolvedValue(undefined) })} />);
     const file = new File(['x'], 'a.nexus-preset');
     fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
     fireEvent.click(await screen.findByRole('button', { name: 'presets.transfer.privileged.withoutThem' }));
     await waitFor(() => expect(importDashboardPreset).toHaveBeenLastCalledWith(file, expect.anything(), 'drop'));
+  });
+});
+
+describe('DashboardPresetToolbar import history', () => {
+  it('leaves the layout history alone when the question is cancelled', async () => {
+    vi.mocked(importDashboardPreset).mockReset();
+    vi.mocked(importDashboardPreset).mockResolvedValue({ kind: 'privileged', kinds: ['hotkey'] });
+    const replaceFromService = vi.fn(<T,>(op: () => Promise<T>) => op());
+    const { container } = render(<DashboardPresetToolbar layoutState={state({ replaceFromService, flush: vi.fn().mockResolvedValue(undefined) })} />);
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'a.nexus-preset')] } });
+    fireEvent.click(await screen.findByRole('button', { name: 'confirm.cancel' }));
+    await waitFor(() => expect(screen.queryByRole('list')).toBeNull());
+    expect(importDashboardPreset).toHaveBeenCalledTimes(1);
+    expect(replaceFromService).not.toHaveBeenCalled();
+  });
+
+  it('refreshes the layout after an unasked import', async () => {
+    vi.mocked(importDashboardPreset).mockReset();
+    vi.mocked(importDashboardPreset).mockResolvedValue({ kind: 'ok', data: { presets: [], activeId: null } });
+    const replaceFromService = vi.fn(<T,>(op: () => Promise<T>) => op());
+    const { container } = render(<DashboardPresetToolbar layoutState={state({ replaceFromService, flush: vi.fn().mockResolvedValue(undefined) })} />);
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'a.nexus-preset')] } });
+    await waitFor(() => expect(replaceFromService).toHaveBeenCalledTimes(1));
   });
 });

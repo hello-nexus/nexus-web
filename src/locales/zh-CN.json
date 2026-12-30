@@ -6084,6 +6084,7 @@
   "phonePair.unknown": "未知",
   "placeholder.badge": "即将推出",
   "presets.transfer.error.capReached": "已达到预设数量上限。请先删除一个预设再导入。",
+  "presets.transfer.error.desktopOnly": "只有此电脑上的 Nexus 桌面应用才能导入这些操作。请改为导入不含这些操作的文件。",
   "presets.transfer.error.deviceMismatch": "此预设适用于其他类型的面板。",
   "presets.transfer.error.invalidFile": "此文件不是有效的 Nexus 预设。",
   "presets.transfer.error.unsupportedVersion": "此预设由更新版本或不受支持的 Nexus 创建。",

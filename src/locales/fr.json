@@ -6084,6 +6084,7 @@
   "phonePair.unknown": "Inconnu",
   "placeholder.badge": "Bientôt disponible",
   "presets.transfer.error.capReached": "Limite de préréglages atteinte. Supprimez un préréglage avant d'importer.",
+  "presets.transfer.error.desktopOnly": "Seule l'application de bureau Nexus sur ce PC peut importer ces actions. Importez plutôt le fichier sans elles.",
   "presets.transfer.error.deviceMismatch": "Ce préréglage est destiné à un autre type de panneau.",
   "presets.transfer.error.invalidFile": "Ce fichier n'est pas un préréglage Nexus valide.",
   "presets.transfer.error.unsupportedVersion": "Ce préréglage a été créé par une version plus récente ou non prise en charge de Nexus.",

@@ -9,7 +9,8 @@ export type PresetImportErrorCode =
   | 'preset_unsupported_version'
   | 'preset_wrong_type'
   | 'preset_device_mismatch'
-  | 'preset_cap_reached';
+  | 'preset_cap_reached'
+  | 'deck_action_requires_desktop';
 
 export type PresetImportResult<T> =
   | { kind: 'ok'; data: T }
@@ -21,6 +22,7 @@ const KNOWN_ERROR_CODES = new Set<string>([
   'preset_wrong_type',
   'preset_device_mismatch',
   'preset_cap_reached',
+  'deck_action_requires_desktop',
 ]);
 
 /** Maps a service preset-import error code to its localized message key. */
@@ -30,6 +32,7 @@ export function presetImportErrorKey(code: PresetImportErrorCode): string {
     case 'preset_wrong_type': return 'presets.transfer.error.wrongType';
     case 'preset_device_mismatch': return 'presets.transfer.error.deviceMismatch';
     case 'preset_cap_reached': return 'presets.transfer.error.capReached';
+    case 'deck_action_requires_desktop': return 'presets.transfer.error.desktopOnly';
     default: return 'presets.transfer.error.invalidFile';
   }
 }

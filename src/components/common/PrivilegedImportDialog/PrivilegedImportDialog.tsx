@@ -28,9 +28,9 @@ export function PrivilegedImportDialog({ kinds, onAnswer }: PrivilegedImportDial
       destructive={false}
       disableEnter
       noRep
-      confirmLabel={t(`${P}withoutThem`)}
-      onConfirm={() => onAnswer('drop')}
-      primaryAction={{ label: t(`${P}withThem`), onSelect: () => onAnswer('keep') }}
+      confirmLabel={t(`${P}withThem`)}
+      onConfirm={() => onAnswer('keep')}
+      primaryAction={{ label: t(`${P}withoutThem`), onSelect: () => onAnswer('drop') }}
       onCancel={() => onAnswer(null)}
     />
   );

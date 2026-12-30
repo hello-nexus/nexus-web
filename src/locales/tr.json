@@ -6084,6 +6084,7 @@
   "phonePair.unknown": "Bilinmiyor",
   "placeholder.badge": "Yakinda",
   "presets.transfer.error.capReached": "Ön ayar sınırına ulaşıldı. İçe aktarmadan önce bir ön ayarı silin.",
+  "presets.transfer.error.desktopOnly": "Bu eylemleri yalnızca bu bilgisayardaki Nexus masaüstü uygulaması içe aktarabilir. Bunun yerine dosyayı onlar olmadan içe aktarın.",
   "presets.transfer.error.deviceMismatch": "Bu ön ayar farklı bir panel türü için.",
   "presets.transfer.error.invalidFile": "Bu dosya geçerli bir Nexus ön ayarı değil.",
   "presets.transfer.error.unsupportedVersion": "Bu ön ayar daha yeni veya desteklenmeyen bir Nexus sürümüyle oluşturuldu.",

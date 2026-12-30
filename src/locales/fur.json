@@ -6084,6 +6084,7 @@
   "phonePair.unknown": "No cognossût",
   "placeholder.badge": "Prest disponibil",
   "presets.transfer.error.capReached": "Limit di preimpostazions arivât. Elimine une preimpostazion prime di impuartâ.",
+  "presets.transfer.error.desktopOnly": "Dome la aplicazion desktop di Nexus su chest PC e pues impuartâ chestis azions. Impuarte invezit il file cence di lôr.",
   "presets.transfer.error.deviceMismatch": "Cheste preimpostazion e je par un altri gjenar di panel.",
   "presets.transfer.error.invalidFile": "Chest file nol è une preimpostazion Nexus valide.",
   "presets.transfer.error.unsupportedVersion": "Cheste preimpostazion e je stade creade cuntune version plui gnove o no supuartade di Nexus.",

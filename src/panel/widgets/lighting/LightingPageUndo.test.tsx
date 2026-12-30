@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchLayoutPresets, renameLightingDevice, fetchAnimateSettings, fetchLightingDevices, fetchPins, fetchStaticSettings, saveAnimateTemplates, setPins, startAnimate, startStatic, type Pin } from '../../../api/lighting';
 import { UiSettingsProvider } from '../../../hooks/useUiSettings';
 import { LightingPage } from './LightingPage';
@@ -250,6 +250,8 @@ describe('LightingPage undo', () => {
     topicHandlers.lighting.length = 0;
   });
 
+  afterEach(() => { vi.mocked(fetchLayoutPresets).mockImplementation(() => Promise.resolve(null)); });
+
   it('starts with nothing to undo', async () => {
     renderPage();
     await hydrated();
@@ -321,7 +323,6 @@ describe('LightingPage undo', () => {
     fireEvent.click(await screen.findByText('lighting.layoutPresets.delete'));
     fireEvent.click(screen.getByRole('button', { name: 'confirm.ok' }));
     await waitFor(() => expect(undoButton()).toBeDisabled());
-    vi.mocked(fetchLayoutPresets).mockResolvedValue(null as never);
   });
 
   it('a pin press is undoable', async () => {

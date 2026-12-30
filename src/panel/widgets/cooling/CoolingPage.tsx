@@ -832,7 +832,6 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     await loadPresets();
   }, [loadPresets]);
 
-
   const pushCurves = useCallback((defs: CurveDef[], states: Record<string, FanState>) => {
     const apiCurves = defs.map(c => curveDefToApi(
       c,
