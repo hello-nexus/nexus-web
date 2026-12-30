@@ -36,6 +36,8 @@
   --panel-element-radius: 0;
   --bg: rgba(var(--skin-accent-rgb), 0.9);
   --bg-elevated: var(--skin-accent);
+  // The editor sheet's fill, opaque: the translucent card over the accent backdrop.
+  --skin-sheet-bg: var(--skin-accent);
   --bg-card-hover: rgba(255, 255, 255, 0.12);
   --border: rgba(var(--bp-rgb), 0.6);
   --border-strong: var(--bp-line);
@@ -77,6 +79,8 @@
   --skin-card-bg: rgba(255, 255, 255, 0.55);
   --bg: #f9f7f0;
   --bg-elevated: #f9f7f0;
+  // Restated: the dark block's selector also matches light.
+  --skin-sheet-bg: var(--bg);
   --surface: rgba(255, 255, 255, 0.55);
   --bg-card-hover: rgba(var(--bp-rgb), 0.1);
   --surface-hover: rgba(var(--bp-rgb), 0.1);
