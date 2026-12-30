@@ -1,7 +1,9 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PanelWidgetCatalog } from './PanelWidgetCatalog';
 import type { PanelSurface } from '../types';
+import { PanelGlassSurfaceProvider } from '../widgets/common/PanelGlassSurfaceContext';
+import { PanelDigitizerProvider, PanelDisplayBoundProvider } from '../widgets/common/PanelDisplayBoundContext';
 
 vi.mock('../../lib/i18n', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -165,10 +167,21 @@ describe('PanelWidgetCatalog', () => {
   describe('keyboard input on a hosted display', () => {
     afterEach(() => vi.unstubAllGlobals());
     const host = () => vi.stubGlobal('chrome', { webview: { postMessage: () => {} } });
+    // PanelApp's providers: the glass behind a layout surface, whether it is a promoted OS display, its digitizer flag.
+    const renderOn = (layout: PanelSurface, glass: PanelSurface, displayBound: boolean, touch: boolean | undefined) => render(
+      <PanelGlassSurfaceProvider value={glass}>
+        <PanelDisplayBoundProvider value={displayBound}>
+          <PanelDigitizerProvider value={touch}>
+            <PanelWidgetCatalog surface={layout} onAdd={vi.fn()} />
+          </PanelDigitizerProvider>
+        </PanelDisplayBoundProvider>
+      </PanelGlassSurfaceProvider>,
+    );
+    const searchBox = () => screen.queryByRole('textbox', { name: 'panel.add.searchPlaceholder' });
 
-    it('shows a typable, focused search on a monitor panel under a kiosk host', () => {
+    it('shows a typable, focused search on a plain promoted monitor under a kiosk host', () => {
       host();
-      render(<PanelWidgetCatalog surface="monitor" onAdd={vi.fn()} />);
+      renderOn('monitor', 'monitor', true, false);
       const search = screen.getByRole('textbox', { name: 'panel.add.searchPlaceholder' });
       expect(search).toHaveFocus();
       fireEvent.change(search, { target: { value: 'clo' } });
@@ -176,15 +189,30 @@ describe('PanelWidgetCatalog', () => {
       expect(screen.queryByText('panel.widget.media')).toBeNull();
     });
 
+    it('hides the search on a touch monitor, and on one whose touch is unknown', () => {
+      host();
+      renderOn('monitor', 'monitor', true, true);
+      expect(searchBox()).toBeNull();
+      cleanup();
+      renderOn('monitor', 'monitor', true, undefined);
+      expect(searchBox()).toBeNull();
+    });
+
+    it('hides the search on the LMK100 grid, a streamed glass laid out as a monitor under a WebView2 host', () => {
+      host();
+      renderOn('monitor', 'lcd-wide', false, true);
+      expect(searchBox()).toBeNull();
+    });
+
     it('keeps the y70 searchless even under a kiosk host', () => {
       host();
-      render(<PanelWidgetCatalog surface="y70" onAdd={vi.fn()} />);
-      expect(screen.queryByRole('textbox', { name: 'panel.add.searchPlaceholder' })).toBeNull();
+      renderOn('y70', 'y70', false, true);
+      expect(searchBox()).toBeNull();
     });
 
     it('keeps the search hidden on a monitor with no host', () => {
-      render(<PanelWidgetCatalog surface="monitor" onAdd={vi.fn()} />);
-      expect(screen.queryByRole('textbox', { name: 'panel.add.searchPlaceholder' })).toBeNull();
+      renderOn('monitor', 'monitor', true, false);
+      expect(searchBox()).toBeNull();
     });
   });
 

@@ -28,6 +28,8 @@ export interface UnifiedDevice {
   key: string;
   shortName: string;
   name: string;
+  /** Brand and model, set only when shortName is the user's rename (a renamed Stream Deck). */
+  productName?: string;
   subtitle: string;
   category: string;
   iconSrc: string;
@@ -208,8 +210,8 @@ const CURATED_SHORT_NAMES: Record<string, string> = {
   // The Kraken's row is its LCD panel entry, whose record is named for the
   // display; the row is the whole cooler.
   'nzxt-kraken': 'NZXT Kraken',
-  'asus-glacial-lcd': 'ROG Crosshair X870E Glacial',
-  'asus-astral': 'ROG Astral',
+  'asus-glacial-lcd': 'ASUS ROG Crosshair X870E Glacial',
+  'asus-astral': 'ASUS ROG Astral',
   'deepcool-mystique': 'DeepCool Mystique',
 };
 
@@ -286,6 +288,7 @@ export function useUnifiedDevices(enabled: boolean) {
         key: `streamdeck:${deck.serial}`,
         shortName: deck.name || deck.displayName,
         name: deck.name,
+        productName: deck.name && deck.name !== deck.displayName ? deck.displayName : undefined,
         subtitle: streamdeckHandler?.category ?? 'controller',
         category: streamdeckHandler?.category ?? 'controller',
         // The Galleon is a Corsair keyboard with a Stream Deck built in.
@@ -410,7 +413,7 @@ function buildUnifiedList(
     const displayName = d.id === 'smbus-dram' ? t('devices.smbusDram.name') : d.name;
     list.push({
       key: `curated-${d.id}`,
-      shortName: (isLianLiHubId(d.id) ? lianLiHubName(d.id) : d.id === 'lianli-flex' ? flexShortName(d.name) : d.id === 'asus-ryujin-extreme' ? d.name.replace(/^ASUS /, '') : CURATED_SHORT_NAMES[d.id]) || displayName,
+      shortName: (isLianLiHubId(d.id) ? lianLiHubName(d.id) : d.id === 'lianli-flex' ? flexShortName(d.name) : CURATED_SHORT_NAMES[d.id]) || displayName,
       name: displayName,
       subtitle: d.category,
       category: d.category,

@@ -9,11 +9,13 @@ import {
   SettingsSaved,
   SettingsSection,
 } from '../common/SettingsRow/SettingsRow';
+import { DesktopOnlyBadge } from '../../../components/common/DesktopOnlyBadge/DesktopOnlyBadge';
+import { useCanEditFreeText } from '../common/usePanelKeyboard';
 import { useTranslation } from '../../../lib/i18n';
 
-export function ObsSettings(props: WidgetSettingsProps) {
-  void props;
+export function ObsSettings({ surface, desktopEditor }: WidgetSettingsProps) {
   const { t } = useTranslation();
+  const hasKeyboard = useCanEditFreeText(surface, desktopEditor);
   const [host, setHost] = useState('127.0.0.1');
   const [port, setPort] = useState('4455');
   const [password, setPassword] = useState('');
@@ -41,6 +43,11 @@ export function ObsSettings(props: WidgetSettingsProps) {
     setSaved(true);
     window.setTimeout(() => setSaved(false), 1200);
   };
+
+  // Host, port and password are all typed, so a panel with no keyboard sets them from the desktop.
+  if (!hasKeyboard) {
+    return <SettingsSection title={t('panel.widget.obs.settings.title')}><DesktopOnlyBadge /></SettingsSection>;
+  }
 
   return (
     <SettingsSection

@@ -391,7 +391,7 @@ function LianLiTlArgbSyncSection({ lighting, disabled, onLighting, commit, alive
     <SettingsSection title={t('devices.lianli.argbSyncSection')} boxClassName={styles.sectionBox}>
       <SettingToggle
         label={t('devices.motherboardArgb.label')}
-        description={t('devices.motherboardArgb.hint')}
+        description={on || choosing ? t('devices.motherboardArgb.hint') : t('devices.lianli-tl.argbSyncOffHint')}
         checked={on || choosing}
         disabled={disabled || saving}
         onChange={next => {

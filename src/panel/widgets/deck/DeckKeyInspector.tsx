@@ -25,7 +25,8 @@ import { ConfirmModal } from '../../../components/common/ConfirmModal/ConfirmMod
 import { panelPageOwner, panelPageTarget } from './deckPanelPageKeys';
 import { fetchPanelDevices, type PanelDeviceRecord } from '../../../api/panel';
 import { usePanelPagesSafe } from '../../engine/PanelPagesContext';
-import { canEditFreeText, isGenericDisplayPanel, surfaceAllowsDock } from '../../types';
+import { isGenericDisplayPanel, surfaceAllowsDock } from '../../types';
+import { useCanEditFreeText } from '../common/usePanelKeyboard';
 import type { PanelSurface } from '../../types';
 import { HotkeyInput } from './HotkeyInput';
 import { padSlots, gotoPageOptions } from './deckLayout';
@@ -94,12 +95,12 @@ function deckAuthoringLocked(surface?: PanelSurface, desktopEditor?: boolean): b
 
 /**
  * Whether this editor can bind a global hotkey: the operator needs a keyboard
- * (canEditFreeText rules out the on-device kiosk sheets) and a desktop session
+ * (useCanEditFreeText rules out the on-device kiosk sheets) and a desktop session
  * (a phone session is refused by the desktop-token-only hotkey routes, the same
  * lock deckAuthoringLocked applies to privileged actions).
  */
-export function canBindGlobalHotkey(surface?: PanelSurface, desktopEditor?: boolean): boolean {
-  return canEditFreeText(surface, desktopEditor) && !deckAuthoringLocked(surface, desktopEditor);
+export function useCanBindGlobalHotkey(surface?: PanelSurface, desktopEditor?: boolean): boolean {
+  return useCanEditFreeText(surface, desktopEditor) && !deckAuthoringLocked(surface, desktopEditor);
 }
 
 // NOTE: audioOutput / audioInput are intentionally omitted from every
@@ -363,7 +364,8 @@ function ActionFieldsBody({ action, onChange, allowed, surface, desktopEditor, p
   // double-click re-opening a second dialog, not a brief request gap.
   const [browsing, setBrowsing] = useState(false);
   const locked = deckAuthoringLocked(surface, desktopEditor);
-  const canBrowseFile = canEditFreeText(surface, desktopEditor)
+  const freeText = useCanEditFreeText(surface, desktopEditor);
+  const canBrowseFile = freeText
     && (isWindowsAppShell() || isMacAppShell())
     && !isRelayActive() && !isDirectActive();
   switch (action.type) {
@@ -374,8 +376,9 @@ function ActionFieldsBody({ action, onChange, allowed, surface, desktopEditor, p
           <AppPicker
             selectedId={action.appId}
             onSelect={app => onChange({ type: 'launchApp', appId: app.id })}
+            searchable={freeText}
             customPath={{
-              onUse: canEditFreeText(surface, desktopEditor) ? appId => onChange({ type: 'launchApp', appId }) : undefined,
+              onUse: freeText ? appId => onChange({ type: 'launchApp', appId }) : undefined,
               onBrowse: canBrowseFile ? () => pickSystemPath(false) : undefined,
             }}
           />
@@ -383,7 +386,7 @@ function ActionFieldsBody({ action, onChange, allowed, surface, desktopEditor, p
         </>
       );
     case 'openUrl': {
-      const canType = canEditFreeText(surface, desktopEditor);
+      const canType = freeText;
       return (
         <Field label={t('panel.settings.url')}>
           {/* eslint-disable-next-line i18next/no-literal-string -- example URL placeholder */}
@@ -397,9 +400,9 @@ function ActionFieldsBody({ action, onChange, allowed, surface, desktopEditor, p
       const folder = action.type === 'openFolder';
       // The native dialog only exists on the desktop app shells talking
       // directly to the local service - a relay/direct remote session has no
-      // host PC screen to show it on, same reasoning as canEditFreeText's own
+      // host PC screen to show it on, same reasoning as useCanEditFreeText's own
       // desktopEditor-forced-true case not implying a real shell is present.
-      const canBrowse = canEditFreeText(surface, desktopEditor)
+      const canBrowse = freeText
         && (isWindowsAppShell() || isMacAppShell())
         && !isRelayActive() && !isDirectActive();
       const handleBrowse = async () => {
@@ -798,7 +801,7 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
 
   const isDisplayPreset = a.op === 'displayPreset';
   // The presets list route is dashboard-only, so a panel session cannot browse it.
-  const displayPresetsLocked = !canBindGlobalHotkey(surface, desktopEditor);
+  const displayPresetsLocked = !useCanBindGlobalHotkey(surface, desktopEditor);
   const { targets: displayTargets, loaded: displayTargetsLoaded } = useDisplayPresetTargets(isDisplayPreset && !displayPresetsLocked);
   const selectableDisplays = displayTargets.filter(d => d.presets.length > 0);
   const displayTarget = displayTargets.find(d => d.deviceId === a.deviceId);
@@ -808,7 +811,7 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
   const isTryxSource = a.op === 'tryxSource';
   const isDeviceSettingPanel = isDeviceSetting || isTryxSource;
   // The settings list is a dashboard route, so a panel session cannot browse it.
-  const deviceSettingsLocked = !canBindGlobalHotkey(surface, desktopEditor);
+  const deviceSettingsLocked = !useCanBindGlobalHotkey(surface, desktopEditor);
   const { devices: settingDevices, loaded: settingDevicesLoaded } = useDeviceSettings(isDeviceSettingPanel && !deviceSettingsLocked);
   const detectedTryx = settingDevices.find(d => d.family === 'tryx');
   const settingDevice = isTryxSource ? detectedTryx : settingDevices.find(d => d.id === a.deviceId);
@@ -835,7 +838,7 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDeviceSetting, deviceSettingsLocked, settingDevices, a, freezeSeed]);
   // The clip and preset lists are dashboard routes, so a panel session cannot browse them.
-  const tryxItemsLocked = !canBindGlobalHotkey(surface, desktopEditor);
+  const tryxItemsLocked = !useCanBindGlobalHotkey(surface, desktopEditor);
   const tryxClips = useServiceOptions(isTryxSource && !tryxItemsLocked ? '/tryx/media' : '', d =>
     ((d as { media?: { name: string; label?: string }[] } | null)?.media ?? []).map(m => ({ value: m.name, label: m.label ?? m.name })));
   const tryxPresets = useServiceOptions(isTryxSource && !tryxItemsLocked ? '/tryx/presets' : '', d =>
@@ -1185,7 +1188,7 @@ function MonitoringFields({ action, onChange, surface, desktopEditor }: {
     if (sensorValue && sensorValue !== action.sensor) onChange({ ...action, sensor: sensorValue });
   }, [sensorValue, action, onChange]);
 
-  const canType = canEditFreeText(surface, desktopEditor);
+  const canType = useCanEditFreeText(surface, desktopEditor);
   const autoLabel = labelForDevice(action.category, activeSensor?.name ?? '');
   const labelOverride = action.labelText ?? '';
   // Derived, not stored: Hide wins regardless of labelText (kept intact so a
@@ -1331,7 +1334,7 @@ function WeatherFields({ action, onChange, surface, desktopEditor }: {
   action: WeatherAction; onChange: (a: DeckAction) => void; surface?: PanelSurface; desktopEditor?: boolean;
 }) {
   const { t } = useTranslation();
-  const hasKeyboard = canEditFreeText(surface, desktopEditor);
+  const hasKeyboard = useCanEditFreeText(surface, desktopEditor);
   const hasLocation = action.lat !== undefined && action.lon !== undefined;
 
   function selectLocation(result: WeatherGeocodeResult) {
@@ -1390,7 +1393,7 @@ function PlayAudioFields({ action, onChange, surface, desktopEditor }: {
 }) {
   const { t } = useTranslation();
   const locked = deckAuthoringLocked(surface, desktopEditor);
-  const canBrowse = canEditFreeText(surface, desktopEditor)
+  const canBrowse = useCanEditFreeText(surface, desktopEditor)
     && (isWindowsAppShell() || isMacAppShell())
     && !isRelayActive() && !isDirectActive();
   const [browsing, setBrowsing] = useState(false);
@@ -1635,9 +1638,9 @@ function ActionCategoryPicker({ categories, activeKind, onPick, onClose, surface
     return next;
   });
 
-  // Y70-class surfaces have no keyboard - canEditFreeText hides the search
+  // Y70-class surfaces have no keyboard - useCanEditFreeText hides the search
   // bar there, same gating as IconPicker/WeatherSettings.
-  const showSearch = canEditFreeText(surface, desktopEditor);
+  const showSearch = useCanEditFreeText(surface, desktopEditor);
   const trimmedQuery = query.trim().toLowerCase();
   const filteredCategories = trimmedQuery
     ? categories
@@ -2038,7 +2041,7 @@ export function DeckKeyInspector({ target, page, folderPath, onFolderPathChange,
   const isWeather = slot.action?.type === 'weather';
 
   // Any deck can carry a global hotkey, on a surface that has a keyboard and a desktop session.
-  const keyHotkey = canBindGlobalHotkey(surface, desktopEditor) && !!target.presetId;
+  const keyHotkey = useCanBindGlobalHotkey(surface, desktopEditor) && !!target.presetId;
 
   // fitToGrid inserted this key to move between pages on an overflowing
   // preset; it is never authored and DeckTarget.updateSlot/swapSlots refuse

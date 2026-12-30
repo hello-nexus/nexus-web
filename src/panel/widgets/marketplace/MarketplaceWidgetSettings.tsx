@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import type { WidgetSettingsProps } from '../types';
 import {
+  SettingsHint,
   SettingsRow,
   SettingsSection,
   SettingsSelect,
@@ -21,6 +22,8 @@ import {
   LayoutGrid, Sun, Palette, type LucideIcon,
 } from 'lucide-react';
 import styles from './MarketplaceWidgetSettings.module.scss';
+import { DesktopOnlyBadge } from '../../../components/common/DesktopOnlyBadge/DesktopOnlyBadge';
+import { useCanEditFreeText } from '../common/usePanelKeyboard';
 
 // Icon names an `icon-select` option may reference (manifest optionIcons).
 // Mirrors the native clock design switcher; extend as widgets need glyphs.
@@ -67,8 +70,9 @@ const DEBOUNCE_MS = 200;
  * `widget.config` - the Tier 2 worker reads values via `nexus.settings.get()`,
  * and the bridge's `nexus.settings.changed` notification re-runs the widget.
  */
-export function MarketplaceWidgetSettings({ widget }: WidgetSettingsProps) {
+export function MarketplaceWidgetSettings({ widget, surface, desktopEditor }: WidgetSettingsProps) {
   const { t } = useTranslation();
+  const canType = useCanEditFreeText(surface, desktopEditor);
   const id = marketplaceIdFromType(widget.type) ?? '';
 
   const [listing, setListing] = useState(() => (id ? getMarketplaceListing(id) : undefined));
@@ -154,8 +158,10 @@ export function MarketplaceWidgetSettings({ widget }: WidgetSettingsProps) {
           value={values[entry.key] ?? entry.default}
           onChange={(v) => queue(entry.key, v)}
           onPreview={(v) => setValues((prev) => ({ ...prev, [entry.key]: v }))}
+          canType={canType}
         />
       ))}
+      {!canType && schema.some(typedSetting) && <DesktopOnlyBadge />}
     </SettingsSection>
   );
 }
@@ -191,10 +197,19 @@ interface ControlProps {
   onChange: (next: unknown) => void;
   /** Mid-drag value: shown locally, never persisted. */
   onPreview: (next: unknown) => void;
+  canType: boolean;
 }
 
-function SettingControl({ entry, value, onChange, onPreview }: ControlProps) {
+// Entries edited by typing: number, text, and every type that falls back to the string input.
+function typedSetting(entry: ManifestSetting): boolean {
+  return !['boolean', 'select', 'color', 'icon-select'].includes(entry.type);
+}
+
+function SettingControl({ entry, value, onChange, onPreview, canType }: ControlProps) {
   const label = entry.label ?? entry.key;
+  if (!canType && typedSetting(entry)) {
+    return <SettingsRow label={label}><SettingsHint>{asString(value)}</SettingsHint></SettingsRow>;
+  }
   switch (entry.type) {
     case 'boolean':
       return (

@@ -1,5 +1,6 @@
 import type { SystemSpecs } from '../../../hooks/useSystemSpecs';
 import { shortBoard, shortCooler, shortCpu, shortGpu, shortRam, shortStorage } from './shortSpecs';
+import { brandedName } from '../../../lib/brandedName';
 
 export type BuildSpecKey = 'cpu' | 'gpu' | 'ram' | 'storage' | 'motherboard' | 'cooler';
 
@@ -53,7 +54,7 @@ export function sizeShowsSpecs(size: string): boolean {
 export function coolerNames(devices: { category?: string; vendor?: string; model?: string }[]): string[] {
   const names = devices
     .filter((d) => d.category === 'cooler' && d.model)
-    .map((d) => (d.vendor && !d.model!.toLowerCase().startsWith(d.vendor.toLowerCase()) ? `${d.vendor} ${d.model}` : d.model!));
+    .map((d) => brandedName(d.vendor, d.model!));
   return Array.from(new Set(names));
 }
 

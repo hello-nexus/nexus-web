@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  canEditFreeText, hostedDisplayKeyboard, panelServedOffHost, surfaceSupportsTextInput, isGenericDisplayPanel, isStreamedPanelSurface, normalizeGridSlots, panelCanvasEditable, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, surfaceAllowsPages, genericSinglePage, isSingleWidgetSurface, LIANLI_SCREEN88_FAMILY,
+  canEditFreeText, panelKeyboard, panelServedOffHost, isGenericDisplayPanel, isStreamedPanelSurface, normalizeGridSlots, panelCanvasEditable, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, surfaceAllowsPages, genericSinglePage, isSingleWidgetSurface, LIANLI_SCREEN88_FAMILY,
   cellInputOf, HORIZON_FAMILY, PANEL_FAMILY_PREVIEW_CORNER_RATIO, panelFamilyDefaultWidgetPadding, panelPreviewCornerRadius, surfaceDisplayShape, surfaceInputMode, surfaceSupportsTouch, widgetDisplayShape, widgetInputOf, largeChromeGrid, type PanelSurface,
 } from './types';
 import { panelGridCapacityForCanvas } from './engine/grid';
@@ -348,23 +348,24 @@ describe('surfaceDisplayShape', () => {
 describe('canEditFreeText', () => {
   afterEach(() => vi.unstubAllGlobals());
   const withWindow = (w: object) => vi.stubGlobal('window', w);
+  const plainMonitor = { displayBound: true, deviceTouch: false };
 
-  it('is on for a monitor surface under a WebView2 or WKWebView kiosk host', () => {
+  it('is on for a plain promoted monitor under a WebView2 or WKWebView kiosk host', () => {
     withWindow({ chrome: { webview: { postMessage: () => {} } } });
-    expect(canEditFreeText('monitor')).toBe(true);
+    expect(canEditFreeText('monitor', false, plainMonitor)).toBe(true);
     withWindow({ webkit: { messageHandlers: { nexusPanel: { postMessage: () => {} } } } });
-    expect(canEditFreeText('monitor')).toBe(true);
+    expect(canEditFreeText('monitor', false, plainMonitor)).toBe(true);
   });
 
-  it('is off for a monitor surface with no host (streamed capture)', () => {
+  it('is off for a monitor surface with no host', () => {
     withWindow({});
-    expect(canEditFreeText('monitor')).toBe(false);
+    expect(canEditFreeText('monitor', false, plainMonitor)).toBe(false);
   });
 
   it('stays off for keyboardless surfaces even with a host', () => {
     withWindow({ chrome: { webview: { postMessage: () => {} } } });
     for (const s of ['y70', 'q60', 'lcd-round', 'lcd-square', 'lcd-wide'] as PanelSurface[]) {
-      expect(canEditFreeText(s)).toBe(false);
+      expect(canEditFreeText(s, false, plainMonitor)).toBe(false);
     }
   });
 
@@ -373,25 +374,40 @@ describe('canEditFreeText', () => {
     expect(canEditFreeText('desktop')).toBe(true);
     expect(canEditFreeText('phone')).toBe(true);
   });
+
+  it('stays on in a desktop editor or the app shell', () => {
+    withWindow({});
+    expect(canEditFreeText('y70', true)).toBe(true);
+    withWindow({ nexusShellPlatform: 'windows-app' });
+    expect(canEditFreeText('lcd-wide')).toBe(true);
+  });
 });
 
-describe('hostedDisplayKeyboard', () => {
+describe('panelKeyboard', () => {
   afterEach(() => vi.unstubAllGlobals());
+  const host = () => vi.stubGlobal('window', { chrome: { webview: { postMessage: () => {} } } });
 
-  it('is the one rule behind free text, the catalog search and the editor', () => {
-    vi.stubGlobal('window', { chrome: { webview: { postMessage: () => {} } } });
-    expect(hostedDisplayKeyboard('monitor')).toBe(true);
-    expect(surfaceSupportsTextInput('monitor')).toBe(true);
-    for (const s of ['y70', 'q60', 'lcd-round', 'lcd-square', 'lcd-wide'] as PanelSurface[]) {
-      expect(hostedDisplayKeyboard(s)).toBe(false);
-      expect(surfaceSupportsTextInput(s)).toBe(false);
-    }
+  it('gives desktop a physical keyboard and the phone an on-screen one', () => {
+    vi.stubGlobal('window', {});
+    expect(panelKeyboard('desktop')).toBe('physical');
+    expect(panelKeyboard('phone')).toBe('on-screen');
   });
 
-  it('is off without a kiosk host', () => {
-    vi.stubGlobal('window', {});
-    expect(hostedDisplayKeyboard('monitor')).toBe(false);
-    expect(surfaceSupportsTextInput('monitor')).toBe(false);
+  it('gives a display-bound monitor under a host the PC keyboard only when its digitizer check is negative', () => {
+    host();
+    expect(panelKeyboard('monitor', { displayBound: true, deviceTouch: false })).toBe('physical');
+    expect(panelKeyboard('monitor', { displayBound: true, deviceTouch: true })).toBe('none');
+    // Unknown touch (macOS, the LMK100's monitor) reads as touch.
+    expect(panelKeyboard('monitor', { displayBound: true, deviceTouch: null })).toBe('none');
+    expect(panelKeyboard('monitor', { displayBound: true })).toBe('none');
+  });
+
+  it('gives streamed glass none, even laid out as a monitor grid under a WebView2 host', () => {
+    host();
+    expect(panelKeyboard('monitor', { displayBound: false, deviceTouch: false })).toBe('none');
+    for (const s of ['y70', 'q60', 'lcd-round', 'lcd-square', 'lcd-wide'] as PanelSurface[]) {
+      expect(panelKeyboard(s, { displayBound: true, deviceTouch: false })).toBe('none');
+    }
   });
 });
 

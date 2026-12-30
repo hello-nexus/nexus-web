@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PanelWidget } from '../../types';
 import { WebViewSettings } from './WebViewSettings';
+import { PanelDigitizerProvider } from '../common/PanelDisplayBoundContext';
 
 const widget = { id: 'w1', type: 'web-view', size: '4x4', config: { url: 'https://example.com/' } } as PanelWidget;
 const base = { widget, onUpdate: vi.fn(), onResize: vi.fn() };
@@ -29,9 +30,9 @@ describe('WebViewSettings URL field', () => {
 describe('WebViewSettings URL field on a hosted display', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('is an editable input on a monitor panel under a kiosk host', () => {
+  it('is an editable input on a plain monitor panel under a kiosk host', () => {
     vi.stubGlobal('chrome', { webview: { postMessage: () => {} } });
-    render(<WebViewSettings {...base} surface="monitor" />);
+    render(<PanelDigitizerProvider value={false}><WebViewSettings {...base} surface="monitor" /></PanelDigitizerProvider>);
     expect(screen.getByDisplayValue('https://example.com/')).toBeTruthy();
     expect(screen.queryByText('common.desktopOnly')).toBeNull();
   });

@@ -10,6 +10,7 @@ import { DigitalDesignIcon, DotsDesignIcon, LedDesignIcon, RollingDesignIcon, Sp
 import { TimezonePicker } from './TimezonePicker';
 import { humanizeTimeZone, safeTimeZone } from './timezones';
 import styles from './ClockSettings.module.scss';
+import { useCanEditFreeText } from '../common/usePanelKeyboard';
 
 const DESIGN_KEYS = Object.keys(CLOCK_DESIGNS);
 const DESIGN_ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
@@ -23,8 +24,9 @@ const DESIGN_ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
   abstract: Aperture,
 };
 
-export function ClockSettings({ widget, onUpdate }: WidgetSettingsProps) {
+export function ClockSettings({ widget, surface, desktopEditor, onUpdate }: WidgetSettingsProps) {
   const { t } = useTranslation();
+  const canType = useCanEditFreeText(surface, desktopEditor);
   const [tzOpen, setTzOpen] = useState(false);
   const currentDesign = ((widget.config?.design as string | undefined) ?? 'digital');
   const format = ((widget.config?.format as string | undefined) ?? 'auto');
@@ -161,7 +163,7 @@ export function ClockSettings({ widget, onUpdate }: WidgetSettingsProps) {
         </SettingsRow>
         {tzOpen && (
           <div data-settings-aside="true">
-            <TimezonePicker value={timezone} onChange={setTimezone} />
+            <TimezonePicker value={timezone} onChange={setTimezone} searchable={canType} />
           </div>
         )}
       </SettingsSection>

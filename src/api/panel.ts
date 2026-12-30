@@ -21,6 +21,8 @@ export interface PanelStatus {
   kioskRunning: boolean;
   phoneConnected: boolean;
   phoneSubscribers: number;
+  // Linux only, absent when streamed panels can render.
+  rendererUnavailable?: 'noBrowser' | 'flatpak';
 }
 
 // Per-device record: identity (deviceId), persisted layout, optional

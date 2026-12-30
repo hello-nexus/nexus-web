@@ -478,6 +478,8 @@ export interface LightingDevice {
   name: string;
   /** The hardware name the rename replaced. Set only on a renamed card. */
   originalName?: string;
+  /** Retail brand of the card's hardware; null when unknown. A rename never changes it. */
+  brand?: string | null;
   /** Custom name for this card's group, set only when the group header itself was renamed. */
   parentName?: string;
   /** Custom name for the device this card's zone belongs to (deviceId), set only when that device was renamed. */
@@ -490,11 +492,15 @@ export interface LightingDevice {
   controlled?: boolean;
   /** Set when the device's lighting is set on its device page, so the card has no engine frame: its firmware plays an effect, or it follows a motherboard ARGB header. */
   devicePageReason?: 'firmware' | 'argbInput';
+  /** Curated handler id of the device page that sets this card's lighting, when it is not parentDeviceId's (a board header chain of Lian Li TL fans). */
+  devicePageId?: string;
   brightness?: number;
   /** Current hue, 0..1. Set only for color-capable smart lights. */
   hue?: number;
   /** Current saturation, 0..1. Set only for color-capable smart lights. */
   saturation?: number;
+  /** True when the device never streams animation: it shows an animated look as one paused frame. */
+  staticOnly?: boolean;
   /** True when the device offers a frame-rate cap (slow-bus hardware). */
   rateCapSupported?: boolean;
   /** The effective frame-rate cap in FPS (the user's choice, else the device default); null = Off. */

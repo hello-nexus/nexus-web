@@ -7,7 +7,6 @@ import { useUiSettings } from '../../../hooks/useUiSettings';
 import { Notice } from '../../../components/common/Notice/Notice';
 import type { WidgetSettingsProps } from '../types';
 import type { PanelConfigValue } from '../../types';
-import { canEditFreeText } from '../../types';
 import { Select } from '../../../components/common/Select/Select';
 import { IconLabelButton } from '../../../components/common/IconLabelButton/IconLabelButton';
 import { TextInput } from '../../../components/common/TextInput/TextInput';
@@ -50,6 +49,7 @@ import { SettingsSection, SettingsRow, SettingsToggle, SettingsButton } from '..
 import { ChipGroup } from '../../../components/common/ChipGroup/ChipGroup';
 import { DesktopOnlyBadge } from '../../../components/common/DesktopOnlyBadge/DesktopOnlyBadge';
 import styles from './MonitoringSettings.module.scss';
+import { useCanEditFreeText } from '../common/usePanelKeyboard';
 
 // The panel-wide gauge gradient, edited from whichever monitoring widget has
 // value colouring on. One list per panel, so this edits the same stops every
@@ -330,6 +330,7 @@ export function LabelControls({
 
 export function MonitoringSettings({ widget, surface, desktopEditor, onUpdate, selectedSlot = 0, onSelectedSlotChange }: WidgetSettingsProps) {
   const { t } = useTranslation();
+  const canType = useCanEditFreeText(surface, desktopEditor);
   const { settings: uiSettings } = useUiSettings();
   const sensors = useSensors(true);
   const layout = resolvedSlotLayout(widget.size, widget.config);
@@ -429,7 +430,6 @@ export function MonitoringSettings({ widget, surface, desktopEditor, onUpdate, s
       label: t(CATEGORY_LABEL_KEYS[category]),
       disabled: !deviceHasEnoughSensorsForMicro(sensors, networkSensors, extras, category, count),
     }));
-    const microCanType = canEditFreeText(surface, desktopEditor);
     // Row style shared by every row.
     const microDesign = microDesignOf(widget.config, widget.size, count);
     const microAlign = microAlignOf(widget.config);
@@ -523,7 +523,7 @@ export function MonitoringSettings({ widget, surface, desktopEditor, onUpdate, s
                 mode={(widget.config?.micro_categoryMode as string | undefined) ?? 'auto'}
                 override={catOverride}
                 autoLabel={catAuto}
-                canType={microCanType}
+                canType={canType}
                 {...labelControlHandlers(onUpdate, 'micro_categoryMode', 'micro_category', catOverride, catAuto)}
               />
             );
@@ -582,7 +582,7 @@ export function MonitoringSettings({ widget, surface, desktopEditor, onUpdate, s
                     mode={(widget.config?.[`micro_sensor${i}_labelMode`] as string | undefined) ?? 'auto'}
                     override={sOverride}
                     autoLabel={sAuto}
-                    canType={microCanType}
+                    canType={canType}
                     {...labelControlHandlers(onUpdate, `micro_sensor${i}_labelMode`, `micro_sensor${i}_label`, sOverride, sAuto)}
                   />}
                 </div>
@@ -600,7 +600,7 @@ export function MonitoringSettings({ widget, surface, desktopEditor, onUpdate, s
               onChange={v => onUpdate({ micro_scale: v })}
               options={SCALE_OPTIONS.map(o => ({ key: o.value, label: t(o.labelKey) }))}
             />
-            {microScale === 'fixed' && microCanType && (
+            {microScale === 'fixed' && canType && (
               <div className={styles.rangeRow}>
                 <div className={styles.rangeField}>
                   <span className={styles.rangeFieldLabel}>{t('monitoring.settings.rangeMin')}</span>
@@ -733,7 +733,7 @@ export function MonitoringSettings({ widget, surface, desktopEditor, onUpdate, s
               mode={slotLabelMode}
               override={slotLabelOverride}
               autoLabel={slotAutoLabel}
-              canType={canEditFreeText(surface, desktopEditor)}
+              canType={canType}
               {...labelControlHandlers(onUpdate, `slot${activeSlot}_labelMode`, `slot${activeSlot}_label`, slotLabelOverride, slotAutoLabel)}
             />
           </SettingsSection>
@@ -747,7 +747,7 @@ export function MonitoringSettings({ widget, surface, desktopEditor, onUpdate, s
                 onChange={v => onUpdate({ [`slot${activeSlot}_scale`]: v })}
                 options={SCALE_OPTIONS.map(o => ({ key: o.value, label: t(o.labelKey) }))}
               />
-              {activeConfig.scale === 'fixed' && canEditFreeText(surface, desktopEditor) && (
+              {activeConfig.scale === 'fixed' && canType && (
                 <div className={styles.rangeRow}>
                   <div className={styles.rangeField}>
                     <span className={styles.rangeFieldLabel}>{t('monitoring.settings.rangeMin')}</span>

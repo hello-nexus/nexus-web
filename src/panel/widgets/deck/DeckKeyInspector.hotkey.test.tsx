@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { DeckKeyInspector, canBindGlobalHotkey } from './DeckKeyInspector';
+import { DeckKeyInspector, useCanBindGlobalHotkey } from './DeckKeyInspector';
+import type { PanelSurface } from '../../types';
 import * as hotkeysApi from '../../../api/hotkeys';
 import { makePresetDeckTarget } from './deckTarget';
 import type { DeckPresetFull } from '../../../api/deck';
@@ -62,17 +63,20 @@ describe('DeckKeyInspector global hotkey field', () => {
   });
 });
 
-describe('canBindGlobalHotkey', () => {
+describe('useCanBindGlobalHotkey', () => {
+  const canBind = (surface: PanelSurface | undefined, desktopEditor: boolean) =>
+    renderHook(() => useCanBindGlobalHotkey(surface, desktopEditor)).result.current;
+
   it('is true on the desktop dashboard and the native app shell', () => {
-    expect(canBindGlobalHotkey(undefined, false)).toBe(true);
-    expect(canBindGlobalHotkey('desktop', false)).toBe(true);
-    expect(canBindGlobalHotkey('phone', true)).toBe(true);
+    expect(canBind(undefined, false)).toBe(true);
+    expect(canBind('desktop', false)).toBe(true);
+    expect(canBind('phone', true)).toBe(true);
   });
 
   it('is false on a phone session and on a keyboard-less kiosk', () => {
-    expect(canBindGlobalHotkey('phone', false)).toBe(false);
-    expect(canBindGlobalHotkey('y70', false)).toBe(false);
-    expect(canBindGlobalHotkey('q60', false)).toBe(false);
+    expect(canBind('phone', false)).toBe(false);
+    expect(canBind('y70', false)).toBe(false);
+    expect(canBind('q60', false)).toBe(false);
   });
 });
 

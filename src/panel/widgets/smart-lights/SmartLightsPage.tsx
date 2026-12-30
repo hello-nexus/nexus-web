@@ -24,6 +24,7 @@ import {
 } from '../../../api/smartLights';
 import type { DashboardSectionNavigate } from '../../engine/panelLayoutHelpers';
 import styles from './SmartLightsPage.module.scss';
+import { useCanEditFreeText } from '../common/usePanelKeyboard';
 
 // Standalone Page props: rendered by the dashboard (not the panel grid), so it
 // takes only the deep-link navigator. The Touch facet forwards its WidgetProps
@@ -229,6 +230,8 @@ export function SmartLightsAddColumn({
   immersive?: boolean;
 }) {
   const { t } = useTranslation();
+  // Adding by IP means typing an address; a panel with no keyboard pairs by scan only.
+  const canType = useCanEditFreeText();
   const { brandEnabled, scanningBrand, resultBrand, discovered, scanError, pairState, ipBrand, ipHost } = ctrl;
   return (
     <div className={immersive ? `${styles.addColumn} ${styles.columnImmersive}` : styles.addColumn}>
@@ -349,35 +352,39 @@ export function SmartLightsAddColumn({
         })}
       </div>
 
-      <SectionHeader className={styles.colHeader}>{t('smartLights.addByIp')}</SectionHeader>
-      <form className={styles.ipBox} onSubmit={e => { e.preventDefault(); ctrl.handleAddByIp(); }}>
-        <Select
-          value={ipBrand}
-          onChange={ctrl.setIpBrand}
-          options={ACTIVE_BRANDS.map(([brand, labelKey]) => ({ value: brand, label: t(labelKey) }))}
-          ariaLabel={t('smartLights.addByIp')}
-          className={styles.ipBrandSelect}
-        />
-        <div className={styles.ipRow}>
-          <input
-            type="text"
-            className={styles.ipInput}
-            value={ipHost}
-            onChange={e => ctrl.setIpHost(e.target.value)}
-            placeholder="192.168.1.50"
-            aria-label={t('smartLights.ipAddress')}
-          />
-          <Button
-            type="submit"
-            size="sm"
-            tone="accent"
-            loading={pairState.kind === 'pairing'}
-            disabled={!ipHost.trim() || scanningBrand !== null}
-          >
-            {t('smartLights.add')}
-          </Button>
-        </div>
-      </form>
+      {canType && (
+        <>
+          <SectionHeader className={styles.colHeader}>{t('smartLights.addByIp')}</SectionHeader>
+          <form className={styles.ipBox} onSubmit={e => { e.preventDefault(); ctrl.handleAddByIp(); }}>
+            <Select
+              value={ipBrand}
+              onChange={ctrl.setIpBrand}
+              options={ACTIVE_BRANDS.map(([brand, labelKey]) => ({ value: brand, label: t(labelKey) }))}
+              ariaLabel={t('smartLights.addByIp')}
+              className={styles.ipBrandSelect}
+            />
+            <div className={styles.ipRow}>
+              <input
+                type="text"
+                className={styles.ipInput}
+                value={ipHost}
+                onChange={e => ctrl.setIpHost(e.target.value)}
+                placeholder="192.168.1.50"
+                aria-label={t('smartLights.ipAddress')}
+              />
+              <Button
+                type="submit"
+                size="sm"
+                tone="accent"
+                loading={pairState.kind === 'pairing'}
+                disabled={!ipHost.trim() || scanningBrand !== null}
+              >
+                {t('smartLights.add')}
+              </Button>
+            </div>
+          </form>
+        </>
+      )}
 
       {onSectionNavigate && (
         <Button

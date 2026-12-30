@@ -6,6 +6,7 @@ import { ErrorBoundary } from '../../components/common/ErrorBoundary/ErrorBounda
 import { PanelContent } from '../PanelApp';
 import { useTranslation } from '../../lib/i18n';
 import { useSimulatorLayoutState } from './useSimulatorLayoutState';
+import { PanelDisplayBoundProvider } from '../widgets/common/PanelDisplayBoundContext';
 
 export function PanelSimulatorContent() {
   const { t } = useTranslation();
@@ -19,6 +20,7 @@ export function PanelSimulatorContent() {
       label="PanelSimulator"
     >
       {sim.showPanel ? (
+        <PanelDisplayBoundProvider value={sim.displayBound ?? true}>
         <PanelContent
           surface={sim.surface}
           simulatorServedOffHost={sim.servedOffHost}
@@ -45,6 +47,7 @@ export function PanelSimulatorContent() {
           onSimulatorBackgroundCovered={sim.onBackgroundCovered}
           onSimulatorPlaylistShown={sim.onPlaylistShown}
         />
+        </PanelDisplayBoundProvider>
       ) : (
         <div
           style={{
