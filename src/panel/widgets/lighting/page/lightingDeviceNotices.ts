@@ -17,7 +17,7 @@ export function lightingDeviceNoticeKey(device: LightingDevice): string | null {
   if (device.id.startsWith('nzxt-kraken:')) return 'lighting.devices.partialStreaming';
   // The HydroShift II ring plays an uploaded loop; each upload stalls the pump-head screen.
   if (device.id.startsWith('lianli-hydroshift2:')) return 'lighting.devices.partialStreaming';
-  // The MK11 drops keystrokes above the service's lighting rate cap.
+  // The MK11 streams under the service's per-model lighting rate cap.
   if (device.id.startsWith('ibp:mk11-keyboard:')) return 'lighting.devices.partialStreaming';
   if (device.lightingStopsVolumeDial) return 'lighting.devices.volumeDialOff';
   return null;
