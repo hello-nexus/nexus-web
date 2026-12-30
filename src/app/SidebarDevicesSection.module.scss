@@ -38,13 +38,6 @@
   flex-shrink: 0;
 }
 
-.empty {
-  padding: 0.5rem 0.75rem;
-  font-size: var(--type-small);
-  color: var(--text-dim);
-  font-style: italic;
-}
-
 // Per-device row. Same visual vocabulary as the APPS rows so the two
 // sections read as one sidebar.
 .item {
