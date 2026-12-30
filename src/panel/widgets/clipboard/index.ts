@@ -18,8 +18,7 @@ export const clipboardApp: AppManifest = {
     freeform: true,
     freeformMinSide: FREEFORM_MIN_SIDE,
     touch: false,
-    // Dashboard-only: the desktop surface keeps it off kiosks and cooler LCDs, localOnly off remote panels.
-    surfaces: ['desktop'],
+    // Every surface this PC renders (dashboard, Y70, USB glass); localOnly keeps it off phones and other remote sessions.
     localOnly: true,
   },
   // No Preview facet: Widget renders the clipboardPreview fixture under PanelPreviewProvider.

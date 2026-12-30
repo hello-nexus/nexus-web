@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest';
-import { isSingleWidgetSurface, surfaceSupportsTouch } from '../types';
+import {
+  forcedGridOf, isSingleWidgetSurface, LMK100_FAMILY, PANEL_WIDGET_SIZE_MODES, panelExactGrid, panelLayoutSurface,
+  panelServedOffHost, panelWidgetSizeOptions, surfaceSupportsTouch, ZMATRICES_MAX_E87_FAMILY,
+} from '../types';
 import {
   sizesForSurface,
   APP_REGISTRY,
@@ -132,16 +135,81 @@ describe('appAvailableForSurface', () => {
     expect(appAvailableForSurface(APP_REGISTRY.clock.meta, 'phone', { remote: true })).toBe(true);
   });
 
-  it('keeps the clipboard widget off the phone panel but on the dashboard', () => {
+  it('offers the clipboard widget on every surface this PC renders, never on a remote session', () => {
     const { meta } = APP_REGISTRY.clipboard;
     expect(meta.localOnly).toBe(true);
+    expect(meta.surfaces).toBeUndefined();
+    for (const surface of ['desktop', 'y70', 'monitor', 'lcd-wide', 'lcd-square'] as const) {
+      expect(appAvailableForSurface(meta, surface, { remote: false }), surface).toBe(true);
+      expect(appAvailableForSurface(meta, surface, { remote: true }), `${surface} remote`).toBe(false);
+    }
+    // A touch-only display and a mouse-driven one both take it: rows are plain buttons.
+    expect(appAvailableForSurface(meta, 'monitor', { deviceTouch: true, displayBound: true })).toBe(true);
+    expect(appAvailableForSurface(meta, 'lcd-wide', { deviceTouch: false })).toBe(true);
+    // No declared size fits the round tile or the Q-series strip.
+    expect(appAvailableForSurface(meta, 'lcd-round', { remote: false })).toBe(false);
+    expect(appAvailableForSurface(meta, 'q60', { remote: false })).toBe(false);
     expect(appAvailableForSurface(meta, 'phone')).toBe(false);
     expect(appAvailableForSurface(meta, 'phone', { remote: true })).toBe(false);
-    for (const surface of ['y70', 'monitor', 'lcd-wide', 'lcd-round', 'lcd-square', 'q60'] as const) {
-      expect(appAvailableForSurface(meta, surface, { remote: false }), surface).toBe(false);
-    }
-    expect(appAvailableForSurface(meta, 'desktop', { remote: false })).toBe(true);
     expect(getCatalogEntries().some(([type]) => type === 'clipboard')).toBe(true);
+  });
+
+  it('hides the clipboard widget on a kiosk page shown on another device', () => {
+    const { meta } = APP_REGISTRY.clipboard;
+    for (const surface of ['y70', 'monitor', 'lcd-wide', 'lcd-square'] as const) {
+      expect(appAvailableForSurface(meta, surface), `${surface} local`).toBe(true);
+      expect(appAvailableForSurface(meta, surface, { servedOffHost: true }), surface).toBe(false);
+    }
+  });
+
+  it('changes only local-only widgets on a kiosk page shown on another device', () => {
+    const surfaces = ['desktop', 'y70', 'monitor', 'lcd-wide', 'lcd-square', 'lcd-round', 'q60', 'phone'] as const;
+    for (const [type, def] of Object.entries(APP_REGISTRY)) {
+      if (def.meta.localOnly) continue;
+      for (const surface of surfaces) {
+        for (const deviceTouch of [false, true]) {
+          expect(appAvailableForSurface(def.meta, surface, { deviceTouch, servedOffHost: true }), `${type} on ${surface}`)
+            .toBe(appAvailableForSurface(def.meta, surface, { deviceTouch }));
+        }
+      }
+    }
+    // Send to PC and Camera stay phone-only.
+    for (const type of ['transfer', 'camera']) {
+      for (const surface of surfaces) {
+        expect(appAvailableForSurface(APP_REGISTRY[type].meta, surface, { servedOffHost: true }), `${type} on ${surface}`)
+          .toBe(surface === 'phone');
+      }
+    }
+  });
+
+  it('fits the clipboard widget on every LMK100 / MAX E87 widget size', () => {
+    const { meta } = APP_REGISTRY.clipboard;
+    for (const family of [LMK100_FAMILY, ZMATRICES_MAX_E87_FAMILY]) {
+      const modes = PANEL_WIDGET_SIZE_MODES.filter(m => panelWidgetSizeOptions('lcd-wide', family)?.layoutSurface[m]);
+      expect(modes.length, family).toBeGreaterThan(1);
+      for (const mode of modes) {
+        const layoutSurface = panelLayoutSurface('lcd-wide', family, mode);
+        const forcedGrid = forcedGridOf(undefined, true, panelExactGrid('lcd-wide', family, mode));
+        const servedOffHost = panelServedOffHost('lcd-wide', false);
+        expect(appAvailableForSurface(meta, layoutSurface, { forcedGrid, servedOffHost }), `${family} ${mode}`).toBe(true);
+        expect(appAvailableForSurface(meta, layoutSurface, { forcedGrid, remote: true }), `${family} ${mode} remote`).toBe(false);
+      }
+    }
+  });
+
+  it('keeps the clipboard widget off a Q-series cooler in every widget size', () => {
+    // The cooler runs its own page with a panel-only token, which the clipboard routes refuse.
+    const { meta } = APP_REGISTRY.clipboard;
+    const servedOffHost = panelServedOffHost('q60', false);
+    const modes = PANEL_WIDGET_SIZE_MODES.filter(m => panelWidgetSizeOptions('q60')?.layoutSurface[m]);
+    expect(modes.map(m => panelLayoutSurface('q60', undefined, m))).toContain('monitor');
+    for (const mode of modes) {
+      const layoutSurface = panelLayoutSurface('q60', undefined, mode);
+      const forcedGrid = forcedGridOf(undefined, false, panelExactGrid('q60', undefined, mode));
+      expect(appAvailableForSurface(meta, layoutSurface, { forcedGrid, servedOffHost }), mode).toBe(false);
+      // Only the off-host rule hides it: the same grid on a display this PC renders offers it.
+      if (layoutSurface === 'monitor') expect(appAvailableForSurface(meta, layoutSurface, { forcedGrid }), `${mode} local`).toBe(true);
+    }
   });
 
   it('exposes every widget on the desktop dashboard (pointer + every multi-widget size)', () => {

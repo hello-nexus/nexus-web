@@ -794,6 +794,10 @@ export interface PanelPhonePairCodeRequestFrame {
   userAgent: string;
   expiresAt: number;
   reason: PanelPhonePairCodeCancelReason | '';
+  /** How the phone asked: Find on Wi-Fi, a typed code, a wired USB tunnel, or a QR / relay claim. Empty on cancelled frames. */
+  source: 'wifi' | 'code' | 'usb' | 'qr' | '';
+  /** Find on Wi-Fi was on when the service built this frame. */
+  wifiDiscoveryOn: boolean;
 }
 
 /** Bound on the QR claim; an aborted claim surfaces as the pair-expired gate. */

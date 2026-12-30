@@ -147,7 +147,7 @@ import { keepStoredSizes, placedSize, shownWidget, shrinkToGrid } from './engine
 import { recordWidgetSizeOf } from './engine/recordWidgetSize';
 import { kioskViewportSettled, recordCanvasOf } from './engine/recordCanvas';
 import { kioskViewportReporter } from './engine/kioskViewportReport';
-import { largeChromeGrid, isSingleWidgetSurface, surfaceDisplayShape, cellInputOf, widgetInputOf, panelCanvasEditable, panelLayoutDpi, forcedGridOf, panelLayoutSurface, panelShortSideSlots, surfaceAllowsDock, surfaceAllowsPages, surfaceSupportsTouch, isGenericDisplayPanel, genericSinglePage, allLayoutWidgets, canDockWidget, isWidgetDocked, panelExactGrid } from './types';
+import { largeChromeGrid, panelServedOffHost, isSingleWidgetSurface, surfaceDisplayShape, cellInputOf, widgetInputOf, panelCanvasEditable, panelLayoutDpi, forcedGridOf, panelLayoutSurface, panelShortSideSlots, surfaceAllowsDock, surfaceAllowsPages, surfaceSupportsTouch, isGenericDisplayPanel, genericSinglePage, allLayoutWidgets, canDockWidget, isWidgetDocked, panelExactGrid } from './types';
 import { PanelGlassSurfaceProvider } from './widgets/common/PanelGlassSurfaceContext';
 import { q60OfflineClockPages } from './engine/q60OfflineClock';
 import { tileTransposed } from './engine/tileOrientation';
@@ -537,6 +537,7 @@ export function PanelContent({
   hoverResize = false,
   simulatorTheme,
   simulatorThemeMode,
+  simulatorServedOffHost,
   simulatorSelectedWidgetId,
   simulatorFlashSignal,
   simulatorPreviewScale = 1,
@@ -580,6 +581,8 @@ export function PanelContent({
   hoverResize?: boolean;
   simulatorTheme?: SimulatorTheme;
   simulatorThemeMode?: 'dark' | 'light';
+  // The device page's panelServedOffHost answer for the glass it previews.
+  simulatorServedOffHost?: boolean;
   simulatorSelectedWidgetId?: string | null;
   // Parent-driven one-shot flash (e.g. a resize the editor rejected). The
   // nonce re-fires the flash for repeat rejections of the same widget.
@@ -1037,6 +1040,7 @@ export function PanelContent({
   // A display's mouse reaches widgets that need a pointer, as the legacy desktop overlay's did.
   const widgetTouch = widgetInputOf(deviceTouch, displayBound);
   const cellTouch = cellInputOf(deviceTouch, genericDisplay);
+  const servedOffHost = simulatorServedOffHost ?? panelServedOffHost(glassSurface, isRemotePaired, simulator);
   const dragEditable = panelCanvasEditable(surface, deviceTouch, simulator, displayBound && kioskBehavior);
   const backgroundMenuEnabled = simulator && Boolean(onSimulatorBackgroundMenu);
   const singleSurface = isSingleWidgetSurface(surface);
@@ -1316,8 +1320,8 @@ export function PanelContent({
   // one selected, so its settings preview what they change.
   const widgetPlaylist = widgetPlaylistOf(layout);
   const playlistTypes = useMemo(
-    () => playingPlaylistTypes(layout, surface, deviceTouch, transposedTile),
-    [layout, surface, deviceTouch, transposedTile],
+    () => playingPlaylistTypes(layout, surface, deviceTouch, transposedTile, servedOffHost),
+    [layout, surface, deviceTouch, transposedTile, servedOffHost],
   );
   const playlistType = useWidgetPlaylistRotation(
     playlistTypes,
@@ -1370,7 +1374,7 @@ export function PanelContent({
           const def = lookupApp(w.type);
           if (!def) return true;
           // genericDisplay stays out: a stored portrait-only game keeps its tile (shown as unavailable) so it can be removed.
-          return appAvailableForSurface(def.meta, surface, { deviceTouch: widgetTouch, forcedGrid, displayBound, transposedTile });
+          return appAvailableForSurface(def.meta, surface, { servedOffHost, deviceTouch: widgetTouch, forcedGrid, displayBound, transposedTile });
         })
         .slice()
         // Row-major (col, row) sort so the focus walk and DOM order match the
@@ -1386,7 +1390,7 @@ export function PanelContent({
     return blankPageEligible && lastPage && lastPage.widgets.length > 0
       ? [...filtered, { id: blankPageId, widgets: [] }]
       : filtered;
-  }, [dragLayout.pages, capacity.gridCols, capacity.pageRows, surface, glassSurface, widgetTouch, displayBound, forcedGrid, transposedTile, isOffline, playlistEnabled, shownPlaylistWidget, blankPageEligible, blankPageId, restricted]);
+  }, [dragLayout.pages, capacity.gridCols, capacity.pageRows, surface, glassSurface, widgetTouch, servedOffHost, displayBound, forcedGrid, transposedTile, isOffline, playlistEnabled, shownPlaylistWidget, blankPageEligible, blankPageId, restricted]);
 
   // An opaque tile filling a single-widget panel hides the background, so it
   // stops animating.
@@ -1402,10 +1406,10 @@ export function PanelContent({
     const { docked } = dragLayout;
     if (!docked || isSingleWidgetSurface(surface)) return null;
     const def = lookupApp(docked.type);
-    if (def && !appAvailableForSurface(def.meta, surface, { deviceTouch: widgetTouch, forcedGrid, displayBound, transposedTile })) return null;
+    if (def && !appAvailableForSurface(def.meta, surface, { servedOffHost, deviceTouch: widgetTouch, forcedGrid, displayBound, transposedTile })) return null;
     const size = placedSize(docked, { cols: Math.max(1, capacity.gridCols), rows: Math.max(1, capacity.pageRows) });
     return size === docked.size ? docked : { ...docked, size };
-  }, [dragLayout, capacity.gridCols, capacity.pageRows, surface, widgetTouch, displayBound, forcedGrid, transposedTile]);
+  }, [dragLayout, capacity.gridCols, capacity.pageRows, surface, widgetTouch, servedOffHost, displayBound, forcedGrid, transposedTile]);
 
   // The page dots sit above a bottom dock.
   const dockIndicatorRows = shownDock && dockEdge(shownDock) === 'bottom' ? sizeToSpan(shownDock.size).rows : 0;
@@ -1830,13 +1834,15 @@ export function PanelContent({
   const pairApproval = usePairApprovalRequest(pairPromptEnabled);
   const pairPromptCard = pairApproval.active ? (
     <IncomingPairCard
+      key={pairApproval.active.requestId}
       sas={pairApproval.active.sas}
       deviceLabel={pairApproval.active.deviceLabel || t('phonePair.deviceFallback')}
       remoteAddress={pairApproval.active.remoteAddress}
       busy={pairApproval.busy}
       error={pairApproval.error}
       touch
-      onDecide={approved => void pairApproval.decide(approved)}
+      offerDiscoveryOff={pairApproval.offerDiscoveryOff}
+      onDecide={(approved, turnOffDiscovery) => void pairApproval.decide(approved, turnOffDiscovery)}
     />
   ) : null;
 
@@ -3069,6 +3075,7 @@ export function PanelContent({
         <PanelEditorSheet
           mode={sheetMode}
           surface={surface}
+          servedOffHost={servedOffHost}
           deviceId={deviceId}
           deviceTouch={widgetTouch}
           displayBound={displayBound}

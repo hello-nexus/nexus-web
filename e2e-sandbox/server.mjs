@@ -52,6 +52,16 @@ const i18nStub = {
   },
 };
 
+// Vite asset imports (images, sounds, ?raw shader text) reached transitively
+// through the native widget registry; the harness renders none of them.
+const assetStub = {
+  name: 'asset-stub',
+  setup(b) {
+    b.onResolve({ filter: /\.(png|jpe?g|gif|webp|svg|mp3|wav|ogg|frag|vert|glsl)(\?.*)?$/ }, (a) => ({ path: a.path, namespace: 'asset-stub' }));
+    b.onLoad({ filter: /.*/, namespace: 'asset-stub' }, () => ({ contents: 'export default "";', loader: 'js' }));
+  },
+};
+
 // 1. Build the SDK runtime this server hands out at /sdk-runtime.mjs. The same
 // script also rebuilds an apps repo's bundles when one sits beside the checkout
 // and exits non-zero when none does, so its status says nothing about the
@@ -70,7 +80,7 @@ await build({
   outfile: join(harnessDir, 'app.mjs'),
   bundle: true, format: 'esm', platform: 'browser', target: 'es2020',
   jsx: 'automatic', jsxImportSource: 'react', sourcemap: false,
-  plugins: [scssStub, i18nStub],
+  plugins: [scssStub, i18nStub, assetStub],
   define: {
     'process.env.NODE_ENV': '"production"',
     // The SDK host (proxyClient) pulls in the app's service client, which reads
@@ -169,6 +179,21 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // A code-session that serves the bundle files (a Canvas renderer module) from /widgets/<id>/.
+    const codeSession = req.method === 'POST' && url.pathname.match(/^\/apps-api\/installed\/([^/]+)\/code-session$/);
+    if (codeSession) {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({ baseUrl: `/widgets/${codeSession[1]}`, expiresInSeconds: 600 }));
+      return;
+    }
+
+    // Readable from any origin, so only the sandbox CSP can stop the worker loading it.
+    if (url.pathname === '/cors-open.mjs') {
+      res.writeHead(200, { 'content-type': 'text/javascript', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
+      res.end('export default 1;');
+      return;
+    }
+
     let path = decodeURIComponent(url.pathname);
     if (path === '/' ) path = '/index.html';
 
@@ -177,7 +202,7 @@ const server = createServer(async (req, res) => {
     if (path === '/sandbox.html') {
       file = join(webRoot, 'public', 'sandbox.html');
       extraHeaders = {
-        'content-security-policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; worker-src blob:; connect-src blob: data:;",
+        'content-security-policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; worker-src blob: data:; connect-src blob: data:;",
         'x-content-type-options': 'nosniff',
       };
     } else if (path === '/sdk-runtime.mjs') {
