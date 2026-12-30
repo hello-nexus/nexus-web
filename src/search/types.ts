@@ -6,6 +6,8 @@ export interface PaletteDevice {
   key: string;
   name: string;
   subtitle: string;
+  /** Brand and model, set only when `name` is the user's rename of the device. */
+  productName?: string;
   iconSrc: string;
   /** Disconnected devices stay findable; their entry says so in the hint. */
   connected: boolean;

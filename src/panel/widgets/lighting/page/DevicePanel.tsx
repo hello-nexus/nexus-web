@@ -426,7 +426,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
     const deviceId = d.deviceId;
     return deviceId !== undefined && onFirmwareTakeControl ? () => onFirmwareTakeControl(deviceId) : undefined;
   };
-  // A firmware-owned card's parentDeviceId is its device handler's id, which keys its device page.
+  // A firmware-owned card's device page is keyed by its devicePageId when set, else by its parentDeviceId (its handler's id).
   // A wireless chain with built-in effects opens the device page on its Lighting tab, whoever is driving it.
   const wirelessMacOf = (d: LightingDevice) => {
     const target = d.deviceId !== undefined && wirelessEffectModes?.has(d.deviceId) ? presetTarget(d.deviceId) : null;
@@ -435,7 +435,8 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
   const openDevicePageFor = (d: LightingDevice) => {
     const mac = wirelessMacOf(d);
     if (mac !== undefined && onOpenWirelessEffects) return () => onOpenWirelessEffects(mac);
-    return fwOf(d) && d.parentDeviceId && onOpenDevicePage ? () => onOpenDevicePage(`curated-${d.parentDeviceId}`) : undefined;
+    const page = d.devicePageId ?? d.parentDeviceId;
+    return fwOf(d) && page && onOpenDevicePage ? () => onOpenDevicePage(`curated-${page}`) : undefined;
   };
   // The built-in effect a firmware-owned wireless chain plays, by its Lighting tab name.
   const firmwareEffectFor = (d: LightingDevice) => {

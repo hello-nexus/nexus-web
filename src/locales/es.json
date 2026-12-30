@@ -1386,6 +1386,7 @@
   "devices.lianli-flex.zoneOuter": "Exterior",
   "devices.lianli-flex.zoneUp": "Arriba",
   "devices.lianli-tl.addColor": "Agregar color",
+  "devices.lianli-tl.argbSyncOffHint": "Los ventiladores reproducen su propio efecto, configurado abajo. Para sincronizarlos con tus otros dispositivos, conecta el cable ARGB del controlador a un conector de la placa base y activa esta opción.",
   "devices.lianli-tl.colorsNote": "Los colores solo se aplican a los modos que los usan; el controlador ignora los sobrantes.",
   "devices.lianli-tl.directionN": "Dirección {n}",
   "devices.lianli-tl.fanLabel": "Puerto {port} Ventilador {n}",

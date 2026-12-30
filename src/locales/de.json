@@ -1386,6 +1386,7 @@
   "devices.lianli-flex.zoneOuter": "Außen",
   "devices.lianli-flex.zoneUp": "Oben",
   "devices.lianli-tl.addColor": "Farbe hinzufügen",
+  "devices.lianli-tl.argbSyncOffHint": "Die Lüfter spielen ihren eigenen Effekt, der unten eingestellt wird. Um sie mit deinen anderen Geräten zu synchronisieren, steck das ARGB-Kabel des Controllers in einen Mainboard-Header und schalte dies ein.",
   "devices.lianli-tl.colorsNote": "Farben gelten nur für Modi, die sie verwenden; überzählige ignoriert der Controller.",
   "devices.lianli-tl.directionN": "Richtung {n}",
   "devices.lianli-tl.fanLabel": "Port {port} Lüfter {n}",

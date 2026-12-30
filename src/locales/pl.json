@@ -1395,6 +1395,7 @@
   "devices.lianli-flex.zoneOuter": "Zewnętrzna",
   "devices.lianli-flex.zoneUp": "Góra",
   "devices.lianli-tl.addColor": "Dodaj kolor",
+  "devices.lianli-tl.argbSyncOffHint": "Wentylatory odtwarzają własny efekt ustawiony poniżej. Aby zsynchronizować je z innymi urządzeniami, podłącz kabel ARGB kontrolera do złącza na płycie głównej i włącz tę opcję.",
   "devices.lianli-tl.colorsNote": "Kolory działają tylko w trybach, które ich używają; kontroler ignoruje nadmiarowe.",
   "devices.lianli-tl.directionN": "Kierunek {n}",
   "devices.lianli-tl.fanLabel": "Port {port} Wentylator {n}",

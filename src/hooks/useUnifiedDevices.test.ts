@@ -91,6 +91,23 @@ describe('useUnifiedDevices - Stream Deck per-deck entries', () => {
     expect(result.current.unified.some(d => d.key === 'curated-streamdeck')).toBe(false);
   });
 
+  it('carries the brand-prefixed product name beside a renamed deck only', () => {
+    mockUseDevices.mockReturnValue({ devices: [makeHandlerRow({ connected: true })], controlDevice: vi.fn() });
+    mockUseStreamDecks.mockReturnValue({
+      decks: [
+        makeDeck({ serial: 'SN1', name: 'My Mini Deck' }),
+        makeDeck({ serial: 'SN2', name: 'Elgato Stream Deck Mini' }),
+      ],
+    });
+
+    const { result } = renderHook(() => useUnifiedDevices(true));
+    const bySerial = (serial: string) => result.current.unified.find(d => d.streamdeckSerial === serial);
+
+    expect(bySerial('SN1')?.shortName).toBe('My Mini Deck');
+    expect(bySerial('SN1')?.productName).toBe('Elgato Stream Deck Mini');
+    expect(bySerial('SN2')?.productName).toBeUndefined();
+  });
+
   it('uses the brand-prefixed product name for shortName and keys the entry by serial', () => {
     mockUseDevices.mockReturnValue({ devices: [makeHandlerRow({ connected: true })], controlDevice: vi.fn() });
     mockUseStreamDecks.mockReturnValue({ decks: [makeDeck({ serial: 'SN1', model: 'Mini', name: '' })] });
@@ -703,20 +720,21 @@ describe('flexShortName', () => {
   });
 });
 
-describe('useUnifiedDevices - Ryujin III short names', () => {
+describe('useUnifiedDevices - brand in ASUS short names', () => {
   it.each([
-    ['ASUS ROG Ryujin III Extreme', 'ROG Ryujin III Extreme'],
-    ['ASUS ROG Ryujin III White Edition', 'ROG Ryujin III White Edition'],
-    ['ASUS ROG Ryujin II', 'ROG Ryujin II'],
-  ])('shows %s without the brand prefix', (serviceName, short) => {
+    ['asus-ryujin-extreme', 'ASUS ROG Ryujin III Extreme', 'ASUS ROG Ryujin III Extreme'],
+    ['asus-ryujin-extreme', 'ASUS ROG Ryujin II', 'ASUS ROG Ryujin II'],
+    ['asus-astral', 'ASUS ROG Astral RTX 5090', 'ASUS ROG Astral'],
+    ['asus-glacial-lcd', 'ASUS ROG Crosshair X870E Glacial LCD', 'ASUS ROG Crosshair X870E Glacial'],
+  ])('%s named %s shows %s', (id, serviceName, short) => {
     mockUseDevices.mockReturnValue({
-      devices: [makeHandlerRow({ id: 'asus-ryujin-extreme', name: serviceName, category: 'cooler', connected: true })],
+      devices: [makeHandlerRow({ id, name: serviceName, category: 'cooler', connected: true })],
       controlDevice: vi.fn(),
     });
     mockUseStreamDecks.mockReturnValue({ decks: [] });
 
     const { result } = renderHook(() => useUnifiedDevices(true));
-    const entry = result.current.unified.find(d => d.curatedId === 'asus-ryujin-extreme');
+    const entry = result.current.unified.find(d => d.curatedId === id);
 
     expect(entry?.shortName).toBe(short);
   });

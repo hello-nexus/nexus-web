@@ -74,6 +74,20 @@ describe('LianLiTlDevicePage motherboard ARGB', () => {
     expect(mockSet).toHaveBeenCalledWith({ argbSync: true });
     expect(screen.getByRole('button', { name: 'devices.lianli-tl.lightingMode' })).toBeDisabled();
   });
+
+  it('says the fans play their own effect and need the cable while it is off', async () => {
+    await act(async () => {
+      render(<LianLiTlDevicePage />);
+    });
+    expect(screen.getByText('devices.lianli-tl.argbSyncOffHint')).toBeInTheDocument();
+    expect(screen.queryByText('devices.motherboardArgb.hint')).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'devices.motherboardArgb.label' }));
+    });
+    expect(screen.getByText('devices.motherboardArgb.hint')).toBeInTheDocument();
+    expect(screen.queryByText('devices.lianli-tl.argbSyncOffHint')).not.toBeInTheDocument();
+  });
 });
 
 describe('LianLiTlDevicePage motherboard ARGB header', () => {

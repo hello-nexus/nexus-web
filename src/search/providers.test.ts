@@ -201,6 +201,46 @@ describe('buildEntries', () => {
     expect(entries.find((e) => e.id === 'device:b')?.hint).toBe('search.hint.disconnected');
   });
 
+  it('shows a renamed device under its user name with the brand and model beneath', () => {
+    const entries = buildEntries(ctx(true, {
+      devices: [{ key: 'deck', name: 'Desk deck', subtitle: '', productName: 'Elgato Stream Deck MK.2', iconSrc: '', connected: true }],
+    }));
+    const deck = entries.find((e) => e.id === 'device:deck');
+    expect(deck?.title).toBe('Desk deck');
+    expect(deck?.subtitle).toBe('Elgato Stream Deck MK.2');
+    expect(scoreEntry('elgato', deck!)).not.toBeNull();
+  });
+
+  it('titles lighting cards brand + model, a renamed card by its user name', () => {
+    const lightingDevices = [
+      { id: 'hs', name: 'HydroShift II Pump Ring', brand: 'Lian Li', ledsOn: true },
+      { id: 'keys', name: 'HYTE Keeb TKL - Keys', brand: 'HYTE', ledsOn: true },
+      { id: 'strip', name: 'Desk strip', originalName: 'Lighting Node Pro', brand: 'Corsair', ledsOn: false },
+      { id: 'gen', name: 'G502 HERO', brand: null, ledsOn: true },
+    ] as LightingDevice[];
+    const entries = buildEntries(ctx(true, { live: { ...LIVE, lightingDevices } }));
+    const find = (id: string) => entries.find((e) => e.id === id)!;
+    expect(find('light-power:hs').title).toBe('Lian Li HydroShift II Pump Ring');
+    expect(find('light-identify:hs').title).toBe('lighting.devices.identify - Lian Li HydroShift II Pump Ring');
+    expect(find('light-power:keys').title).toBe('HYTE Keeb TKL - Keys');
+    expect(find('light-power:strip').title).toBe('Desk strip');
+    expect(find('light-power:strip').subtitle).toBe('Corsair Lighting Node Pro');
+    expect(find('light-power:gen').title).toBe('G502 HERO');
+    expect(scoreEntry('lian li', find('light-power:hs'))).not.toBeNull();
+    expect(scoreEntry('hydroshift', find('light-power:hs'))).not.toBeNull();
+    expect(scoreEntry('corsair', find('light-power:strip'))).not.toBeNull();
+    expect(scoreEntry('lighting node', find('light-power:strip'))).not.toBeNull();
+  });
+
+  it('finds a device by its brand alone and by its model alone', () => {
+    const entries = buildEntries(ctx(true, {
+      devices: [{ key: 'lmk', name: 'iBUYPOWER LMK100', subtitle: '', iconSrc: '', connected: true }],
+    }));
+    const lmk = entries.find((e) => e.id === 'device:lmk')!;
+    expect(scoreEntry('ibuypower', lmk)).not.toBeNull();
+    expect(scoreEntry('lmk100', lmk)).not.toBeNull();
+  });
+
   it('opens menu/header chrome: updates, about, discord, widget catalogs, device modals', () => {
     const ids = idsOf(false);
     for (const id of [
