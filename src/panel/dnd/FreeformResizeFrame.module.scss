@@ -1,12 +1,15 @@
 // Bracket drawing is sized in design units times --panel-scale (the cell over its design base),
 // so it is the same fraction of the tile on the device and in the canvas preview. The grab area
-// is a screen length that reads no skin or padding token: the upscale undoes the preview
-// iframe's fit scale for mouse, touch is real px.
+// reads no skin or padding token: a screen-length minimum (the upscale undoes the preview
+// iframe's fit scale for mouse, touch is real px), floored at the stock skin's bracket at
+// default padding, whose radius is --panel-card-radius-auto with the --radius-lg floor inlined.
 .frame {
   --_s: var(--panel-scale, 1);
   --_upscale: var(--panel-preview-upscale, 1);
   --_radius: var(--panel-card-radius, var(--radius));
-  --_hit: calc(28px * var(--_upscale));
+  --_hit-min: calc(28px * var(--_upscale));
+  --_stock-arm: max(calc(19px * var(--_s)), calc(clamp(16px, 12.6px * var(--_s), 40px) + 6px * var(--_s)));
+  --_hit: max(var(--_hit-min), var(--_stock-arm));
   --_arm: max(calc(19px * var(--_s)), calc(var(--_radius) + 6px * var(--_s)));
   --_stroke: calc(5px * var(--_s));
   --_halo: rgb(0 0 0 / var(--alpha-strong));
@@ -25,7 +28,7 @@
 }
 
 .frame[data-touch='true'] {
-  --_hit: 44px;
+  --_hit-min: 44px;
 }
 
 // A corner bracket: two thick edges meeting in the tile's own corner radius.
