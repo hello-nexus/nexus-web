@@ -112,6 +112,7 @@ const CATEGORY_ICONS: Record<string, string> = {
   display: '/assets/devices/monitor.svg',
   cooler: '/assets/devices/fan.svg',
   memory: '/assets/devices/memory.svg',
+  motherboard: '/assets/devices/motherboard.svg',
 };
 
 // Brand marks keyed by the brand prefix of a device name; the sidebar drops
@@ -213,6 +214,7 @@ const CURATED_SHORT_NAMES: Record<string, string> = {
   'asus-glacial-lcd': 'ASUS ROG Crosshair X870E Glacial',
   'asus-astral': 'ASUS ROG Astral',
   'deepcool-mystique': 'DeepCool Mystique',
+  'msi-mystic-light': 'MSI Mystic Light',
 };
 
 const FALLBACK_ICON = '/assets/devices/device.svg';

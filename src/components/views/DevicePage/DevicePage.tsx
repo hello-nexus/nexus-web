@@ -29,6 +29,7 @@ import { StrimerDevicePage } from './StrimerDevicePage';
 import { NollieDevicePage } from './NollieDevicePage';
 import { TryxDevicePage } from './TryxDevicePage';
 import { StreamDeckDevicePage } from './StreamDeckDevicePage';
+import { MsiMysticLightDevicePage } from './MsiMysticLightDevicePage';
 import { GalleonKeyboardLightingSection } from './GalleonKeyboardLightingSection';
 import { NexusControlCard } from '../../common/NexusControlCard/NexusControlCard';
 import { Notice, NoticeSecondary } from '../../common/Notice/Notice';
@@ -340,6 +341,10 @@ function DeviceBody({ device, controlDevice, platform, onOpenFirmware, onSection
 
   if (device.curatedId === 'streamdeck') {
     return <StreamDeckDevicePage key={device.key} device={device} controlDevice={controlDevice} />;
+  }
+
+  if (device.curatedId === 'msi-mystic-light') {
+    return <MsiMysticLightDevicePage key={device.key} controlDevice={controlDevice} onSectionNavigate={onSectionNavigate} />;
   }
 
   if (device.kind === 'app-device') {
