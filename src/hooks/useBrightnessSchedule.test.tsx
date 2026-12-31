@@ -138,7 +138,13 @@ describe('useBrightnessSchedule sun writes', () => {
   });
 
   describe('on the minute tick', () => {
-    beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+    // Pinned at midday so the advanced minute never crosses into tomorrow, which
+    // the hook answers with a refetch; the default answer is rebuilt for that day.
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.setSystemTime(new Date(2026, 5, 15, 12, 0, 0));
+      api.fetchBrightnessSchedule.mockResolvedValue(state());
+    });
     afterEach(() => { vi.useRealTimers(); });
 
     const tickOneMinute = async (result: { current: { schedule: unknown } }) => {
