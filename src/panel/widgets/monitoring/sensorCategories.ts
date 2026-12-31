@@ -154,14 +154,14 @@ export function currentFanProbeName(name: string): string {
 
 /**
  * Fan probes were saved under 'cooler' before they had a category of their own. A saved cooler key
- * (id, or the old name) that names one resolves through 'fanSensors'; no data migration.
- * Returns the category to read the key from.
+ * (id, or the old name) that names one resolves through 'fanSensors'; no data migration. Fan speed
+ * rows never take a cooler key. Returns the category to read the key from.
  */
 export function fanProbeAlias(device: DeviceKey, sensorKey: string, extras: SensorExtras): DeviceKey {
   if (device !== 'cooler' || !sensorKey) return device;
-  const fans = extras.fanSensors.flatMap(c => c.sensors ?? []);
+  const probes = extras.fanSensors.flatMap(c => c.sensors ?? []).filter(s => s.type === 'Temperature');
   const current = currentFanProbeName(sensorKey);
-  return fans.some(s => s.id === sensorKey || s.name === current) ? 'fanSensors' : device;
+  return probes.some(s => s.id === sensorKey || s.name === current) ? 'fanSensors' : device;
 }
 
 /** Flattened sensors for one extras-topic device category; [] for any other device. */
