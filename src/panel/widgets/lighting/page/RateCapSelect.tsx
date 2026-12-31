@@ -8,11 +8,14 @@ import styles from './LedMapEditor.module.scss';
 export const RATE_CAP_OPTIONS_HZ = [30, 25, 20, 15, 10, 5, 1] as const;
 // Devices with a rate ceiling (keyboards that miss keys while lighting streams) get their own set, cut at the ceiling.
 const CEILING_OPTIONS_HZ = [30, 15, 10, 5, 3, 2, 1] as const;
+const MEK4_OPTIONS_HZ = [30, 20, 15, 10, 5, 3, 2, 1] as const;
 const OFF = '';
 
 /** The preset caps, plus the card's own value when a device reports one outside them, sorted into place. */
-function rateCapChoices(current: number | null, ceilingHz: number | null): number[] {
-  const presets: number[] = ceilingHz == null ? [...RATE_CAP_OPTIONS_HZ] : [...CEILING_OPTIONS_HZ];
+function rateCapChoices(id: string, current: number | null, ceilingHz: number | null): number[] {
+  const presets: number[] = ceilingHz == null
+    ? [...RATE_CAP_OPTIONS_HZ]
+    : id.startsWith('ibp:mek4-keyboard:') ? [...MEK4_OPTIONS_HZ] : [...CEILING_OPTIONS_HZ];
   const hzs = presets.filter(hz => ceilingHz == null || hz <= ceilingHz).sort((a, b) => b - a);
   if (current != null && current >= 1 && !hzs.includes(current)) {
     hzs.push(current);
@@ -68,7 +71,7 @@ export function RateCapSelect({ id, value, defaultHz = null, ceilingHz = null, o
         ? t('lighting.ledMap.rateCapOff')
         : t('lighting.ledMap.rateCapDefault', { hz: defaultHz }),
     },
-    ...rateCapChoices(current, ceilingHz).filter(hz => hz !== defaultHz).map(hz => ({
+    ...rateCapChoices(id, current, ceilingHz).filter(hz => hz !== defaultHz).map(hz => ({
       value: String(hz), label: t('lighting.ledMap.rateCapHz', { hz }),
     })),
   ];

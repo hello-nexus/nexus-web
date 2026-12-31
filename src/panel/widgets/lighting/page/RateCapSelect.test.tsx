@@ -44,6 +44,23 @@ describe('RateCapSelect', () => {
     ]);
   });
 
+  it('offers the MEK 4 30, 20, 15, 10, 5, 3, 2 and 1 Hz', () => {
+    render(<RateCapSelect id="ibp:mek4-keyboard:MEK1:leds" value={30} defaultHz={30} ceilingHz={30} onFail={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'lighting.ledMap.rateCap' }));
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual([
+      'lighting.ledMap.rateCapDefault:{"hz":30}',
+      ...[20, 15, 10, 5, 3, 2, 1].map(hz => `lighting.ledMap.rateCapHz:{"hz":${hz}}`),
+    ]);
+  });
+
+  it('applies a MEK 4 pick at once', async () => {
+    api.setLightingMaxRate.mockResolvedValue({ error: false, msg: '' });
+    render(<RateCapSelect id="ibp:mek4-keyboard:MEK1:leds" value={30} defaultHz={30} ceilingHz={30} onFail={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'lighting.ledMap.rateCap' }));
+    fireEvent.click(screen.getByRole('option', { name: 'lighting.ledMap.rateCapHz:{"hz":20}' }));
+    expect(api.setLightingMaxRate).toHaveBeenLastCalledWith('ibp:mek4-keyboard:MEK1:leds', 20);
+  });
+
   it('offers the slow caps under a 10 Hz ceiling and nothing above it', () => {
     render(<RateCapSelect id="d1" value={10} defaultHz={10} ceilingHz={10} onFail={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'lighting.ledMap.rateCap' }));
