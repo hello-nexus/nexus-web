@@ -241,18 +241,18 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const [sources, setSources] = useState<TemperatureSource[]>(() => cachedSeed.sources);
   const [curves, setCurves] = useState<CurveDef[]>(() => cachedSeed.curves);
   const missingSourceIds = useMissingSourceCurveIds(curves, sources);
-  // A preset mode is broken when its curve is; Custom when any user curve is.
+  // A preset mode is broken when its curve is; Custom when any user curve is. The guard curve runs in every mode, so it marks none.
   const brokenModes = useMemo(() => {
     const keys = new Set<string>();
     for (const c of curves) {
-      if (missingSourceIds.has(c.id)) keys.add(c.preset ?? 'custom');
+      if (missingSourceIds.has(c.id) && !isManagedCurve(c.id)) keys.add(c.preset ?? 'custom');
     }
     return keys;
   }, [curves, missingSourceIds]);
   const modeName = (key: string, name: string) => brokenModes.has(key) ? (
     <span className={styles.modeMissing}>
       {name}{' '}
-      <WarningIcon bare message={t('monitoring.sensorMissing')} className={styles.modeMissingIcon} />
+      <WarningIcon bare message={t('monitoring.sensorMissing')} />
     </span>
   ) : name;
   const [fanStates, setFanStates] = useState<Record<string, FanState>>(() => cachedSeed.fanStates);

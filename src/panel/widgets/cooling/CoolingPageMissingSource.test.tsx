@@ -6,8 +6,8 @@ import { UiSettingsProvider } from '../../../hooks/useUiSettings';
 
 // Rendered outside I18nProvider, so t() falls back to raw keys.
 
-const wireCurve = (preset: string, sourceId: string) => ({
-  id: `preset-${preset}`, name: preset, type: 'Graph', preset,
+const wireCurve = (preset: string, sourceId: string, id = `preset-${preset}`) => ({
+  id, name: preset, type: 'Graph', preset: id.startsWith('preset-') ? preset : undefined,
   input: { id: sourceId, type: 'Temperature', device: 'CPU' }, outputs: [],
   graph: { responseTime: 2, speedModifier: 1, points: [{ temp: 40, speed: 30 }, { temp: 80, speed: 90 }] },
 });
@@ -52,6 +52,7 @@ vi.mock('../../../api/cooling', async (importOriginal) => {
   };
 });
 
+import { fetchCurves } from '../../../api/cooling';
 import { allowSlowAsyncUtils } from '../../../__tests__/slowAsyncUtils';
 
 allowSlowAsyncUtils();
@@ -64,6 +65,14 @@ function renderPage() {
       <CoolingPage serviceOnline serviceState={serviceState} />
     </UiSettingsProvider>,
   );
+}
+
+const BASE = [wireCurve('silent', 'cpu-package'), wireCurve('balanced', 'cpu-package'), wireCurve('turbo', 'cpu-package')];
+
+async function openAdvanced() {
+  fireEvent.click(screen.getByRole('tab'));
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /uiMode\.advancedMode/ }));
+  await screen.findByRole('tab', { name: /cooling\.mode\.custom/ });
 }
 
 const warningIn = (el: HTMLElement) => el.querySelector('[aria-label="monitoring.sensorMissing"]');
@@ -97,5 +106,25 @@ describe('CoolingPage modes whose curve source is missing', () => {
     const chip = screen.getByRole('button', { name: /^balanced monitoring\.sensorMissing$/ });
     expect(chip.className).toMatch(/curveBtnMissing/);
     expect(screen.getByRole('button', { name: /^silent$/ }).className).not.toMatch(/curveBtnMissing/);
+  });
+
+  it('marks Custom when a curve of its own is broken', async () => {
+    vi.mocked(fetchCurves).mockResolvedValue({ globalSpeedModifier: 1, curves: [...BASE, wireCurve('quiet', '/intelcpu/0/temperature/18', 'user-quiet')] } as never);
+    renderPage();
+    await openAdvanced();
+    await screen.findByRole('button', { name: /^quiet monitoring\.sensorMissing$/ });
+    expect(warningIn(screen.getByRole('tab', { name: /cooling\.mode\.custom/ }))).not.toBeNull();
+    expect(warningIn(screen.getByRole('tab', { name: /cooling\.mode\.balanced/ }))).toBeNull();
+  });
+
+  it('marks no mode for a broken guard curve, which runs in every mode', async () => {
+    vi.mocked(fetchCurves).mockResolvedValue({ globalSpeedModifier: 1, curves: [...BASE, wireCurve('guard', '/intelcpu/0/temperature/18', 'guard-cpu')] } as never);
+    renderPage();
+    await openAdvanced();
+    await screen.findByRole('tab', { name: /cooling\.mode\.balanced/ });
+    await waitFor(() => expect(vi.mocked(fetchCurves)).toHaveBeenCalled());
+    for (const key of ['silent', 'balanced', 'turbo', 'custom']) {
+      expect(warningIn(screen.getByRole('tab', { name: new RegExp(`cooling\\.mode\\.${key}`) }))).toBeNull();
+    }
   });
 });

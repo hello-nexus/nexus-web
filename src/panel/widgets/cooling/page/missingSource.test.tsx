@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../../../../lib/i18n';
 import { curveSourceMissing, missingSourceCurveIds, newCurve, type CurveDef } from '../../../../types/cooling';
 import type { FanChannel } from '../../../../api/cooling';
 import { CurveSelector } from './CurveSelector';
 import { FanCard } from './FanCard';
+import { useMissingSourceCurveIds } from './useMissingSourceCurveIds';
 
 const AMD = [{ id: '/amdcpu/0/temperature/2' }];
 const curve = (id: string, sourceId: string, over: Partial<CurveDef> = {}): CurveDef =>
@@ -89,5 +90,17 @@ describe('FanCard curve dropdown with missing sources', () => {
   it('leaves a fan on a working curve plain', async () => {
     renderCard('Silent');
     expect((await screen.findByRole('button', { name: 'Fan mode' })).querySelector('[class*="warningValue"]')).toBeNull();
+  });
+});
+
+describe('useMissingSourceCurveIds', () => {
+  it('keeps the same Set while a new source list leaves the broken curves unchanged', () => {
+    const { result, rerender } = renderHook(({ sources }) => useMissingSourceCurveIds(curves, sources), { initialProps: { sources: [...AMD] } });
+    const first = result.current;
+    rerender({ sources: [{ id: '/amdcpu/0/temperature/2' }] });
+    expect(result.current).toBe(first);
+    rerender({ sources: [...AMD, { id: '/intelcpu/0/temperature/18' }] });
+    expect(result.current).not.toBe(first);
+    expect(result.current.size).toBe(0);
   });
 });
