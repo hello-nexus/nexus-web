@@ -13,15 +13,16 @@ function holdsWidget(layout: PanelLayout | undefined, widgetId: string): boolean
 }
 
 /**
- * Names of the decks and Deck widgets other than `selfInstanceId` that show
- * `presetId`. A widget row no layout holds any more (a removed widget) is left out.
+ * The decks and Deck widgets other than `selfInstanceId` that show `presetId`:
+ * `count` of them and their distinct `names`. A widget row no layout holds any
+ * more (a removed widget) is left out of both.
  */
-export async function findOtherDeckPresetUsers(presetId: string, selfInstanceId: string, dashboardName: string): Promise<string[]> {
+export async function findOtherDeckPresetUsage(presetId: string, selfInstanceId: string, dashboardName: string): Promise<{ count: number; names: string[] }> {
   const instances = await getDeckInstances();
   const others = Object.entries(instances)
     .filter(([id, inst]) => id !== selfInstanceId && inst.activePresetId === presetId)
     .map(([id]) => id);
-  if (others.length === 0) return [];
+  if (others.length === 0) return { count: 0, names: [] };
 
   const needsLayouts = others.some(id => id.startsWith(WIDGET_PREFIX));
   const [decks, prefs, panels] = await Promise.all([
@@ -30,6 +31,7 @@ export async function findOtherDeckPresetUsers(presetId: string, selfInstanceId:
     needsLayouts ? fetchPanelDevices() : Promise.resolve(null),
   ]);
 
+  let count = 0;
   const names: string[] = [];
   for (const id of others) {
     let name: string | undefined;
@@ -44,7 +46,14 @@ export async function findOtherDeckPresetUsers(presetId: string, selfInstanceId:
     } else {
       name = decks.find(d => d.instanceId === id)?.name;
     }
-    if (name && !names.includes(name)) names.push(name);
+    if (!name) continue;
+    count++;
+    if (!names.includes(name)) names.push(name);
   }
-  return names;
+  return { count, names };
+}
+
+/** Distinct names of the decks and Deck widgets other than `selfInstanceId` that show `presetId`. */
+export async function findOtherDeckPresetUsers(presetId: string, selfInstanceId: string, dashboardName: string): Promise<string[]> {
+  return (await findOtherDeckPresetUsage(presetId, selfInstanceId, dashboardName)).names;
 }

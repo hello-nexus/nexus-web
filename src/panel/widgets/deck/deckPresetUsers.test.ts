@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { findOtherDeckPresetUsers } from './deckPresetUsers';
+import { findOtherDeckPresetUsage, findOtherDeckPresetUsers } from './deckPresetUsers';
 
 const mockInstances = vi.fn();
 const mockDecks = vi.fn();
@@ -51,5 +51,24 @@ describe('findOtherDeckPresetUsers', () => {
     expect(mockDecks).not.toHaveBeenCalled();
     expect(mockPanels).not.toHaveBeenCalled();
     expect(mockPrefs).not.toHaveBeenCalled();
+  });
+});
+
+describe('findOtherDeckPresetUsage', () => {
+  it('counts every other user, including two widgets on one layout that share a name', async () => {
+    mockPrefs.mockResolvedValue({ panel: { dashboardLayout: layoutWith('dash-1', 'dash-2') } });
+    mockInstances.mockResolvedValue({
+      'widget:self': { mode: 'custom', activePresetId: 'x' },
+      'streamdeck:SN1': { mode: 'custom', activePresetId: 'x' },
+      'widget:dash-1': { mode: 'custom', activePresetId: 'x' },
+      'widget:dash-2': { mode: 'custom', activePresetId: 'x' },
+      'widget:removed': { mode: 'custom', activePresetId: 'x' },
+    });
+    expect(await findOtherDeckPresetUsage('x', 'widget:self', 'Dashboard')).toEqual({ count: 3, names: ['Stream Deck +', 'Dashboard'] });
+  });
+
+  it('is empty when nothing else uses the preset', async () => {
+    mockInstances.mockResolvedValue({ 'widget:self': { mode: 'custom', activePresetId: 'x' } });
+    expect(await findOtherDeckPresetUsage('x', 'widget:self', 'Dashboard')).toEqual({ count: 0, names: [] });
   });
 });

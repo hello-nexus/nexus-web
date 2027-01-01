@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { History, Layers } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { useToastSafe } from '../../../components/common/Toast/Toast';
@@ -10,7 +10,8 @@ import {
   type DeckInstanceMode, type PresetApp,
 } from '../../../api/deck';
 import { presetImportErrorKey } from '../../../api/presetTransfer';
-import { findOtherDeckPresetUsers } from './deckPresetUsers';
+import { findOtherDeckPresetUsage, findOtherDeckPresetUsers } from './deckPresetUsers';
+import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import type { UseDeckInstanceResult } from './useDeckInstance';
 
 export const DECK_PRESET_CAP = 50;
@@ -78,6 +79,25 @@ export function DeckPresetToolbar({
   const deleteLookupRef = useRef(0);
 
   const activeId = deck.instance?.activePresetId ?? null;
+  const [usage, setUsage] = useState<{ presetId: string; count: number; names: string[] } | null>(null);
+  const usageLookupRef = useRef(0);
+  const dashboardName = t('nav.dashboard');
+
+  const lookUpUsage = useCallback(() => {
+    const token = ++usageLookupRef.current;
+    if (!activeId) { setUsage(null); return; }
+    findOtherDeckPresetUsage(activeId, instanceId, dashboardName)
+      .then(found => ({ presetId: activeId, ...found }), () => null)
+      .then(next => { if (usageLookupRef.current === token) setUsage(next); });
+  }, [activeId, instanceId, dashboardName]);
+
+  useEffect(lookUpUsage, [lookUpUsage]);
+  // Another deck or widget switching presets changes who shares this one.
+  useTopicCallback('deck', !!activeId, useCallback((data: unknown) => {
+    if ((data as { kind?: string }).kind === 'active') lookUpUsage();
+  }, [lookUpUsage]));
+
+  const shared = !!usage && usage.presetId === activeId && usage.count > 0 && !recentApps && !pageSwitcher;
 
   const takenApps = useMemo(() => {
     const out: Record<string, string> = {};
@@ -178,6 +198,11 @@ export function DeckPresetToolbar({
         onRedo={onRedo}
         onReset={onReset}
         translationPrefix="panel.settings.deck.presets"
+        activeBadge={shared ? {
+          text: t('panel.settings.deck.presets.usedByCount', { count: usage.count }),
+          hint: t('panel.settings.deck.presets.usedBy', { names: new Intl.ListFormat(language, { type: 'conjunction' }).format(usage.names) }),
+        } : undefined}
+        duplicateOptionLabel={shared ? t('panel.settings.deck.presets.duplicateForThisDeck') : undefined}
       />
       {desktopActions && (
         <input

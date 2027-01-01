@@ -437,6 +437,19 @@ describe('useDeckInstance - mode and preset management', () => {
     expect(createDeckPresetMock).toHaveBeenCalledWith({ name: 'Copy', cols: 5, rows: 3, copyOfPresetId: 'p1' });
   });
 
+  it('a duplicate moves only this instance onto the copy', async () => {
+    const { result } = renderHook(() => useDeckInstance('widget:self', 'widget', { cols: 5, rows: 3 }));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    const CREATED: DeckPresetFull = { id: 'p3', name: 'Copy', cols: 5, rows: 3, pageCount: 1, deck: { pages: [{ slots: [] }] } };
+    createDeckPresetMock.mockResolvedValue(CREATED);
+    updateDeckInstanceMock.mockResolvedValue({ mode: 'custom', activePresetId: 'p3' });
+    getDeckPresetMock.mockResolvedValue(CREATED);
+    updateDeckInstanceMock.mockClear();
+    await act(async () => { await result.current.createPreset('Copy', undefined, { copyOfPresetId: 'p1' }); });
+    expect(updateDeckInstanceMock).toHaveBeenCalledTimes(1);
+    expect(updateDeckInstanceMock).toHaveBeenCalledWith('widget:self', { activePresetId: 'p3' });
+  });
+
   it('createPreset routes activation through a custom activatePreset override instead of its own activate', async () => {
     const { result } = renderHook(() => useDeckInstance('streamdeck:SN1', 'physical', { cols: 5, rows: 3 }));
     await waitFor(() => expect(result.current.loaded).toBe(true));

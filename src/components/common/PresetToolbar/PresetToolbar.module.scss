@@ -43,3 +43,31 @@
   color: var(--accent);
   font-style: italic;
 }
+
+// The trigger value with a trailing badge: the name gives way, the badge never does.
+.badgedValue {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+}
+
+.badgedName {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.badgedIcon {
+  display: inline-flex;
+  width: 1.35em;
+  vertical-align: middle;
+}
+
+.usageBadge {
+  flex: none;
+  color: var(--text-dim);
+  font-size: var(--type-mini);
+  font-variant-numeric: tabular-nums;
+}

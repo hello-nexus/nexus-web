@@ -1,10 +1,11 @@
 import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { RotateCcw, Pencil, Trash2, Plus, Import, AppWindow, Download, Upload, Sparkles } from 'lucide-react';
+import { RotateCcw, Pencil, Trash2, Plus, Import, AppWindow, Download, Upload, Sparkles, Copy } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { isNameTaken } from '../../../lib/nameCollision';
 import { Button } from '../Button/Button';
 import { HistoryButtons } from './HistoryButtons';
-import { Select } from '../Select/Select';
+import { Select, type SelectOption } from '../Select/Select';
+import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 import { ConfirmModal } from '../ConfirmModal/ConfirmModal';
 import { PromptModal } from '../PromptModal/PromptModal';
 import { useToastSafe } from '../Toast/Toast';
@@ -127,6 +128,12 @@ interface PresetToolbarProps {
   /** The caller has no unsaved live setup to save right now, so having no
    *  active preset offers no preset actions and takes no extra import slot. */
   noLiveSetup?: boolean;
+  /** Small text drawn after the active preset's name in the closed selector; `hint` is its tooltip and the active row's second line in the menu. */
+  activeBadge?: { text: string; hint?: string };
+  /** Label of a menu action that copies the active preset under a typed name
+   *  (onCreate with fresh false). It replaces the create prompt's "Duplicate
+   *  current" button, so the copy has one entry point. Confirm reads `${translationPrefix}.duplicate`. */
+  duplicateOptionLabel?: string;
 }
 
 export function PresetToolbar({
@@ -139,6 +146,7 @@ export function PresetToolbar({
   allowCreateRename = true,
   allowDelete = true,
   builtins = [], activeBuiltinId = null, onSelectBuiltin, reservedNames = [], presetsHeader, noLiveSetup,
+  activeBadge, duplicateOptionLabel,
   rail,
 }: PresetToolbarProps) {
   const { t } = useTranslation();
@@ -149,8 +157,10 @@ export function PresetToolbar({
   const importKey = importLabelKey ?? key('importOption');
   const [promptOpen, setPromptOpen] = useState(false);
   // saveAs: Rename with no preset active, which saves the live setup under the typed name.
-  const [promptMode, setPromptMode] = useState<'create' | 'rename' | 'saveAs'>('create');
+  const [promptMode, setPromptMode] = useState<'create' | 'rename' | 'saveAs' | 'duplicate'>('create');
   const [saveAsName, setSaveAsName] = useState('');
+  // Snapshot taken on open: the caller may stop offering the action while the prompt is up.
+  const [promptDuplicate, setPromptDuplicate] = useState<{ label: string | null; offered: boolean }>({ label: null, offered: false });
   const savingRef = useRef(false);
   // Snapshot taken on open: an app focus can switch the active preset while the confirm is up.
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
@@ -185,6 +195,7 @@ export function PresetToolbar({
   const presetOptions = presets.map(p => ({
     value: p.id,
     label: p.name,
+    ...(activeBadge?.hint && presetActionsOn && p.id === activeId ? { description: activeBadge.hint } : {}),
     ...(p.hasApps ? { icon: <AppWindow size={14} aria-hidden /> } : {}),
   }));
   const headed = presetsHeader && presetOptions.length > 0 ? [{ value: '__header__', label: presetsHeader, header: true }, ...presetOptions] : presetOptions;
@@ -203,7 +214,9 @@ export function PresetToolbar({
   const savedOption = (value: string, label: string, icon: ReactNode) => ({
     value, label: t(key(label)), className: styles.actionOption, icon, ...(noPreset && atCap ? { disabled: true } : {}),
   });
+  const offerDuplicate = !!duplicateOptionLabel && allowCreateRename && presetActionsOn;
   const savedActions = presetActionsOn || noPreset ? [
+    ...(offerDuplicate ? [{ value: '__duplicate__', label: duplicateOptionLabel, className: styles.actionOption, icon: <Copy size={14} />, disabled: atCap }] : []),
     ...(allowCreateRename ? [savedOption('__rename__', 'rename', <Pencil size={14} />)] : []),
     ...(onManageApps ? [savedOption('__apps__', 'apps', <AppWindow size={14} />)] : []),
     ...(onExport ? [savedOption('__export__', 'export', <Download size={14} />)] : []),
@@ -251,7 +264,16 @@ export function PresetToolbar({
     }
     if (value === '__importStarters__') { onImportStarters?.(); return; }
     if (value === '__create__') {
+      setPromptDuplicate({ label: null, offered: offerDuplicate });
       setPromptMode('create');
+      setCreateError(null);
+      setPromptOpen(true);
+      return;
+    }
+    if (value === '__duplicate__') {
+      setPromptDuplicate({ label: duplicateOptionLabel ?? null, offered: true });
+      setSaveAsName(nextDefaultName());
+      setPromptMode('duplicate');
       setCreateError(null);
       setPromptOpen(true);
       return;
@@ -319,7 +341,19 @@ export function PresetToolbar({
     return null;
   };
 
-  const canDuplicate = promptMode === 'create' && !!activePreset && !activeBuiltinId;
+  const canDuplicate = promptMode === 'create' && !!activePreset && !activeBuiltinId && !promptDuplicate.offered;
+
+  const renderBadgedValue = activeBadge && presetActionsOn ? (option: SelectOption) => (
+    <span className={styles.badgedValue}>
+      <span className={styles.badgedName}>
+        {option.icon && <span className={styles.badgedIcon} aria-hidden="true">{option.icon}</span>}
+        {option.label}
+      </span>
+      <HoverTooltip body={activeBadge.hint}>
+        <span className={styles.usageBadge}>{activeBadge.text}</span>
+      </HoverTooltip>
+    </span>
+  ) : undefined;
 
   const handlePresetFileSelected = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -347,6 +381,7 @@ export function PresetToolbar({
         ariaLabel={t(key('placeholder'))}
         placeholder={t(key('placeholder'))}
         className={styles.presetSelect}
+        renderValue={renderBadgedValue}
       />
       {showHistory && (
         <>
@@ -375,11 +410,11 @@ export function PresetToolbar({
       )}
       <PromptModal
         open={promptOpen}
-        title={t(promptMode === 'create' ? key('createTitle') : key('namePrompt'))}
+        title={promptMode === 'duplicate' ? promptDuplicate.label ?? '' : t(promptMode === 'create' ? key('createTitle') : key('namePrompt'))}
         initialValue={promptMode === 'rename' ? (activePreset?.name ?? '')
-          : promptMode === 'saveAs' ? saveAsName : t(key('defaultName'), { n: presetCount + 1 })}
+          : promptMode === 'saveAs' || promptMode === 'duplicate' ? saveAsName : t(key('defaultName'), { n: presetCount + 1 })}
         maxLength={20}
-        confirmLabel={promptMode === 'create' ? t(key('new')) : t(key('rename'))}
+        confirmLabel={promptMode === 'create' ? t(key('new')) : promptMode === 'duplicate' ? t(key('duplicate')) : t(key('rename'))}
         validate={validate}
         secondary={canDuplicate ? { label: t(key('duplicateCurrent')), onClick: name => runCreate(name, false) } : undefined}
         onConfirm={handlePromptConfirm}

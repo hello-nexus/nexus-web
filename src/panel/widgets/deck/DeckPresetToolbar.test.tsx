@@ -18,8 +18,15 @@ vi.mock('../../../api/deck', async importOriginal => {
 });
 
 const mockFindUsers = vi.fn<(presetId: string, selfInstanceId: string, dashboardName: string) => Promise<string[]>>();
+const mockFindUsage = vi.fn<(presetId: string, selfInstanceId: string, dashboardName: string) => Promise<{ count: number; names: string[] }>>();
 vi.mock('./deckPresetUsers', () => ({
   findOtherDeckPresetUsers: (presetId: string, selfInstanceId: string, dashboardName: string) => mockFindUsers(presetId, selfInstanceId, dashboardName),
+  findOtherDeckPresetUsage: (presetId: string, selfInstanceId: string, dashboardName: string) => mockFindUsage(presetId, selfInstanceId, dashboardName),
+}));
+
+let deckTopicFrame: ((data: unknown) => void) | null = null;
+vi.mock('../../../hooks/useMultiplexSocket', () => ({
+  useTopicCallback: (_topic: string, _enabled: boolean, cb: (data: unknown) => void) => { deckTopicFrame = cb; },
 }));
 
 const mockPush = vi.fn();
@@ -93,6 +100,8 @@ const optionNames = () => screen.getAllByRole('option').map(o => o.textContent);
 beforeEach(() => {
   vi.clearAllMocks();
   mockFindUsers.mockResolvedValue([]);
+  mockFindUsage.mockResolvedValue({ count: 0, names: [] });
+  deckTopicFrame = null;
 });
 
 describe('DeckPresetToolbar - dropdown contents', () => {
@@ -358,5 +367,96 @@ describe('DeckPresetToolbar - refused duplicate', () => {
     fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.presets.newOption' }));
     fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.presets.duplicateCurrent' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('panel.settings.deck.presets.createFailed');
+  });
+});
+
+describe('DeckPresetToolbar - shared preset', () => {
+  const BADGE = 'panel.settings.deck.presets.usedByCount:{"count":2}';
+  const DUPLICATE = 'panel.settings.deck.presets.duplicateForThisDeck';
+
+  it('badges the selector with the number of other users and names them in a tooltip', async () => {
+    mockFindUsage.mockResolvedValue({ count: 2, names: ['Stream Deck +', 'HYTE Y70'] });
+    setup({ instanceId: 'widget:self' });
+    const badge = await screen.findByText(BADGE);
+    expect(mockFindUsage).toHaveBeenCalledWith('p1', 'widget:self', 'nav.dashboard');
+    expect(screen.getByRole('button', { name: PLACEHOLDER })).toContainElement(badge);
+    fireEvent.pointerEnter(badge, { pointerType: 'mouse' });
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('panel.settings.deck.presets.usedBy:{"names":"Stream Deck + and HYTE Y70"}');
+  });
+
+  it('names the other users under the active preset in the open list', async () => {
+    mockFindUsage.mockResolvedValue({ count: 2, names: ['Stream Deck +', 'HYTE Y70'] });
+    setup();
+    await screen.findByText(BADGE);
+    open();
+    expect(screen.getByRole('option', { name: /^A/ })).toHaveTextContent('panel.settings.deck.presets.usedBy:{"names":"Stream Deck + and HYTE Y70"}');
+    expect(screen.getByRole('option', { name: 'B' })).not.toHaveTextContent(/usedBy/);
+  });
+
+  it('keeps the duplicate prompt titled when the preset stops being shared while it is open', async () => {
+    mockFindUsage.mockResolvedValue({ count: 1, names: ['Stream Deck +'] });
+    setup();
+    await screen.findByText('panel.settings.deck.presets.usedByCount:{"count":1}');
+    open();
+    fireEvent.click(screen.getByRole('option', { name: DUPLICATE }));
+    mockFindUsage.mockResolvedValue({ count: 0, names: [] });
+    deckTopicFrame?.({ kind: 'active', instanceId: 'streamdeck:SN1' });
+    await waitFor(() => expect(screen.queryByText(/usedByCount/)).toBeNull());
+    expect(screen.getByRole('heading', { name: DUPLICATE })).toBeInTheDocument();
+  });
+
+  it('counts every other user even when two share a name', async () => {
+    mockFindUsage.mockResolvedValue({ count: 3, names: ['Dashboard'] });
+    setup();
+    expect(await screen.findByText('panel.settings.deck.presets.usedByCount:{"count":3}')).toBeInTheDocument();
+  });
+
+  it('shows no badge and no duplicate action when no other deck uses the preset', async () => {
+    setup();
+    await waitFor(() => expect(mockFindUsage).toHaveBeenCalled());
+    expect(screen.queryByText(/usedByCount/)).toBeNull();
+    open();
+    expect(screen.queryByRole('option', { name: DUPLICATE })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.presets.newOption' }));
+    expect(screen.getByRole('button', { name: 'panel.settings.deck.presets.duplicateCurrent' })).toBeInTheDocument();
+  });
+
+  it('shows no badge in Recent Apps mode', async () => {
+    mockFindUsage.mockResolvedValue({ count: 2, names: ['Stream Deck +'] });
+    setup({ deck: deckResult({ instance: { mode: 'recentApps', activePresetId: 'p1' } }) });
+    await waitFor(() => expect(mockFindUsage).toHaveBeenCalled());
+    expect(screen.queryByText(/usedByCount/)).toBeNull();
+  });
+
+  it('looks the users up again when another deck switches presets', async () => {
+    setup();
+    await waitFor(() => expect(mockFindUsage).toHaveBeenCalledTimes(1));
+    mockFindUsage.mockResolvedValue({ count: 2, names: ['Stream Deck +'] });
+    deckTopicFrame?.({ kind: 'active', instanceId: 'streamdeck:SN1' });
+    expect(await screen.findByText(BADGE)).toBeInTheDocument();
+    expect(mockFindUsage).toHaveBeenCalledTimes(2);
+  });
+
+  it('Duplicate for this deck copies the preset and activates the copy on this deck only', async () => {
+    mockFindUsage.mockResolvedValue({ count: 2, names: ['Stream Deck +'] });
+    const createPreset = vi.fn(async (_name: string, activate: (id: string) => void) => { activate('p9'); return { error: false, id: 'p9' }; });
+    const props = setup({ deck: deckResult({ createPreset: createPreset as UseDeckInstanceResult['createPreset'] }) });
+    await screen.findByText(BADGE);
+    open();
+    fireEvent.click(screen.getByRole('option', { name: DUPLICATE }));
+    expect(screen.getByRole('heading', { name: DUPLICATE })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.presets.duplicate' }));
+    await waitFor(() => expect(createPreset).toHaveBeenCalledWith(expect.any(String), expect.any(Function), { copyOfPresetId: 'p1' }));
+    expect(props.activatePreset).toHaveBeenCalledTimes(1);
+    expect(props.activatePreset).toHaveBeenCalledWith('p9', undefined);
+  });
+
+  it('moves Duplicate current out of the create prompt while the duplicate action is offered', async () => {
+    mockFindUsage.mockResolvedValue({ count: 1, names: ['Stream Deck +'] });
+    setup();
+    await screen.findByText('panel.settings.deck.presets.usedByCount:{"count":1}');
+    open();
+    fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.presets.newOption' }));
+    expect(screen.queryByRole('button', { name: 'panel.settings.deck.presets.duplicateCurrent' })).toBeNull();
   });
 });
