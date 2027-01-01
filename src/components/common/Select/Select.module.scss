@@ -60,12 +60,14 @@ $select-action-w: 132px;
 
 // A chosen option that no longer resolves (SelectOption.warning): warning text,
 // border and fill, so the stale choice reads at a glance.
-.value.warningValue { color: var(--warn); font-weight: 600; }
+.value.warningValue { color: var(--warn); font-weight: var(--weight-strong); }
 // The fill derives from --warn so a skin that recolours --warn recolours it too.
 .warningWrapper .trigger {
-  background: color-mix(in srgb, var(--warn) 12%, var(--select-bg, var(--bg)));
+  background: color-mix(in srgb, var(--warn) calc(var(--alpha-faint) * 100%), var(--select-bg, var(--bg)));
 }
-.warningWrapper .trigger:not(:focus):not(:focus-visible),
+.warningWrapper .trigger:not(:focus):not(:focus-visible) {
+  border-color: var(--warn);
+}
 .wrapper.warningWrapper:hover .trigger:not(:focus):not(:focus-visible) {
   border-color: var(--warn);
 }
@@ -320,10 +322,10 @@ $select-action-w: 132px;
 
 .option.warningOption {
   color: var(--warn);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 .option.warningOption.selected {
-  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  background: color-mix(in srgb, var(--warn) calc(var(--alpha-faint) * 100%), transparent);
 }
 
 .option.optionDisabled {
