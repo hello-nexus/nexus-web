@@ -5293,6 +5293,7 @@
   "panel.settings.deck.presets.createTitle": "Nouveau preset",
   "panel.settings.deck.presets.defaultName": "Preset {n}",
   "panel.settings.deck.presets.delete": "Supprimer",
+  "panel.settings.deck.presets.deleteAlsoUsedBy": "Également utilisé par {names}. Sa suppression les fait passer à un autre preset.",
   "panel.settings.deck.presets.deleteConfirm": "Supprimer le preset \"{name}\" ?",
   "panel.settings.deck.presets.duplicateCurrent": "Dupliquer l'actuel",
   "panel.settings.deck.presets.duplicateName": "Un preset portant ce nom existe déjà. Choisissez un autre nom.",

@@ -5293,6 +5293,7 @@
   "panel.settings.deck.presets.createTitle": "Yeni önayar",
   "panel.settings.deck.presets.defaultName": "Önayar {n}",
   "panel.settings.deck.presets.delete": "Sil",
+  "panel.settings.deck.presets.deleteAlsoUsedBy": "{names} tarafından da kullanılıyor. Silindiğinde başka bir önayara geçerler.",
   "panel.settings.deck.presets.deleteConfirm": "\"{name}\" önayarı silinsin mi?",
   "panel.settings.deck.presets.duplicateCurrent": "Geçerli olanı çoğalt",
   "panel.settings.deck.presets.duplicateName": "Bu ada sahip bir önayar zaten var. Farklı bir ad seçin.",

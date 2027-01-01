@@ -21,6 +21,7 @@ import styles from './DeckInstanceEditor.module.scss';
 
 export interface DeckInstanceEditorProps {
   deck: UseDeckInstanceResult;
+  instanceId: string;
   instanceGrid: { cols: number; rows: number };
   kind: 'physical' | 'widget';
   page: number;
@@ -72,7 +73,7 @@ export function deckFitNote(
  * edit sheet) so a preset edited from either surface repaints the other.
  */
 export function DeckInstanceEditor({
-  deck, instanceGrid, kind, page, onPageChange, folderPath, onFolderPathChange,
+  deck, instanceId, instanceGrid, kind, page, onPageChange, folderPath, onFolderPathChange,
   selectedSlot, onSelectedSlotChange, surface, desktopEditor, bodyMode = 'full',
 }: DeckInstanceEditorProps) {
   const { t } = useTranslation();
@@ -117,6 +118,7 @@ export function DeckInstanceEditor({
       {bodyMode === 'full' && (
         <SettingsBlock><DeckPresetToolbar
           deck={deck}
+          instanceId={instanceId}
           desktopActions={desktopActions}
           allowPageSwitcher={allowPageSwitcher}
           activatePreset={activatePreset}

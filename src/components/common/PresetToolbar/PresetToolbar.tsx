@@ -42,6 +42,10 @@ interface PresetToolbarProps {
   onCreate: (name: string, opts: { fresh: boolean }) => Promise<{ error: boolean; msg?: string; id?: string }>;
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
+  /** Called with the active preset's id as its delete confirm opens. */
+  onDeleteConfirmOpen?: (id: string) => void;
+  /** Warning shown in the delete confirm; null disables Delete while the caller still resolves it. */
+  deleteNote?: string | null;
   /** Appends an "Import preset..." option after "New preset...", disabled at
    *  cap the same way. Omit to hide the option entirely (every existing
    *  caller). */
@@ -127,7 +131,7 @@ interface PresetToolbarProps {
 
 export function PresetToolbar({
   presets, activeId, presetCount, cap = PRESET_CAP,
-  onLoad, onCreate, onRename, onDelete, onImport, importLabelKey, importDisabled, onImportStarters, onManageApps,
+  onLoad, onCreate, onRename, onDelete, onDeleteConfirmOpen, deleteNote, onImport, importLabelKey, importDisabled, onImportStarters, onManageApps,
   onExport, onImportFile, onImportPresetFile, importFileAccept = '.nexus-preset', importNoRep, createFailedKey,
   showHistory = true, canUndo = false, canRedo = false, onReset, onUndo, onRedo,
   translationPrefix = 'lighting.layoutPresets',
@@ -148,7 +152,8 @@ export function PresetToolbar({
   const [promptMode, setPromptMode] = useState<'create' | 'rename' | 'saveAs'>('create');
   const [saveAsName, setSaveAsName] = useState('');
   const savingRef = useRef(false);
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  // Snapshot taken on open: an app focus can switch the active preset while the confirm is up.
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [lastAttemptedValue, setLastAttemptedValue] = useState('');
@@ -260,7 +265,12 @@ export function PresetToolbar({
     }
     if (value === '__apps__') { if (onManageApps) runPresetAction((id, name) => onManageApps({ id, name })); return; }
     if (value === '__export__') { if (onExport) runPresetAction(onExport); return; }
-    if (value === '__delete__') { setDeleteConfirmOpen(true); return; }
+    if (value === '__delete__') {
+      if (!activeId) return;
+      onDeleteConfirmOpen?.(activeId);
+      setDeleteTarget({ id: activeId, name: activePreset?.name ?? '' });
+      return;
+    }
     if (value === '__importFile__') {
       if (onImportFile) {
         if (noPreset) onImportFile(nextDefaultName());
@@ -376,11 +386,15 @@ export function PresetToolbar({
         onCancel={() => { setPromptOpen(false); setCreateError(null); }}
       />
       <ConfirmModal
-        open={deleteConfirmOpen}
+        open={deleteTarget !== null}
         title={t(key('delete'))}
-        message={t(key('deleteConfirm'), { name: activePreset?.name ?? '' })}
-        onConfirm={() => { if (activeId) { onDelete(activeId); } setDeleteConfirmOpen(false); }}
-        onCancel={() => setDeleteConfirmOpen(false)}
+        message={t(key('deleteConfirm'), { name: deleteTarget?.name ?? '' })}
+        note={deleteNote ?? undefined}
+        // eslint-disable-next-line i18next/no-literal-string -- enum tone value, not user-facing text
+        noteTone="warning"
+        confirmDisabled={deleteNote === null}
+        onConfirm={() => { if (deleteTarget) { onDelete(deleteTarget.id); } setDeleteTarget(null); }}
+        onCancel={() => setDeleteTarget(null)}
       />
       {showHistory && onReset && (
         <ConfirmModal

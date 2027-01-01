@@ -98,6 +98,7 @@ function deckResult(over: Partial<UseDeckInstanceResult> = {}): UseDeckInstanceR
 function baseProps(over: Partial<Parameters<typeof DeckInstanceEditor>[0]> = {}) {
   return {
     deck: deckResult(),
+    instanceId: 'widget:w1',
     instanceGrid: { cols: 2, rows: 2 },
     kind: 'widget' as const,
     page: 0,

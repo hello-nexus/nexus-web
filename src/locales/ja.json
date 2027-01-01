@@ -5293,6 +5293,7 @@
   "panel.settings.deck.presets.createTitle": "新規プリセット",
   "panel.settings.deck.presets.defaultName": "プリセット {n}",
   "panel.settings.deck.presets.delete": "削除",
+  "panel.settings.deck.presets.deleteAlsoUsedBy": "{names}でも使用中です。削除すると別のプリセットに切り替わります。",
   "panel.settings.deck.presets.deleteConfirm": "プリセット「{name}」を削除しますか?",
   "panel.settings.deck.presets.duplicateCurrent": "現在のものを複製",
   "panel.settings.deck.presets.duplicateName": "この名前のプリセットは既に存在します。別の名前を選択してください。",

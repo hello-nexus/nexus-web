@@ -91,6 +91,8 @@ export interface PanelDeviceRecord {
   id: string;
   displayName: string;
   layout?: PanelLayout;
+  /** The portrait-orientation layout slot, on panels that keep one per orientation. */
+  portraitLayout?: PanelLayout;
   themeMode?: string;
   accentColor?: string;
   backgroundColor?: string;

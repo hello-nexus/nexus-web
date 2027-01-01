@@ -5293,6 +5293,7 @@
   "panel.settings.deck.presets.createTitle": "新建预设",
   "panel.settings.deck.presets.defaultName": "预设 {n}",
   "panel.settings.deck.presets.delete": "删除",
+  "panel.settings.deck.presets.deleteAlsoUsedBy": "{names} 也在使用此预设。删除后它们将切换到其他预设。",
   "panel.settings.deck.presets.deleteConfirm": "删除预设\"{name}\"？",
   "panel.settings.deck.presets.duplicateCurrent": "复制当前",
   "panel.settings.deck.presets.duplicateName": "已存在同名的预设。请使用其他名称。",

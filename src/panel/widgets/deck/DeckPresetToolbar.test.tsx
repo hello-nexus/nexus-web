@@ -17,6 +17,11 @@ vi.mock('../../../api/deck', async importOriginal => {
   };
 });
 
+const mockFindUsers = vi.fn<(presetId: string, selfInstanceId: string, dashboardName: string) => Promise<string[]>>();
+vi.mock('./deckPresetUsers', () => ({
+  findOtherDeckPresetUsers: (presetId: string, selfInstanceId: string, dashboardName: string) => mockFindUsers(presetId, selfInstanceId, dashboardName),
+}));
+
 const mockPush = vi.fn();
 vi.mock('../../../components/common/Toast/Toast', () => ({
   useToastSafe: () => ({ push: mockPush }),
@@ -35,6 +40,7 @@ vi.mock('../lighting/page/PresetAppsModal', () => ({
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({
     t: (key: string, vars?: Record<string, unknown>) => (vars ? `${key}:${JSON.stringify(vars)}` : key),
+    language: 'en',
   }),
 }));
 
@@ -68,6 +74,7 @@ function deckResult(over: Partial<UseDeckInstanceResult> = {}): UseDeckInstanceR
 function setup(over: Partial<Parameters<typeof DeckPresetToolbar>[0]> = {}) {
   const props = {
     deck: deckResult(),
+    instanceId: 'widget:w1',
     desktopActions: true,
     activatePreset: vi.fn(),
     onDelete: vi.fn(),
@@ -85,6 +92,7 @@ const optionNames = () => screen.getAllByRole('option').map(o => o.textContent);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockFindUsers.mockResolvedValue([]);
 });
 
 describe('DeckPresetToolbar - dropdown contents', () => {
@@ -182,7 +190,7 @@ describe('modeOnPick', () => {
 });
 
 describe('DeckPresetToolbar - host wiring', () => {
-  it('routes delete, undo, redo through the host callbacks', () => {
+  it('routes delete, undo, redo through the host callbacks', async () => {
     const props = setup({ deck: deckResult({ canUndo: true, canRedo: true }) });
     fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.presets.undo' }));
     fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.presets.redo' }));
@@ -190,8 +198,47 @@ describe('DeckPresetToolbar - host wiring', () => {
     expect(props.onRedo).toHaveBeenCalledTimes(1);
     open();
     fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.presets.delete' }));
+    await waitFor(() => expect(screen.getByText('confirm.ok').closest('button')).not.toBeDisabled());
     fireEvent.click(screen.getByText('confirm.ok'));
     expect(props.onDelete).toHaveBeenCalledWith('p1');
+  });
+
+  it('names the other decks and widgets on the preset in the delete confirm', async () => {
+    let resolve: (names: string[]) => void = () => {};
+    mockFindUsers.mockReturnValue(new Promise(r => { resolve = r; }));
+    const props = setup({ instanceId: 'widget:self' });
+    open();
+    fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.presets.delete' }));
+    expect(mockFindUsers).toHaveBeenCalledWith('p1', 'widget:self', 'nav.dashboard');
+    expect(screen.getByText('confirm.ok').closest('button')).toBeDisabled();
+
+    resolve(['Stream Deck +', 'HYTE Y70']);
+    expect(await screen.findByText('panel.settings.deck.presets.deleteAlsoUsedBy:{"names":"Stream Deck + and HYTE Y70"}')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('confirm.ok'));
+    expect(props.onDelete).toHaveBeenCalledWith('p1');
+  });
+
+  it('deletes the preset the confirm opened on when the active preset switches meanwhile', async () => {
+    const props = {
+      deck: deckResult(), instanceId: 'widget:w1', desktopActions: true,
+      activatePreset: vi.fn(), onDelete: vi.fn(), onUndo: vi.fn(), onRedo: vi.fn(), onReset: vi.fn(),
+    };
+    const { rerender } = render(<DeckPresetToolbar {...props} />);
+    open();
+    fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.presets.delete' }));
+    rerender(<DeckPresetToolbar {...props} deck={deckResult({ instance: { mode: 'custom', activePresetId: 'p2' } })} />);
+    expect(screen.getByText(/deleteConfirm:\{"name":"A"\}/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('confirm.ok').closest('button')).not.toBeDisabled());
+    fireEvent.click(screen.getByText('confirm.ok'));
+    expect(props.onDelete).toHaveBeenCalledWith('p1');
+  });
+
+  it('shows no note when no other deck or widget uses the preset', async () => {
+    setup();
+    open();
+    fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.presets.delete' }));
+    await waitFor(() => expect(screen.getByText('confirm.ok').closest('button')).not.toBeDisabled());
+    expect(screen.queryByText(/deleteAlsoUsedBy/)).toBeNull();
   });
 
   it('a newly created preset activates through the host activatePreset (or the custom-mode pick)', () => {

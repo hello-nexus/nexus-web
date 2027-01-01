@@ -5343,6 +5343,7 @@
   "panel.settings.deck.presets.createTitle": "Новый пресет",
   "panel.settings.deck.presets.defaultName": "Пресет {n}",
   "panel.settings.deck.presets.delete": "Удалить",
+  "panel.settings.deck.presets.deleteAlsoUsedBy": "Также используется: {names}. После удаления они переключатся на другой пресет.",
   "panel.settings.deck.presets.deleteConfirm": "Удалить пресет \"{name}\"?",
   "panel.settings.deck.presets.duplicateCurrent": "Дублировать текущий",
   "panel.settings.deck.presets.duplicateName": "Пресет с таким именем уже существует. Выберите другое имя.",

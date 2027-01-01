@@ -10,6 +10,7 @@ import {
   type DeckInstanceMode, type PresetApp,
 } from '../../../api/deck';
 import { presetImportErrorKey } from '../../../api/presetTransfer';
+import { findOtherDeckPresetUsers } from './deckPresetUsers';
 import type { UseDeckInstanceResult } from './useDeckInstance';
 
 export const DECK_PRESET_CAP = 50;
@@ -37,6 +38,8 @@ const PAGE_SWITCHER_ID = 'pageSwitcher';
 
 export interface DeckPresetToolbarProps {
   deck: UseDeckInstanceResult;
+  /** `deck`'s own instance id, left out of the delete confirm's list of other users. */
+  instanceId: string;
   /** PUT /deck/presets/{id}/apps, DELETE and the file routes are LocalhostOnly; false hides the controls that drive them. */
   desktopActions: boolean;
   /** Offers the built-in Page switcher mode (Deck widgets on a multi-page panel). */
@@ -61,9 +64,9 @@ export interface DeckPresetToolbarProps {
  * bound preset whenever its app is in focus, in every mode but Recent Apps.
  */
 export function DeckPresetToolbar({
-  deck, desktopActions, allowPageSwitcher = false, rail, activatePreset, onDelete, onUndo, onRedo, onReset, onImport, onImportStarters,
+  deck, instanceId, desktopActions, allowPageSwitcher = false, rail, activatePreset, onDelete, onUndo, onRedo, onReset, onImport, onImportStarters,
 }: DeckPresetToolbarProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const toast = useToastSafe();
   const privilegedImport = usePrivilegedImport();
   const recentApps = deck.instance?.mode === 'recentApps';
@@ -71,6 +74,8 @@ export function DeckPresetToolbar({
   // Snapshot taken on open: an app focus can switch the active preset while the modal is up.
   const [appsTarget, setAppsTarget] = useState<{ id: string; name: string; apps: PresetApp[] } | null>(null);
   const importFileInputRef = useRef<HTMLInputElement>(null);
+  const [deleteNote, setDeleteNote] = useState<string | null | undefined>(undefined);
+  const deleteLookupRef = useRef(0);
 
   const activeId = deck.instance?.activePresetId ?? null;
 
@@ -88,6 +93,16 @@ export function DeckPresetToolbar({
 
   const pick = (id: string) => {
     activatePreset(id, modeOnPick(deck));
+  };
+
+  // Another deck or widget on this preset moves to the next one when it is deleted.
+  const lookUpDeleteNote = (id: string) => {
+    const token = ++deleteLookupRef.current;
+    setDeleteNote(null);
+    findOtherDeckPresetUsers(id, instanceId, t('nav.dashboard'))
+      .then(names => names.length ? t('panel.settings.deck.presets.deleteAlsoUsedBy', { names: new Intl.ListFormat(language, { type: 'conjunction' }).format(names) }) : undefined)
+      .catch(() => undefined)
+      .then(note => { if (deleteLookupRef.current === token) setDeleteNote(note); });
   };
 
   const runImport = async (file: File) => {
@@ -147,6 +162,8 @@ export function DeckPresetToolbar({
         onCreate={(name, { fresh }) => deck.createPreset(name, pick, fresh || !activeId ? { fresh: true } : { copyOfPresetId: activeId })}
         onRename={deck.renamePreset}
         onDelete={onDelete}
+        onDeleteConfirmOpen={desktopActions ? lookUpDeleteNote : undefined}
+        deleteNote={desktopActions ? deleteNote : undefined}
         onManageApps={desktopActions ? ({ id, name }) => setAppsTarget({ id, name, apps: deck.presets.find(p => p.id === id)?.apps ?? [] }) : undefined}
         onImport={onImport}
         importNoRep

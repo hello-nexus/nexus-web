@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { StreamDeckSummary } from '../../../api/streamdeck';
 import type { DeckTarget } from '../../../panel/widgets/deck/deckTarget';
@@ -702,6 +702,7 @@ describe('StreamDeckDevicePage', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.presets.placeholder' }));
       fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.presets.delete' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'confirm.ok' })).not.toBeDisabled());
       fireEvent.click(screen.getByRole('button', { name: 'confirm.ok' }));
 
       expect(mockDeletePreset).toHaveBeenCalledWith('p1');

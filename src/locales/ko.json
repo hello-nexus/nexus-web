@@ -5293,6 +5293,7 @@
   "panel.settings.deck.presets.createTitle": "새 프리셋",
   "panel.settings.deck.presets.defaultName": "프리셋 {n}",
   "panel.settings.deck.presets.delete": "삭제",
+  "panel.settings.deck.presets.deleteAlsoUsedBy": "{names}에서도 사용 중입니다. 삭제하면 다른 프리셋으로 전환됩니다.",
   "panel.settings.deck.presets.deleteConfirm": "프리셋 \"{name}\"을(를) 삭제할까요?",
   "panel.settings.deck.presets.duplicateCurrent": "현재 항목 복제",
   "panel.settings.deck.presets.duplicateName": "이 이름의 프리셋이 이미 있습니다. 다른 이름을 선택하세요.",

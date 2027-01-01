@@ -496,6 +496,7 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
   const instanceEditor = (
     <DeckInstanceEditor
       deck={instance}
+      instanceId={deck.instanceId}
       instanceGrid={instanceGrid}
       kind="physical"
       page={page}
@@ -516,6 +517,7 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
     <DeckPresetToolbar
       rail
       deck={instance}
+      instanceId={deck.instanceId}
       desktopActions
       activatePreset={(id, mode) => void onDeckPresetLoad(id, mode)}
       onDelete={id => void onDeckPresetDelete(id)}
