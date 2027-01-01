@@ -58,6 +58,15 @@ $select-action-w: 132px;
 .value.accentValue { color: var(--accent); }
 .value.placeholder { color: var(--text-dim); }
 
+// A chosen option that no longer resolves (SelectOption.warning): warning text,
+// border and fill, so the stale choice reads at a glance.
+.value.warningValue { color: var(--warn); font-weight: 600; }
+.warningWrapper .trigger,
+.wrapper.warningWrapper:hover .trigger:not(:focus):not(:focus-visible) {
+  border-color: var(--warn);
+  background: var(--warn-soft, var(--select-bg, var(--bg)));
+}
+
 // Leading glyph (e.g. a language flag) in the trigger value and each option
 // row. Fixed-width box so every flag occupies the same space and the labels
 // line up whether the glyph is an emoji or an <img>. The image height is tuned
@@ -304,6 +313,15 @@ $select-action-w: 132px;
   // after .active so the current value keeps its tint when it opens as the active
   // row; arrowing to another row shows the neutral hover there.
   background: var(--accent-soft);
+}
+
+.option.warningOption,
+.option.warningOption.selected {
+  color: var(--warn);
+  font-weight: 600;
+}
+.option.warningOption.selected {
+  background: var(--warn-soft, var(--accent-soft));
 }
 
 .option.optionDisabled {

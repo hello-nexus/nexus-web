@@ -810,13 +810,14 @@ export const CurveCard = memo(function CurveCard({
         <InfoTooltip message={t('cooling.curve.source.help')} side="top" />
       </span>
       <Select className={styles.sourceSelect} value={curve.sourceId}
-        onChange={v => set({ sourceId: v })} ariaLabel={t('cooling.curve.source')}>
-        {/* Not before the source list has loaded: an empty list is loading, not a missing sensor. */}
-        {curve.sourceId && sources.length > 0 && !sources.some(s => s.id === curve.sourceId) && (
-          <option key={curve.sourceId} value={curve.sourceId}>{t('monitoring.sensorMissing')}</option>
-        )}
-        {sources.map(s => (<option key={s.id} value={s.id}>{sourceCategoryLabel(s, gpus)} - {s.name} ({localizeNumbers(s.value.toFixed(1), numberFormat)}°C)</option>))}
-      </Select>
+        onChange={v => set({ sourceId: v })} ariaLabel={t('cooling.curve.source')}
+        options={[
+          // Not before the source list has loaded: an empty list is loading, not a missing sensor.
+          ...(curve.sourceId && sources.length > 0 && !sources.some(s => s.id === curve.sourceId)
+            ? [{ value: curve.sourceId, label: t('monitoring.sensorMissing'), warning: true }]
+            : []),
+          ...sources.map(s => ({ value: s.id, label: `${sourceCategoryLabel(s, gpus)} - ${s.name} (${localizeNumbers(s.value.toFixed(1), numberFormat)}°C)` })),
+        ]} />
     </label>
   ) : null;
 

@@ -772,3 +772,35 @@ describe('Select no-rep options', () => {
     expect(onChange).toHaveBeenCalledWith('import');
   });
 });
+
+describe('Select warning option', () => {
+  const WARN_OPTIONS = [{ value: 'gone', label: 'Sensor missing', warning: true }, ...OPTIONS];
+
+  it('draws a chosen warning option on the trigger in the warning style with a triangle', () => {
+    const { container } = render(<Select value="gone" onChange={vi.fn()} options={WARN_OPTIONS} ariaLabel="fruit" />);
+    const trigger = screen.getByRole('button', { name: 'fruit' });
+    expect(trigger).toHaveTextContent('Sensor missing');
+    expect(trigger.querySelector('[class*="warningValue"]')).not.toBeNull();
+    expect(trigger.querySelector('svg')).not.toBeNull();
+    expect((container.firstElementChild as HTMLElement).className).toMatch(/warningWrapper/);
+  });
+
+  it('draws the warning row in the open list with a triangle, and plain rows without', () => {
+    render(<Select value="gone" onChange={vi.fn()} options={WARN_OPTIONS} ariaLabel="fruit" />);
+    const list = open();
+    const warn = within(list).getByRole('option', { name: 'Sensor missing' });
+    expect(warn.className).toMatch(/warningOption/);
+    expect(warn.querySelector('svg')).not.toBeNull();
+    const apple = within(list).getByRole('option', { name: 'Apple' });
+    expect(apple.className).not.toMatch(/warningOption/);
+    expect(apple.querySelector('svg')).toBeNull();
+  });
+
+  it('leaves the trigger plain once another option is chosen', () => {
+    const { container } = render(<Select value="a" onChange={vi.fn()} options={WARN_OPTIONS} ariaLabel="fruit" />);
+    const trigger = screen.getByRole('button', { name: 'fruit' });
+    expect(trigger.querySelector('[class*="warningValue"]')).toBeNull();
+    expect(trigger.querySelector('svg')).toBeNull();
+    expect((container.firstElementChild as HTMLElement).className).not.toMatch(/warningWrapper/);
+  });
+});
