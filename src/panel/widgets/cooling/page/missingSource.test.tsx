@@ -35,6 +35,12 @@ describe('curveSourceMissing', () => {
   it('collects the ids of every broken curve', () => {
     expect([...missingSourceCurveIds(curves, AMD)].sort()).toEqual(['Balanced', 'Quiet']);
   });
+
+  it('flags a Mix curve built on a broken curve, through a chain of Mixes, but not one built on working curves', () => {
+    const mixOn = (id: string, ids: string[]) => curve(id, '', { type: 'mix', mix: { responseTime: 1, curveIds: ids, fn: 'max' } });
+    const all = [...curves, mixOn('MixFine', ['Silent']), mixOn('MixTop', ['MixBroken']), mixOn('MixBroken', ['Silent', 'Quiet'])];
+    expect([...missingSourceCurveIds(all, AMD)].sort()).toEqual(['Balanced', 'MixBroken', 'MixTop', 'Quiet']);
+  });
 });
 
 describe('CurveSelector with missing sources', () => {
@@ -45,10 +51,10 @@ describe('CurveSelector with missing sources', () => {
           missingSourceCurveIds={missingSourceCurveIds(curves, AMD)} onSelect={vi.fn()} onAdd={vi.fn()} />
       </I18nProvider>,
     );
-    await screen.findByRole('button', { name: 'BalancedSensor missing' });
+    await screen.findByRole('button', { name: 'Balanced Sensor missing' });
     const chip = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
     for (const name of ['Balanced', 'Quiet']) {
-      expect(chip(name)).toHaveAccessibleName(`${name}Sensor missing`);
+      expect(chip(name)).toHaveAccessibleName(`${name} Sensor missing`);
       expect(chip(name).className).toMatch(/curveBtnMissing/);
       expect(chip(name).querySelector('[aria-label="Sensor missing"] svg')).not.toBeNull();
     }

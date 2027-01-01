@@ -74,6 +74,7 @@ export const CurveSelector = memo(function CurveSelector({
               >
                 {PresetIcon && <PresetIcon size={14} aria-hidden />}
                 <span className={styles.curveBtnName}>{c.name}</span>
+                {missing && ' '}
                 {missing && <WarningIcon bare message={t('monitoring.sensorMissing')} className={styles.curveBtnWarn} />}
               </button>
               {fanCount > 0 && (

@@ -90,13 +90,15 @@ import { ThermalGuardPanel } from './page/ThermalGuardPanel';
 import { hazardMessages, isManagedCurve, latestError } from './page/guardUtils';
 import { FanCard, type FanBulkSelection, type FanCardHubMode } from './page/FanCard';
 import { CurveCard } from './page/CurveEditor';
+import { WarningIcon } from '../../../components/common/WarningIcon/WarningIcon';
 import { CurveSelector } from './page/CurveSelector';
+import { useMissingSourceCurveIds } from './page/useMissingSourceCurveIds';
 import { fanDeviceGroupName, MOTHERBOARD_BLOCK_ID, blockIdOf } from './page/deviceGroupName';
 import { useSystemSpecs } from '../../../hooks/useSystemSpecs';
 import { COOLING_MODES, isCoolingModeKey, type CoolingModeKey } from './page/coolingModes';
 import { loadCoolingCache, saveCoolingCache } from './coolingCache';
 import { resolveCpuTempSensor, defaultCurveSourceId } from '../../../lib/tempSensorResolver';
-import { curveDefsFromApi, curveDefToApi, MAX_CURVES, missingSourceCurveIds, newCurve, type CurveDef, type FanState } from '../../../types/cooling';
+import { curveDefsFromApi, curveDefToApi, MAX_CURVES, newCurve, type CurveDef, type FanState } from '../../../types/cooling';
 import { ImportDialog, availableImportSources } from '../../../components/common/ImportCenter/ImportDialog';
 import styles from './CoolingPage.module.scss';
 
@@ -238,7 +240,21 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const [channels, setChannels] = useState<FanChannel[]>(() => cachedSeed.channels);
   const [sources, setSources] = useState<TemperatureSource[]>(() => cachedSeed.sources);
   const [curves, setCurves] = useState<CurveDef[]>(() => cachedSeed.curves);
-  const missingSourceIds = useMemo(() => missingSourceCurveIds(curves, sources), [curves, sources]);
+  const missingSourceIds = useMissingSourceCurveIds(curves, sources);
+  // A preset mode is broken when its curve is; Custom when any user curve is.
+  const brokenModes = useMemo(() => {
+    const keys = new Set<string>();
+    for (const c of curves) {
+      if (missingSourceIds.has(c.id)) keys.add(c.preset ?? 'custom');
+    }
+    return keys;
+  }, [curves, missingSourceIds]);
+  const modeName = (key: string, name: string) => brokenModes.has(key) ? (
+    <span className={styles.modeMissing}>
+      {name}{' '}
+      <WarningIcon bare message={t('monitoring.sensorMissing')} className={styles.modeMissingIcon} />
+    </span>
+  ) : name;
   const [fanStates, setFanStates] = useState<Record<string, FanState>>(() => cachedSeed.fanStates);
   const [calibrationResults, setCalibrationResults] = useState<FanCalibration[] | null>(null);
   // Seeded from the cache so the active preset tab on the header doesn't
@@ -1862,7 +1878,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     // Plain mode names, matching the simple-mode tiles. They used to read
     // "All <mode>", which stopped being true once pumps and GPU fans started
     // defaulting out of a preset apply (FanProfiles.IsPinnedByDefault).
-    label: t(p.i18nKey),
+    label: modeName(p.key, t(p.i18nKey)),
     icon: <p.Icon size={14} />,
   }))];
   // The strip marks the mode tab while cooling is off - it is the tab Off now
@@ -1971,9 +1987,9 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
             {COOLING_MODES.filter(p => p.key !== 'custom' && p.key !== 'off').map(p => (
               <IconLabelButton
                 key={p.key}
-                className={styles.simplePresetTile}
+                className={`${styles.simplePresetTile}${brokenModes.has(p.key) ? ` ${styles.simplePresetTileMissing}` : ''}`}
                 icon={<p.Icon size={48} />}
-                label={t(p.i18nKey)}
+                label={modeName(p.key, t(p.i18nKey))}
                 description={t(`cooling.mode.${p.key}.desc`)}
                 active={activeMode === p.key}
                 onPress={() => { void handleModeChange(p.key); }}

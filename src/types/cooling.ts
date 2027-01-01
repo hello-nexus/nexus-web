@@ -59,9 +59,19 @@ export function curveSourceMissing(curve: CurveDef, sources: readonly { id: stri
   return !!curve.sourceId && sources.length > 0 && !sources.some(s => s.id === curve.sourceId);
 }
 
-/** Ids of the curves {@link curveSourceMissing} flags. */
+/** Ids of the curves {@link curveSourceMissing} flags, plus every Mix curve built on a flagged one. */
 export function missingSourceCurveIds(curves: readonly CurveDef[], sources: readonly { id: string }[]): ReadonlySet<string> {
-  return new Set(curves.filter(c => curveSourceMissing(c, sources)).map(c => c.id));
+  const ids = new Set(curves.filter(c => curveSourceMissing(c, sources)).map(c => c.id));
+  for (let grew = ids.size > 0; grew;) {
+    grew = false;
+    for (const c of curves) {
+      if (c.type === 'mix' && !ids.has(c.id) && c.mix.curveIds.some(id => ids.has(id))) {
+        ids.add(c.id);
+        grew = true;
+      }
+    }
+  }
+  return ids;
 }
 
 /**

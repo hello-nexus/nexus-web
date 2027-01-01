@@ -182,6 +182,19 @@
 
   padding: 1.6rem 1.25rem;
 }
+// A preset tile whose curve's temperature source is missing.
+.simplePresetTileMissing {
+  --icon-label-button-border: var(--warn);
+  --icon-label-button-active-border: var(--warn);
+}
+// A mode name (tab or tile) whose curve's temperature source is missing.
+.modeMissing {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  color: var(--warn);
+}
+.modeMissingIcon { color: var(--warn); }
 
 // Right column: fan header pinned, the fan list scrolls beneath it.
 .fanSidebar {
