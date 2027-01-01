@@ -6,7 +6,7 @@ import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { localizeNumbers } from '../../../lib/units';
 import { useStreamDecks } from '../../../hooks/useStreamDecks';
 import type { DeckInstanceMode } from '../../../api/deck';
-import { setStreamDeckNav, type StreamDeckInfoScreen } from '../../../api/streamdeck';
+import { setStreamDeckNav, type StreamDeckInfoScreen, type StreamDeckRingLighting } from '../../../api/streamdeck';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import type { UnifiedDevice } from '../../../hooks/useUnifiedDevices';
 import { useConflictApps } from '../../../hooks/useConflictApps';
@@ -65,6 +65,7 @@ type StreamDeckTab = 'customize' | 'settings';
 const ORIENTATION_OPTIONS = [0, 90, 180, 270] as const;
 const SLEEP_AFTER_OPTIONS = [0, 60, 300, 600, 900, 1800] as const;
 const INFO_SCREEN_MODES: readonly StreamDeckInfoScreen[] = ['clock', 'page', 'off'];
+const RING_LIGHTING_MODES: readonly StreamDeckRingLighting[] = ['lighting', 'adjusting', 'off'];
 
 // Placeholder DeckSlot for one Recent Apps ring key, so DeckGrid's liveTiles
 // path renders the service's own key image once pushed (a slot with no
@@ -108,7 +109,7 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
   const { numberFormat } = useUnitPrefs();
   const {
     decks, loaded, rename, setBrightness, setOrientation, setSleepAfterSeconds, setSleepWhenLocked, setInfoScreen,
-    setDialScreenBackground, setDialScreenBackgroundImage, setDialScreenSplit, setPageKeys,
+    setDialScreenBackground, setDialScreenBackgroundImage, setDialScreenSplit, setPageKeys, setRingLighting, setRingShowLevel,
   } = useStreamDecks(true);
   const serial = device.streamdeckSerial ?? null;
   const [page, setPageState] = useState(0);
@@ -787,6 +788,21 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
                   value={deck.infoScreen ?? 'clock'}
                   options={INFO_SCREEN_MODES.map(mode => ({ value: mode, label: t(`devices.streamdeck.infoScreen.${mode}`) }))}
                   onChange={v => void setInfoScreen(deck.serial, v as StreamDeckInfoScreen)}
+                />
+              )}
+              {deck.ringLighting != null && (
+                <SettingSelect
+                  label={t('devices.streamdeck.ringLighting')}
+                  value={deck.ringLighting}
+                  options={RING_LIGHTING_MODES.map(mode => ({ value: mode, label: t(`devices.streamdeck.ringLighting.${mode}`) }))}
+                  onChange={v => void setRingLighting(deck.serial, v as StreamDeckRingLighting)}
+                />
+              )}
+              {deck.ringLighting === 'lighting' && (
+                <SettingToggle
+                  label={t('devices.streamdeck.ringShowLevel')}
+                  checked={deck.ringShowLevel ?? false}
+                  onChange={v => void setRingShowLevel(deck.serial, v)}
                 />
               )}
               {offersPageKeys && (

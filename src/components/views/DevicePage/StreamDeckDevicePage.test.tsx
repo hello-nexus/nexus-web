@@ -160,6 +160,8 @@ const mockSetSleepAfterSeconds = vi.fn();
 const mockSetSleepWhenLocked = vi.fn();
 const mockSetInfoScreen = vi.fn();
 const mockSetPageKeys = vi.fn();
+const mockSetRingLighting = vi.fn();
+const mockSetRingShowLevel = vi.fn();
 const mockRefresh = vi.fn();
 const mockControlDevice = vi.fn();
 const mockActivate = vi.fn();
@@ -204,6 +206,8 @@ function decksReturn(decks: StreamDeckSummary[], loaded = true) {
     setSleepWhenLocked: mockSetSleepWhenLocked,
     setInfoScreen: mockSetInfoScreen,
     setPageKeys: mockSetPageKeys,
+    setRingLighting: mockSetRingLighting,
+    setRingShowLevel: mockSetRingShowLevel,
     refresh: mockRefresh,
   };
 }
@@ -448,6 +452,44 @@ describe('StreamDeckDevicePage', () => {
       switchToSettingsTab();
 
       expect(screen.queryByText('devices.streamdeck.firmware')).toBeNull();
+    });
+
+    it('offers Ring lighting only on a deck that reports it, defaulting to Follow lighting, and commits a new mode', async () => {
+      mockUseStreamDecks.mockReturnValue(decksReturn([makeDeck({ ringLighting: 'lighting', ringShowLevel: false })]));
+      await renderPage();
+      switchToSettingsTab();
+
+      expect(screen.getByText('devices.streamdeck.ringLighting.lighting')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'devices.streamdeck.ringLighting' }));
+      expect(screen.getByRole('option', { name: 'devices.streamdeck.ringLighting.adjusting' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('option', { name: 'devices.streamdeck.ringLighting.off' }));
+      expect(mockSetRingLighting).toHaveBeenCalledWith('SN1', 'off');
+    });
+
+    it('hides Ring lighting and Show level on a deck without Galleon rings', async () => {
+      mockUseStreamDecks.mockReturnValue(decksReturn([makeDeck({ ringLighting: null, ringShowLevel: null })]));
+      await renderPage();
+      switchToSettingsTab();
+
+      expect(screen.queryByRole('button', { name: 'devices.streamdeck.ringLighting' })).toBeNull();
+      expect(screen.queryByRole('switch', { name: 'devices.streamdeck.ringShowLevel' })).toBeNull();
+    });
+
+    it('shows Show level while turning only with Follow lighting, off by default, and commits the flip', async () => {
+      mockUseStreamDecks.mockReturnValue(decksReturn([makeDeck({ ringLighting: 'lighting' })]));
+      const { rerender } = await renderPage();
+      switchToSettingsTab();
+
+      const toggle = screen.getByRole('switch', { name: 'devices.streamdeck.ringShowLevel' });
+      expect(toggle).not.toBeChecked();
+      fireEvent.click(toggle);
+      expect(mockSetRingShowLevel).toHaveBeenCalledWith('SN1', true);
+
+      mockUseStreamDecks.mockReturnValue(decksReturn([makeDeck({ ringLighting: 'adjusting', ringShowLevel: true })]));
+      await act(async () => {
+        rerender(<StreamDeckDevicePage device={makeUnifiedDevice()} controlDevice={mockControlDevice} />);
+      });
+      expect(screen.queryByRole('switch', { name: 'devices.streamdeck.ringShowLevel' })).toBeNull();
     });
 
     it('no longer offers the Nexus Link toggle (moved to dev tools)', async () => {
