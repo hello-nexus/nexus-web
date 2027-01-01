@@ -207,4 +207,19 @@ describe('useStreamDecks', () => {
     expect(ok).toBe(true);
     expect(mockUpdate).toHaveBeenCalledWith('ABC123', { sleepWhenLocked: false });
   });
+
+  it('setRingLighting and setRingShowLevel patch the deck and update it optimistically', async () => {
+    mockGetDecks.mockResolvedValue([makeDeck({ ringLighting: 'lighting', ringShowLevel: false })]);
+    const { result } = renderHook(() => useStreamDecks(true));
+    await flush();
+
+    act(() => { void result.current.setRingLighting('ABC123', 'adjusting'); });
+    expect(result.current.decks[0].ringLighting).toBe('adjusting');
+    act(() => { void result.current.setRingShowLevel('ABC123', true); });
+    expect(result.current.decks[0].ringShowLevel).toBe(true);
+
+    await flush();
+    expect(mockUpdate).toHaveBeenCalledWith('ABC123', { ringLighting: 'adjusting' });
+    expect(mockUpdate).toHaveBeenCalledWith('ABC123', { ringShowLevel: true });
+  });
 });
