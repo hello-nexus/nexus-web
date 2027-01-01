@@ -21,7 +21,7 @@ export interface LightingAudioOutput {
   select: (value: string) => void;
 }
 
-/** The output or input device audio-reactive lighting listens to (Windows capture only). */
+/** The output or input device audio-reactive lighting listens to (Windows and Linux capture). */
 export function useLightingAudioOutput(enabled: boolean): LightingAudioOutput {
   const { t } = useTranslation();
   const { outputs, inputs, activeOutput, activeInput } = useAudioDevices(enabled);

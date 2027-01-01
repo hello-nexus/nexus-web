@@ -119,6 +119,15 @@ describe('buildPanelDevices promoted-monitor branding', () => {
     expect(device.experimental).toBeUndefined();
   });
 
+  it('brands the Meridian from its PnP identity and keeps a user rename', () => {
+    const record = xeneonRecord('DEL D0E6');
+    record.capabilities = { ...record.capabilities, family: 'meridian', touch: true };
+    const device = firstDevice(record);
+    expect(device.name).toBe('Meridian');
+    expect(device.iconSrc).toBe('/assets/devices/monitor.svg');
+    expect(firstDevice({ ...record, displayName: 'Desk panel' }).name).toBe('Desk panel');
+  });
+
   it('brands the iCUE LINK 5" LCD from its PnP identity, as a TITAN II LCD when that pump is on the hub', () => {
     const record = xeneonRecord('XMD 00EA');
     record.capabilities = { ...record.capabilities, family: 'icue-link-lcd5', touch: false };
@@ -263,6 +272,16 @@ describe('buildPanelDevices streamed panels', () => {
     expect(device.iconSrc).toBe('/assets/devices/lianli.svg');
   });
 
+  it('brands the iBUYPOWER LMK100 keyboard screen with the iBUYPOWER logo', () => {
+    const device = firstDevice({
+      ...krakenRecord(),
+      displayName: 'LMK100',
+      capabilities: { surface: 'lcd-wide', family: 'lmk100', touch: true, cssWidth: 1280, cssHeight: 440, dpr: 1 },
+    });
+
+    expect(device.iconSrc).toBe('/assets/devices/ibuypower.svg');
+  });
+
   it('claims a cooler LCD for the curated device its family names', () => {
     const devices = buildPanelDevices({
       curatedDevices: [{
@@ -386,5 +405,14 @@ describe('buildPanelDevices simulator beside a real Y70', () => {
     });
 
     expect(simulated.capabilities).toMatchObject({ displayControls: false, launchClose: false, layout: true, touch: true });
+  });
+});
+
+describe('buildPanelDevices simulated Meridian', () => {
+  it('lists it as a landscape touch panel with its density', () => {
+    const sim = SIMULATED_SCREEN_CATALOG.find(s => s.id === 'meridian')!;
+    expect(sim).toMatchObject({ width: 1920, height: 440, dpi: 195, touch: true });
+    const [device] = buildPanelDevices({ curatedDevices: [], phoneSessions: [], records: [], status: null, simulatedPanels: [sim], labels: LABELS });
+    expect(device).toMatchObject({ id: 'simulated:meridian', family: 'meridian', runtimeSurface: 'monitor' });
   });
 });

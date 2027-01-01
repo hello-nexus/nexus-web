@@ -16,7 +16,7 @@ import {
   type SimulatorParentToChild,
   type SimulatorTheme,
 } from '../../../panel/embed/simulatorProtocol';
-import { panelPreviewCornerRadius, type ChromeGrid, type PanelLayout, type PanelSurface, type PanelWidget } from '../../../panel/types';
+import { panelPreviewCornerRadius, type ChromeGrid, type ExactGrid, type PanelLayout, type PanelSurface, type PanelWidget } from '../../../panel/types';
 import { simulatedPanelCssViewport } from '../../../panel/embed/simulatedPanelViewport';
 import { playlistTypeOfWidgetId, playlistWidget } from '../../../panel/engine/widgetPlaylist';
 import { findWidgetById } from '../../../panel/engine/panelLayoutHelpers';
@@ -62,6 +62,8 @@ interface PanelEmbedFrameProps {
   displayBound?: boolean;
   // Precomputed by the editor from the record family, forwarded so the preview classifies like the kiosk.
   genericDisplay?: boolean;
+  // Forwarded in 'simulator/init' (see SimulatorInitMessage.servedOffHost).
+  servedOffHost?: boolean;
   canvasSize?: { width: number; height: number };
   // Device DPI. Converts native canvas dimensions into the CSS-pixel
   // viewport the device exposes to its WebView, so the iframe reproduces
@@ -89,6 +91,7 @@ interface PanelEmbedFrameProps {
   gridDpi?: number;
   // Short-axis slot count Widget size forces on the grid, forwarded with the density.
   shortSideSlots?: number;
+  exactGrid?: ExactGrid;
   // The single-widget tile has its axes swapped (a quarter-turn render).
   transposedTile?: boolean;
   // The Large-size grid that sizes floating chrome in the preview.
@@ -232,6 +235,7 @@ export function PanelEmbedFrame({
   canvasIsCssPixels,
   gridDpi,
   shortSideSlots,
+  exactGrid,
   transposedTile = false,
   chromeGrid,
   screenOn,
@@ -240,6 +244,7 @@ export function PanelEmbedFrame({
   deviceTouch,
   displayBound,
   genericDisplay,
+  servedOffHost,
   family,
 }: PanelEmbedFrameProps) {
   const { t } = useTranslation();
@@ -395,11 +400,13 @@ export function PanelEmbedFrame({
     post({
       type: 'simulator/init',
       surface,
+      servedOffHost,
       deviceTouch,
       displayBound,
       genericDisplay,
       dpi: effectiveGridDpi,
       shortSideSlots,
+      exactGrid,
       transposedTile,
       chromeGrid,
       layout,
@@ -447,8 +454,8 @@ export function PanelEmbedFrame({
   // fetch races the iframe boot), so mirror it like the other props.
   useEffect(() => {
     if (!childReady) return;
-    post({ type: 'simulator/set-grid', dpi: effectiveGridDpi, shortSideSlots, transposedTile, chromeGrid });
-  }, [childReady, effectiveGridDpi, shortSideSlots, transposedTile, chromeGrid, post]);
+    post({ type: 'simulator/set-grid', dpi: effectiveGridDpi, shortSideSlots, exactGrid, transposedTile, chromeGrid });
+  }, [childReady, effectiveGridDpi, shortSideSlots, exactGrid, transposedTile, chromeGrid, post]);
 
   // Touch capability can resolve after init the same way (record fetch),
   // so mirror it too - the preview's drag sensor gates on it.

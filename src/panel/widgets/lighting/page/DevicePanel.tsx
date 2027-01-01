@@ -1,7 +1,7 @@
 import { useLayoutEffect, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { CircleHelp, FolderPlus, Plus } from 'lucide-react';
 import { TroubleshootLink } from '../../../../components/common/TroubleshootLink/TroubleshootLink';
-import { identifyLightingDevice, type LightingDevice } from '../../../../api/lighting';
+import { bulkControlTargets, identifyLightingDevice, type LightingDevice } from '../../../../api/lighting';
 import { useTranslation } from '../../../../lib/i18n';
 import { usePersistentState } from '../../../../hooks/usePersistentState';
 import { ZoneCard, ZoneCardStack, zoneCardSelectable, zoneCardUnavailable, type BulkSelection, type DevicePin, type StackPosition } from './ZoneCard';
@@ -41,7 +41,7 @@ import styles from '../LightingPage.module.scss';
  * using the same component/styling as a motherboard group: a chevron, the brand
  * name, a group power switch, and its lights as indented child cards.
  */
-export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, filtering = false, header, pins, versionForSlot, ledFullscreen, pinSource, pinDisabledReason, pinTargetName, onSetPin, pinHintIds, onPinHintPress, onPinHintTarget, pickTargetIds, pulse, selectedIds, onSetSelection, onTogglePower, onSetPower, onToggleControlled, onSetControlled, lightingOff, onOpenSettings, onOpenColorTuning, colorTunedIds, keyReactiveIds, keyReactiveOnIds, onOpenKeyReactions, onRenameDevice, onDeviceReorder, communityCounts, onOpenCommunity, lianLiFirmwareHubs, onLianLiTakeControl, firmwareDeviceIds, onFirmwareTakeControl, onOpenDevicePage, onOpenZoneSizes, zoneSizeDeviceIds, onOpenSmartLights, discovery, rgbRunning = false, groups = [], onGroupsChange, stacks = [], onStacksChange, runningApps, curatedControl, onOpenAppStrip, onOpenSaveToDevice, savedAnimatedIds, onOpenFixLighting, onOpenFixLightingLink, unboundWireless, onOpenWirelessBinding, wirelessEffectModes, onOpenWirelessEffects, collapsedGroups: collapsedGroupsProp, onCollapsedGroupsChange }: {
+export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, filtering = false, header, pins, versionForSlot, ledFullscreen, pinSource, pinDisabledReason, pinTargetName, onSetPin, pinHintIds, onPinHintPress, onPinHintTarget, pickTargetIds, pulse, selectedIds, onSetSelection, onTogglePower, onSetPower, onToggleControlled, onSetControlled, lightingOff, onOpenSettings, onOpenColorTuning, colorTunedIds, keyReactiveIds, keyReactiveOnIds, onOpenKeyReactions, onRenameDevice, onDeviceReorder, communityCounts, onOpenCommunity, lianLiFirmwareHubs, onLianLiTakeControl, firmwareDeviceIds, onFirmwareTakeControl, onOpenDevicePage, onOpenZoneSizes, zoneSizeDeviceIds, onOpenSmartLights, discovery, rgbRunning = false, groups = [], onGroupsChange, stacks = [], onStacksChange, runningApps, curatedControl, onOpenAppStrip, onOpenSaveToDevice, savedAnimatedIds, pausedAnimationIds, onOpenFixLighting, onOpenFixLightingLink, unboundWireless, onOpenWirelessBinding, wirelessEffectModes, onOpenWirelessEffects, collapsedGroups: collapsedGroupsProp, onCollapsedGroupsChange }: {
   devices: LightingDevice[];
   /** Optional control rendered at the top of the scrolling list (master brightness). */
   /** Every device before the Nexus-Control-off filter, so a group header can
@@ -146,6 +146,8 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
   onOpenSaveToDevice?: (deviceId: string) => (() => void) | null;
   /** Cards that keep their colors on the device while their effective look is animated. */
   savedAnimatedIds?: ReadonlySet<string>;
+  /** Static-only cards whose effective look is animated; they carry a notice saying so. */
+  pausedAnimationIds?: ReadonlySet<string>;
   /** Not-responding strip press, with the card's name. */
   onOpenFixLighting?: (deviceName: string) => void;
   /** Renders the "Lighting doesn't match?" link as the last entry of the list; opens the Fix lighting modal with no device named. */
@@ -256,7 +258,15 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
     const members = stackedWith(stacks, d.id);
     if (members.length < 2) return onToggleControlled(d.id);
     const target = d.controlled === false;
-    for (const m of members) onSetControlled(m, target);
+    // Off the unfiltered list: a search can hide a member.
+    const skipped = new Set(target ? every.filter(x => x.id !== d.id && x.lightingStopsVolumeDial && x.controlled === false).map(x => x.id) : []);
+    for (const m of members) if (!skipped.has(m)) onSetControlled(m, target);
+  };
+  const setGroupControlled = (groupId: string, members: readonly LightingDevice[], target: boolean) => {
+    const targets = bulkControlTargets(members, target);
+    // A folded group hides the card with the volume dial notice, so it opens instead.
+    if (target && isCollapsed(groupId) && targets.some(z => z.lightingStopsVolumeDial && z.controlled === false)) return toggleCollapsed(groupId);
+    for (const z of targets) onSetControlled(z.id, target);
   };
 
   // Wraps the rows of `deviceIds` in a new group where they sit, when every
@@ -384,7 +394,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
       tunableCount: selectedDevices.filter(zoneCardSelectable).length,
       controlled: selectedDevices.some(x => x.controlled !== false),
       ledsOn: selectedDevices.some(x => x.ledsOn),
-      setControlled: (controlled: boolean) => selectedDevices.forEach(x => onSetControlled(x.id, controlled)),
+      setControlled: (controlled: boolean) => bulkControlTargets(selectedDevices, controlled).forEach(x => onSetControlled(x.id, controlled)),
       setPower: (on: boolean) => selectedDevices.forEach(x => onSetPower(x.id, on)),
       identify: () => selectedDevices
         .filter(x => x.ledCount > 0)
@@ -416,7 +426,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
     const deviceId = d.deviceId;
     return deviceId !== undefined && onFirmwareTakeControl ? () => onFirmwareTakeControl(deviceId) : undefined;
   };
-  // A firmware-owned card's parentDeviceId is its device handler's id, which keys its device page.
+  // A firmware-owned card's device page is keyed by its devicePageId when set, else by its parentDeviceId (its handler's id).
   // A wireless chain with built-in effects opens the device page on its Lighting tab, whoever is driving it.
   const wirelessMacOf = (d: LightingDevice) => {
     const target = d.deviceId !== undefined && wirelessEffectModes?.has(d.deviceId) ? presetTarget(d.deviceId) : null;
@@ -425,7 +435,8 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
   const openDevicePageFor = (d: LightingDevice) => {
     const mac = wirelessMacOf(d);
     if (mac !== undefined && onOpenWirelessEffects) return () => onOpenWirelessEffects(mac);
-    return fwOf(d) && d.parentDeviceId && onOpenDevicePage ? () => onOpenDevicePage(`curated-${d.parentDeviceId}`) : undefined;
+    const page = d.devicePageId ?? d.parentDeviceId;
+    return fwOf(d) && page && onOpenDevicePage ? () => onOpenDevicePage(`curated-${page}`) : undefined;
   };
   // The built-in effect a firmware-owned wireless chain plays, by its Lighting tab name.
   const firmwareEffectFor = (d: LightingDevice) => {
@@ -526,7 +537,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
       firmwareEffect={firmwareEffectFor(d)}
       onOpenZoneSizes={zoneSizeDeviceIds?.has(d.id) ? onOpenZoneSizes : undefined}
       // Grouped members carry the notice on their group header instead.
-      notice={indent ? undefined : noticeFor(d)}
+      notice={pausedAnimationIds?.has(d.id) ? t('lighting.devices.staticOnlyPaused') : indent ? undefined : noticeFor(d)}
       bulk={bulkFor(d)}
       groupMove={groupMoveFor(d.id)}
       inStack={stackBadge(d)}
@@ -581,7 +592,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
           on: stackOn,
           onTogglePower: () => { const target = !stackOn; for (const z of members) onSetPower(z.id, target); },
           controlled: stackControlled,
-          onToggleControlled: () => { const target = !stackControlled; for (const z of members) onSetControlled(z.id, target); },
+          onToggleControlled: () => { const target = !stackControlled; for (const z of bulkControlTargets(members, target)) onSetControlled(z.id, target); },
           onRename: onRenameDevice ? name => onRenameDevice(block.deviceId, name) : undefined,
           onResetName: onRenameDevice && renamed ? () => onRenameDevice(block.deviceId, '') : undefined,
           ...stackFor(members.map(z => z.id), block.label, true),
@@ -615,7 +626,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
     const groupOn = members.some(z => z.ledsOn);
     const handleToggle = () => { const target = !groupOn; for (const z of members) onSetPower(z.id, target); };
     const groupControlled = members.some(z => z.controlled !== false);
-    const handleToggleControlled = () => { const target = !groupControlled; for (const z of members) onSetControlled(z.id, target); };
+    const handleToggleControlled = () => { const target = !groupControlled; for (const z of bulkControlTargets(members, target)) onSetControlled(z.id, target); };
     const inner = innerArrangements.get(groupKey) ?? { rowIds: rows.map(blockKey), groupMembers: {} };
     const rowById = new Map(rows.map(r => [blockKey(r), r]));
     const devicesOfRowId = (id: string): LightingDevice[] => { const r = rowById.get(id); return r ? devicesOfBlock(r) : []; };
@@ -684,7 +695,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
                 groupOn={heldOn}
                 onTogglePower={() => { const target = !heldOn; for (const z of held) onSetPower(z.id, target); }}
                 groupControlled={heldControlled}
-                onToggleControlled={() => { const target = !heldControlled; for (const z of held) onSetControlled(z.id, target); }}
+                onToggleControlled={() => setGroupControlled(groupId, held, !heldControlled)}
                 collapsed={isCollapsed(groupId)}
                 onToggleCollapsed={() => toggleCollapsed(groupId)}
                 onRename={name => onGroupsChange?.(renameGroup(groups, groupId, name))}
@@ -772,7 +783,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
                 groupOn={groupOn}
                 onTogglePower={() => { const target = !groupOn; for (const z of members) onSetPower(z.id, target); }}
                 groupControlled={groupControlled}
-                onToggleControlled={() => { const target = !groupControlled; for (const z of members) onSetControlled(z.id, target); }}
+                onToggleControlled={() => setGroupControlled(groupId, members, !groupControlled)}
                 collapsed={isCollapsed(groupId)}
                 onToggleCollapsed={() => toggleCollapsed(groupId)}
                 onRename={name => onGroupsChange?.(renameGroup(groups, groupId, name))}

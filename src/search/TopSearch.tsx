@@ -104,7 +104,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
   const devices = useMemo<PaletteDevice[]>(
     () => unified
       .filter((d) => d.navigable)
-      .map((d) => ({ key: d.key, name: d.shortName || d.name, subtitle: d.subtitle, iconSrc: d.iconSrc, connected: d.connected })),
+      .map((d) => ({ key: d.key, name: d.shortName || d.name, subtitle: d.subtitle, productName: d.productName, iconSrc: d.iconSrc, connected: d.connected })),
     [unified],
   );
 

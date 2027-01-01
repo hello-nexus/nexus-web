@@ -3,13 +3,13 @@ import { LayoutList, LineChart } from 'lucide-react';
 import { IconLabelButton } from '../../../components/common/IconLabelButton/IconLabelButton';
 import { DesktopOnlyBadge } from '../../../components/common/DesktopOnlyBadge/DesktopOnlyBadge';
 import { useTranslation } from '../../../lib/i18n';
-import { canEditFreeText } from '../../types';
 import type { WidgetSettingsProps } from '../types';
 import {
   SettingsHint, SettingsInput, SettingsRow, SettingsSection, SettingsSelect, SettingsToggle,
 } from '../common/SettingsRow/SettingsRow';
 import { DEFAULT_SYMBOLS, normalizeSymbols, resolveMode, resolvePeriod } from './stocksUtils';
 import styles from './StocksSettings.module.scss';
+import { useCanEditFreeText } from '../common/usePanelKeyboard';
 
 export function StocksSettings({ widget, surface, desktopEditor, onUpdate }: WidgetSettingsProps) {
   const { t } = useTranslation();
@@ -18,7 +18,7 @@ export function StocksSettings({ widget, surface, desktopEditor, onUpdate }: Wid
   const useAccentColor = ((widget.config?.useAccentColor as boolean | undefined) ?? false);
   const savedSymbols = (widget.config?.symbols as string | undefined) ?? DEFAULT_SYMBOLS;
   const [symbolsInput, setSymbolsInput] = useState(savedSymbols);
-  const hasKeyboard = canEditFreeText(surface, desktopEditor);
+  const hasKeyboard = useCanEditFreeText(surface, desktopEditor);
 
   function commitSymbols() {
     const normalized = normalizeSymbols(symbolsInput);

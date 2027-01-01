@@ -1,5 +1,6 @@
 import { Overlay } from '../components/common/Overlay/Overlay';
 import { Button } from '../components/common/Button/Button';
+import { Checkbox } from '../components/common/Checkbox/Checkbox';
 import { usePairApprovalRequest } from '../hooks/usePairApprovalRequest';
 import { useTranslation } from '../lib/i18n';
 import { useState } from 'react';
@@ -15,11 +16,15 @@ interface PairPromptBodyProps {
   error?: string | null;
   /** Larger action buttons for touch panels. */
   touch?: boolean;
-  onDecide: (approved: boolean) => void;
+  /** Shows the "Turn off Find on Wi-Fi" box: only for a Find on Wi-Fi request while it is on. */
+  offerDiscoveryOff?: boolean;
+  onDecide: (approved: boolean, turnOffDiscovery: boolean) => void;
 }
 
-function PairPromptBody({ sas, deviceLabel, remoteAddress, busy = false, error = null, touch = false, onDecide }: PairPromptBodyProps) {
+function PairPromptBody({ sas, deviceLabel, remoteAddress, busy = false, error = null, touch = false, offerDiscoveryOff = false, onDecide }: PairPromptBodyProps) {
   const { t } = useTranslation();
+  const [turnOffDiscovery, setTurnOffDiscovery] = useState(false);
+  const decide = (approved: boolean) => onDecide(approved, offerDiscoveryOff && turnOffDiscovery);
   return (
     <>
       <p className={styles.eyebrow}>{t('phonePair.code.requestSubtitle')}</p>
@@ -30,12 +35,21 @@ function PairPromptBody({ sas, deviceLabel, remoteAddress, busy = false, error =
           ? ` - ${t('phonePair.code.requestFrom', { ip: remoteAddress })}`
           : ''}
       </p>
+      {offerDiscoveryOff && (
+        <Checkbox
+          className={styles.discoveryOff}
+          checked={turnOffDiscovery}
+          onChange={setTurnOffDiscovery}
+          disabled={busy}
+          label={t('phonePair.code.turnOffDiscovery')}
+        />
+      )}
       {error && <p className={styles.error}>{error}</p>}
       <div className={styles.actions}>
-        <Button tone="neutral" size={touch ? 'lg' : 'md'} disabled={busy} onClick={() => onDecide(false)}>
+        <Button tone="neutral" size={touch ? 'lg' : 'md'} disabled={busy} onClick={() => decide(false)}>
           {t('phonePair.code.deny')}
         </Button>
-        <Button tone="accent" size={touch ? 'lg' : 'md'} disabled={busy} onClick={() => onDecide(true)}>
+        <Button tone="accent" size={touch ? 'lg' : 'md'} disabled={busy} onClick={() => decide(true)}>
           {t('phonePair.code.allow')}
         </Button>
       </div>
@@ -68,7 +82,7 @@ export function IncomingPairCard(props: PairPromptBodyProps) {
  */
 export function IncomingPairModal() {
   const { t } = useTranslation();
-  const { active, busy, error, decide } = usePairApprovalRequest(true);
+  const { active, busy, error, offerDiscoveryOff, decide } = usePairApprovalRequest(true);
 
   if (!active) return null;
 
@@ -86,12 +100,14 @@ export function IncomingPairModal() {
       noRep
     >
       <PairPromptBody
+        key={active.requestId}
         sas={active.sas}
         deviceLabel={deviceLabel}
         remoteAddress={active.remoteAddress}
         busy={busy}
         error={error}
-        onDecide={approved => void decide(approved)}
+        offerDiscoveryOff={offerDiscoveryOff}
+        onDecide={(approved, turnOffDiscovery) => void decide(approved, turnOffDiscovery)}
       />
     </Overlay>
   );

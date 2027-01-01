@@ -1,5 +1,6 @@
 @use '../../../styles/text' as *;
 @use '../../styles/flexGap' as *;
+@use '../../styles/immersive' as *;
 
 .mixer {
   display: flex;
@@ -328,6 +329,28 @@
   .outputCircle {
     width: 58px;
     height: 58px;
+  }
+
+  // Output and presets in a left column, the faders take the full height.
+  &:not([data-picker='true']) {
+    @include short-wide {
+      display: grid;
+      grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      grid-template-areas: 'output stage' 'presets stage' 'hint stage';
+      column-gap: 14px;
+
+      > * { margin: 0; }
+      .outputSection { grid-area: output; align-self: start; }
+      .faderStage { grid-area: stage; }
+      .hint { grid-area: hint; }
+      .presetStage { grid-area: presets; align-self: start; }
+
+      .sliderCell .mixerSlider {
+        --mixer-track-min: 60px;
+        --mixer-margin-y: 4px;
+      }
+    }
   }
 }
 

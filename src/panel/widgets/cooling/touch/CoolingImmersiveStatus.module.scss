@@ -1,3 +1,5 @@
+@use '../../../styles/immersive' as *;
+
 .status {
   width: 100%;
   height: 100%;
@@ -29,4 +31,19 @@
   // First-pass svg height uses an estimated chrome; clip the one frame where
   // the real (measured) chrome is taller so nothing bleeds into the cell below.
   overflow: hidden;
+}
+
+// Short, wide view: the mode buttons in a grid left of the chart.
+.status {
+  @include short-wide {
+    flex-direction: row;
+
+    .modes {
+      display: grid;
+      grid-template-columns: repeat(2, 48px);
+      grid-auto-rows: minmax(0, 1fr);
+    }
+    .modeBtn { --icon-label-button-height: 100%; }
+    .chartSlot { flex: 1 1 0; min-width: 0; }
+  }
 }

@@ -1,5 +1,6 @@
 import { fetchService, postService, putService, deleteService, loopbackFetchInit, resolveHttp, authFetchWithStatus, postServiceBytesWithStatus } from './service';
 import { getToken } from './auth';
+import { privilegedKinds, type PrivilegedRefusal, type PrivilegedSend } from './presetTransfer';
 import type { PanelLayout } from '../panel/types';
 import type { PanelGaugeGradientStopDto } from './panel';
 import type { UpdateChannel, UpdateMode } from './update';
@@ -331,12 +332,53 @@ export interface ProfileResponse {
   profile?: ProfileEntry;
   /** Set when the file carried a PC setup. */
   pcSetup?: string;
+  /** Set when the file carried this PC's lighting wiring. */
+  wiring?: WiringImportOutcome;
 }
+
+export interface WiringImportOutcome {
+  /** 'applied' after a replace; 'filled' after a new-profile import, which only wires devices with none on this PC. */
+  outcome: 'applied' | 'filled' | 'skipped_new_profile';
+  restored: number;
+  /** Device ids the file covers that this PC does not show. */
+  absent: string[];
+  /** Device ids whose wiring in the file could not be read. */
+  invalid: string[];
+  /** Device ids a new-profile import left alone because they already have wiring here. */
+  kept?: string[];
+}
+
+type WiringNoteKey =
+  | 'profile.importWiringSkipped'
+  | 'profile.importWiringPartial'
+  | 'profile.importWiringFilled'
+  | 'profile.importWiringFilledSome'
+  | 'profile.importWiringNone';
+
+/** The import notice a wiring outcome calls for, or null when a replace restored everything. */
+export const wiringNoteKey = (w: WiringImportOutcome | undefined): WiringNoteKey | null => {
+  if (!w) return null;
+  if (w.outcome === 'skipped_new_profile') return 'profile.importWiringSkipped';
+  const skipped = (w.absent?.length ?? 0) + (w.invalid?.length ?? 0);
+  if (w.outcome === 'filled') {
+    if (w.restored === 0) return 'profile.importWiringNone';
+    return skipped + (w.kept?.length ?? 0) === 0 ? 'profile.importWiringFilled' : 'profile.importWiringFilledSome';
+  }
+  return skipped > 0 ? 'profile.importWiringPartial' : null;
+};
 
 export interface ProfileFetchResult<T> {
   status: number;
   body: T | null;
 }
+
+/** A profile import the service answered, or the privileged Deck actions it listed instead after an ask. */
+/** An import's answer for the file's Deck keys while Devices is shared and they differ: keep makes Devices per-profile. */
+export type DeviceKeysMode = 'keep' | 'drop';
+export type ProfileImportResult =
+  | ({ kind: 'done' } & ProfileFetchResult<ProfileResponse>)
+  | PrivilegedRefusal
+  | { kind: 'deviceKeys' };
 
 interface SwitchProfileResponse {
   switched: string;
@@ -428,7 +470,7 @@ export const resetProfileCategory = (profileId: string, category: ProfileCategor
 /** Characters Windows, macOS, or Linux refuse in a file name; the browser drops control characters itself. */
 const UNSAFE_FILE_CHARS = /[<>:"/\\|?*]/g;
 
-/** `<profile name>.nexusprofile`: the readable JSON bundle of the profile's settings and app data. */
+/** `<profile name>.nexusprofile`: the profile's settings and app data, with the uploaded images and media its presets use. */
 export async function exportProfile(id: string, name: string): Promise<void> {
   try {
     const token = await getToken();
@@ -468,17 +510,27 @@ export async function inspectProfileFile(file: File): Promise<ProfileFileInfo | 
   }
 }
 
-export async function importProfileFile(file: File, replace = false, includeAppData = true): Promise<ProfileFetchResult<ProfileResponse>> {
-  const query = [replace ? 'replace=true' : '', includeAppData ? '' : 'appData=skip'].filter(Boolean).join('&');
+/** Imports a profile file; with `privileged` `ask`, a file holding privileged Deck actions comes back as their kinds instead. */
+export async function importProfileFile(
+  file: File, replace = false, includeAppData = true, privileged?: PrivilegedSend, deviceKeys?: DeviceKeysMode | 'ask',
+): Promise<ProfileImportResult> {
+  const query = [
+    replace ? 'replace=true' : '',
+    includeAppData ? '' : 'appData=skip',
+    privileged ? `privileged=${privileged}` : '',
+    deviceKeys ? `deviceKeys=${deviceKeys}` : '',
+  ].filter(Boolean).join('&');
   const path = query ? `/profiles/import?${query}` : '/profiles/import';
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const { response, status } = await postServiceBytesWithStatus(path, bytes, 'application/octet-stream');
-    if (!response) return { status, body: null };
+    if (!response) return { kind: 'done', status, body: null };
     let body: ProfileResponse | null = null;
     try { body = (await response.json()) as ProfileResponse; } catch { body = null; }
-    return { status, body };
+    if (deviceKeys === 'ask' && status === 409 && body?.msg === 'device_keys_shared') return { kind: 'deviceKeys' };
+    const kinds = privileged === 'ask' ? privilegedKinds(status, body) : null;
+    return kinds ? { kind: 'privileged', kinds } : { kind: 'done', status, body };
   } catch {
-    return { status: 0, body: null };
+    return { kind: 'done', status: 0, body: null };
   }
 }

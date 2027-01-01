@@ -38,6 +38,7 @@ import { usePanelAudioReactive } from '../background/panelAudio';
 import type { PanelThemeState } from '../theme/panelTheme';
 import styles from '../PanelApp.module.scss';
 import { usePanelSkinAttrs } from '../../components/common/ThemeScope/PanelSkinScope';
+import { useCanEditFreeText } from '../widgets/common/usePanelKeyboard';
 
 export type SheetMode = 'catalog' | 'settings' | 'panelSettings' | 'pairRemote' | 'pairedPcs';
 
@@ -50,6 +51,7 @@ export function PanelEditorSheet({
   genericDisplay,
   forcedGrid,
   transposedTile = false,
+  servedOffHost = false,
   touchPanelChrome = false,
   editingWidget,
   dockAvailable = false,
@@ -135,6 +137,8 @@ export function PanelEditorSheet({
   // Forced short-axis slot count of the panel's grid, for size gating.
   forcedGrid?: ForcedGrid;
   transposedTile?: boolean;
+  // The page is shown on another device (panelServedOffHost): local-only widgets stay out of the catalog.
+  servedOffHost?: boolean;
   // Touch-driven host display (usesTouchPanelChrome): the sheet scales with
   // the panel content like the Y70 instead of desktop-size chrome.
   touchPanelChrome?: boolean;
@@ -232,6 +236,7 @@ export function PanelEditorSheet({
   onEditViewChange: (view: DeckEditView) => void;
 }) {
   const skinAttrs = usePanelSkinAttrs();
+  const canType = useCanEditFreeText(surface);
   const audioReactive = usePanelAudioReactive(surface);
   const { t, language } = useTranslation();
   const def = editingWidget ? lookupApp(editingWidget.type) : undefined;
@@ -411,6 +416,7 @@ export function PanelEditorSheet({
             // The on-device phone panel is itself the remote session, so hide
             // local-only widgets there.
             remote={surface === 'phone'}
+            servedOffHost={servedOffHost}
           />
         )}
 
@@ -503,7 +509,7 @@ export function PanelEditorSheet({
 
         {mode === 'panelSettings' && (
           <div className={`${styles.settingsBody} ${styles.panelSettingsStack}`}>
-            {showHostName && panelSettingsSection !== 'background' && (
+            {showHostName && canType && panelSettingsSection !== 'background' && (
               <PanelHostNameSetting
                 machineName={machineName}
                 onCommit={onMachineNameCommit}

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ImmersiveLayout } from '../common/ImmersiveLayout';
+import { usePanelImmersiveShortWide } from '../common/PanelImmersiveContext';
 import { CoolingImmersiveStatus } from './touch/CoolingImmersiveStatus';
 import { CoolingImmersiveEditor } from './touch/CoolingImmersiveEditor';
 import { useCoolingImmersive } from './touch/useCoolingImmersive';
@@ -19,6 +20,7 @@ import type { WidgetProps } from '../types';
  */
 export function CoolingTouch({ immersiveGrid }: WidgetProps) {
   const cooling = useCoolingImmersive();
+  const shortWide = usePanelImmersiveShortWide();
 
   const cells: ReactNode[] = [
     <CoolingImmersiveStatus cooling={cooling} />,
@@ -31,6 +33,7 @@ export function CoolingTouch({ immersiveGrid }: WidgetProps) {
         cells={cells}
         gridColumns={immersiveGrid?.columns ?? 4}
         gridRows={immersiveGrid?.rows ?? 8}
+        cellsPerPage={shortWide ? 1 : undefined}
       />
       {((cooling.healNotice && cooling.undoAvailable) || cooling.error) && (
         <div className={styles.noticeSlot}>

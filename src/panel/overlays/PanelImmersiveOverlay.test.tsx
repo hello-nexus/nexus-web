@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import { CONFIRM_WINDOW_MS, NOTCH_FADE_DELAY_MS, PanelImmersiveOverlay } from './PanelImmersiveOverlay';
 import { SWIPE_HINT_PERIOD_MS, SWIPE_HINT_VISIBLE_MS } from '../engine/usePanelSwipeOnboarding';
 import { pushModalStackEntry, removeModalStackEntry } from '../../components/common/Overlay/modalStack';
@@ -588,6 +588,67 @@ describe('PanelImmersiveOverlay', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+  });
+
+  describe('short, wide flag', () => {
+    function renderSized(width: number, height: number, surface?: string, grid = { columns: 8, rows: 2 }) {
+      const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
+      const clientH = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(height);
+      try {
+        render(
+          <PanelImmersiveOverlay open onExit={() => {}} surface={surface} grid={grid}>
+            <div data-testid="content">content</div>
+          </PanelImmersiveOverlay>,
+        );
+      } finally {
+        client.mockRestore();
+        clientH.mockRestore();
+      }
+      return screen.getByTestId('content').closest(`.${styles.body}`) as HTMLElement;
+    }
+
+    it('flags a short, wide body and hands views its height', () => {
+      const body = renderSized(891, 204);
+      expect(body.dataset.shortWide).toBe('true');
+      expect(body.style.getPropertyValue('--immersive-height')).toBe('204px');
+    });
+
+    it('leaves a stock-size body unflagged', () => {
+      const body = renderSized(1748, 401, undefined, { columns: 16, rows: 4 });
+      expect(body.dataset.shortWide).toBeUndefined();
+      expect(body.style.getPropertyValue('--immersive-height')).toBe('');
+    });
+
+    it('leaves a short, wide body unflagged when the grid is not a strip', () => {
+      expect(renderSized(597, 205, undefined, { columns: 6, rows: 2 }).dataset.shortWide).toBeUndefined();
+    });
+
+    it('re-decides when the widget grid changes while open', () => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(891);
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(204);
+      const view = (grid: { columns: number; rows: number }) => (
+        <PanelImmersiveOverlay open onExit={() => {}} surface="monitor" grid={grid}>
+          <div data-testid="content">content</div>
+        </PanelImmersiveOverlay>
+      );
+      const body = () => screen.getByTestId('content').closest(`.${styles.body}`) as HTMLElement;
+      try {
+        const { rerender } = render(view({ columns: 8, rows: 2 }));
+        expect(body().dataset.shortWide).toBe('true');
+        rerender(view({ columns: 6, rows: 2 }));
+        expect(body().dataset.shortWide).toBeUndefined();
+        rerender(view({ columns: 8, rows: 2 }));
+        expect(body().dataset.shortWide).toBe('true');
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
+
+    it('never flags the phone or the desktop dashboard', () => {
+      expect(renderSized(891, 204, 'phone').dataset.shortWide).toBeUndefined();
+      cleanup();
+      expect(renderSized(891, 204, 'desktop').dataset.shortWide).toBeUndefined();
     });
   });
 });

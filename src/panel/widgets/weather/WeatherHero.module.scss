@@ -1,5 +1,6 @@
 @use '../../../styles/text' as *;
 @use '../../styles/flexGap' as *;
+@use './weatherConditionsCell' as *;
 
 // Card supplies the surface; the body inside centres the readouts.
 .hero {
@@ -66,4 +67,16 @@
   .location { font-size: var(--type-heading); line-height: 1.2; }
   .condition { font-size: var(--type-body); }
   .metaRow { font-size: var(--type-small); }
+}
+
+// A conditions cell shorter than the full hero + hourly stack: the hero gives
+// up its spacing first, then sizes the temperature to the height.
+@container weather-conditions (max-height: #{$conditions-stack-height}) {
+  .immersive {
+    padding-top: clamp(0.25rem, 2cqh, 0.75rem);
+    padding-bottom: clamp(0.25rem, 2cqh, 0.75rem);
+
+    // The subtrahend is the rest of the tight stack, measured, plus slack.
+    .temp { font-size: clamp(1.75rem, 100cqh - 13.5rem, 2.75rem); }
+  }
 }

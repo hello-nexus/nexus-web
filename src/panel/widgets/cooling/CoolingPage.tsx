@@ -90,7 +90,9 @@ import { ThermalGuardPanel } from './page/ThermalGuardPanel';
 import { hazardMessages, isManagedCurve, latestError } from './page/guardUtils';
 import { FanCard, type FanBulkSelection, type FanCardHubMode } from './page/FanCard';
 import { CurveCard } from './page/CurveEditor';
+import { WarningIcon } from '../../../components/common/WarningIcon/WarningIcon';
 import { CurveSelector } from './page/CurveSelector';
+import { useMissingSourceCurveIds } from './page/useMissingSourceCurveIds';
 import { fanDeviceGroupName, MOTHERBOARD_BLOCK_ID, blockIdOf } from './page/deviceGroupName';
 import { useSystemSpecs } from '../../../hooks/useSystemSpecs';
 import { COOLING_MODES, isCoolingModeKey, type CoolingModeKey } from './page/coolingModes';
@@ -238,6 +240,21 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const [channels, setChannels] = useState<FanChannel[]>(() => cachedSeed.channels);
   const [sources, setSources] = useState<TemperatureSource[]>(() => cachedSeed.sources);
   const [curves, setCurves] = useState<CurveDef[]>(() => cachedSeed.curves);
+  const missingSourceIds = useMissingSourceCurveIds(curves, sources);
+  // A preset mode is broken when its curve is; Custom when any user curve is. The guard curve runs in every mode, so it marks none.
+  const brokenModes = useMemo(() => {
+    const keys = new Set<string>();
+    for (const c of curves) {
+      if (missingSourceIds.has(c.id) && !isManagedCurve(c.id)) keys.add(c.preset ?? 'custom');
+    }
+    return keys;
+  }, [curves, missingSourceIds]);
+  const modeName = (key: string, name: string) => brokenModes.has(key) ? (
+    <span className={styles.modeMissing}>
+      {name}{' '}
+      <WarningIcon bare message={t('monitoring.sensorMissing')} />
+    </span>
+  ) : name;
   const [fanStates, setFanStates] = useState<Record<string, FanState>>(() => cachedSeed.fanStates);
   const [calibrationResults, setCalibrationResults] = useState<FanCalibration[] | null>(null);
   // Seeded from the cache so the active preset tab on the header doesn't
@@ -784,6 +801,16 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     if (historyProfile !== null && historyProfile !== (activeProfileId ?? '')) resetHistory();
     historyProfile = activeProfileId ?? '';
   }, [activeProfileId, resetHistory]);
+
+  const handlePresetDelete = useCallback(async (id: string) => {
+    await deleteCoolingPreset(id);
+    // Deleting the active preset loads the next one. Entries hold the deleted
+    // preset's state, which undo would write onto it.
+    retryHistoryRef.current = null;
+    resetHistory();
+    await refreshCoolingConfig();
+    await loadPresets();
+  }, [resetHistory, refreshCoolingConfig, loadPresets]);
   pushHistoryRef.current = pushHistorySnapshot;
   pushHistoryGestureRef.current = pushHistoryGestureSnapshot;
 
@@ -809,7 +836,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
       return { error: true, msg: res?.msg };
     }
     await loadPresets();
-    return { error: false };
+    return { error: false, id: res.preset?.id ?? res.activeId ?? undefined };
   }, [loadPresets]);
 
   const handlePresetLoadWithHistory = useCallback(async (id: string) => {
@@ -819,11 +846,6 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
 
   const handlePresetRename = useCallback(async (id: string, name: string) => {
     await updateCoolingPreset(id, { name });
-    await loadPresets();
-  }, [loadPresets]);
-
-  const handlePresetDelete = useCallback(async (id: string) => {
-    await deleteCoolingPreset(id);
     await loadPresets();
   }, [loadPresets]);
 
@@ -1239,16 +1261,61 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     }
   }, [channels, curves, exitOffToCustomIfNeeded, fanStates, hubModes, pushCurves, pushHistory, writeHubMode]);
 
+  // One curve write for all released fans: per-fan writes from a shared
+  // fanStates re-bind each other. Hub writes are one per hub, in setFanMode's order.
+  const releaseFansToHardware = useCallback(async (ids: string[], value: 'bios' | 'fw') => {
+    const deviceOf = (id: string) => channels.find(c => c.id === id)?.deviceId ?? null;
+    const targets = value === 'fw'
+      ? ids.filter(id => { const d = deviceOf(id); return !!d && (d.startsWith('np50:') || d.startsWith('qseries:')); })
+      : ids;
+    if (targets.length === 0) return;
+    const hubs = new Set(targets.map(deviceOf).filter((d): d is string => !!d));
+    if (value === 'bios') {
+      for (const deviceId of hubs) {
+        if (deviceId.startsWith('minihub:')) {
+          await setMiniHubLiveCoolingMode(MINIHUB_LIVE_MODE_MOTHERBOARD);
+          writeHubMode(deviceId, 'motherboard');
+        } else if (deviceId.startsWith('qseries:')) {
+          await setQSeriesControlMode(QSERIES_MODE_MOTHERBOARD);
+          writeHubMode(deviceId, 'motherboard');
+        }
+      }
+    }
+    const released = targets.filter(id => fanStates[id]?.softwareControl ?? false);
+    if (released.length > 0) {
+      pushHistory();
+      const next = { ...fanStates };
+      for (const id of released) delete next[id];
+      setFanStates(next);
+      // allSettled: one failed release must not leave the other fans bound.
+      await Promise.allSettled(released.map(id => releaseFanAuto(id)));
+      await pushCurves(curves, next);
+    }
+    // NP50 re-pins firmware after its last software channel is released.
+    for (const deviceId of hubs) {
+      if (deviceId.startsWith('np50:')) {
+        await setNp50FirmwareControl();
+        writeHubMode(deviceId, 'firmware');
+      } else if (value === 'fw' && deviceId.startsWith('qseries:')) {
+        await setQSeriesControlMode(QSERIES_MODE_FIRMWARE);
+        writeHubMode(deviceId, 'firmware');
+      }
+    }
+    if (released.length > 0) {
+      const fans = await fetchFanChannels();
+      if (fans?.channels) setChannels(fans.channels);
+    }
+  }, [channels, curves, fanStates, pushCurves, pushHistory, writeHubMode]);
+
   const applyFanMode = useCallback((fanId: string, value: string) => {
     const ids = selectedFanIds.has(fanId) ? [...selectedFanIds] : [fanId];
-    // Curve and manual assignments go through the batched writer; the hub
-    // hand-off values stay per-fan, since each one is its own device call.
-    if (ids.length > 1 && value !== 'bios' && value !== 'fw') {
-      void assignCurveToFans(ids, value === 'manual' ? null : value);
+    if (ids.length > 1) {
+      if (value === 'bios' || value === 'fw') void releaseFansToHardware(ids, value);
+      else void assignCurveToFans(ids, value === 'manual' ? null : value);
       return;
     }
-    for (const id of ids) void setFanMode(id, value);
-  }, [assignCurveToFans, selectedFanIds, setFanMode]);
+    void setFanMode(fanId, value);
+  }, [assignCurveToFans, releaseFansToHardware, selectedFanIds, setFanMode]);
 
   // Clicking a curve always opens it in the editor. With fans selected it also
   // assigns it to them, routed through setFanMode so a curve pick from the
@@ -1811,7 +1878,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     // Plain mode names, matching the simple-mode tiles. They used to read
     // "All <mode>", which stopped being true once pumps and GPU fans started
     // defaulting out of a preset apply (FanProfiles.IsPinnedByDefault).
-    label: t(p.i18nKey),
+    label: modeName(p.key, t(p.i18nKey)),
     icon: <p.Icon size={14} />,
   }))];
   // The strip marks the mode tab while cooling is off - it is the tab Off now
@@ -1920,9 +1987,9 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
             {COOLING_MODES.filter(p => p.key !== 'custom' && p.key !== 'off').map(p => (
               <IconLabelButton
                 key={p.key}
-                className={styles.simplePresetTile}
+                className={`${styles.simplePresetTile}${brokenModes.has(p.key) ? ` ${styles.simplePresetTileMissing}` : ''}`}
                 icon={<p.Icon size={48} />}
-                label={t(p.i18nKey)}
+                label={modeName(p.key, t(p.i18nKey))}
                 description={t(`cooling.mode.${p.key}.desc`)}
                 active={activeMode === p.key}
                 onPress={() => { void handleModeChange(p.key); }}
@@ -1981,13 +2048,10 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                   onCreate={handlePresetCreate}
                   onRename={handlePresetRename}
                   onDelete={handlePresetDelete}
-                  onExport={id => {
-                    const preset = presets.find(p => p.id === id);
-                    void exportCoolingPreset(id, preset?.name ?? id);
-                  }}
-                  onImportPresetFile={file => {
+                  onExport={(id, name) => { void exportCoolingPreset(id, name); }}
+                  onImportPresetFile={(file, liveName) => {
                     void (async () => {
-                      const res = await importCoolingPreset(file);
+                      const res = await importCoolingPreset(file, liveName);
                       if (res.kind === 'ok') {
                         await refreshCoolingConfig();
                         await loadPresets();
@@ -2268,6 +2332,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
 
               const renderFanCard = (ch: FanChannel, drag: SortableRowArgs) => (
                 <FanCard key={ch.id} channel={ch} state={fanStates[ch.id]} curves={curves} hazard={hazardByFan[ch.id]}
+                  missingSourceCurveIds={missingSourceIds}
                   compact
                   presetTarget={presetTargets.has(ch.id)}
                   pulseSeq={pulse.ids.has(ch.id) ? pulse.seq : undefined}
@@ -2506,6 +2571,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
               curves={curves}
               selectedCurveId={effectiveCurveId}
               curveFanCounts={curveFanCounts}
+              missingSourceCurveIds={missingSourceIds}
               onSelect={handleCurveSelect}
               onAdd={() => { addCurve(); }}
             />

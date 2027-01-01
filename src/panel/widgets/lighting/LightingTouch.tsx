@@ -102,6 +102,7 @@ export function LightingTouch({ widget, surface, immersiveGrid }: WidgetProps) {
       cells={cells}
       gridColumns={immersiveGrid?.columns ?? 4}
       gridRows={immersiveGrid?.rows ?? 8}
+      squareFixed
     />
   );
 }

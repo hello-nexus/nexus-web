@@ -11,15 +11,17 @@ export function BatteryGauge({ value, formatted, label, gradient }: GaugeProps) 
 
   return (
     <div className={styles.battery}>
-      <div className={styles.shellWrap}>
-        <div className={styles.shell}>
-          <div className={styles.fill} style={fillStyle} data-skin-part="bar-fill" />
+      <div className={styles.stack}>
+        <div className={styles.shellWrap}>
+          <div className={styles.shell}>
+            <div className={styles.fill} style={fillStyle} data-skin-part="bar-fill" />
+          </div>
+          <div className={styles.cap} />
         </div>
-        <div className={styles.cap} />
-      </div>
-      <div className={styles.info}>
-        <GaugeValue formatted={formatted} className={styles.value} />
-        {label && <span className={styles.label}>{label}</span>}
+        <div className={styles.info}>
+          <GaugeValue formatted={formatted} className={styles.value} />
+          {label && <span className={styles.label}>{label}</span>}
+        </div>
       </div>
     </div>
   );

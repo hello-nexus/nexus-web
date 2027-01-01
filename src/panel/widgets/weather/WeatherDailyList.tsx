@@ -1,4 +1,3 @@
-import { Fragment } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { Card } from '../../../components/common/Card/Card';
 import { RangeBar } from '../../../components/common/RangeBar/RangeBar';
@@ -40,7 +39,7 @@ export function WeatherDailyList({ snap, unit, immersive }: WeatherDailyListProp
         {days.map((d, i) => {
           const precip = d.precipitationProbabilityMaxPct ?? null;
           return (
-            <Fragment key={d.date}>
+            <div key={d.date} className={styles.row}>
               <span className={styles.day}>{dayLabel(d.date, i)}</span>
               <span className={styles.iconCell}>
                 <WeatherIcon code={d.weatherCode} className={styles.icon} strokeWidth={1.6} />
@@ -49,7 +48,7 @@ export function WeatherDailyList({ snap, unit, immersive }: WeatherDailyListProp
               <span className={styles.lo}>{formatTemp(lows[i])}</span>
               <span className={styles.bar}><RangeBar lo={lows[i]} hi={highs[i]} min={min} max={max} height={immersive ? 8 : 6} /></span>
               <span className={styles.hi}>{formatTemp(highs[i])}</span>
-            </Fragment>
+            </div>
           );
         })}
         </div>

@@ -1,6 +1,7 @@
 @use '../../../styles/scrollbar' as *;
 @use '../../../styles/interactions' as *;
 @use '../../../styles/text' as *;
+@use '../../styles/immersive' as *;
 
 .lighting {
   display: flex;
@@ -354,6 +355,11 @@
 // normal cell width - twice as many per row.
 .animateGridSectionSimple {
   grid-template-columns: repeat(auto-fill, minmax(59px, 1fr));
+}
+
+// Immersive grids on a short, wide panel take narrower columns, so cards shrink.
+.animateGridSection:not(.animateGridSectionSimple) {
+  @include short-wide { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 }
 
 .paletteGrid {

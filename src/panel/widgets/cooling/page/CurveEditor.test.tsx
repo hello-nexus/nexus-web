@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fireEvent, render } from '@testing-library/react';
+import { fireEvent, render, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CurveCard, sourceCategoryLabel } from './CurveEditor';
 import { I18nProvider } from '../../../../lib/i18n';
@@ -295,5 +295,36 @@ describe('curve source whose sensor is not listed', () => {
     await findByText('Sensor missing');
     expect(queryByText(/CPU Package/)).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('marks the missing source as a warning on the closed picker and in the open list', async () => {
+    const curve: CurveDef = { ...newCurve('curve-test'), sourceId: '/intelcpu/0/temperature/18' };
+    const { findByRole, getByRole } = render(
+      <I18nProvider>
+        <CurveCard curve={curve} allCurves={[curve]} sources={[{ id: '/amdcpu/0/temperature/2', name: 'Core (Tctl/Tdie)', category: 'CPU', value: 50 }]}
+          onChange={vi.fn()} onDelete={() => {}} />
+      </I18nProvider>,
+    );
+    const trigger = await findByRole('button', { name: 'Temp source' });
+    expect(trigger).toHaveTextContent('Sensor missing');
+    expect(trigger.querySelector('[class*="warningValue"]')).not.toBeNull();
+    fireEvent.click(trigger);
+    const list = getByRole('listbox');
+    const missing = within(list).getByRole('option', { name: 'Sensor missing' });
+    expect(missing.className).toMatch(/warningOption/);
+    expect(missing).toHaveAttribute('aria-selected', 'true');
+    expect(within(list).getByRole('option', { name: /Core \(Tctl\/Tdie\)/ }).className).not.toMatch(/warningOption/);
+  });
+
+  it('shows no warning while the source list is still loading', async () => {
+    const curve: CurveDef = { ...newCurve('curve-test'), sourceId: '/intelcpu/0/temperature/18' };
+    const { findByRole, queryByText } = render(
+      <I18nProvider>
+        <CurveCard curve={curve} allCurves={[curve]} sources={[]} onChange={vi.fn()} onDelete={() => {}} />
+      </I18nProvider>,
+    );
+    const trigger = await findByRole('button', { name: 'Temp source' });
+    expect(trigger.querySelector('[class*="warningValue"]')).toBeNull();
+    expect(queryByText('Sensor missing')).toBeNull();
   });
 });

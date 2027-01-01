@@ -4,7 +4,7 @@
 // are echoed back to the parent via 'simulator/layout-changed'.
 
 import { useCallback, useEffect, useState } from 'react';
-import type { ChromeGrid, PanelLayout, PanelSurface } from '../types';
+import type { ChromeGrid, ExactGrid, PanelLayout, PanelSurface } from '../types';
 import {
   isSimulatorMessage,
   type SimulatorChildToParent,
@@ -20,12 +20,15 @@ interface PanelLayoutState {
 export interface SimulatorRuntimeState {
   ready: boolean;
   surface: PanelSurface;
+  // See SimulatorInitMessage.servedOffHost.
+  servedOffHost: boolean;
   // Per-device touch capability (see SimulatorInitMessage.deviceTouch).
   deviceTouch: boolean | undefined;
   // CSS-px density from 'simulator/init' (see SimulatorInitMessage.dpi).
   dpi: number | undefined;
   // Forced short-axis slot count (see SimulatorInitMessage.shortSideSlots).
   shortSideSlots: number | undefined;
+  exactGrid: ExactGrid | undefined;
   transposedTile: boolean;
   chromeGrid: ChromeGrid | undefined;
   // Parent's iframe fit scale; overlays drawn for the desktop operator divide
@@ -78,10 +81,12 @@ export function useSimulatorLayoutState(): SimulatorRuntimeState {
   const [deviceTouch, setDeviceTouch] = useState<boolean | undefined>(undefined);
   const [dpi, setDpi] = useState<number | undefined>(undefined);
   const [shortSideSlots, setShortSideSlots] = useState<number | undefined>(undefined);
+  const [exactGrid, setExactGrid] = useState<ExactGrid | undefined>(undefined);
   const [transposedTile, setTransposedTile] = useState(false);
   const [chromeGrid, setChromeGrid] = useState<ChromeGrid | undefined>(undefined);
   const [previewScale, setPreviewScale] = useState(1);
   const [displayBound, setDisplayBound] = useState<boolean | undefined>(undefined);
+  const [servedOffHost, setServedOffHost] = useState(false);
   const [genericDisplay, setGenericDisplay] = useState<boolean | undefined>(undefined);
   const [layout, setLayoutLocal] = useState<PanelLayout>(SIMULATOR_FALLBACK_LAYOUT);
   const [theme, setTheme] = useState<SimulatorTheme | null>(null);
@@ -100,9 +105,11 @@ export function useSimulatorLayoutState(): SimulatorRuntimeState {
       switch (data.type) {
         case 'simulator/init': {
           setSurface(data.surface);
+          setServedOffHost(data.servedOffHost === true);
           setDeviceTouch(data.deviceTouch);
           setDpi(data.dpi);
           setShortSideSlots(data.shortSideSlots);
+          setExactGrid(data.exactGrid);
           setTransposedTile(data.transposedTile === true);
           setChromeGrid(data.chromeGrid);
           setPreviewScale(prev => sanitizePreviewScale(data.previewScale) ?? prev);
@@ -125,6 +132,7 @@ export function useSimulatorLayoutState(): SimulatorRuntimeState {
         case 'simulator/set-grid': {
           setDpi(data.dpi);
           setShortSideSlots(data.shortSideSlots);
+          setExactGrid(data.exactGrid);
           setTransposedTile(data.transposedTile === true);
           setChromeGrid(data.chromeGrid);
           break;
@@ -205,9 +213,11 @@ export function useSimulatorLayoutState(): SimulatorRuntimeState {
   return {
     ready,
     surface,
+    servedOffHost,
     deviceTouch,
     dpi,
     shortSideSlots,
+    exactGrid,
     transposedTile,
     chromeGrid,
     previewScale,

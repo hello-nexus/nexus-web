@@ -73,7 +73,7 @@ import {
   isImmersiveOnLoadWidget,
   setImmersiveOnLoadWidgetId,
 } from '../../../panel/engine/immersiveOnLoad';
-import { allLayoutWidgets, canDockWidget, isWidgetDocked, largeChromeGrid, previewChromeGrid, forcedGridOf, isSingleWidgetSurface, PANEL_WIDGET_SIZE_MODES, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, singleWidgetSurfaceSize, surfaceAllowsDock, surfaceAllowsPages, isGenericDisplayPanel, genericSinglePage, surfaceSupportsMountOrientation, surfaceDisplayShape, surfaceSupportsTouch, widgetSizeShortSideSlots, type ForcedGrid, type PanelWidgetSizeMode } from '../../../panel/types';
+import { MERIDIAN_FAMILY, allLayoutWidgets, panelServedOffHost, canDockWidget, isWidgetDocked, largeChromeGrid, previewChromeGrid, forcedGridOf, isSingleWidgetSurface, PANEL_WIDGET_SIZE_MODES, panelExactGrid, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, singleWidgetSurfaceSize, surfaceAllowsDock, surfaceAllowsPages, isGenericDisplayPanel, genericSinglePage, surfaceSupportsMountOrientation, surfaceDisplayShape, surfaceSupportsTouch, widgetSizeExactGrid, widgetSizeShortSideSlots, type ForcedGrid, type PanelWidgetSizeMode } from '../../../panel/types';
 import { supportsDesktopWallpaper } from '../../../panel/device/wiredPanel';
 import { fetchService, postService } from '../../../api/service';
 import {
@@ -178,6 +178,7 @@ import { Card } from '../../common/Card/Card';
 import '../../../panel/styles/tokens.scss';
 import { useFocusStaticBackground } from '../../../panel/background/focusStaticBackground';
 import styles from './PanelDevicePage.module.scss';
+import { PanelRendererNotice } from './PanelRendererNotice';
 import { TabScroller } from './TabScroller';
 
 function isLandscapeCanvas(canvas?: { width?: number | null; height?: number | null }): boolean {
@@ -235,6 +236,13 @@ export { DDC_PROBE_MS } from '../../../hooks/useDdcBrightness';
 // had a realistic chance to bring adb back.
 const QSERIES_LINK_REPAIR_POLL_INTERVAL_MS = 3_000;
 const QSERIES_LINK_REPAIR_POLL_TIMEOUT_MS = 60_000;
+
+// The orientation a record reports. The Meridian is a landscape panel, so an unreported one follows its canvas instead of the Y70's portrait default.
+function recordOrientation(caps: PanelDeviceRecord['capabilities'] | null): Y70Orientation | undefined {
+  if (caps?.orientation) return normalizeOrientation(caps.orientation);
+  if (caps?.family !== MERIDIAN_FAMILY) return undefined;
+  return (caps.cssHeight ?? 0) > (caps.cssWidth ?? 0) ? 'Portrait' : 'Landscape';
+}
 
 function normalizeOrientation(value: string | undefined | null): Y70Orientation {
   // The Y70 panel is a fixed portrait strip; an unset/unknown value defaults to
@@ -520,6 +528,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     ? densityShortSideSlots(editorCanvas.width, editorCanvas.height, canvasDpr, layoutDpi ?? device?.previewDpi ?? DEFAULT_SURFACE_DPI.monitor)
     : undefined;
   const shortSideSlots = panelShortSideSlots(glassSurface, recordFamily, recordWidgetSize, densitySlots);
+  const exactGrid = panelExactGrid(glassSurface, recordFamily, recordWidgetSize);
   const chromeGrid = useMemo(
     () => largeChromeGrid(glassSurface, recordFamily, liveDpi, DEFAULT_SURFACE_DPI, densitySlots),
     [glassSurface, recordFamily, liveDpi, densitySlots],
@@ -531,7 +540,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       : undefined);
   const previewChrome = useMemo(() => previewChromeGrid(chromeGrid, surface, previewGridDpi, canvasDpr), [chromeGrid, surface, previewGridDpi, canvasDpr]);
   const gridLandscape = isLandscapeCanvas(liveCanvas ?? device?.previewSize);
-  const forcedGrid = useMemo(() => forcedGridOf(shortSideSlots, gridLandscape), [shortSideSlots, gridLandscape]);
+  const forcedGrid = useMemo(() => forcedGridOf(shortSideSlots, gridLandscape, exactGrid), [shortSideSlots, gridLandscape, exactGrid]);
   // The layout surface and input a fetched record implies, for normalizing its
   // layout before the record's widget size reaches state.
   const layoutSurfaceOf = useCallback((record: PanelDeviceRecord | null | undefined, touch: boolean | undefined) => {
@@ -554,6 +563,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       forcedGrid: forcedGridOf(
         panelShortSideSlots(glassSurface, family, sizeOf, canvasDensitySlots),
         isLandscapeCanvas(canvas),
+        panelExactGrid(glassSurface, family, sizeOf),
       ),
     };
   }, [glassSurface, device?.family, device?.previewSize, device?.previewDpi, device?.previewDpr]);
@@ -836,10 +846,11 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       setRecordFpsCap(match?.fpsCap ?? null);
       setMatchedFamily(match?.capabilities?.family);
       setRecordWidgetSize(recordWidgetSizeOf(match, glassSurface) ?? null);
-      if (match?.capabilities?.orientation) setOrientation(normalizeOrientation(match.capabilities.orientation));
+      const loadedOrientation = recordOrientation(match?.capabilities);
+      if (loadedOrientation) setOrientation(loadedOrientation);
       setRecordTouch(match?.capabilities?.touch);
       const loaded = layoutSurfaceOf(match, match?.capabilities?.touch ?? device?.capabilities.touch);
-      const savedLayout = match?.layout ?? defaultLayoutForSurface(loaded.surface, match?.capabilities?.family ?? device?.family);
+      const savedLayout = match?.layout ?? defaultLayoutForSurface(loaded.surface, match?.capabilities?.family ?? device?.family, loaded.forcedGrid?.landscape);
       if (match?.layout) {
         // A layout written while this page was closed is not the one the kept history ended on.
         const ended = panelEnd.get(device.id)?.layout;
@@ -910,7 +921,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     const paddingRatio = panelWidgetPaddingRatio(normalizePanelWidgetPadding(theme.widgetPadding));
     const monitorCanvas = surface === 'monitor' ? (liveCanvas ?? device?.previewSize) : undefined;
     if (surface === 'monitor' && monitorCanvas) {
-      return monitorGridCapacity(monitorCanvas, canvasDpr, layoutDpi ?? device?.previewDpi ?? DEFAULT_SURFACE_DPI.monitor, paddingRatio, shortSideSlots);
+      return monitorGridCapacity(monitorCanvas, canvasDpr, layoutDpi ?? device?.previewDpi ?? DEFAULT_SURFACE_DPI.monitor, paddingRatio, shortSideSlots, exactGrid);
     }
     if (surface === 'monitor') return { gridCols: 8, pageRows: 6 };
     if (surface === 'y70') {
@@ -953,7 +964,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       );
     }
     return { gridCols: 4, pageRows: 16 };
-  }, [surface, transposedTile, shortSideSlots, liveCanvas, liveDpr, canvasDpr, liveDpi, layoutDpi, device?.previewSize, device?.previewDpi, device?.previewDpr, theme.widgetPadding]);
+  }, [surface, transposedTile, shortSideSlots, exactGrid, liveCanvas, liveDpr, canvasDpr, liveDpi, layoutDpi, device?.previewSize, device?.previewDpi, device?.previewDpr, theme.widgetPadding]);
 
   // True when editorCapacity reflects the device's real grid rather than a
   // fallback guess. Single-widget and y70 fixed grids ARE the runtime grid; monitor is
@@ -993,7 +1004,8 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       // orientation and broadcasts here. Without this the page keeps its
       // mount-time value, so the rotation picker and the landscape preview
       // dock never track a panel the user turns in their hands.
-      if (record.capabilities?.orientation) setOrientation(normalizeOrientation(record.capabilities.orientation));
+      const syncedOrientation = recordOrientation(record.capabilities);
+      if (syncedOrientation) setOrientation(syncedOrientation);
       // secondaryMonitor/secondaryMonitorState can change from another client
       // or a hardware-settings reset, not just a write from this page, so both
       // must track every broadcast rather than only the initial load.
@@ -1017,7 +1029,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       // A layout that is not the one this page last read or wrote came from the service, the panel or another window.
       if (record.layout && knownLayoutRef.current && layoutEditsDiffer(knownLayoutRef.current, record.layout)) resetHistoryRef.current();
       if (record.layout) setKnownLayout(record.layout);
-      setLayout(normalizePanelLayout(record.layout ?? defaultLayoutForSurface(synced.surface, record.capabilities?.family ?? device?.family), synced.surface, synced.touch, synced.forcedGrid, !!record.displayId, synced.transposedTile));
+      setLayout(normalizePanelLayout(record.layout ?? defaultLayoutForSurface(synced.surface, record.capabilities?.family ?? device?.family, synced.forcedGrid?.landscape), synced.surface, synced.touch, synced.forcedGrid, !!record.displayId, synced.transposedTile));
     }).catch(() => {});
   }, [editingDeviceId, glassSurface, glassTouch, layoutSurfaceOf, setKnownLayout, device?.family]);
 
@@ -1229,12 +1241,14 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
   const widgetPlaylist = singleWidget ? widgetPlaylistOf(layout) : null;
   const playlistMode = widgetPlaylist?.enabled === true;
   const remotePanel = isRemotePanel(device?.connectionKind);
+  // This page edits the panel from the PC, so only the glass decides (a Q-series cooler runs its own page).
+  const servedOffHost = panelServedOffHost(glassSurface, false);
   // What the preview's rotation shows, reported by the simulator iframe.
   const [previewPlaylist, setPreviewPlaylist] = useState<{ type: string | null; at: number }>({ type: null, at: 0 });
   const handlePlaylistShown = useCallback((type: string | null) => setPreviewPlaylist({ type, at: Date.now() }), []);
   const playingTypes = useMemo(
-    () => (playlistMode ? playingPlaylistTypes(layout, surface, registryTouch, transposedTile) ?? [] : []),
-    [registryTouch, layout, playlistMode, surface, transposedTile],
+    () => (playlistMode ? playingPlaylistTypes(layout, surface, registryTouch, transposedTile, servedOffHost) ?? [] : []),
+    [registryTouch, layout, playlistMode, surface, transposedTile, servedOffHost],
   );
   const stepPlaylist = useCallback((delta: 1 | -1) => {
     // A jump the preview has not reported yet is the newer position.
@@ -1434,7 +1448,8 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     const target = widgetSizeOptions.layoutSurface[mode] ?? glassSurface;
     const targetTouch = isMonitorPanel ? true : target === glassSurface ? glassTouch : surfaceSupportsTouch(glassSurface, glassTouch);
     const targetSlots = widgetSizeShortSideSlots(widgetSizeOptions, mode, densitySlots);
-    const normalized = normalizePanelLayout(layout, target, targetTouch, forcedGridOf(targetSlots, isLandscapeCanvas(liveCanvas ?? device?.previewSize)), isMonitorPanel, tileTransposed(target, recordRotation, liveCanvas ?? device?.previewSize));
+    const targetExactGrid = widgetSizeExactGrid(widgetSizeOptions, mode);
+    const normalized = normalizePanelLayout(layout, target, targetTouch, forcedGridOf(targetSlots, isLandscapeCanvas(liveCanvas ?? device?.previewSize), targetExactGrid), isMonitorPanel, tileTransposed(target, recordRotation, liveCanvas ?? device?.previewSize));
     const kept = new Set(allLayoutWidgets(normalized).map(w => w.id));
     const removed = allLayoutWidgets(layout).filter(w => !kept.has(w.id));
     // A size can leave widgets without room, forced grid or not (Large returns to the fixed grid):
@@ -1443,7 +1458,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     if (!canvas) return { layout: normalized, removed };
     const paddingRatio = panelWidgetPaddingRatio(normalizePanelWidgetPadding(theme.widgetPadding));
     const dpi = target === 'y70' ? liveDpi ?? device?.previewDpi ?? DEFAULT_SURFACE_DPI.y70 : layoutDpi ?? device?.previewDpi ?? DEFAULT_SURFACE_DPI.monitor;
-    const capacity = widgetSizeCapacity(target, canvas, canvasDpr, dpi, paddingRatio, targetSlots);
+    const capacity = widgetSizeCapacity(target, canvas, canvasDpr, dpi, paddingRatio, targetSlots, targetExactGrid);
     if (!capacity) return { layout: normalized, removed };
     const fitMode = surfaceAllowsPages(target, targetTouch, isMonitorPanel, genericDisplay) && !genericSinglePage(genericDisplay, glassSurface, glassTouch) ? 'pages' : 'single';
     const fit = fitLayoutForWidgetSize(shrinkToGrid(normalized, capacity), capacity, fitMode, MAX_PANEL_PAGES);
@@ -1888,6 +1903,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
             ) : (
               <>
                 <TabScroller tabKey={activeTab} className={`${styles.tabContent}${activeTab === 'widgets' ? ` ${styles.tabContentCatalog}` : ''}`}>
+                  {recordStreamed && !recordDisplayBound && <PanelRendererNotice className={styles.rendererNotice} />}
                   {activeTab === 'widgets' && (
                     <>
                       <div className={styles.catalogHost}>
@@ -1900,7 +1916,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                                 onChange={on => updateLayout(setWidgetPlaylistEnabled(
                                   layout,
                                   on,
-                                  catalogEntriesFor(surface, { remote: remotePanel, deviceTouch: registryTouch, displayBound: isMonitorPanel, genericDisplay }).map(([type]) => type),
+                                  catalogEntriesFor(surface, { remote: remotePanel, servedOffHost, deviceTouch: registryTouch, displayBound: isMonitorPanel, genericDisplay }).map(([type]) => type),
                                 ))}
                               />
                             )}
@@ -1926,6 +1942,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                           placedTypes={placedTypes}
                           variant="desktop-modal"
                           remote={remotePanel}
+                          servedOffHost={servedOffHost}
                           className={styles.catalog}
                           selectedWidgetType={currentSingleWidget?.type}
                           playlist={playlistMode && widgetPlaylist ? {
@@ -2525,9 +2542,10 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                 />
               )}
               <PanelEmbedFrame
-                // The simulator takes its surface once, at init: a Widget size change remounts it.
-                key={surface}
+                // The simulator takes these once, at init: a Widget size change remounts it.
+                key={`${surface}:${servedOffHost}`}
                 surface={surface}
+                servedOffHost={servedOffHost}
                 family={recordFamily}
                 captureRef={embedFrameRef}
                 layout={layout}
@@ -2552,6 +2570,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                 deviceId={editingDeviceId ?? undefined}
                 deviceTouch={deviceTouch}
                 shortSideSlots={shortSideSlots}
+                exactGrid={exactGrid}
                 transposedTile={transposedTile}
                 chromeGrid={previewChrome}
                 displayBound={!!device?.displayId}

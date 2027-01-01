@@ -43,6 +43,15 @@ export function surfaceSupportsTouch(surface: PanelSurface, deviceTouch?: boolea
   return true;
 }
 
+// Whether a panel's page runs on another device rather than on this PC: a LAN or
+// relay browser, or a Q-series cooler, whose own WebView reaches the service over
+// adb with a panel-only token. Gates local-only widgets only; phone and desktop
+// reach are left to the remote flag and the surfaces list.
+export function panelServedOffHost(glassSurface: PanelSurface, pageOnRemoteHost: boolean, simulator = false): boolean {
+  if (glassSurface === 'q60') return true;
+  return pageOnRemoteHost && !simulator && glassSurface !== 'desktop' && glassSurface !== 'phone';
+}
+
 export type SurfaceInputMode = 'touch' | 'pointer' | 'none';
 
 // The operator's input method at this surface, for SDK widgets branching on
@@ -77,36 +86,39 @@ export function isStreamedPanelSurface(surface: PanelSurface, displayBound = tru
   return surface === 'monitor' && !displayBound;
 }
 
-// Whether the operator at this surface has a usable text-entry method: desktop
-// (physical keyboard) and phone/tablet (on-screen keyboard). The Y70 kiosk is
-// touch-only with no keyboard and the Q-series is display-only, so neither
-// should render text inputs. Gate any free-text field on this; when the panel
-// is edited remotely from a desktop modal the operator's own keyboard applies,
-// not the target surface's.
-export function surfaceSupportsTextInput(surface: PanelSurface): boolean {
-  return surface === 'desktop' || surface === 'phone' || hostedDisplayKeyboard(surface);
+// What the panel knows about its glass beyond the surface id; PanelApp supplies both through context.
+export interface PanelInputFacts {
+  displayBound?: boolean;
+  // The record's digitizer flag; null or undefined means unknown.
+  deviceTouch?: boolean | null;
 }
 
-// A PC display panel under a kiosk host takes the keyboard via nexus.panel.activatable; the Y70 is its own surface.
-export function hostedDisplayKeyboard(surface: PanelSurface): boolean {
-  return surface === 'monitor' && panelHostAvailable();
+export type PanelKeyboard = 'physical' | 'on-screen' | 'none';
+
+// The keyboard the operator at a panel's glass types on. Pass the GLASS
+// surface: a grid size lays streamed glass (LMK100, E87, Q-series Small) out as
+// 'monitor', and a streamed page also runs under a WebView2 host. A promoted
+// monitor counts only when its digitizer check came back negative: the host then
+// hands it the PC keyboard (nexus.panel.activatable). Touch screens, unknown
+// touch and streamed glass have none.
+export function panelKeyboard(surface: PanelSurface, input: PanelInputFacts = {}): PanelKeyboard {
+  if (surface === 'desktop') return 'physical';
+  if (surface === 'phone') return 'on-screen';
+  if (surface === 'monitor' && input.displayBound === true && input.deviceTouch === false && panelHostAvailable()) return 'physical';
+  return 'none';
 }
 
-// Whether the operator editing a panel can type into free-text fields.
-// True when: the settings sheet is rendered in a desktop editor context
-// (desktopEditor=true), the native app shell is running (nexusShellPlatform
-// global set by the Windows/macOS shell), or the target surface itself has a
-// keyboard (phone/desktop). False only on the on-device Y70/Q60 kiosk sheet
-// where no keyboard is present.
-// Reads nexusShellPlatform directly rather than importing windowActions to
-// avoid a circular dependency between panel/types.ts and app/windowActions.ts.
-export function canEditFreeText(surface?: PanelSurface, desktopEditor?: boolean): boolean {
+// Whether free-text fields may render in a settings sheet: the glass has a
+// keyboard, or the sheet is edited from a desktop editor or the native app
+// shell, where the operator types on the PC's own keyboard.
+export function canEditFreeText(surface?: PanelSurface, desktopEditor?: boolean, input?: PanelInputFacts): boolean {
   if (desktopEditor) return true;
+  // Read directly: importing windowActions here would be circular.
   const w = typeof window !== 'undefined' ? (window as Window & { nexusShellPlatform?: string }) : null;
   const shell = w?.nexusShellPlatform;
   if (shell === 'windows-app' || shell === 'mac-app') return true;
   if (surface === undefined) return true;
-  return surfaceSupportsTextInput(surface);
+  return panelKeyboard(surface, input) !== 'none';
 }
 
 // Surfaces hosting one widget at a fixed size. Add a surface by adding an
@@ -200,8 +212,10 @@ export type PanelWidgetSizeMode = typeof PANEL_WIDGET_SIZE_MODES[number];
 export const ICUE_LINK_LCD5_FAMILY = 'icue-link-lcd5';
 export const HYDROSHIFT2_CURVE_FAMILY = 'lianli-hydroshift2-curve';
 export const LIANLI_SCREEN88_FAMILY = 'lianli-screen88';
+export const LIANLI_SCREEN92_FAMILY = 'lianli-screen92';
 export const HYTE_Y60_FAMILY = 'hyte-y60';
 export const HORIZON_FAMILY = 'horizon';
+export const MERIDIAN_FAMILY = 'meridian';
 // Dashboard preview only: the on-device render is never clipped. Corner radius as a share of the short edge, per family.
 export const PANEL_FAMILY_PREVIEW_CORNER_RATIO: Readonly<Record<string, number>> = {
   [HORIZON_FAMILY]: 0.084,
@@ -210,6 +224,7 @@ export const PANEL_FAMILY_PREVIEW_CORNER_RATIO: Readonly<Record<string, number>>
 // Widget padding a family starts at when no value is stored; a family absent here starts at the stock default.
 export const PANEL_FAMILY_DEFAULT_WIDGET_PADDING: Readonly<Record<string, number>> = {
   [HORIZON_FAMILY]: 150,
+  [MERIDIAN_FAMILY]: 150,
 };
 
 export function panelFamilyDefaultWidgetPadding(family: string | undefined): number | undefined {
@@ -225,8 +240,15 @@ export function panelPreviewCornerRadius(family: string | undefined, width: numb
 export const ASUS_GLACIAL_LCD_FAMILY = 'asus-glacial-lcd';
 export const ZMATRICES_LCD_FAMILY = 'zmatrices-lcd';
 export const ZMATRICES_MAX_E87_FAMILY = 'zmatrices-max-e87';
+export const LMK100_FAMILY = 'lmk100';
 export const ARC_FAMILY = 'arc';
-const ZMATRICES_FAMILIES: readonly string[] = [ZMATRICES_LCD_FAMILY, ZMATRICES_MAX_E87_FAMILY, ARC_FAMILY];
+const E87_EXACT_GRID_FAMILIES: readonly string[] = [ZMATRICES_MAX_E87_FAMILY, LMK100_FAMILY];
+const ZMATRICES_FAMILIES: readonly string[] = [ZMATRICES_LCD_FAMILY, ZMATRICES_MAX_E87_FAMILY, LMK100_FAMILY, ARC_FAMILY];
+
+export interface ExactGrid {
+  columns: number;
+  rows: number;
+}
 
 export interface PanelWidgetSizeOptions {
   default: PanelWidgetSizeMode;
@@ -236,11 +258,19 @@ export interface PanelWidgetSizeOptions {
   dpi?: number;
   // Short-axis slot count a size forces, replacing the density-derived one.
   shortSideSlots?: Readonly<Partial<Record<PanelWidgetSizeMode, number>>>;
+  // Exact landscape (columns x rows) grid a size forces, bypassing even-count rounding; portrait transposes it.
+  exactGrid?: Readonly<Partial<Record<PanelWidgetSizeMode, ExactGrid>>>;
   // Share of the density-derived short-axis slot count a size keeps.
   densitySlotShare?: Readonly<Partial<Record<PanelWidgetSizeMode, number>>>;
   // Fixed slider label per size. A size a record holds is always laid out; its label gives it a slider stop.
   percentLabels?: Readonly<Partial<Record<PanelWidgetSizeMode, number>>>;
 }
+
+const ZMATRICES_MAX_E87_GRIDS: Readonly<Partial<Record<PanelWidgetSizeMode, ExactGrid>>> = {
+  midlarge: { columns: 6, rows: 2 },
+  medium: { columns: 8, rows: 3 },
+  small: { columns: 10, rows: 4 },
+};
 
 // The Q-series and the iCUE LINK 5" LCD share one portrait glass size: Large is the
 // Q-series' one full-screen tile, Small a monitor grid sized by the glass's density.
@@ -263,13 +293,21 @@ export function panelWidgetSizeOptions(surface: PanelSurface, family?: string | 
   if (surface === 'lcd-square' && family === ASUS_GLACIAL_LCD_FAMILY) {
     return { default: 'large', layoutSurface: { large: 'lcd-square', small: 'monitor' }, percentLabels: TILE_AND_GRID_LABELS };
   }
-  // Aftershock Glacier Matrix: Large is its one wide tile, Small a landscape grid sized by the default cooler LCD density (no dpi here, so the lcd-wide estimate applies).
-  // ZMatrices MAX E87: the same pair; its record carries the glass's dpi. Arc: the Glacier Matrix glass.
+  // ZMatrices MAX E87 and iBUYPOWER LMK100: 6x2, 8x3, 10x4 (stored Small) grids and the Large tile; unset E87 is Large, unset LMK100 the 8x3 grid.
+  if (surface === 'lcd-wide' && family && E87_EXACT_GRID_FAMILIES.includes(family)) {
+    return {
+      default: family === LMK100_FAMILY ? 'medium' : 'large',
+      layoutSurface: { large: 'lcd-wide', midlarge: 'monitor', medium: 'monitor', small: 'monitor' },
+      exactGrid: ZMATRICES_MAX_E87_GRIDS,
+      percentLabels: { large: 200, midlarge: 150, medium: 100, small: 75 },
+    };
+  }
+  // Aftershock Glacier Matrix and Arc: Large is one wide tile, Small a density-sized landscape grid.
   if (surface === 'lcd-wide' && family && ZMATRICES_FAMILIES.includes(family)) {
     return { default: 'large', layoutSurface: { large: 'lcd-wide', small: 'monitor' }, percentLabels: TILE_AND_GRID_LABELS };
   }
-  // Lian Li Universal Screen 8.8: Large forces a coarse short axis, so cells are fewer and bigger.
-  if (surface === 'monitor' && family === LIANLI_SCREEN88_FAMILY) {
+  // Lian Li Universal Screen 8.8 and 9.2 LCD: Large forces a coarse short axis, so cells are fewer and bigger.
+  if (surface === 'monitor' && (family === LIANLI_SCREEN88_FAMILY || family === LIANLI_SCREEN92_FAMILY)) {
     return {
       default: 'small',
       layoutSurface: { large: 'monitor', small: 'monitor', medium: 'monitor', compact: 'monitor' },
@@ -278,8 +316,8 @@ export function panelWidgetSizeOptions(surface: PanelSurface, family?: string | 
       percentLabels: { large: 200, small: 100, medium: 75, compact: 50 },
     };
   }
-  // Horizon: its own three fixed column counts across the short axis (no density grid, its size is unknown).
-  if (surface === 'monitor' && family === HORIZON_FAMILY) {
+  // Horizon: its own three fixed column counts across the short axis (no density grid, its size is unknown). Meridian has the same resolution.
+  if (surface === 'monitor' && (family === HORIZON_FAMILY || family === MERIDIAN_FAMILY)) {
     return {
       default: 'small',
       layoutSurface: { midlarge: 'monitor', small: 'monitor', medium: 'monitor' },
@@ -317,8 +355,19 @@ export interface ForcedGrid {
   landscape: boolean;
 }
 
-export function forcedGridOf(slots: number | undefined, landscape: boolean): ForcedGrid | undefined {
-  return slots === undefined ? undefined : { slots, landscape };
+export function forcedGridOf(slots: number | undefined, landscape: boolean, exactGrid?: ExactGrid): ForcedGrid | undefined {
+  if (slots !== undefined) return { slots, landscape };
+  if (!exactGrid) return undefined;
+  const shortSide = Math.min(exactGrid.columns, exactGrid.rows);
+  return shortSide < 4 ? { slots: shortSide, landscape } : undefined;
+}
+
+export function widgetSizeExactGrid(
+  options: PanelWidgetSizeOptions | undefined,
+  mode: PanelWidgetSizeMode | undefined,
+): ExactGrid | undefined {
+  if (!options || !mode) return undefined;
+  return options.exactGrid?.[mode];
 }
 
 // The short-axis slot count a Widget size forces, if any. `densitySlots` is the
@@ -423,6 +472,17 @@ export function panelShortSideSlots(
     panelWidgetSizeOptions(surface, family),
     resolvePanelWidgetSize(surface, family, widgetSize),
     densitySlots,
+  );
+}
+
+export function panelExactGrid(
+  surface: PanelSurface,
+  family: string | null | undefined,
+  widgetSize: string | null | undefined,
+): ExactGrid | undefined {
+  return widgetSizeExactGrid(
+    panelWidgetSizeOptions(surface, family),
+    resolvePanelWidgetSize(surface, family, widgetSize),
   );
 }
 

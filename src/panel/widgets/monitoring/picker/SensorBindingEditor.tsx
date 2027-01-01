@@ -10,6 +10,7 @@ import { defaultFixedMax } from '../perfDomain';
 import type { DeviceKey } from '../perfSlots';
 import { SensorPicker, useSensorLookup } from './SensorPicker';
 import styles from './SensorPicker.module.scss';
+import { useCanEditFreeText } from '../../common/usePanelKeyboard';
 
 /** The range a freshly picked sensor starts with: zero up to the monitoring pickers' fixed-range ceiling for it. */
 export function defaultSensorRange(category: string, resolved: HardwareSensor | undefined, sensorId: string): { min: number; max: number } {
@@ -53,6 +54,8 @@ export function SensorBindingEditor({ binding, onChange, onReset, showReset, ari
     if (invalid || (min === binding.min && max === binding.max)) return;
     onChange({ ...binding, min, max });
   };
+  // The range is typed; with no keyboard the sensor's default range stands.
+  const canType = useCanEditFreeText();
   const suffix = unit ? ` (${unit})` : '';
   const minLabel = `${t('monitoring.settings.rangeMin')}${suffix}`;
   const maxLabel = `${t('monitoring.settings.rangeMax')}${suffix}`;
@@ -71,20 +74,24 @@ export function SensorBindingEditor({ binding, onChange, onReset, showReset, ari
         }}
       />
       <div className={styles.rangeRow}>
-        <label className={styles.rangeField}>
-          <span className={styles.rangeLabel}>{minLabel}</span>
-          <TextInput
-            type="number" size="sm" value={draft.min} ariaLabel={minLabel} invalid={invalid}
-            onInput={v => setDraft(d => ({ ...d, min: v }))} onBlur={commit} onSubmit={commit}
-          />
-        </label>
-        <label className={styles.rangeField}>
-          <span className={styles.rangeLabel}>{maxLabel}</span>
-          <TextInput
-            type="number" size="sm" value={draft.max} ariaLabel={maxLabel} invalid={invalid}
-            onInput={v => setDraft(d => ({ ...d, max: v }))} onBlur={commit} onSubmit={commit}
-          />
-        </label>
+        {canType && (
+          <>
+            <label className={styles.rangeField}>
+              <span className={styles.rangeLabel}>{minLabel}</span>
+              <TextInput
+                type="number" size="sm" value={draft.min} ariaLabel={minLabel} invalid={invalid}
+                onInput={v => setDraft(d => ({ ...d, min: v }))} onBlur={commit} onSubmit={commit}
+              />
+            </label>
+            <label className={styles.rangeField}>
+              <span className={styles.rangeLabel}>{maxLabel}</span>
+              <TextInput
+                type="number" size="sm" value={draft.max} ariaLabel={maxLabel} invalid={invalid}
+                onInput={v => setDraft(d => ({ ...d, max: v }))} onBlur={commit} onSubmit={commit}
+              />
+            </label>
+          </>
+        )}
         {showReset && (
           <HoverTooltip body={t('lighting.sensor.reset')} side="top">
             {/* A disabled button takes no mouse events, so the tooltip listens on the wrapper. */}

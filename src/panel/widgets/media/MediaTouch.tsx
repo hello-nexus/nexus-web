@@ -5,6 +5,7 @@ import {
   Volume, Volume1, Volume2, VolumeX,
 } from 'lucide-react';
 import { ImmersiveLayout } from '../common/ImmersiveLayout';
+import { usePanelImmersiveShortWide } from '../common/PanelImmersiveContext';
 import { StableDigits } from '../common/StableDigits';
 import { useMedia, controlMedia, seekMedia, type MediaSession } from '../../../hooks/useMedia';
 import type { MediaLyricLine } from './mediaLyrics';
@@ -119,6 +120,8 @@ export function MediaTouch({ widget, surface, deviceTouch, immersiveGrid, onUpda
 
   const gridColumns = immersiveGrid?.columns ?? 4;
   const gridRows = immersiveGrid?.rows ?? 8;
+
+  const shortWide = usePanelImmersiveShortWide();
 
   // Config is the persistence; local state is what renders, so a tap lands
   // immediately whether or not the host wired onUpdate (the simulator does not).
@@ -355,7 +358,9 @@ export function MediaTouch({ widget, surface, deviceTouch, immersiveGrid, onUpda
             ]}
             gridColumns={gridColumns}
             gridRows={gridRows}
-            fillLast={false}
+            // The player takes the width the square art leaves.
+            fillLast={shortWide}
+            squareFixed
             cellsPerPage={2}
           />
         )}

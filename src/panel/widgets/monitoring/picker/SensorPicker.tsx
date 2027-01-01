@@ -13,6 +13,8 @@ import type { HardwareSensor } from '../../../../hooks/useSensors';
 import styles from './SensorPicker.module.scss';
 
 const AUTOMATIC_VALUE = '__automatic__';
+// The warning row that stands for a saved sensor the list no longer has.
+const MISSING_VALUE = '__missing__';
 
 /** A caller's own option list in place of the live monitoring sensors: its categories (DeviceKey values, shown with the monitoring labels) and each one's options. */
 export interface SensorPickerSource {
@@ -98,6 +100,11 @@ export function SensorPicker({ lookup, source, category, sensor, onChange, disab
   const sensorValue = automatic?.active ? AUTOMATIC_VALUE : listed ? selectedSensorValue(sensorOptions, savedKey) : '';
   // "Missing" needs loaded data (the extras frame, or the caller's source): before it a saved sensor is just not listed yet.
   const sensorMissing = !!sensor && !listed && (source ? source.categories.length > 0 : isExtrasBackedDevice(device) && extras !== EMPTY_SENSOR_EXTRAS);
+  // The automatic choice does not read the saved sensor, so a stale one is not shown while it is active.
+  const showMissing = sensorMissing && !automatic?.active;
+  const selectOptions = showMissing
+    ? [{ value: MISSING_VALUE, label: t('monitoring.sensorMissing'), warning: true }, ...sensorOptions]
+    : sensorOptions;
 
   const pickCategory = (next: string) => {
     const options = optionsFor(next as DeckMonitoringCategory).filter(o => !isUnavailable?.(next, o));
@@ -118,10 +125,11 @@ export function SensorPicker({ lookup, source, category, sensor, onChange, disab
       />
       <Select
         className={styles.sensor}
-        value={sensorValue}
-        options={sensorOptions}
-        placeholder={sensorMissing ? t('monitoring.sensorMissing') : (placeholder ?? t('lighting.sensor.unavailable'))}
+        value={showMissing ? MISSING_VALUE : sensorValue}
+        options={selectOptions}
+        placeholder={placeholder ?? t('lighting.sensor.unavailable')}
         onChange={next => {
+          if (next === MISSING_VALUE) return;
           if (automatic && next === AUTOMATIC_VALUE) {
             automatic.onSelect();
             return;

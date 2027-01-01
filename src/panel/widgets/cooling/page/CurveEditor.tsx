@@ -5,7 +5,7 @@ import type { CurvePoint, FanChannel, TemperatureSource } from '../../../../api/
 import { useUnitPrefs } from '../../../../hooks/useUiSettings';
 import { useTranslation } from '../../../../lib/i18n';
 import { localizeNumbers } from '../../../../lib/units';
-import type { CurveDef, CurveType, MixFn } from '../../../../types/cooling';
+import { curveSourceMissing, type CurveDef, type CurveType, type MixFn } from '../../../../types/cooling';
 import { PromptModal } from '../../../../components/common/PromptModal/PromptModal';
 import { HoverTooltip } from '../../../../components/common/HoverTooltip/HoverTooltip';
 import { InfoTooltip } from '../../../../components/common/InfoTooltip/InfoTooltip';
@@ -733,7 +733,7 @@ function MixControls({ curve, allCurves, sources, channels, onChange }: {
 
 export const CurveCard = memo(function CurveCard({
   curve, allCurves, sources, channels = [], syncExcludedIds = [], children,
-  onChange, onCommit, onDelete, onResetPreset, readOnly = false,
+  onChange, onCommit, onDelete, onResetPreset, readOnly = false, graphHeight = PINNED_GRAPH_H,
 }: {
   curve: CurveDef;
   allCurves: CurveDef[];
@@ -757,6 +757,8 @@ export const CurveCard = memo(function CurveCard({
   onResetPreset?: () => void;
   /** Every control is disabled and the graph is not draggable (a curve the service manages). */
   readOnly?: boolean;
+  /** Graph height in CSS px. */
+  graphHeight?: number;
 }) {
   const { t } = useTranslation();
   const { numberFormat } = useUnitPrefs();
@@ -808,13 +810,13 @@ export const CurveCard = memo(function CurveCard({
         <InfoTooltip message={t('cooling.curve.source.help')} side="top" />
       </span>
       <Select className={styles.sourceSelect} value={curve.sourceId}
-        onChange={v => set({ sourceId: v })} ariaLabel={t('cooling.curve.source')}>
-        {/* Not before the source list has loaded: an empty list is loading, not a missing sensor. */}
-        {curve.sourceId && sources.length > 0 && !sources.some(s => s.id === curve.sourceId) && (
-          <option key={curve.sourceId} value={curve.sourceId}>{t('monitoring.sensorMissing')}</option>
-        )}
-        {sources.map(s => (<option key={s.id} value={s.id}>{sourceCategoryLabel(s, gpus)} - {s.name} ({localizeNumbers(s.value.toFixed(1), numberFormat)}°C)</option>))}
-      </Select>
+        onChange={v => set({ sourceId: v })} ariaLabel={t('cooling.curve.source')}
+        options={[
+          ...(curveSourceMissing(curve, sources)
+            ? [{ value: curve.sourceId, label: t('monitoring.sensorMissing'), warning: true }]
+            : []),
+          ...sources.map(s => ({ value: s.id, label: `${sourceCategoryLabel(s, gpus)} - ${s.name} (${localizeNumbers(s.value.toFixed(1), numberFormat)}°C)` })),
+        ]} />
     </label>
   ) : null;
 
@@ -997,7 +999,7 @@ export const CurveCard = memo(function CurveCard({
           points={isMp ? curve.multipoint.points : sampleCurveShape(curve, allCurves, sources, channels)}
           showPoints={isMp}
           editable={isMp && !readOnly}
-          height={PINNED_GRAPH_H}
+          height={graphHeight}
           currentTemp={dotTemp}
           onChange={isMp ? pts => set({ multipoint: { ...curve.multipoint, points: pts } }) : undefined}
         />

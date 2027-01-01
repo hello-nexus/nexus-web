@@ -8,6 +8,7 @@ import {
 } from './staticPickerField';
 import { effectiveZoom, pointerFraction, rectZoomShortfall } from '../../../../lib/zoomedPointer';
 import styles from '../LightingPage.module.scss';
+import { useCanEditFreeText } from '../../common/usePanelKeyboard';
 
 export interface PickerDevice {
   id: string;
@@ -75,6 +76,8 @@ export function StaticPickerCanvas({
   onCommit: (hex: string) => void;
 }) {
   const { t } = useTranslation();
+  // The hex value is typed; with no keyboard it shows as text.
+  const canType = useCanEditFreeText();
   const fieldRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [notice, setNotice] = useState<{ title: string; body: string; seq: number } | null>(null);
@@ -296,17 +299,19 @@ export function StaticPickerCanvas({
           // Its own pointer target: a press here aims at the input, not the field.
           <div className={styles.staticHex} onPointerDown={e => e.stopPropagation()}>
             <span className={styles.staticHexSwatch} style={hex ? { backgroundColor: hex } : undefined} />
-            <input
-              type="text"
-              className={styles.staticHexInput}
-              value={hexDraft ?? (hex ? hex.toUpperCase() : '')}
-              onChange={e => handleHexChange(e.target.value)}
-              onFocus={() => setHexDraft(hex ? hex.toUpperCase() : '')}
-              onBlur={() => setHexDraft(null)}
-              spellCheck={false}
-              maxLength={7}
-              aria-label={t('common.hexColor')}
-            />
+            {canType ? (
+              <input
+                type="text"
+                className={styles.staticHexInput}
+                value={hexDraft ?? (hex ? hex.toUpperCase() : '')}
+                onChange={e => handleHexChange(e.target.value)}
+                onFocus={() => setHexDraft(hex ? hex.toUpperCase() : '')}
+                onBlur={() => setHexDraft(null)}
+                spellCheck={false}
+                maxLength={7}
+                aria-label={t('common.hexColor')}
+              />
+            ) : <span className={styles.staticHexInput}>{hex ? hex.toUpperCase() : ''}</span>}
             <button
               type="button"
               className={styles.staticHexCopy}

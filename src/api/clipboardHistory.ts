@@ -5,6 +5,7 @@ import { authFetchWithStatus, deleteService, fetchService, fetchServiceBlob, put
 export const CLIPBOARD_HISTORY_TOPIC = 'clipboard-history';
 export const CLIPBOARD_HISTORY_PATH = '/clipboard/history';
 export const CLIPBOARD_HISTORY_PAUSED_PATH = '/clipboard/history/paused';
+export const CLIPBOARD_TEXT_PATH = '/clipboard/text';
 
 export type ClipboardItemKind = 'text' | 'image' | 'files';
 
@@ -86,4 +87,10 @@ export function parseClipboardFrame(data: unknown): ClipboardHistoryPayload | nu
   const frame = data as Partial<ClipboardHistoryPayload>;
   if (typeof frame.supported !== 'boolean' || !Array.isArray(frame.items)) return null;
   return { supported: frame.supported, paused: frame.paused === true, items: frame.items };
+}
+
+/** Sets this PC's clipboard through the service; loopback with the desktop token only, so a phone or LAN page gets false. */
+export async function setPcClipboardText(text: string): Promise<boolean> {
+  const { response } = await authFetchWithStatus(CLIPBOARD_TEXT_PATH, { method: 'POST', body: { text } });
+  return response?.ok === true;
 }

@@ -19,8 +19,8 @@
   min-width: 140px;
   box-shadow: var(--shadow-md);
   // Monitor-attached chrome scale, composed into the keyframes below so the
-  // fade runs at scale instead of clobbering it. The edge clamp in the
-  // component reads it too, to measure the resting box under the animation.
+  // fade runs at scale instead of clobbering it. The component reads it for
+  // the edge clamp and overrides it inline on short, wide panels.
   --_menu-scale: 1;
   animation: menuFadeIn 140ms cubic-bezier(0.2, 0.85, 0.2, 1) both;
   // No will-change here: it pins a composited layer for the menu's whole life,

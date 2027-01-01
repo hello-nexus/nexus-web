@@ -3,10 +3,10 @@ import { useTranslation } from '../../../lib/i18n';
 import type { WidgetSettingsProps } from '../types';
 import { Slider } from '../../../components/common/Slider/Slider';
 import { DesktopOnlyBadge } from '../../../components/common/DesktopOnlyBadge/DesktopOnlyBadge';
-import { canEditFreeText } from '../../types';
 import { SettingsHint, SettingsInput, SettingsRow, SettingsSection, SettingsSelect, SettingsToggle } from '../common/SettingsRow/SettingsRow';
 import { REFRESH_CHOICES, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, resolveAllowMedia, resolveInteractive, resolveRefreshMinutes, resolveZoom, snapZoom } from './webViewConfig';
 import { normalizeWebViewUrl } from './webViewUrl';
+import { useCanEditFreeText } from '../common/usePanelKeyboard';
 
 export function WebViewSettings({ widget, surface, desktopEditor, onUpdate }: WidgetSettingsProps) {
   const { t } = useTranslation();
@@ -17,7 +17,7 @@ export function WebViewSettings({ widget, surface, desktopEditor, onUpdate }: Wi
   // The Slider is controlled, so a drag needs somewhere to land before the commit.
   const [dragZoom, setDragZoom] = useState<number | null>(null);
   const refresh = resolveRefreshMinutes(widget.config?.refreshMinutes);
-  const hasKeyboard = canEditFreeText(surface, desktopEditor);
+  const hasKeyboard = useCanEditFreeText(surface, desktopEditor);
   const invalid = draft.trim() !== '' && normalized === null;
 
   // Saved on blur or Enter, never per keystroke: a half-typed address would

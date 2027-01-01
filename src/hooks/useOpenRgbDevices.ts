@@ -36,13 +36,13 @@ export function useOpenRgbDevices(enabled: boolean) {
   }, [enabled, refresh]);
 
   /** Optimistic flip, then the writes; the refetch afterwards is authoritative, so a failed write reverts the switch. */
-  const setControlled = useCallback(async (ids: readonly string[], controlled: boolean) => {
+  const setControlled = useCallback(async (ids: readonly string[], controlled: boolean, volumeDialNoticeShown = false) => {
     const set = new Set(ids);
     mutations.current++;
     pendingWrites.current++;
     setCards(prev => prev.map(c => (set.has(c.id) ? { ...c, controlled } : c)));
     try {
-      await setOpenRgbCardsControlled(ids, controlled);
+      await setOpenRgbCardsControlled(ids, controlled, volumeDialNoticeShown);
     } finally {
       pendingWrites.current--;
       mutations.current++;

@@ -423,7 +423,7 @@ describe('useDeckInstance - mode and preset management', () => {
     await act(async () => { outcome = await result.current.createPreset('New preset', undefined, { fresh: true }); });
 
     expect(createDeckPresetMock).toHaveBeenCalledWith({ name: 'New preset', cols: 5, rows: 3, fresh: true });
-    expect(outcome).toEqual({ error: false });
+    expect(outcome).toEqual({ error: false, id: 'p3' });
     expect(result.current.presets.some(p => p.id === 'p3')).toBe(true);
     expect(result.current.preset?.id).toBe('p3');
   });
@@ -437,6 +437,19 @@ describe('useDeckInstance - mode and preset management', () => {
     expect(createDeckPresetMock).toHaveBeenCalledWith({ name: 'Copy', cols: 5, rows: 3, copyOfPresetId: 'p1' });
   });
 
+  it('a duplicate moves only this instance onto the copy', async () => {
+    const { result } = renderHook(() => useDeckInstance('widget:self', 'widget', { cols: 5, rows: 3 }));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    const CREATED: DeckPresetFull = { id: 'p3', name: 'Copy', cols: 5, rows: 3, pageCount: 1, deck: { pages: [{ slots: [] }] } };
+    createDeckPresetMock.mockResolvedValue(CREATED);
+    updateDeckInstanceMock.mockResolvedValue({ mode: 'custom', activePresetId: 'p3' });
+    getDeckPresetMock.mockResolvedValue(CREATED);
+    updateDeckInstanceMock.mockClear();
+    await act(async () => { await result.current.createPreset('Copy', undefined, { copyOfPresetId: 'p1' }); });
+    expect(updateDeckInstanceMock).toHaveBeenCalledTimes(1);
+    expect(updateDeckInstanceMock).toHaveBeenCalledWith('widget:self', { activePresetId: 'p3' });
+  });
+
   it('createPreset routes activation through a custom activatePreset override instead of its own activate', async () => {
     const { result } = renderHook(() => useDeckInstance('streamdeck:SN1', 'physical', { cols: 5, rows: 3 }));
     await waitFor(() => expect(result.current.loaded).toBe(true));
@@ -448,7 +461,7 @@ describe('useDeckInstance - mode and preset management', () => {
     let outcome: { error: boolean } | undefined;
     await act(async () => { outcome = await result.current.createPreset('New preset', activatePreset, { fresh: true }); });
 
-    expect(outcome).toEqual({ error: false });
+    expect(outcome).toEqual({ error: false, id: 'p3' });
     expect(activatePreset).toHaveBeenCalledWith('p3');
     expect(updateDeckInstanceMock).not.toHaveBeenCalled();
   });

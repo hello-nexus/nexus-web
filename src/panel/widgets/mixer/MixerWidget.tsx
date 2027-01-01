@@ -196,7 +196,7 @@ export function MixerBody({
 
   if (pickerOpen && showOutput) {
     return (
-      <div className={styles.mixer} data-immersive={immersive ? 'true' : 'false'}>
+      <div className={styles.mixer} data-immersive={immersive ? 'true' : 'false'} data-picker="true">
         <MixerOutputPicker
           outputs={output.outputs}
           inputs={output.inputs}

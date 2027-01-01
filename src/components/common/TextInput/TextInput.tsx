@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 import styles from './TextInput.module.scss';
 
 export interface TextInputProps {
@@ -50,8 +50,9 @@ export function TextInput({
   const ref = useRef<HTMLInputElement>(null);
   const lastSet = useRef<string | null>(null);
   // Only push value changes to DOM when the prop changes, not on re-renders,
-  // so in-flight cursor position is not disrupted.
-  useEffect(() => {
+  // so in-flight cursor position is not disrupted. A layout effect writes it in
+  // the same commit, so nothing reads the previous value after the prop moved.
+  useLayoutEffect(() => {
     if (lastSet.current !== value && ref.current) ref.current.value = value;
     lastSet.current = value;
   }, [value]);

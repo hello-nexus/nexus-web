@@ -1,15 +1,29 @@
 @use '../../../styles/flexGap' as *;
+@use 'sass:math';
+@use 'compactStack' as stack;
 
+$shell-height: 22px;
+$compact-shell-height: 14px;
+$min-shell-height: 8px;
+$cap-height: 12px;
+
+// A size container, so the compact rule below sees the slot height.
 .battery {
+  height: 100%;
+  width: 100%;
+  container-type: size;
+}
+
+.stack {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   height: 100%;
   width: 100%;
-  padding: 6px 6px 8px;
+  padding: stack.$pad-top stack.$pad-x stack.$pad-bottom;
 
-  @include vgap(8px);
+  @include vgap(stack.$gap);
 }
 
 .shellWrap {
@@ -26,7 +40,7 @@
 .shell {
   position: relative;
   width: 70%;
-  height: 22px;
+  height: $shell-height;
   background: var(--gauge-track);
   border-radius: var(--radius-sm);
   padding: 2px;
@@ -44,7 +58,7 @@
 
 .cap {
   width: 4px;
-  height: 12px;
+  height: $cap-height;
   background: var(--gauge-track);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
@@ -57,11 +71,11 @@
   max-width: 100%;
   min-width: 0;
 
-  @include vgap(2px);
+  @include vgap(stack.$info-gap);
 }
 
 .value {
-  font-size: 1.6em;
+  font-size: var(--type-gauge-value);
   font-weight: var(--weight-display);
   letter-spacing: -0.02em;
   line-height: 1;
@@ -74,4 +88,25 @@
   font-weight: var(--weight-strong);
   color: var(--text-dim);
   letter-spacing: calc(0.04em + var(--small-tracking, 0em));
+}
+
+// Same compact form as BarGauge's: a short slot would clip the shell. The
+// caption keeps to one line so a long name cannot push the shell out.
+@container (max-height: #{stack.compact-threshold($shell-height)}) {
+  @include stack.compact-stack($compact-shell-height, $min-shell-height);
+
+  .shell {
+    height: var(--_compact-graphic);
+  }
+
+  .cap {
+    height: calc(var(--_compact-graphic) * #{math.div($cap-height, $shell-height)});
+  }
+
+  .label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }

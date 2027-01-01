@@ -2,6 +2,7 @@ import {
   isSingleWidgetSurface,
   normalizePanelWidgetSize,
   parseWidgetSizeSpan,
+  type ExactGrid,
   type PanelSurface,
   type PanelWidgetSize,
   singleWidgetSurfaceSize,
@@ -142,6 +143,7 @@ export function panelGridCapacityForCanvas(
     dpi,
     sizing,
     shortSideSlots,
+    exactGrid,
     columns,
     rows,
     gap = PANEL_GRID_GAP,
@@ -154,6 +156,8 @@ export function panelGridCapacityForCanvas(
     sizing?: PanelGridSizing;
     // Overrides the density-derived short-axis slot count (portrait columns, landscape rows).
     shortSideSlots?: number;
+    // Exact landscape (columns x rows) grid bypassing even-count rounding; portrait transposes it.
+    exactGrid?: ExactGrid;
     columns?: number;
     rows?: number;
     gap?: number;
@@ -201,6 +205,27 @@ export function panelGridCapacityForCanvas(
   const resolvedPaddingRatio = paddingRatio === undefined
     ? undefined
     : isSingleWidgetSurface(surface) ? 0 : paddingRatio;
+
+  if (exactGrid && columns === undefined && rows === undefined && !isSingleWidgetSurface(surface)) {
+    const landscape = canvasW >= canvasH;
+    const exactCols = Math.max(1, Math.round(landscape ? exactGrid.columns : exactGrid.rows));
+    const exactRows = Math.max(1, Math.round(landscape ? exactGrid.rows : exactGrid.columns));
+    const shortExtent = Math.min(canvasW, canvasH);
+    const shortCount = Math.min(exactCols, exactRows);
+    const solveExactSpacing = (ratio: number): PanelSpacing => resolvePanelSpacing(shortExtent, shortCount, ratio);
+    const exactSpacing: PanelInset = resolvedPaddingRatio === undefined
+      ? { gap: Math.max(0, gap), padding: Math.max(0, padding) }
+      : solveExactSpacing(resolvedPaddingRatio);
+    const exactContentSpacing: PanelInset = resolvedPaddingRatio === undefined
+      ? exactSpacing
+      : solveExactSpacing(panelWidgetPaddingRatio(PANEL_WIDGET_PADDING_DEFAULT_PERCENT));
+    const solveExact = (s: PanelInset): PanelGridGeometry => {
+      const cellSize = Math.max(1, canvasW - s.padding * 2 - s.gap * (exactCols - 1)) / exactCols;
+      const rowSize = Math.max(1, canvasH - s.padding * 2 - s.gap * (exactRows - 1)) / exactRows;
+      return { columns: exactCols, rows: exactRows, cellSize, rowSize, gap: s.gap, padding: s.padding };
+    };
+    return withContentGeometry(solveExact(exactSpacing), solveExact(exactContentSpacing), true);
+  }
 
   // Phone + promoted-monitor surfaces are fully responsive: in landscape the
   // short-axis capacity becomes rows and columns derive from the wider axis.

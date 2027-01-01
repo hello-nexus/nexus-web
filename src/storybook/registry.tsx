@@ -3504,6 +3504,12 @@ export const REGISTRY: StorybookEntry[] = [
     notes: 'destructive defaults to true (red confirm button). Pass destructive={false} for non-destructive confirmations like "save changes?". Optional children render after the note, before the actions row - e.g. a current-password field for delete-account. confirmDisabled disables the confirm button and suppresses Enter-to-confirm while an async action is in flight.',
   },
   {
+    name: 'PrivilegedImportDialog', category: 'modals',
+    filePath: 'src/components/common/PrivilegedImportDialog/PrivilegedImportDialog.tsx',
+    description: 'Asks whether the machine-specific Deck actions in an imported preset come along: lists each kind in plain words, then Cancel, Import without them, or Import with them. Built on ConfirmModal.',
+    notes: 'No live preview. Callers use usePrivilegedImport, which sends the import, opens this dialog on a refusal and sends it again with the answer; a remote page drops the actions without asking. Used by the Deck, panel and dashboard preset imports.',
+  },
+  {
     name: 'LibraryDecisionDialog', category: 'modals',
     filePath: 'src/components/common/LibraryDecisionDialog/LibraryDecisionDialog.tsx',
     description: 'Asked once when a cloud account signs in on a PC whose profiles belong to another account: keep them in this account, or start from its cloud profiles. Built on ConfirmModal; a refused answer shows its reason in the note.',
@@ -3829,7 +3835,7 @@ export const REGISTRY: StorybookEntry[] = [
   {
     name: 'DesktopOnlyBadge', category: 'status',
     filePath: 'src/components/common/DesktopOnlyBadge/DesktopOnlyBadge.tsx',
-    description: 'Pill badge shown below a field or control that is unavailable on keyboard-less surfaces (Y70 / Q-series). Monitor icon + caption from common.desktopOnly. No props required; usable anywhere a feature is gated on surfaceSupportsTextInput returning false.',
+    description: 'Pill badge shown below a field or control that is unavailable on keyboard-less surfaces (touch screens, streamed glass). Monitor icon + caption from common.desktopOnly. No props required; usable anywhere a feature is gated on useCanEditFreeText returning false.',
     Preview: PreviewDesktopOnlyBadge,
   },
   {
@@ -4134,8 +4140,8 @@ export const REGISTRY: StorybookEntry[] = [
   {
     name: 'PresetToolbar', category: 'inputs',
     filePath: 'src/components/common/PresetToolbar/PresetToolbar.tsx',
-    description: 'Generic named-preset manager: dropdown (with Rename/Delete when active and a capped New preset... entry, plus an optional capped Import preset... entry via onImport and an optional Trigger with apps... entry via onManageApps), optionally paired with Undo / Redo icon buttons via showHistory, plus a Reset button when onReset is supplied. A preset with `hasApps` carries an app glyph, marking it as one an app in focus activates. Used by the lighting canvas layout toolbar (full history controls) and the Stream Deck page (dropdown + onImport opening the Elgato import modal).',
-    notes: 'No live preview -- bound to live preset state via useLayoutPresets / useDeckInstance and requires a running service. presetsHeader puts a group header over the presets, inlineSave adds a Save button beside the select that opens the new-preset prompt, and reservedNames blocks names the caller lists itself (the G560 EQ uses all three with a built-in Manual entry).',
+    description: 'Generic named-preset manager: dropdown (with Rename/Delete when active; Rename without Delete when none is and a capped New preset... entry, plus an optional capped Import preset... entry via onImport and an optional Trigger with apps... entry via onManageApps), optionally paired with Undo / Redo icon buttons via showHistory, plus a Reset button when onReset is supplied. A preset with `hasApps` carries an app glyph, marking it as one an app in focus activates. Used by the lighting canvas layout toolbar (full history controls) and the Stream Deck page (dropdown + onImport opening the Elgato import modal).',
+    notes: 'No live preview -- bound to live preset state via useLayoutPresets / useDeckInstance and requires a running service. With no preset active (or a built-in marked live), Rename, Trigger with apps and Export save the live setup first, unless the caller passes noLiveSetup. presetsHeader puts a group header over the presets, and reservedNames blocks names the caller lists itself (the G560 EQ passes both, with a built-in Manual entry marked live).',
   },
   {
     name: 'CorsairDevicePage', category: 'panel-kit',

@@ -2,6 +2,7 @@
 // pointerdown (which starts this menu's close timer) and then a
 // contextmenu that PanelApp turns into a keyed remount. The remount must
 // leave the new menu open: the old instance's timer dies with it.
+import type { CSSProperties } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TopologyDisplay } from '../../../api/displays';
@@ -343,5 +344,61 @@ describe('WidgetContextMenu web view navigation', () => {
     fireEvent.click(screen.getByText('Import'));
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Background options')).toBeTruthy();
+  });
+
+  describe('short, wide panel', () => {
+    function renderOn(width: number, height: number, scale: number, surface: 'monitor' | 'desktop' = 'monitor', menuHeight = 200, grid = { columns: 8, rows: 2 }) {
+      vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(width);
+      vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(height);
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(menuHeight);
+      render(
+        <WidgetContextMenu
+          x={10}
+          y={10}
+          title="Deck"
+          surface={surface}
+          grid={grid}
+          themeStyle={{ '--panel-scale': scale } as CSSProperties}
+          onEdit={vi.fn()}
+          hasConfig
+          onClose={vi.fn()}
+        />,
+      );
+      const menu = screen.getByRole('button', { name: 'panel.widget.menu.edit' }).closest('[data-panel-hit]') as HTMLElement;
+      return menu.style.getPropertyValue('--_menu-scale');
+    }
+    afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+    it('grows the menu to the widget scale on a bar panel at a large widget size', () => {
+      expect(Number(renderOn(1920, 440, 2.15, 'monitor', 150))).toBeCloseTo(2.15);
+    });
+
+    it('stops growing where the menu would outgrow the height', () => {
+      const scale = Number(renderOn(1920, 440, 2.15, 'monitor', 300));
+      expect(scale).toBeGreaterThan(1);
+      expect(scale * 300).toBeLessThanOrEqual(440);
+    });
+
+    it('refits when the menu height changes while open', () => {
+      let resized: (() => void) | undefined;
+      vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { resized = cb; } observe() {} disconnect() {} });
+      expect(Number(renderOn(1920, 440, 2.15, 'monitor', 150))).toBeCloseTo(2.15);
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(300);
+      act(() => resized?.());
+      const menu = screen.getByRole('button', { name: 'panel.widget.menu.edit' }).closest('[data-panel-hit]') as HTMLElement;
+      expect(Number(menu.style.getPropertyValue('--_menu-scale')) * 300).toBeLessThanOrEqual(440);
+    });
+
+    it('keeps the chrome scale on the same bar at its stock widget size', () => {
+      expect(renderOn(1920, 440, 1.1)).toBe('');
+    });
+
+    it('never applies to the desktop dashboard', () => {
+      expect(renderOn(1920, 440, 2.15, 'desktop')).toBe('');
+    });
+
+    it('keeps the chrome scale on a short, wide panel whose grid is not a strip', () => {
+      expect(renderOn(1280, 440, 2.14, 'monitor', 150, { columns: 6, rows: 2 })).toBe('');
+    });
   });
 });

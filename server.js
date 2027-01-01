@@ -478,7 +478,7 @@ app.get(['/login', '/register', '/recover', '/account', '/u', '/u/:username'], (
       if (name === 'sandbox.html') {
         res.setHeader(
           'Content-Security-Policy',
-          "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; worker-src blob:; connect-src blob: data:;",
+          "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; worker-src blob: data:; connect-src blob: data:;",
         );
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Cache-Control', 'no-store, no-cache, max-age=0, must-revalidate');

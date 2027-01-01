@@ -9,10 +9,9 @@ import { useTranslation } from '../../../lib/i18n';
 import { fetchAudioMixer } from '../../../api/mixer';
 import { SettingsRow, SettingsSection, SettingsToggle } from '../common/SettingsRow/SettingsRow';
 import { IconPicker } from '../common/IconPicker';
-import { canEditFreeText } from '../../types';
 import type { PanelSurface } from '../../types';
 import {
-  ActionEditor, DeckEditContext, canBindGlobalHotkey, Field, NESTED_KINDS, SelectField, SwatchRow, kindsForPlatform, kindsForTarget, useDisplayOptions, useMonitoringPicker, useServiceOptions,
+  ActionEditor, DeckEditContext, useCanBindGlobalHotkey, Field, NESTED_KINDS, SelectField, SwatchRow, kindsForPlatform, kindsForTarget, useDisplayOptions, useMonitoringPicker, useServiceOptions,
   defaultActionFor,
 } from './DeckKeyInspector';
 import { DeckHotkeyField } from './DeckHotkeyField';
@@ -28,6 +27,7 @@ import type { StreamDeckScreen } from '../../../api/streamdeck';
 import type { DeckAction, DeckDial, DeckDialAction, DeckDialActionType, DeckMonitoringCategory, DeckMonitoringPress } from './types';
 import keyStyles from './DeckKeyInspector.module.scss';
 import styles from './DeckDialInspector.module.scss';
+import { useCanEditFreeText } from '../common/usePanelKeyboard';
 
 const MONITORING_PRESSES: DeckMonitoringPress[] = ['none', 'taskManager', 'monitoringPage'];
 const DEFAULT_STEP = 2;
@@ -150,7 +150,7 @@ function MonitoringDialFields({ action, onChange, surface, desktopEditor, inheri
   useEffect(() => {
     if (!inherited && sensorValue && sensorValue !== action.sensor) onChange({ ...action, sensor: sensorValue });
   }, [sensorValue, action, onChange, inherited]);
-  const canType = canEditFreeText(surface, desktopEditor);
+  const canType = useCanEditFreeText(surface, desktopEditor);
   return (
     <>
       <div className={keyStyles.sensorRow}>
@@ -346,7 +346,7 @@ export function DeckDialInspector({ target, page, folderPath, selectedDial, entr
   const writeDial = (next: DeckDial) => target.updateDial(page, folderPath, index, next);
   const writeEntry = (next: DeckDial) => writeDial(writeDialEntry(dial, entryAt, next));
 
-  const hotkeys = canBindGlobalHotkey(surface, desktopEditor) && !!target.presetId;
+  const hotkeys = useCanBindGlobalHotkey(surface, desktopEditor) && !!target.presetId;
 
   if (part === 'picker') {
     return (

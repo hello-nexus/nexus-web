@@ -112,10 +112,10 @@ export function LightingOnboardingScreen({ open, onComplete, onBack, onSkipOnboa
   // A poll that started before the write lands still answers with the old
   // value, and applying it puts the card back the way it was.
   const intentRef = useRef(new Map<string, boolean>());
-  // Simple drives everything; only advanced shows each device as the user
-  // left it.
+  // Simple drives everything but a keyboard held off for its volume dial;
+  // only advanced shows each device as the user left it.
   const displayDevice = (d: LightingDevice): LightingDevice => (
-    mode === 'simple' ? { ...d, controlled: true } : d
+    mode === 'simple' && !d.lightingStopsVolumeDial ? { ...d, controlled: true } : d
   );
 
   // A colour renders in each card's own LED strip, the way a Static pick does;
@@ -238,6 +238,9 @@ export function LightingOnboardingScreen({ open, onComplete, onBack, onSkipOnboa
 
   const cards = devices === null ? null : visibleCards(devices);
   const toggleables = (cards ?? []).filter(isToggleable);
+  // A keyboard held off for its volume dial is turned on from its own card, not by Select all.
+  const targetsOf = (controlled: boolean) =>
+    toggleables.filter(d => (d.controlled !== false) !== controlled && !(controlled && d.lightingStopsVolumeDial));
 
   const handleToggle = (card: LightingDevice) => {
     mutatedAtRef.current = Date.now();
@@ -249,7 +252,7 @@ export function LightingOnboardingScreen({ open, onComplete, onBack, onSkipOnboa
     const nextControlled = live.controlled === false;
     intentRef.current.set(card.id, nextControlled);
     setDevices(prev => prev?.map(d => (d.id === card.id ? { ...d, controlled: nextControlled } : d)) ?? prev);
-    setLightingDeviceControlled(card.id, nextControlled)
+    setLightingDeviceControlled(card.id, nextControlled, ...(nextControlled && live.lightingStopsVolumeDial ? [true] : []))
       .catch(() => { /* poll reconciles */ })
       .finally(() => {
         pendingWritesRef.current -= 1;
@@ -258,7 +261,7 @@ export function LightingOnboardingScreen({ open, onComplete, onBack, onSkipOnboa
   };
 
   const handleSetAll = (controlled: boolean) => {
-    const targets = toggleables.filter(d => (d.controlled !== false) !== controlled);
+    const targets = targetsOf(controlled);
     if (targets.length === 0) return;
     const ids = new Set(targets.map(d => d.id));
     for (const id of ids) intentRef.current.set(id, controlled);
@@ -342,7 +345,7 @@ export function LightingOnboardingScreen({ open, onComplete, onBack, onSkipOnboa
             tone="ghost"
             size="sm"
             icon={<CheckCheck />}
-            disabled={mode !== 'advanced' || toggleables.every(d => d.controlled !== false)}
+            disabled={mode !== 'advanced' || targetsOf(true).length === 0}
             onClick={() => handleSetAll(true)}
           >
             {t('lighting.ledMap.selectAll')}
@@ -371,6 +374,7 @@ export function LightingOnboardingScreen({ open, onComplete, onBack, onSkipOnboa
                 <ZoneCard
                   key={raw.id}
                   device={displayDevice(raw)}
+                  notice={raw.lightingStopsVolumeDial ? t('lighting.devices.volumeDialOff') : undefined}
                   ledPick={testPick}
                   toggleMode
                   selected={false}

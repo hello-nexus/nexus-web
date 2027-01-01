@@ -1,4 +1,4 @@
-import { ChevronDown, Search } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Search } from 'lucide-react';
 import {
   Children,
   isValidElement,
@@ -98,6 +98,11 @@ export interface SelectOption {
   // `onSelect` and closes the menu, returning focus to the trigger, without choosing the row. Not drawn on a disabled row.
   // Pointer only (hidden from assistive tech, which reaches the same action elsewhere on the page).
   rowAction?: { icon: ReactNode; label: string; onSelect: () => void };
+  // A saved choice that no longer resolves (e.g. a sensor that went missing):
+  // the row, and the trigger while it is chosen, draw in the warning color with
+  // a warning triangle in place of `icon` (grid and renderValue triggers draw
+  // their own content). The label says what is wrong.
+  warning?: boolean;
 }
 
 export interface SelectProps {
@@ -302,7 +307,8 @@ export function Select({
   const resolved = options ? options : optionsFromChildren(children);
   const selectedIndex = resolved.findIndex(o => !o.header && !o.divider && !o.onAction && o.value === value);
   const selectedLabel = selectedIndex >= 0 ? resolved[selectedIndex].label : '';
-  const selectedIcon = selectedIndex >= 0 ? resolved[selectedIndex].icon : undefined;
+  const selectedWarning = selectedIndex >= 0 && !!resolved[selectedIndex].warning;
+  const selectedIcon = selectedWarning ? <AlertTriangle size={14} aria-hidden /> : selectedIndex >= 0 ? resolved[selectedIndex].icon : undefined;
   const showPlaceholder = selectedIndex < 0 && placeholder != null;
   const cellCount = grid ? grid.headings.length - 1 : 0;
   const gridStyle = grid ? ({ '--select-cols': `${grid.columns} var(--select-action-w)` } as React.CSSProperties) : undefined;
@@ -593,7 +599,7 @@ export function Select({
   };
 
   return (
-    <span ref={wrapperRef} className={classNames(styles.wrapper, grid && styles.gridWrapper, triggerIconOnly && styles.iconOnly, !!leadingAction && styles.hasLeading, !!trailingAction && !triggerIconOnly && styles.hasTrailing, className)}>
+    <span ref={wrapperRef} className={classNames(styles.wrapper, grid && styles.gridWrapper, triggerIconOnly && styles.iconOnly, !!leadingAction && styles.hasLeading, !!trailingAction && !triggerIconOnly && styles.hasTrailing, selectedWarning && styles.warningWrapper, className)}>
       {/* Before the trigger so tab order matches the left-to-right look. */}
       {!!leadingAction && <span className={styles.leadingAction}>{leadingAction}</span>}
       <HoverTooltip body={triggerIconOnly && selectedIcon && selectedLabel ? selectedLabel : undefined}>
@@ -611,7 +617,7 @@ export function Select({
           onKeyDown={onTriggerKeyDown}
         >
           <span
-            className={classNames(styles.value, accentValue && styles.accentValue, showPlaceholder && styles.placeholder, grid && selectedIndex >= 0 && styles.gridValue)}
+            className={classNames(styles.value, accentValue && styles.accentValue, showPlaceholder && styles.placeholder, selectedWarning && styles.warningValue, grid && selectedIndex >= 0 && styles.gridValue)}
             style={gridStyle}
           >
             {grid && selectedIndex >= 0 ? <GridCells opt={resolved[selectedIndex]} count={cellCount} headings={grid.headings} /> : renderValue && selectedIndex >= 0 ? renderValue(resolved[selectedIndex]) : (
@@ -727,6 +733,7 @@ export function Select({
                     i === activeIndex && styles.active,
                     !opt.onAction && opt.value === value && styles.selected,
                     opt.disabled && styles.optionDisabled,
+                    opt.warning && styles.warningOption,
                     opt.fontFamily && styles.fontOption,
                     opt.onAction && styles.actionOption,
                     opt.rowAction && !opt.onAction && !opt.disabled && styles.hasRowAction,
@@ -753,7 +760,9 @@ export function Select({
                   ) : null}
                   {opt.onAction && opt.hint && <span id={`${optionId(i)}-hint`} className={styles.srOnly} aria-hidden="true">{opt.hint}</span>}
                   {grid && !opt.onAction && (opt.cells || opt.note) && <GridCells opt={opt} count={cellCount} headings={grid.headings} />}
-                  {!opt.onAction && !(grid && (opt.cells || opt.note)) && opt.icon && <span className={styles.optionIcon} aria-hidden="true">{opt.icon}</span>}
+                  {!opt.onAction && !(grid && (opt.cells || opt.note)) && (opt.warning || opt.icon) && (
+                    <span className={styles.optionIcon} aria-hidden="true">{opt.warning ? <AlertTriangle size={14} aria-hidden /> : opt.icon}</span>
+                  )}
                   {opt.onAction || (grid && (opt.cells || opt.note)) ? null : opt.description ? (
                     <span className={styles.optionText}>
                       <span>{opt.label}</span>

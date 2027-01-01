@@ -19,6 +19,7 @@ import { useToast } from '../../../../components/common/Toast/Toast';
 import { DeviceModal } from '../../../../components/common/DeviceModal/DeviceModal';
 import { ConfirmModal } from '../../../../components/common/ConfirmModal/ConfirmModal';
 import { PromptModal } from '../../../../components/common/PromptModal/PromptModal';
+import { Notice } from '../../../../components/common/Notice/Notice';
 import { HoverTooltip } from '../../../../components/common/HoverTooltip/HoverTooltip';
 import { Slider } from '../../../../components/common/Slider/Slider';
 import { useThrottle } from '../../../../hooks/cadence';
@@ -147,12 +148,14 @@ interface Props {
   onCompositionChanged?: (hubId: string) => void;
   /** The frame cap changed; the cap spans sibling zone cards, so the parent refetches the device list. */
   onRateCapChanged?: () => void;
+  /** Static-only cards whose effective look is animated. */
+  pausedAnimationIds?: ReadonlySet<string>;
   /** Navigate to a device page by its unified device key; backs the hub
    * composition panel's "configure ports" deep link. */
   onNavigateToDevicePage?: (deviceKey: string) => void;
 }
 
-export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizable, onClose, initialCommunityOpen, onCompositionChanged, onRateCapChanged, onNavigateToDevicePage }: Props) {
+export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizable, onClose, initialCommunityOpen, onCompositionChanged, onRateCapChanged, onNavigateToDevicePage, pausedAnimationIds }: Props) {
   const { t, language } = useTranslation();
   const { push } = useToast();
 
@@ -2227,6 +2230,9 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
         <div className={styles.loading}>{t('lighting.ledMap.title')}...</div>
       ) : (
         <div ref={contentRef} className={styles.content}>
+          {pausedAnimationIds?.has(selectedZoneId) && (
+            <Notice tone="info" role="status">{t('lighting.devices.staticOnlyPaused')}</Notice>
+          )}
           {structure?.hubComposition && (
             <HubCompositionPanel
               composition={structure.hubComposition}
@@ -2957,6 +2963,7 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
                   id={zoneCard.id}
                   value={zoneCard.maxRateHz ?? null}
                   defaultHz={zoneCard.defaultMaxRateHz ?? null}
+                  ceilingHz={zoneCard.maxRateCeilingHz ?? null}
                   onFail={() => push({ title: t('lighting.ledMap.rateCapFailed') })}
                   onSaved={onRateCapChanged}
                 />

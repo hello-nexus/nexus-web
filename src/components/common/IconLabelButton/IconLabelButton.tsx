@@ -34,6 +34,7 @@ export function IconLabelButton({
 }: IconLabelButtonProps) {
   const pointerHandledRef = useRef(false);
   const pointerResetRef = useRef<number | null>(null);
+  const touchEndCancelRef = useRef<{ el: HTMLButtonElement; cancel: (e: Event) => void } | null>(null);
 
   useEffect(() => () => {
     if (pointerResetRef.current != null) {
@@ -43,6 +44,20 @@ export function IconLabelButton({
 
   const commit = () => {
     if (!disabled) onPress?.();
+  };
+
+  // The press can change what is under the finger; canceling this touch's
+  // touchend stops its follow-up mouse events and click from landing there.
+  // That also drops the mousedown that would move focus, so blur here instead.
+  const cancelTouchFollowUps = (el: HTMLButtonElement) => {
+    const prev = touchEndCancelRef.current;
+    if (prev) prev.el.removeEventListener('touchend', prev.cancel);
+    const cancel = (e: Event) => e.preventDefault();
+    // On the button itself, so it still fires if the press unmounts it.
+    el.addEventListener('touchend', cancel, { once: true });
+    touchEndCancelRef.current = { el, cancel };
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && focused !== el) focused.blur();
   };
 
   const clearPointerHandled = () => {
@@ -67,6 +82,7 @@ export function IconLabelButton({
         if (event.pointerType === 'mouse' && event.button !== 0) return;
         pointerHandledRef.current = true;
         clearPointerHandled();
+        if (event.pointerType === 'touch') cancelTouchFollowUps(event.currentTarget);
         commit();
       }}
       onClick={() => {

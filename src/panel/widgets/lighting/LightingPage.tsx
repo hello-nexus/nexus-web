@@ -52,6 +52,7 @@ import type { DashboardSectionNavigate } from '../../engine/panelLayoutHelpers';
 import { isColorAdjusted } from './page/colorTuning';
 import { buildDeviceBlocks, COLLAPSED_GROUPS_KEY, deviceFirmwareControlled, deviceGroupKeys, sortZonesWithinDevice, type ZoneBlock } from './page/deviceBlocks';
 import { usePins } from './page/usePins';
+import { showsPausedAnimation } from './page/lightingDeviceNotices';
 import { canStack, isStackedSet, rowOfDevice, setStackLayout, stackDevices, stackOf, unstackDevices, withStacked, type DeviceStack } from './page/deviceStacks';
 import { hiddenCardIds, reconcileDeviceOrder } from '../../../lib/lightingVisibility';
 import { controlGroupOf } from './page/controlGroupOf';
@@ -1691,13 +1692,13 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     if (!current) return;
     const nextControlled = current.controlled === false;
     const ids = controlGroupOf(devicesRef.current, current);
-    setLightingDeviceControlled(id, nextControlled).catch(() => { /* 3s poll reconciles */ });
+    setLightingDeviceControlled(id, nextControlled, ...(nextControlled && current.lightingStopsVolumeDial ? [true] : [])).catch(() => { /* 3s poll reconciles */ });
     setDevices(prev => prev.map(d => ids.has(d.id) ? { ...d, controlled: nextControlled } : d));
   }, []);
   const handleSetControlled = useCallback((id: string, controlled: boolean) => {
     const current = devicesRef.current.find(d => d.id === id);
     const ids = current ? controlGroupOf(devicesRef.current, current) : new Set([id]);
-    setLightingDeviceControlled(id, controlled).catch(() => { /* 3s poll reconciles */ });
+    setLightingDeviceControlled(id, controlled, ...(controlled && current?.lightingStopsVolumeDial ? [true] : [])).catch(() => { /* 3s poll reconciles */ });
     setDevices(prev => prev.map(d => ids.has(d.id) ? { ...d, controlled } : d));
   }, []);
   // The card keeps the hardware name it is replacing, so the LED settings
@@ -2383,6 +2384,15 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     await refreshPins();
   }, [pushLayout, handlePresetLoad, refreshDevices, refreshPins]);
 
+  // Deleting the active preset loads the next one, so devices and pins change with it.
+  const handlePresetDeleteAndRefresh = useCallback(async (id: string) => {
+    await handlePresetDelete(id);
+    // Entries hold the deleted preset's state, which undo would write onto the next one.
+    resetLayoutHistory();
+    await refreshDevices();
+    await refreshPins();
+  }, [handlePresetDelete, resetLayoutHistory, refreshDevices, refreshPins]);
+
   const handleResetWithHistory = useCallback(async () => {
     pushLayout({ layout: captureLayoutRef.current([]) });
     await resetDeviceLayouts();
@@ -2566,7 +2576,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const claimAllDevices = useCallback((takeControl = true): string[] => {
     for (const d of devices.filter(d => d.devicePageReason === undefined)) {
       if (d.controlled === false) {
-        if (!takeControl) continue;
+        if (!takeControl || d.lightingStopsVolumeDial) continue;
         handleSetControlled(d.id, true);
       }
       if (!d.ledsOn) handleSetPower(d.id, true);
@@ -2585,9 +2595,10 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   }, [applyPinsRaw, pins, setSelectedDeviceIds, setPrimaryDeviceId, setCanvasFocus]);
 
   // Over visibleDevices, which the show-uncontrolled filter does not touch, so
-  // hidden uncontrolled cards count; zero-LED and device-page cards do not.
+  // hidden uncontrolled cards count; zero-LED and device-page cards do not,
+  // nor does a keyboard held off for its volume dial, which only its own card turns on.
   const anyUncontrolled = useMemo(
-    () => visibleDevices.some(d => d.controlled === false && zoneCardSelectionHoldable(d)),
+    () => visibleDevices.some(d => d.controlled === false && !d.lightingStopsVolumeDial && zoneCardSelectionHoldable(d)),
     [visibleDevices],
   );
   // The Advanced rail also holds the Presets toolbar, which a labeled button
@@ -2926,6 +2937,11 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     () => new Set(visibleDevices.filter(d => savesColorsToDevice(d) && modeBlockedBySavedColors(cardMode(d.id))).map(d => d.id)),
     [visibleDevices, cardMode],
   );
+  // Off overrides pins, so a pinned card's own mode does not count then.
+  const pausedAnimationIds = useMemo(
+    () => new Set(visibleDevices.filter(d => showsPausedAnimation(d, mode === 'none' ? 'none' : cardMode(d.id))).map(d => d.id)),
+    [visibleDevices, cardMode, mode],
+  );
   // What a tab press gives the selected cards: that mode's global look, or the
   // one shared Mirror or Media. Off cannot be pinned, so it
   // always changes everything.
@@ -3066,9 +3082,9 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const showMusicButton = shaderMode && !!dockEffect && !!dockState && !mixedSelection
     && !!(EFFECTS.find(e => e.key === dockEffect)?.audio || dockCustom?.audio);
   const audioRef = useAudioState(musicReactive && showMusicButton);
-  // Windows only: the macOS capture takes the whole system mix, so there is no
-  // source to name or switch.
-  const showAudioOutput = musicReactive && isWindows && showMusicButton;
+  // Windows and Linux only: the macOS capture takes the whole system mix, so
+  // it has no source to name or switch.
+  const showAudioOutput = musicReactive && (isWindows || platform === 'linux') && showMusicButton;
   const audioOutput = useLightingAudioOutput(showAudioOutput);
   // The device list is the canvas filter: the canvas draws exactly what the
   // list has selected. Which of those frames is focused is the canvas's own
@@ -3360,23 +3376,18 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
                   onLoad={handlePresetLoadWithHistory}
                   onCreate={handlePresetCreate}
                   onRename={handlePresetRename}
-                  onDelete={handlePresetDelete}
-                  onManageApps={() => {
-                    const preset = presets.find(p => p.id === layoutActiveId);
-                    if (preset) {
-                      setPresetAppsTarget({ id: preset.id, name: preset.name, apps: preset.apps ?? [] });
-                    }
+                  onDelete={handlePresetDeleteAndRefresh}
+                  onManageApps={({ id, name }) => {
+                    const preset = presets.find(p => p.id === id);
+                    setPresetAppsTarget({ id, name, apps: preset?.apps ?? [] });
                   }}
                   onReset={handleResetWithHistory}
                   onUndo={handleUndoLayout}
                   onRedo={handleRedoLayout}
-                  onExport={id => {
-                    const preset = presets.find(p => p.id === id);
-                    void exportLayoutPreset(id, preset?.name ?? id);
-                  }}
-                  onImportPresetFile={file => {
+                  onExport={(id, name) => { void exportLayoutPreset(id, name); }}
+                  onImportPresetFile={(file, liveName) => {
                     void (async () => {
-                      const res = await importLayoutPreset(file);
+                      const res = await importLayoutPreset(file, liveName);
                       if (res.kind === 'ok') {
                         await loadPresets();
                         await refreshDevices();
@@ -3565,6 +3576,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
               curatedControl={curatedControl}
               onOpenAppStrip={setAppStripIds}
               savedAnimatedIds={savedAnimatedIds}
+              pausedAnimationIds={pausedAnimationIds}
               onOpenSaveToDevice={onSectionNavigate ? deviceId => {
                 const deviceKey = galleonDeviceKey(deviceId, galleonDeckSerials, galleonKeyboardCards(devices).length);
                 return deviceKey ? () => onSectionNavigate('device', { deviceKey, scrollAnchors: [GALLEON_SAVE_ANCHOR] }) : null;
@@ -3806,6 +3818,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
           deviceId={editorTarget.deviceId}
           initialZoneId={editorTarget.zoneId}
           devices={devices}
+          pausedAnimationIds={pausedAnimationIds}
           zoneCustomizable={editorTarget.zoneCustomizable}
           initialCommunityOpen={editorCommunityOpen}
           // LED colour picks apply as they are made; the cards read them back on close.

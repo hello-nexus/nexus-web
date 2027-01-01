@@ -16,6 +16,8 @@ export interface OpenRgbDevice {
   conflictAppIds: string[];
   /** 'failing' when a controlled card of this device keeps failing its lighting writes. */
   writeHealth?: 'failing';
+  /** Turning Nexus Control on stops the keyboard's volume dial. */
+  lightingStopsVolumeDial?: boolean;
 }
 
 /**
@@ -47,6 +49,7 @@ export function groupOpenRgbDevices(cards: readonly LightingDevice[]): OpenRgbDe
       controlled: members.some(c => c.controlled !== false),
       conflictAppIds: [...new Set(members.flatMap(c => c.conflictAppIds ?? []))],
       writeHealth: members.some(c => c.writeHealth === 'failing' && c.controlled !== false) ? 'failing' : undefined,
+      lightingStopsVolumeDial: members.some(c => c.lightingStopsVolumeDial) || undefined,
     });
   }
   return groups.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }) || a.key.localeCompare(b.key));
@@ -57,8 +60,8 @@ export function openRgbNoticeShown(featureOn: boolean, daemonUp: boolean): boole
   return !featureOn || !daemonUp;
 }
 
-/** Sets Nexus Control on the given cards through the Lighting page's endpoint. Resolves false when any write failed. */
-export async function setOpenRgbCardsControlled(ids: readonly string[], controlled: boolean): Promise<boolean> {
-  const results = await Promise.allSettled(ids.map(id => setLightingDeviceControlled(id, controlled)));
+/** Sets Nexus Control on the cards of one row through the Lighting page's endpoint. Resolves false when any write failed. */
+export async function setOpenRgbCardsControlled(ids: readonly string[], controlled: boolean, volumeDialNoticeShown = false): Promise<boolean> {
+  const results = await Promise.allSettled(ids.map(id => setLightingDeviceControlled(id, controlled, ...(volumeDialNoticeShown ? [true] : []))));
   return results.every(r => r.status === 'fulfilled' && r.value !== null && r.value !== false);
 }

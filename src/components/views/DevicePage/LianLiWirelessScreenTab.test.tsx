@@ -23,6 +23,11 @@ const mockGetAioScreen = vi.fn(() => Promise.resolve({
   showCpuTemp: true, showCpuLoad: true, showGpuTemp: true, showGpuLoad: true, showFanSpeed: false, nexusWidgets: true,
 }));
 
+const mockFetchPanelStatus = vi.fn();
+vi.mock('../../../api/panel', () => ({
+  fetchPanelStatus: (...args: any[]) => mockFetchPanelStatus(...args),
+}));
+
 const toast = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('../../common/Toast/Toast', () => ({ useToastSafe: () => toast }));
 
@@ -71,6 +76,7 @@ const mediaData = [
 beforeEach(() => {
   vi.clearAllMocks();
   mockGetScreens.mockResolvedValue(screensData);
+  mockFetchPanelStatus.mockResolvedValue({ msg: '', kioskRunning: false, phoneConnected: false });
   mockGetMedia.mockResolvedValue(mediaData);
   mockSetSettings.mockResolvedValue(true);
   mockSetContent.mockResolvedValue(true);
@@ -843,5 +849,46 @@ describe('LianLiWirelessScreenTab Restart LCD', () => {
         expect(mockSetSettings).toHaveBeenCalledWith('S2', { fpsCap: 60 });
       });
     });
+  });
+});
+
+describe('LianLiWirelessScreenTab renderer notice', () => {
+  it.each(['noBrowser', 'flatpak'])('shows the %s notice with the panel switch off', async reason => {
+    mockFetchPanelStatus.mockResolvedValue({ rendererUnavailable: reason });
+    await renderTab();
+    expect(screen.getByText('devices.panels.rendererUnavailable.title')).toBeInTheDocument();
+    expect(screen.getByText(`devices.panels.rendererUnavailable.${reason}`)).toBeInTheDocument();
+  });
+
+  it('shows nothing when the field is absent', async () => {
+    await renderTab();
+    expect(mockFetchPanelStatus).toHaveBeenCalled();
+    expect(screen.queryByText('devices.panels.rendererUnavailable.title')).not.toBeInTheDocument();
+  });
+
+  it('shows one notice for a HydroShift II on USB with no fan screens', async () => {
+    mockGetScreens.mockResolvedValue([]);
+    mockFetchPanelStatus.mockResolvedValue({ rendererUnavailable: 'noBrowser' });
+    await act(async () => {
+      render(<LianLiWirelessScreenTab aioMacs={['5ED6D8E566E1']} usbMacs={['5ED6D8E566E1']} />);
+    });
+    expect(screen.getAllByText('devices.panels.rendererUnavailable.title')).toHaveLength(1);
+  });
+
+  it('shows nothing for a HydroShift II off USB with no fan screens', async () => {
+    mockGetScreens.mockResolvedValue([]);
+    mockFetchPanelStatus.mockResolvedValue({ rendererUnavailable: 'noBrowser' });
+    await act(async () => {
+      render(<LianLiWirelessScreenTab aioMacs={['5ED6D8E566E1']} />);
+    });
+    expect(screen.queryByText('devices.panels.rendererUnavailable.title')).not.toBeInTheDocument();
+  });
+
+  it('clears once a later read finds a browser', async () => {
+    mockFetchPanelStatus.mockResolvedValue({ rendererUnavailable: 'noBrowser' });
+    await renderTab();
+    mockFetchPanelStatus.mockResolvedValue({ msg: '' });
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(screen.queryByText('devices.panels.rendererUnavailable.title')).not.toBeInTheDocument();
   });
 });
