@@ -100,7 +100,8 @@ export interface SelectOption {
   rowAction?: { icon: ReactNode; label: string; onSelect: () => void };
   // A saved choice that no longer resolves (e.g. a sensor that went missing):
   // the row, and the trigger while it is chosen, draw in the warning color with
-  // a warning triangle in place of `icon`. The label says what is wrong.
+  // a warning triangle in place of `icon` (grid and renderValue triggers draw
+  // their own content). The label says what is wrong.
   warning?: boolean;
 }
 
