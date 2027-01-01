@@ -224,6 +224,24 @@
 // Mode switcher), with the global .chip-active for the viewed curve. Only the
 // name label and the dashed add chip are local.
 .curveBtnName { white-space: nowrap; }
+
+// A curve whose temperature source is missing (CurveSelector): warning border,
+// and warning text while it is not the chip being viewed.
+// Scoped under .curveButtons to outrank the shared chip hover rule.
+.curveButtons :global(.chip-action).curveBtnMissing {
+  border-color: var(--warn);
+}
+.curveButtons :global(.chip-action).curveBtnMissing:hover:not(:disabled) {
+  border-color: var(--warn);
+}
+.curveButtons :global(.chip-action).curveBtnMissing:not(:global(.chip-active)) {
+  color: var(--warn);
+}
+.curveButtons :global(.chip-action).curveBtnMissing:hover:not(:global(.chip-active)) {
+  color: var(--warn);
+}
+.curveBtnWarn { color: var(--warn); }
+:global(.chip-active) .curveBtnWarn { color: inherit; }
 .curveBtnCount {
   display: inline-flex;
   align-items: center;

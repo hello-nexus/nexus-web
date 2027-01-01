@@ -5,7 +5,7 @@ import type { CurvePoint, FanChannel, TemperatureSource } from '../../../../api/
 import { useUnitPrefs } from '../../../../hooks/useUiSettings';
 import { useTranslation } from '../../../../lib/i18n';
 import { localizeNumbers } from '../../../../lib/units';
-import type { CurveDef, CurveType, MixFn } from '../../../../types/cooling';
+import { curveSourceMissing, type CurveDef, type CurveType, type MixFn } from '../../../../types/cooling';
 import { PromptModal } from '../../../../components/common/PromptModal/PromptModal';
 import { HoverTooltip } from '../../../../components/common/HoverTooltip/HoverTooltip';
 import { InfoTooltip } from '../../../../components/common/InfoTooltip/InfoTooltip';
@@ -812,8 +812,7 @@ export const CurveCard = memo(function CurveCard({
       <Select className={styles.sourceSelect} value={curve.sourceId}
         onChange={v => set({ sourceId: v })} ariaLabel={t('cooling.curve.source')}
         options={[
-          // Not before the source list has loaded: an empty list is loading, not a missing sensor.
-          ...(curve.sourceId && sources.length > 0 && !sources.some(s => s.id === curve.sourceId)
+          ...(curveSourceMissing(curve, sources)
             ? [{ value: curve.sourceId, label: t('monitoring.sensorMissing'), warning: true }]
             : []),
           ...sources.map(s => ({ value: s.id, label: `${sourceCategoryLabel(s, gpus)} - ${s.name} (${localizeNumbers(s.value.toFixed(1), numberFormat)}°C)` })),

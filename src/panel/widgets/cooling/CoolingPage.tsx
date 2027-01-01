@@ -96,7 +96,7 @@ import { useSystemSpecs } from '../../../hooks/useSystemSpecs';
 import { COOLING_MODES, isCoolingModeKey, type CoolingModeKey } from './page/coolingModes';
 import { loadCoolingCache, saveCoolingCache } from './coolingCache';
 import { resolveCpuTempSensor, defaultCurveSourceId } from '../../../lib/tempSensorResolver';
-import { curveDefsFromApi, curveDefToApi, MAX_CURVES, newCurve, type CurveDef, type FanState } from '../../../types/cooling';
+import { curveDefsFromApi, curveDefToApi, MAX_CURVES, missingSourceCurveIds, newCurve, type CurveDef, type FanState } from '../../../types/cooling';
 import { ImportDialog, availableImportSources } from '../../../components/common/ImportCenter/ImportDialog';
 import styles from './CoolingPage.module.scss';
 
@@ -238,6 +238,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const [channels, setChannels] = useState<FanChannel[]>(() => cachedSeed.channels);
   const [sources, setSources] = useState<TemperatureSource[]>(() => cachedSeed.sources);
   const [curves, setCurves] = useState<CurveDef[]>(() => cachedSeed.curves);
+  const missingSourceIds = useMemo(() => missingSourceCurveIds(curves, sources), [curves, sources]);
   const [fanStates, setFanStates] = useState<Record<string, FanState>>(() => cachedSeed.fanStates);
   const [calibrationResults, setCalibrationResults] = useState<FanCalibration[] | null>(null);
   // Seeded from the cache so the active preset tab on the header doesn't
@@ -2315,6 +2316,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
 
               const renderFanCard = (ch: FanChannel, drag: SortableRowArgs) => (
                 <FanCard key={ch.id} channel={ch} state={fanStates[ch.id]} curves={curves} hazard={hazardByFan[ch.id]}
+                  missingSourceCurveIds={missingSourceIds}
                   compact
                   presetTarget={presetTargets.has(ch.id)}
                   pulseSeq={pulse.ids.has(ch.id) ? pulse.seq : undefined}
@@ -2553,6 +2555,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
               curves={curves}
               selectedCurveId={effectiveCurveId}
               curveFanCounts={curveFanCounts}
+              missingSourceCurveIds={missingSourceIds}
               onSelect={handleCurveSelect}
               onAdd={() => { addCurve(); }}
             />

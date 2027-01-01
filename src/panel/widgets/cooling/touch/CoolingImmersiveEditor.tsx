@@ -6,6 +6,7 @@ import { CollapsibleSection } from '../../../../components/common/CollapsibleSec
 import { usePersistentState } from '../../../../hooks/usePersistentState';
 import { useTranslation } from '../../../../lib/i18n';
 import { type FanChannel } from '../../../../api/cooling';
+import { missingSourceCurveIds } from '../../../../types/cooling';
 import { EffectEditor } from '../../lighting/effecteditor/EffectEditor';
 import { CurveCard } from '../page/CurveEditor';
 import { hazardMessages, isManagedCurve } from '../page/guardUtils';
@@ -64,6 +65,7 @@ function CurvesSection({ cooling }: {
     [curves, selectedCurveId],
   );
 
+  const missingIds = useMemo(() => missingSourceCurveIds(curves, sources), [curves, sources]);
   const managed = isManagedCurve(selectedCurve?.id);
   const shortWide = usePanelImmersiveShortWide();
 
@@ -80,6 +82,7 @@ function CurvesSection({ cooling }: {
         curves={curves}
         selectedCurveId={selectedCurve?.id ?? null}
         curveFanCounts={curveFanCounts}
+        missingSourceCurveIds={missingIds}
         onSelect={cooling.selectCurve}
         onAdd={cooling.addCurve}
       />
@@ -111,7 +114,8 @@ function FansSection({ cooling }: {
   cooling: CoolingImmersiveController;
 }) {
   const { t } = useTranslation();
-  const { curves, fanStates, hubModes, calibrating, selectedCurveId, selectedFanIds } = cooling;
+  const { curves, sources, fanStates, hubModes, calibrating, selectedCurveId, selectedFanIds } = cooling;
+  const missingIds = useMemo(() => missingSourceCurveIds(curves, sources), [curves, sources]);
 
   // Only the fans this tab actually lists, so select-all cannot reach a card
   // the panel hides.
@@ -143,6 +147,7 @@ function FansSection({ cooling }: {
   const renderFan = (ch: FanChannel) => (
     <FanCard
       key={ch.id} channel={ch} state={fanStates[ch.id]} curves={curves}
+      missingSourceCurveIds={missingIds}
       hazard={hazardByFan[ch.id]}
       compact
       selected={selectedFanIds.has(ch.id)}
