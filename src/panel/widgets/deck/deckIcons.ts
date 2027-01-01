@@ -9,7 +9,7 @@ import {
   ArrowUp, ArrowDown, Command, MousePointer, Clipboard, Save, Copy, Eye,
   Sparkles, Flame, Snowflake, Wind, Battery, Plug, Rocket, Coffee, Briefcase,
   Activity, CloudSun, List, ShoppingCart, Bookmark, Gift, Images, LayoutGrid, ArrowLeftRight,
-  Gauge, Calculator,
+  Gauge, Calculator, LockOpen,
   type LucideIcon,
 } from 'lucide-react';
 import type { DeckAction, DeckIcon, DeckSlot } from './types';
@@ -26,7 +26,7 @@ export const DECK_ICONS: Record<string, LucideIcon> = {
   ArrowUp, ArrowDown, Command, MousePointer, Clipboard, Save, Copy, Eye,
   Sparkles, Flame, Snowflake, Wind, Battery, Plug, Rocket, Coffee, Briefcase,
   Activity, CloudSun, List, ShoppingCart, Bookmark, Gift, Images, LayoutGrid, ArrowLeftRight,
-  Gauge, Calculator,
+  Gauge, Calculator, LockOpen,
 };
 
 export const DECK_ICON_NAMES: string[] = Object.keys(DECK_ICONS);
