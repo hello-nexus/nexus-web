@@ -2080,6 +2080,7 @@
   "devices.streamdeck.ringLighting": "旋钮灯环",
   "devices.streamdeck.ringLighting.adjusting": "仅在调节时",
   "devices.streamdeck.ringLighting.lighting": "跟随灯光",
+  "devices.streamdeck.ringLighting.off": "关闭",
   "devices.streamdeck.ringShowLevel": "旋转时显示级别",
   "devices.streamdeck.serialNumber": "序列号",
   "devices.streamdeck.sleepAfter": "休眠延迟",

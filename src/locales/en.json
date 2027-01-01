@@ -2080,6 +2080,7 @@
   "devices.streamdeck.ringLighting": "Ring lighting",
   "devices.streamdeck.ringLighting.adjusting": "Only while adjusting",
   "devices.streamdeck.ringLighting.lighting": "Follow lighting",
+  "devices.streamdeck.ringLighting.off": "Off",
   "devices.streamdeck.ringShowLevel": "Show level while turning",
   "devices.streamdeck.serialNumber": "Serial Number",
   "devices.streamdeck.sleepAfter": "Sleep After",

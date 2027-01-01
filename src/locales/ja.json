@@ -2080,6 +2080,7 @@
   "devices.streamdeck.ringLighting": "リングのライティング",
   "devices.streamdeck.ringLighting.adjusting": "調整中のみ",
   "devices.streamdeck.ringLighting.lighting": "ライティングに合わせる",
+  "devices.streamdeck.ringLighting.off": "オフ",
   "devices.streamdeck.ringShowLevel": "回転中にレベルを表示",
   "devices.streamdeck.serialNumber": "シリアル番号",
   "devices.streamdeck.sleepAfter": "スリープ",

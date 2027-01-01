@@ -794,10 +794,7 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
                 <SettingSelect
                   label={t('devices.streamdeck.ringLighting')}
                   value={deck.ringLighting}
-                  options={RING_LIGHTING_MODES.map(mode => ({
-                    value: mode,
-                    label: mode === 'off' ? t('devices.streamdeck.infoScreen.off') : t(`devices.streamdeck.ringLighting.${mode}`),
-                  }))}
+                  options={RING_LIGHTING_MODES.map(mode => ({ value: mode, label: t(`devices.streamdeck.ringLighting.${mode}`) }))}
                   onChange={v => void setRingLighting(deck.serial, v as StreamDeckRingLighting)}
                 />
               )}

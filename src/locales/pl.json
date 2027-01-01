@@ -2089,6 +2089,7 @@
   "devices.streamdeck.ringLighting": "Podświetlenie pierścieni",
   "devices.streamdeck.ringLighting.adjusting": "Tylko podczas regulacji",
   "devices.streamdeck.ringLighting.lighting": "Zgodnie z oświetleniem",
+  "devices.streamdeck.ringLighting.off": "Wyłączone",
   "devices.streamdeck.ringShowLevel": "Pokazuj poziom podczas obracania",
   "devices.streamdeck.serialNumber": "Numer seryjny",
   "devices.streamdeck.sleepAfter": "Uśpienie po",

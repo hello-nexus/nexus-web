@@ -2080,6 +2080,7 @@
   "devices.streamdeck.ringLighting": "링 라이팅",
   "devices.streamdeck.ringLighting.adjusting": "조절할 때만",
   "devices.streamdeck.ringLighting.lighting": "라이팅 따라가기",
+  "devices.streamdeck.ringLighting.off": "끔",
   "devices.streamdeck.ringShowLevel": "돌리는 동안 레벨 표시",
   "devices.streamdeck.serialNumber": "일련번호",
   "devices.streamdeck.sleepAfter": "대기 시간",

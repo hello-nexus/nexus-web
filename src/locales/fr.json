@@ -2080,6 +2080,7 @@
   "devices.streamdeck.ringLighting": "Éclairage des anneaux",
   "devices.streamdeck.ringLighting.adjusting": "Seulement pendant le réglage",
   "devices.streamdeck.ringLighting.lighting": "Suivre l'éclairage",
+  "devices.streamdeck.ringLighting.off": "Éteint",
   "devices.streamdeck.ringShowLevel": "Afficher le niveau en tournant",
   "devices.streamdeck.serialNumber": "Numéro de série",
   "devices.streamdeck.sleepAfter": "Veille après",

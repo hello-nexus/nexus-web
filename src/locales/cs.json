@@ -2089,6 +2089,7 @@
   "devices.streamdeck.ringLighting": "Podsvícení prstenců",
   "devices.streamdeck.ringLighting.adjusting": "Jen při nastavování",
   "devices.streamdeck.ringLighting.lighting": "Podle osvětlení",
+  "devices.streamdeck.ringLighting.off": "Vypnuto",
   "devices.streamdeck.ringShowLevel": "Zobrazit úroveň při otáčení",
   "devices.streamdeck.serialNumber": "Sériové číslo",
   "devices.streamdeck.sleepAfter": "Uspat po",

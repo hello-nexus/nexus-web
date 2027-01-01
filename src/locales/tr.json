@@ -2080,6 +2080,7 @@
   "devices.streamdeck.ringLighting": "Halka aydınlatması",
   "devices.streamdeck.ringLighting.adjusting": "Yalnızca ayarlarken",
   "devices.streamdeck.ringLighting.lighting": "Aydınlatmayı izle",
+  "devices.streamdeck.ringLighting.off": "Kapalı",
   "devices.streamdeck.ringShowLevel": "Çevirirken seviyeyi göster",
   "devices.streamdeck.serialNumber": "Seri numarası",
   "devices.streamdeck.sleepAfter": "Uyku süresi",

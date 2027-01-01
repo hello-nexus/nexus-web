@@ -2089,6 +2089,7 @@
   "devices.streamdeck.ringLighting": "Подсветка колец",
   "devices.streamdeck.ringLighting.adjusting": "Только при регулировке",
   "devices.streamdeck.ringLighting.lighting": "Как подсветка",
+  "devices.streamdeck.ringLighting.off": "Выключена",
   "devices.streamdeck.ringShowLevel": "Показывать уровень при вращении",
   "devices.streamdeck.serialNumber": "Серийный номер",
   "devices.streamdeck.sleepAfter": "Сон через",

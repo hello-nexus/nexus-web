@@ -2080,6 +2080,7 @@
   "devices.streamdeck.ringLighting": "Ringverlichting",
   "devices.streamdeck.ringLighting.adjusting": "Alleen tijdens aanpassen",
   "devices.streamdeck.ringLighting.lighting": "Verlichting volgen",
+  "devices.streamdeck.ringLighting.off": "Uit",
   "devices.streamdeck.ringShowLevel": "Niveau tonen tijdens draaien",
   "devices.streamdeck.serialNumber": "Serienummer",
   "devices.streamdeck.sleepAfter": "Slaapstand na",

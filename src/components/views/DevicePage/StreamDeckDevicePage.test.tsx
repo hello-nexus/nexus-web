@@ -462,7 +462,7 @@ describe('StreamDeckDevicePage', () => {
       expect(screen.getByText('devices.streamdeck.ringLighting.lighting')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'devices.streamdeck.ringLighting' }));
       expect(screen.getByRole('option', { name: 'devices.streamdeck.ringLighting.adjusting' })).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('option', { name: 'devices.streamdeck.infoScreen.off' }));
+      fireEvent.click(screen.getByRole('option', { name: 'devices.streamdeck.ringLighting.off' }));
       expect(mockSetRingLighting).toHaveBeenCalledWith('SN1', 'off');
     });
 
