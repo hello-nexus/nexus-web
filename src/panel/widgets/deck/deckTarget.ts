@@ -6,7 +6,7 @@ import type { DeckPresetFull } from '../../../api/deck';
 import type { DeckAction, DeckConfig, DeckDial, DeckSlot, DeckTitleStyle } from './types';
 import { deckSlotAt, panelPageOwner, panelPageTarget, withoutTakenPanelPage, type DeckKeyLocation } from './deckPanelPageKeys';
 import {
-  addPage, countConfiguredDials, countConfiguredSlots, removePage, resolveViewDials, resolveViewSlots, swapDialsAt, swapSlots, updateDialAt, updateSlotAt, fitToGridWithOrigins, mapGotoTargets, MAX_DECK_PAGES,
+  addPage, countConfiguredDials, dialsShared, hasKeptDials, setDialsShared, syncSharedDials, countConfiguredSlots, removePage, resolveViewDials, resolveViewSlots, swapDialsAt, swapSlots, updateDialAt, updateSlotAt, fitToGridWithOrigins, mapGotoTargets, MAX_DECK_PAGES,
   type DepthCount, type FittedSlotOrigin, type PageKeysOff,
 } from './deckLayout';
 
@@ -58,7 +58,9 @@ export interface DeckTarget {
    * Configured item count (keys plus dials; deckLayout.ts's
    * countConfiguredSlots and countConfiguredDials, the same definition
    * pageHasContent uses) of the AUTHORED page that
-   * `removePage(page)` would delete - on an overflow-chunked page this can
+   * `removePage(page)` would delete, leaving out shared dial copies (only
+   * its kept dials count while dials are shared). Above 0 gates the remove
+   * confirm - on an overflow-chunked page this can
    * exceed what's visible in the one fitted chunk `page` shows, since
    * removing any of its chunks removes the whole authored page.
    */
@@ -71,6 +73,11 @@ export interface DeckTarget {
   authoredPageCount: number;
   /** Deck-wide default title style seeded onto newly bound keys. */
   setTitleDefault(next: DeckTitleStyle | undefined): void;
+  /** Same dials on every page (a physical deck with dials); false for widgets. */
+  dialsShared: boolean;
+  /** Some page's own dials are set aside while page 1's are shared. */
+  hasKeptDials: boolean;
+  setDialsShared(shared: boolean): void;
   /** The preset being edited; set by makePresetDeckTarget. */
   presetId?: string;
 }
@@ -168,6 +175,13 @@ export function makePresetDeckTarget(
     updateSlotAt(deck, at.page, at.folderPath, at.slot, slot, authoredCountFor(at.folderPath[0] ?? at.slot));
 
   const dialCount = instanceGrid.dials ?? 0;
+  // Decided by the deck, not this instance: a widget or dial-less deck can edit a preset a dial deck also shows.
+  const shared = dialsShared(preset.deck);
+  // The first dial write saves the choice, so a deck read as per page never turns shared when its pages come to match.
+  const stamp = (deck: DeckConfig): DeckConfig => (deck.dialsPerPage === undefined ? { ...deck, dialsPerPage: !shared } : deck);
+  // A root-level dial write lands on every page while the deck shares its dials.
+  const saveDials = (next: DeckConfig, authoredPage: number, authoredFolderPath: readonly number[]) =>
+    save(shared && authoredFolderPath.length === 0 ? syncSharedDials(next, authoredPage) : stamp(next));
   // Dials live on the authored page a fitted chunk came from (every chunk carries the same set).
   const dialPathFor = (page: number, folderPath: readonly number[]): { authoredPage: number; authoredFolderPath: number[] } | null => {
     if (folderPath.length === 0) return { authoredPage: fitted.pageOrigins[page] ?? 0, authoredFolderPath: [] };
@@ -221,17 +235,18 @@ export function makePresetDeckTarget(
     updateDial(page, folderPath, dialIndex, next) {
       const at = dialPathFor(page, folderPath);
       if (!at || dialIndex < 0 || dialIndex >= dialCount) return;
-      save(updateDialAt(preset.deck, at.authoredPage, at.authoredFolderPath, dialIndex, next, dialCount));
+      saveDials(updateDialAt(preset.deck, at.authoredPage, at.authoredFolderPath, dialIndex, next, dialCount), at.authoredPage, at.authoredFolderPath);
     },
     swapDials(page, folderPath, from, to) {
       const at = dialPathFor(page, folderPath);
       if (!at || from < 0 || to < 0 || from >= dialCount || to >= dialCount) return;
       const nextConfig = swapDialsAt(preset.deck, at.authoredPage, at.authoredFolderPath, from, to, dialCount);
-      if (nextConfig !== preset.deck) save(nextConfig);
+      if (nextConfig !== preset.deck) saveDials(nextConfig, at.authoredPage, at.authoredFolderPath);
     },
     addPage() {
       if (preset.deck.pages.length >= MAX_DECK_PAGES) return -1;
-      const nextDeck = addPage(preset.deck);
+      const added = addPage(preset.deck, shared);
+      const nextDeck = added !== preset.deck && preset.deck.pages.some(p => p.dials) ? stamp(added) : added;
       save(nextDeck);
       const after = fitToGridWithOrigins({ cols: preset.cols, rows: preset.rows, deck: nextDeck }, { cols: instanceGrid.cols, rows: instanceGrid.rows, kind, pageNav: instanceGrid.pageNav, pageKeysOff: instanceGrid.pageKeysOff });
       return after.pageStarts[nextDeck.pages.length - 1] ?? 0;
@@ -250,11 +265,16 @@ export function makePresetDeckTarget(
     removePageKeyCount(page) {
       const authoredPage = fitted.pageOrigins[page] ?? 0;
       const authored = preset.deck.pages[authoredPage];
-      return countConfiguredSlots(authored?.slots ?? []) + countConfiguredDials(authored?.dials);
+      return countConfiguredSlots(authored?.slots ?? []) + countConfiguredDials(shared ? authored?.keptDials : authored?.dials);
     },
     authoredPageCount: preset.deck.pages.length,
     setTitleDefault(next) {
       save({ ...preset.deck, defaultTitleStyle: next });
+    },
+    dialsShared: dialCount > 0 && shared,
+    hasKeptDials: dialCount > 0 && shared && hasKeptDials(preset.deck),
+    setDialsShared(next) {
+      if (dialCount > 0 && next !== shared) save(setDialsShared(preset.deck, next));
     },
     presetId: preset.id,
   };

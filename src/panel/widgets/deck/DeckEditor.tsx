@@ -3,7 +3,7 @@ import { ChevronLeft } from 'lucide-react';
 import { DndContext, PointerSensor, useSensor, useSensors, closestCenter, type DragEndEvent } from '@dnd-kit/core';
 import { useTranslation } from '../../../lib/i18n';
 import { ConfirmModal } from '../../../components/common/ConfirmModal/ConfirmModal';
-import { countBoundFolder, padSlots, pageHasContent, MAX_DECK_PAGES } from './deckLayout';
+import { countBoundFolder, padSlots, MAX_DECK_PAGES } from './deckLayout';
 import { withPageIndicatorDisplay } from './deckIcons';
 import { resolveTargetView, slotCountAtDepth, type DeckTarget } from './deckTarget';
 import { DeckGrid } from './DeckGrid';
@@ -92,7 +92,7 @@ export function DeckEditor({ target, page: pageProp, onPageChange, folderPath, o
         addDisabled={target.authoredPageCount >= MAX_DECK_PAGES}
         onAddPage={() => { const added = target.addPage(); if (added >= 0) onSelectPage(added); }}
         onRemoveCurrentPage={() => onSelectPage(target.removePage(page))}
-        currentPageHasContent={pageHasContent(target.config.pages[page] ?? { slots: [] })}
+        currentPageHasContent={target.removePageKeyCount(page) > 0}
         removeCount={target.removePageKeyCount(page)}
         canRemove={target.authoredPageCount > 1}
       /></SettingsBlock>
