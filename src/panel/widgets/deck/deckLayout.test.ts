@@ -333,6 +333,12 @@ describe('same dials on every page', () => {
     expect(hasKeptDials(next)).toBe(true);
   });
 
+  it('a page with no dials of its own records an empty list that is not shown as kept', () => {
+    const next = setDialsShared({ pages: [{ slots: [], dials: [vol] }, { slots: [] }, { slots: [], dials: [{}] }] }, true);
+    expect(next.pages.map(p => p.keptDials)).toEqual([undefined, [], [{}]]);
+    expect(hasKeptDials(next)).toBe(false);
+  });
+
   it('switching back to per page restores kept dials and starts every other page with the shared ones', () => {
     const shared = setDialsShared({ pages: [{ slots: [], dials: [vol] }, { slots: [], dials: [page] }, { slots: [] }] }, true);
     const added = addPage(shared, true);

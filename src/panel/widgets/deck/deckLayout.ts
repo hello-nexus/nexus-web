@@ -370,9 +370,9 @@ export function dialsShared(deck: DeckConfig): boolean {
   return deck.pages.every(p => sameDials(p.dials, first));
 }
 
-/** Whether a page holds its own dials, set aside while the deck shares page 1's. */
+/** Whether a page holds its own configured dials, set aside while the deck shares page 1's. */
 export function hasKeptDials(deck: DeckConfig): boolean {
-  return deck.pages.some(p => p.keptDials !== undefined);
+  return deck.pages.some(p => countConfiguredDials(p.keptDials) > 0);
 }
 
 function withDials(page: DeckPage, dials: readonly DeckDial[] | undefined): DeckPage {
