@@ -14,7 +14,7 @@
     linear-gradient(90deg, rgba(var(--bp-rgb), 0.07) 1px, transparent 1px);
   --skin-backdrop-size: 48px 48px, 48px 48px, 8px 8px, 8px 8px;
   --skin-card-bg: rgba(var(--skin-accent-rgb), 0.45);
-  --skin-card-radius: 0;
+  --skin-card-radius: 0px;
   --skin-card-frame: inset 0 0 0 1.5px var(--bp-line);
   --skin-card-deco:
     repeating-linear-gradient(90deg, var(--bp-line) 0, var(--bp-line) 1px, transparent 1px, transparent 10px),
@@ -32,10 +32,12 @@
   --radius: 0;
   --radius-lg: 0;
   --radius-pill: 0;
-  --panel-card-radius: 0;
+  --panel-card-radius: 0px;
   --panel-element-radius: 0;
   --bg: rgba(var(--skin-accent-rgb), 0.9);
   --bg-elevated: var(--skin-accent);
+  // The editor sheet's fill, opaque: the translucent card over the accent backdrop.
+  --skin-sheet-bg: var(--skin-accent);
   --bg-card-hover: rgba(255, 255, 255, 0.12);
   --border: rgba(var(--bp-rgb), 0.6);
   --border-strong: var(--bp-line);
@@ -77,6 +79,8 @@
   --skin-card-bg: rgba(255, 255, 255, 0.55);
   --bg: #f9f7f0;
   --bg-elevated: #f9f7f0;
+  // Restated: the dark block's selector also matches light.
+  --skin-sheet-bg: var(--bg);
   --surface: rgba(255, 255, 255, 0.55);
   --bg-card-hover: rgba(var(--bp-rgb), 0.1);
   --surface-hover: rgba(var(--bp-rgb), 0.1);

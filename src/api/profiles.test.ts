@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createProfile, renameProfile, importProfileFile, inspectProfileFile } from './profiles';
+import { createProfile, renameProfile, importProfileFile, inspectProfileFile, wiringNoteKey } from './profiles';
 import { setActiveTransport } from './service';
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -69,7 +69,7 @@ describe('importProfileFile', () => {
     const file = new File([fileText], 'Imported.nexusprofile');
 
     const result = await importProfileFile(file);
-    expect(result).toEqual({ status: 200, body: { error: false, msg: 'Ok', profile } });
+    expect(result).toEqual({ kind: 'done', status: 200, body: { error: false, msg: 'Ok', profile } });
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(new TextDecoder().decode(init.body as ArrayBuffer)).toBe(fileText);
   });
@@ -79,7 +79,7 @@ describe('importProfileFile', () => {
 
     const file = new File([JSON.stringify({ name: 'Dup', settings: {} })], 'profile.json', { type: 'application/json' });
     const result = await importProfileFile(file);
-    expect(result).toEqual({ status: 409, body: { error: true, msg: 'profile_name_taken' } });
+    expect(result).toEqual({ kind: 'done', status: 409, body: { error: true, msg: 'profile_name_taken' } });
   });
 
   it('leaves an unreadable file to the service, which answers 400', async () => {
@@ -87,7 +87,32 @@ describe('importProfileFile', () => {
 
     const file = new File(['not json'], 'profile.json', { type: 'application/json' });
     const result = await importProfileFile(file);
-    expect(result).toEqual({ status: 400, body: { error: true, msg: 'Invalid profile JSON.' } });
+    expect(result).toEqual({ kind: 'done', status: 400, body: { error: true, msg: 'Invalid profile JSON.' } });
+  });
+
+  it.each(['ask', 'keep', 'drop'] as const)('sends privileged=%s when named', async mode => {
+    const fetchMock = vi.fn(async () => jsonResponse(200, { error: false, msg: 'Ok' }));
+    vi.stubGlobal('fetch', fetchMock);
+    await importProfileFile(new File(['{}'], 'Gaming.nexusprofile'), true, true, mode);
+    const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain(`/profiles/import?replace=true&privileged=${mode}`);
+  });
+
+  it('reports the listed privileged kinds only for an ask', async () => {
+    const refusal = { error: true, msg: 'deck_action_requires_desktop', privileged: ['hotkey', 'text'] };
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(403, refusal)));
+    const file = new File(['{}'], 'Gaming.nexusprofile');
+    expect(await importProfileFile(file, false, true, 'ask')).toEqual({ kind: 'privileged', kinds: ['hotkey', 'text'] });
+    expect(await importProfileFile(file, false, true, 'keep')).toEqual({ kind: 'done', status: 403, body: refusal });
+  });
+
+  it('reports the shared Deck keys question only for a deviceKeys ask', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(409, { error: true, msg: 'device_keys_shared' }));
+    vi.stubGlobal('fetch', fetchMock);
+    const file = new File(['{}'], 'Gaming.nexusprofile');
+    expect(await importProfileFile(file, false, true, 'ask', 'ask')).toEqual({ kind: 'deviceKeys' });
+    expect((fetchMock.mock.calls[0] as [string, RequestInit])[0]).toContain('/profiles/import?privileged=ask&deviceKeys=ask');
+    expect(await importProfileFile(file, false, true, 'ask', 'keep')).toEqual({ kind: 'done', status: 409, body: { error: true, msg: 'device_keys_shared' } });
   });
 
   it('adds appData=skip when app data is left out', async () => {
@@ -137,7 +162,7 @@ describe('importProfileFile', () => {
     const file = new File([zipBytes], 'nexus-Gaming.nexusprofile');
     const result = await importProfileFile(file);
 
-    expect(result).toEqual({ status: 200, body: { error: false, msg: 'Ok', profile } });
+    expect(result).toEqual({ kind: 'done', status: 200, body: { error: false, msg: 'Ok', profile } });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toContain('/profiles/import');
     expect(url).not.toContain('replace');
@@ -165,7 +190,7 @@ describe('importProfileFile', () => {
     vi.spyOn(file, 'arrayBuffer').mockRejectedValue(new Error('read failed'));
 
     const result = await importProfileFile(file);
-    expect(result).toEqual({ status: 0, body: null });
+    expect(result).toEqual({ kind: 'done', status: 0, body: null });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
@@ -185,5 +210,29 @@ describe('inspectProfileFile', () => {
   it('returns null when the service cannot read the file', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(400, { error: true })));
     expect(await inspectProfileFile(new File(['x'], 'x.json'))).toBeNull();
+  });
+});
+
+describe('wiringNoteKey', () => {
+  const applied = { outcome: 'applied' as const, restored: 2, absent: [], invalid: [] };
+
+  it('is null without a wiring outcome or when every device was restored', () => {
+    expect(wiringNoteKey(undefined)).toBeNull();
+    expect(wiringNoteKey(applied)).toBeNull();
+  });
+
+  it('names the new-profile skip, and a partial restore for absent or unreadable devices', () => {
+    expect(wiringNoteKey({ ...applied, outcome: 'skipped_new_profile' })).toBe('profile.importWiringSkipped');
+    expect(wiringNoteKey({ ...applied, absent: ['a'] })).toBe('profile.importWiringPartial');
+    expect(wiringNoteKey({ ...applied, invalid: ['b'] })).toBe('profile.importWiringPartial');
+  });
+
+  it('names a new-profile fill-in, and a partial one when devices kept their wiring or were skipped', () => {
+    const filled = { ...applied, outcome: 'filled' as const, kept: [] };
+    expect(wiringNoteKey(filled)).toBe('profile.importWiringFilled');
+    expect(wiringNoteKey({ ...filled, kept: ['openrgb-s-X-0'] })).toBe('profile.importWiringFilledSome');
+    expect(wiringNoteKey({ ...filled, absent: ['a'] })).toBe('profile.importWiringFilledSome');
+    expect(wiringNoteKey({ ...filled, restored: 0, kept: ['openrgb-s-X-0'] })).toBe('profile.importWiringNone');
+    expect(wiringNoteKey({ ...filled, restored: 0, absent: ['a'] })).toBe('profile.importWiringNone');
   });
 });

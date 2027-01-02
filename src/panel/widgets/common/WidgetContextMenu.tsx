@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Home, Lock, Monitor, Pencil
 import { useTranslation } from '../../../lib/i18n';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
 import { SIZE_ICONS } from './SizeIcons';
+import { isShortWide, type ShortWideGrid } from '../../engine/shortWide';
 import type { PanelSurface, PanelWidgetSize } from '../../types';
 import styles from './WidgetContextMenu.module.scss';
 import { usePanelSkinAttrs } from '../../../components/common/ThemeScope/PanelSkinScope';
@@ -18,6 +19,7 @@ interface WidgetContextMenuProps {
   // Widget name, shown as the first row. The row runs onImmersive when set, else onOpen, else it is a plain title.
   title?: string;
   surface?: PanelSurface;
+  grid?: ShortWideGrid;
   themeMode?: 'dark' | 'light';
   themeStyle?: CSSProperties;
   onResize?: (size: PanelWidgetSize) => void;
@@ -77,6 +79,7 @@ export function WidgetContextMenu({
   hasConfig = false,
   title,
   surface,
+  grid,
   themeMode = 'dark',
   themeStyle,
   onResize, onResizeMode, docked, dockTaken, onToggleDock, onEdit, onRemove, items, onImmersive, onWebBack, onWebForward, onWebHome,
@@ -109,38 +112,56 @@ export function WidgetContextMenu({
     }, 120);
   }, [onClose]);
 
+  // Short, wide panel: up to the widget scale, capped by the height, never below the chrome scale.
+  const widgetScale = Number((themeStyle as Record<string, unknown> | undefined)?.['--panel-scale']);
+  const shortWide = surface !== 'phone' && surface !== 'desktop' && widgetScale > 0 && isShortWide(window.innerWidth / widgetScale, window.innerHeight / widgetScale, grid);
+
   useLayoutEffect(() => {
     const el = menuRef.current;
-    if (!el) return;
-    // A synchronous read sees the open keyframe's first frame, which is
-    // smaller than the resting box. Only an !important declaration outranks a
-    // running animation, so pin the resting transform for the read; the
-    // animation itself is untouched (no restart, safe while closing).
-    el.style.setProperty('transform', 'scale(var(--_menu-scale))', 'important');
-    const rect = el.getBoundingClientRect();
-    el.style.removeProperty('transform');
-    const safeInsets = readSafeAreaInsets();
-    // The painted (scaled) menu is what must stay on screen.
-    let px = x;
-    let py = y;
-    if (px + rect.width > window.innerWidth - safeInsets.right) px = window.innerWidth - rect.width - safeInsets.right;
-    if (py + rect.height > window.innerHeight - safeInsets.bottom) py = window.innerHeight - rect.height - safeInsets.bottom;
-    if (px < safeInsets.left) px = safeInsets.left;
-    if (py < safeInsets.top) py = safeInsets.top;
-    // transform-origin is in unscaled px and scaling about it moves the painted
-    // edge, so the layout box is offset to keep the painted box at (px, py).
-    const sx = el.offsetWidth > 0 ? rect.width / el.offsetWidth : 1;
-    const sy = el.offsetHeight > 0 ? rect.height / el.offsetHeight : 1;
-    const ox = clamp((x - px) / sx, 16, el.offsetWidth - 16);
-    const oy = clamp((y - py) / sy, 16, el.offsetHeight - 16);
-    const nx = px + ox * (sx - 1);
-    const ny = py + oy * (sy - 1);
-    // Measure-then-position: useLayoutEffect reads the rendered menu rect
-    // and commits clamped coordinates before paint, so no off-screen flash.
+    if (!el) return undefined;
+    const measure = () => {
+      const safeInsets = readSafeAreaInsets();
+      el.style.removeProperty('--_menu-scale');
+      if (shortWide && el.offsetHeight > 0) {
+        const chromeScale = Number.parseFloat(getComputedStyle(el).getPropertyValue('--_menu-scale')) || 1;
+        const fitScale = (window.innerHeight - safeInsets.top - safeInsets.bottom) / el.offsetHeight;
+        el.style.setProperty('--_menu-scale', String(Math.max(chromeScale, Math.min(widgetScale, fitScale))));
+      }
+      // A synchronous read sees the open keyframe's first frame, which is
+      // smaller than the resting box. Only an !important declaration outranks a
+      // running animation, so pin the resting transform for the read; the
+      // animation itself is untouched (no restart, safe while closing).
+      el.style.setProperty('transform', 'scale(var(--_menu-scale))', 'important');
+      const rect = el.getBoundingClientRect();
+      el.style.removeProperty('transform');
+      // The painted (scaled) menu is what must stay on screen.
+      let px = x;
+      let py = y;
+      if (px + rect.width > window.innerWidth - safeInsets.right) px = window.innerWidth - rect.width - safeInsets.right;
+      if (py + rect.height > window.innerHeight - safeInsets.bottom) py = window.innerHeight - rect.height - safeInsets.bottom;
+      if (px < safeInsets.left) px = safeInsets.left;
+      if (py < safeInsets.top) py = safeInsets.top;
+      // transform-origin is in unscaled px and scaling about it moves the painted
+      // edge, so the layout box is offset to keep the painted box at (px, py).
+      const sx = el.offsetWidth > 0 ? rect.width / el.offsetWidth : 1;
+      const sy = el.offsetHeight > 0 ? rect.height / el.offsetHeight : 1;
+      const ox = clamp((x - px) / sx, 16, el.offsetWidth - 16);
+      const oy = clamp((y - py) / sy, 16, el.offsetHeight - 16);
+      const nx = px + ox * (sx - 1);
+      const ny = py + oy * (sy - 1);
+      // Measure-then-position: useLayoutEffect reads the rendered menu rect
+      // and commits clamped coordinates before paint, so no off-screen flash.
 
-    setPos({ x: nx, y: ny });
-    setOrigin({ x: ox, y: oy });
-  }, [x, y]);
+      setPos(prev => (prev.x === nx && prev.y === ny ? prev : { x: nx, y: ny }));
+      setOrigin(prev => (prev.x === ox && prev.y === oy ? prev : { x: ox, y: oy }));
+    };
+    measure();
+    // Rows added or removed while open change the height the scale must fit.
+    if (!shortWide || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [x, y, shortWide, widgetScale]);
 
   useEffect(() => {
     const handler = (e: PointerEvent) => {

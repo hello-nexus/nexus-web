@@ -1,5 +1,6 @@
 import { forwardRef, useImperativeHandle } from 'react';
 import { useEditable } from './useEditable';
+import { useCanEditFreeText } from '../../../panel/widgets/common/usePanelKeyboard';
 import styles from './Editable.module.scss';
 
 /*
@@ -37,7 +38,9 @@ export interface EditableTextHandle {
 export const EditableText = forwardRef<EditableTextHandle, EditableTextProps>(function EditableText(
   { value, onCommit, maxLength = 20, className, ariaLabel, clickToEdit: clickToEditProp = true }, ref,
 ) {
-  const clickToEdit = clickToEditProp;
+  // With no keyboard on the panel's glass the name is plain text and Rename does nothing.
+  const canType = useCanEditFreeText();
+  const clickToEdit = clickToEditProp && canType;
   const editable = useEditable<string>({
     value,
     onCommit,
@@ -47,7 +50,7 @@ export const EditableText = forwardRef<EditableTextHandle, EditableTextProps>(fu
     },
   });
 
-  useImperativeHandle(ref, () => ({ startEditing: () => { editable.start(); } }));
+  useImperativeHandle(ref, () => ({ startEditing: () => { if (canType) editable.start(); } }));
 
   if (editable.editing) {
     // data-no-dnd: a press-drag inside the editor selects text, never the row.

@@ -11,7 +11,7 @@ export function widgetSizeStops(options: PanelWidgetSizeOptions, densitySlots?: 
   const labelled = PANEL_WIDGET_SIZE_MODES.flatMap(mode => {
     const percent = options.percentLabels?.[mode];
     return options.layoutSurface[mode] && percent !== undefined ? [{ mode, percent }] : [];
-  });
+  }).sort((a, b) => b.percent - a.percent);
   if (densitySlots === undefined || !options.densitySlotShare) return labelled;
   const countOf = (mode: PanelWidgetSizeMode) => widgetSizeShortSideSlots(options, mode, densitySlots) ?? densitySlots;
   const baseline = labelled.find(stop => stop.percent === 100);

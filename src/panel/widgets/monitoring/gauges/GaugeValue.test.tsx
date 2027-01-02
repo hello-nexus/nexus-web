@@ -55,6 +55,7 @@ describe('GaugeValue adaptive size', () => {
   const originals: Record<string, PropertyDescriptor | undefined> = {};
   const fontListeners = new Set<string>();
   let slotWidth = 200;
+  let fitProperty = '';
 
   beforeEach(() => {
     slotWidth = 200;
@@ -72,7 +73,11 @@ describe('GaugeValue adaptive size', () => {
     Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 200 });
     Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, get: () => 50 });
     Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 160 });
-    vi.spyOn(window, 'getComputedStyle').mockImplementation(() => ({ fontSize: '16px' }) as CSSStyleDeclaration);
+    fitProperty = '';
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(() => ({
+      fontSize: '16px',
+      getPropertyValue: (name: string) => (name === '--gauge-value-fit' ? fitProperty : ''),
+    }) as unknown as CSSStyleDeclaration);
     Object.defineProperty(document, 'fonts', {
       configurable: true,
       value: {
@@ -118,6 +123,12 @@ describe('GaugeValue adaptive size', () => {
     slotWidth = 50;
     const tight = render(slot('29 °C', true));
     expect(parseFloat(boxOf(tight.container).style.fontSize)).toBe(16);
+  });
+
+  it('leaves the design size alone when the design opts out with --gauge-value-fit: none', () => {
+    fitProperty = ' none';
+    const { container } = render(slot('29 °C', true));
+    expect(boxOf(container).style.fontSize).toBe('');
   });
 
   it('keeps today\'s size inside a ring when the ring fit is below it', () => {

@@ -9,12 +9,22 @@
   list-style: none;
   border-radius: var(--panel-element-radius, var(--radius));
   @include hgap(0.25em);
+}
 
-  &:hover { background: var(--panel-element-bg); }
+// The fill lasts exactly as long as Copied or Failed shows.
+.row[data-status='copied'],
+.row[data-status='failed'] { background: var(--panel-element-bg); }
+
+// Hand-written guards: the build's hover guard skips src/panel/, and touch
+// latches :hover on the tapped row, so hover lights only under a real mouse
+// and stands down from a press until the pointer moves (src/lib/hoverGuard.ts).
+:global(html:not([data-nx-hover='off'])) :global(body[data-pointer='mouse']) .row:not([data-unavailable='true']):hover {
+  background: var(--panel-element-bg);
 }
 
 .main {
   @include text-body;
+  font-size: var(--type-small);
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -36,7 +46,6 @@
 
 .row[data-unavailable='true'] {
   .main { cursor: default; opacity: 0.5; }
-  &:hover { background: none; }
 }
 
 .icon,
@@ -63,25 +72,37 @@
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: baseline;
-  @include hgap(0.5em);
+  flex-direction: column;
 }
 
-.preview {
-  flex: 1 1 auto;
+.preview,
+.reason,
+.detail {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.reason {
+.sub {
   @include text-caption;
-  flex: 0 1 auto;
-  max-width: 50%;
+  display: flex;
+  min-width: 0;
+  // One line tall and clipped: a detail that does not fit beside the status wraps out of view whole.
+  flex-wrap: wrap;
+  height: #{$caption-line-height}em;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include hgap(0.6em);
+}
+
+// Full strength so the status reads apart from the dim detail beside it.
+.reason {
+  flex: 0 1 auto;
+  color: var(--text);
+}
+
+.detail {
+  flex: 0 1 auto;
   color: var(--text-dim);
 }
 

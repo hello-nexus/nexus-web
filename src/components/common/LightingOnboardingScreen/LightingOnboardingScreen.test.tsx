@@ -108,6 +108,32 @@ describe('LightingOnboardingScreen - device grid', () => {
     expect(screen.getByRole('switch', { name: 'Test Hub' })).toHaveAttribute('aria-checked', 'false');
   });
 
+  it('shows a keyboard held off for its volume dial as off in both modes, with the note', async () => {
+    seed([strip, { ...hub, name: 'Test Keyboard', lightingStopsVolumeDial: true }]);
+    renderScreen();
+
+    expect(await screen.findByRole('switch', { name: /Test Keyboard/ })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getAllByRole('img', { name: 'lighting.devices.volumeDialOff' })).toHaveLength(1);
+
+    chooseAdvanced();
+    expect(screen.getByRole('switch', { name: /Test Keyboard/ })).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('turns that keyboard on from its own card with the notice, never by select all', async () => {
+    seed([hub, { ...strip, name: 'Test Keyboard', controlled: false, lightingStopsVolumeDial: true }]);
+    renderScreen();
+    chooseAdvanced();
+    await screen.findByRole('switch', { name: /Test Keyboard/ });
+
+    fireEvent.click(screen.getByRole('button', { name: 'lighting.ledMap.selectAll' }));
+    expect(vi.mocked(setLightingDeviceControlled).mock.calls).toEqual([['openrgb-1', true]]);
+    expect(screen.getByRole('switch', { name: /Test Keyboard/ })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('button', { name: 'lighting.ledMap.selectAll' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('switch', { name: /Test Keyboard/ }));
+    expect(setLightingDeviceControlled).toHaveBeenLastCalledWith('openrgb-0', true, true);
+  });
+
   it('Enter on a focused card toggles it without firing the Overlay Continue handler', async () => {
     seed([strip]);
     vi.mocked(completeLightingOnboarding).mockResolvedValue({ completed: true, lightingCompleted: true });

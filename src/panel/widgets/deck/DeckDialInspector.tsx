@@ -7,12 +7,11 @@ import { Select } from '../../../components/common/Select/Select';
 import { Slider } from '../../../components/common/Slider/Slider';
 import { useTranslation } from '../../../lib/i18n';
 import { fetchAudioMixer } from '../../../api/mixer';
-import { SettingsRow, SettingsSection } from '../common/SettingsRow/SettingsRow';
+import { SettingsRow, SettingsSection, SettingsToggle } from '../common/SettingsRow/SettingsRow';
 import { IconPicker } from '../common/IconPicker';
-import { canEditFreeText } from '../../types';
 import type { PanelSurface } from '../../types';
 import {
-  ActionEditor, DeckEditContext, canBindGlobalHotkey, Field, NESTED_KINDS, SelectField, SwatchRow, kindsForPlatform, kindsForTarget, useDisplayOptions, useMonitoringPicker, useServiceOptions,
+  ActionEditor, DeckEditContext, useCanBindGlobalHotkey, Field, NESTED_KINDS, SelectField, SwatchRow, kindsForPlatform, kindsForTarget, useDisplayOptions, useMonitoringPicker, useServiceOptions,
   defaultActionFor,
 } from './DeckKeyInspector';
 import { DeckHotkeyField } from './DeckHotkeyField';
@@ -28,6 +27,7 @@ import type { StreamDeckScreen } from '../../../api/streamdeck';
 import type { DeckAction, DeckDial, DeckDialAction, DeckDialActionType, DeckMonitoringCategory, DeckMonitoringPress } from './types';
 import keyStyles from './DeckKeyInspector.module.scss';
 import styles from './DeckDialInspector.module.scss';
+import { useCanEditFreeText } from '../common/usePanelKeyboard';
 
 const MONITORING_PRESSES: DeckMonitoringPress[] = ['none', 'taskManager', 'monitoringPage'];
 const DEFAULT_STEP = 2;
@@ -150,7 +150,7 @@ function MonitoringDialFields({ action, onChange, surface, desktopEditor, inheri
   useEffect(() => {
     if (!inherited && sensorValue && sensorValue !== action.sensor) onChange({ ...action, sensor: sensorValue });
   }, [sensorValue, action, onChange, inherited]);
-  const canType = canEditFreeText(surface, desktopEditor);
+  const canType = useCanEditFreeText(surface, desktopEditor);
   return (
     <>
       <div className={keyStyles.sensorRow}>
@@ -255,9 +255,9 @@ function CustomDialFields({ action, onChange, target, surface, desktopEditor, ho
   );
 }
 
-function DialActionFields({ action, onChange, target, surface, desktopEditor, inherited, hotkeys }: {
+function DialActionFields({ action, onChange, target, surface, desktopEditor, inherited, hotkeys, dialScreen }: {
   action: DeckDialAction; onChange: (a: DeckDialAction) => void; target: DeckTarget; surface?: PanelSurface; desktopEditor?: boolean; inherited: boolean;
-  hotkeys: boolean;
+  hotkeys: boolean; dialScreen: boolean;
 }) {
   const { t } = useTranslation();
   switch (action.type) {
@@ -276,7 +276,18 @@ function DialActionFields({ action, onChange, target, surface, desktopEditor, in
     case 'page':
       return <p className={keyStyles.description}>{t('panel.settings.deck.dial.pageHint')}</p>;
     case 'media':
-      return <p className={keyStyles.description}>{t('panel.settings.deck.dial.mediaHint')}</p>;
+      return (
+        <>
+          <p className={keyStyles.description}>{t('panel.settings.deck.dial.mediaHint')}</p>
+          {dialScreen && (
+            <SettingsToggle
+              label={t('panel.settings.deck.dial.nowPlaying')}
+              checked={action.nowPlaying !== false}
+              onChange={on => onChange(on ? { type: 'media' } : { type: 'media', nowPlaying: false })}
+            />
+          )}
+        </>
+      );
     case 'monitoring':
       return <MonitoringDialFields action={action} onChange={onChange} surface={surface} desktopEditor={desktopEditor} inherited={inherited} />;
     case 'custom':
@@ -335,7 +346,7 @@ export function DeckDialInspector({ target, page, folderPath, selectedDial, entr
   const writeDial = (next: DeckDial) => target.updateDial(page, folderPath, index, next);
   const writeEntry = (next: DeckDial) => writeDial(writeDialEntry(dial, entryAt, next));
 
-  const hotkeys = canBindGlobalHotkey(surface, desktopEditor) && !!target.presetId;
+  const hotkeys = useCanBindGlobalHotkey(surface, desktopEditor) && !!target.presetId;
 
   if (part === 'picker') {
     return (
@@ -402,7 +413,7 @@ export function DeckDialInspector({ target, page, folderPath, selectedDial, entr
       {action && (
         <SettingsSection title={t(`panel.settings.deck.dial.action.${action.type}`)}>
           <div className={keyStyles.fieldStack}>
-            <DialActionFields action={action} onChange={a => writeEntry({ ...entry, action: a })} target={target} surface={surface} desktopEditor={desktopEditor} inherited={inherited} hotkeys={hotkeys} />
+            <DialActionFields action={action} onChange={a => writeEntry({ ...entry, action: a })} target={target} surface={surface} desktopEditor={desktopEditor} inherited={inherited} hotkeys={hotkeys} dialScreen={!!deckScreen && deckScreen.kind !== 'infoScreen'} />
           </div>
         </SettingsSection>
       )}

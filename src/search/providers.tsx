@@ -20,6 +20,7 @@ import {
   rescanLightingDevices, reselectScreen,
 } from '../api/lighting';
 import { setBrandEnabled, setSmartLightEnabled } from '../api/smartLights';
+import { brandedName } from '../lib/brandedName';
 import { setTrackingEnabled } from '../hooks/useScreenTimeBrowse';
 import { controlActiveMedia } from '../hooks/useMedia';
 import { setSystemMuted, systemPower } from '../api/system';
@@ -69,10 +70,10 @@ function act(id: string, e: {
 // (remote/relay/Wi-Fi, settings toggles) - never a separate On + Off pair. Also
 // matches the opposite verb ("relay off" finds it while it's on).
 function toggleEntry(id: string, e: {
-  label: string; icon: ReactNode; keywords: string[]; isOn: boolean; set: (next: boolean) => void; noRep?: boolean;
+  label: string; icon: ReactNode; keywords: string[]; isOn: boolean; set: (next: boolean) => void; noRep?: boolean; subtitle?: string;
 }): SearchEntry {
   return {
-    id, kind: 'action', title: e.label, icon: e.icon, noRep: e.noRep,
+    id, kind: 'action', title: e.label, subtitle: e.subtitle, icon: e.icon, noRep: e.noRep,
     keywords: [...e.keywords, 'toggle', e.isOn ? 'off' : 'on', e.isOn ? 'disable' : 'enable'],
     toggle: e.isOn,
     setToggle: e.set,
@@ -192,7 +193,7 @@ const SETTINGS_ITEMS: { tab: string; tabLabelKey: string; labelKey: string; sect
   { tab: 'lighting-cooling', tabLabelKey: 'settings.lightingCooling.title', labelKey: 'settings.features.cooling.label',  anchor: 'set-feature-cooling',  keywords: ['cooling', 'fans', 'on', 'off', 'switch', 'feature'] },
   { tab: 'lighting-cooling', tabLabelKey: 'settings.lightingCooling.title', labelKey: 'lighting.schedule.row.label', anchor: 'set-brightness-schedule', keywords: ['schedule', 'brightness', 'multiplier', 'multiply', 'scale', 'dim', 'night', 'evening', 'time', 'timer', 'curve', 'leds', 'lights', 'idle', 'inactive', 'screensaver', 'screen off', 'away'] },
   { tab: 'lighting-cooling', tabLabelKey: 'settings.lightingCooling.title', labelKey: 'lighting.renderGpu.label',     anchor: 'set-render-gpu', keywords: ['render', 'gpu', 'shader', 'graphics card'], platforms: ['windows', 'linux'] },
-  { tab: 'lighting-cooling', tabLabelKey: 'settings.lightingCooling.title', labelKey: 'lighting.audioOutput.label',   anchor: 'set-audio-output', keywords: ['audio', 'output', 'input', 'mic', 'microphone', 'line in', 'speakers', 'headphones', 'sound', 'music', 'reactive', 'visualizer'], platforms: ['windows'] },
+  { tab: 'lighting-cooling', tabLabelKey: 'settings.lightingCooling.title', labelKey: 'lighting.audioOutput.label',   anchor: 'set-audio-output', keywords: ['audio', 'output', 'input', 'mic', 'microphone', 'line in', 'speakers', 'headphones', 'sound', 'music', 'reactive', 'visualizer'], platforms: ['windows', 'linux'] },
   { tab: 'lighting-cooling', tabLabelKey: 'settings.lightingCooling.title', labelKey: 'lighting.sleepBlackout.label', anchor: 'set-sleep-blackout', keywords: ['sleep', 'suspend', 'standby', 'shutdown', 'power off', 'fade', 'leds', 'lights', 'off', 'ram', 'memory'], platforms: ['windows'] },
   { tab: 'lighting-cooling', tabLabelKey: 'settings.lightingCooling.title', labelKey: 'lighting.lockBlackout.label', anchor: 'set-lock-blackout', keywords: ['lock', 'locked', 'lock screen', 'away', 'afk', 'fade', 'dim', 'leds', 'lights', 'off'], platforms: ['windows', 'macos', 'linux'] },
   { tab: 'lighting-cooling', tabLabelKey: 'settings.lightingCooling.title', labelKey: 'settings.amdGpuLighting.label', anchor: 'set-amd-gpu-lighting', keywords: ['amd', 'radeon', 'gpu', 'graphics card', 'lighting', 'rgb', 'freeze', 'linux'], applicable: (s) => s.amdGpuLightingApplicable },
@@ -409,7 +410,8 @@ const widgetApps: SearchSource = (ctx) =>
 const devices: SearchSource = (ctx) =>
   ctx.devices.map((d) => ({
     ...go(`device:${d.key}`, {
-      title: d.name, keywords: ['device'],
+      title: d.name, subtitle: d.productName,
+      keywords: d.productName ? ['device', d.productName] : ['device'],
       icon: <img className={styles.deviceIcon} src={d.iconSrc} alt="" aria-hidden />,
       to: () => ctx.host.goView('device', d.key),
     }),
@@ -714,19 +716,25 @@ const lightingExtras: SearchSource = (ctx) => {
 // an identify flash for every zone card the lighting page shows.
 const lightingDeviceActions: SearchSource = (ctx) => {
   if (!ctx.online || !ctx.live.lightingDevices) return [];
-  return ctx.live.lightingDevices.flatMap((d) => [
-    toggleEntry(`light-power:${d.id}`, {
-      label: d.name, icon: <Lightbulb size={18} />,
-      keywords: ['power', 'led', 'light', 'device', d.name],
-      isOn: d.ledsOn, set: (en) => { void setLightingDevicePower(d.id, en).catch(() => {}); },
-    }),
-    act(`light-identify:${d.id}`, {
-      title: `${ctx.t('lighting.devices.identify')} - ${d.name}`,
-      subtitle: ctx.t('lighting.title'), icon: <Crosshair size={18} />,
-      keywords: ['identify', 'find', 'locate', 'blink', 'flash', d.name],
-      run: () => { void identifyLightingDevice(d.id).catch(() => {}); },
-    }),
-  ]);
+  return ctx.live.lightingDevices.flatMap((d) => {
+    // A renamed card keeps the user's name as its title; the branded hardware name moves to the subtitle.
+    const product = brandedName(d.brand, d.originalName ?? d.name);
+    const label = d.originalName ? d.name : product;
+    const names = d.originalName ? [d.name, product] : [product];
+    return [
+      toggleEntry(`light-power:${d.id}`, {
+        label, subtitle: d.originalName ? product : undefined, icon: <Lightbulb size={18} />,
+        keywords: ['power', 'led', 'light', 'device', ...names],
+        isOn: d.ledsOn, set: (en) => { void setLightingDevicePower(d.id, en).catch(() => {}); },
+      }),
+      act(`light-identify:${d.id}`, {
+        title: `${ctx.t('lighting.devices.identify')} - ${label}`,
+        subtitle: ctx.t('lighting.title'), icon: <Crosshair size={18} />,
+        keywords: ['identify', 'find', 'locate', 'blink', 'flash', ...names],
+        run: () => { void identifyLightingDevice(d.id).catch(() => {}); },
+      }),
+    ];
+  });
 };
 
 // Smart-light brand enables + per-light switches, mirroring the page's rows.

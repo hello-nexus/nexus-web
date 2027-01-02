@@ -1,13 +1,17 @@
-import { useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { History, Layers } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { useToastSafe } from '../../../components/common/Toast/Toast';
 import { PresetToolbar } from '../../../components/common/PresetToolbar/PresetToolbar';
 import { PresetAppsModal } from '../lighting/page/PresetAppsModal';
+import { usePrivilegedImport } from '../../../components/common/PrivilegedImportDialog/usePrivilegedImport';
 import {
   exportDeckPreset, importDeckPreset, setDeckPresetApps,
   type DeckInstanceMode, type PresetApp,
 } from '../../../api/deck';
+import { presetImportErrorKey } from '../../../api/presetTransfer';
+import { findOtherDeckPresetUsage, findOtherDeckPresetUsers } from './deckPresetUsers';
+import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import type { UseDeckInstanceResult } from './useDeckInstance';
 
 export const DECK_PRESET_CAP = 50;
@@ -32,10 +36,11 @@ export function modeOnPick(deck: Pick<UseDeckInstanceResult, 'instance'>): DeckI
 
 const RECENT_APPS_ID = 'recentApps';
 const PAGE_SWITCHER_ID = 'pageSwitcher';
-const IMPORT_RETRY_TOAST_MS = 15000;
 
 export interface DeckPresetToolbarProps {
   deck: UseDeckInstanceResult;
+  /** `deck`'s own instance id, left out of the delete confirm's list of other users. */
+  instanceId: string;
   /** PUT /deck/presets/{id}/apps, DELETE and the file routes are LocalhostOnly; false hides the controls that drive them. */
   desktopActions: boolean;
   /** Offers the built-in Page switcher mode (Deck widgets on a multi-page panel). */
@@ -60,18 +65,39 @@ export interface DeckPresetToolbarProps {
  * bound preset whenever its app is in focus, in every mode but Recent Apps.
  */
 export function DeckPresetToolbar({
-  deck, desktopActions, allowPageSwitcher = false, rail, activatePreset, onDelete, onUndo, onRedo, onReset, onImport, onImportStarters,
+  deck, instanceId, desktopActions, allowPageSwitcher = false, rail, activatePreset, onDelete, onUndo, onRedo, onReset, onImport, onImportStarters,
 }: DeckPresetToolbarProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const toast = useToastSafe();
+  const privilegedImport = usePrivilegedImport();
   const recentApps = deck.instance?.mode === 'recentApps';
   const pageSwitcher = deck.instance?.mode === 'pageSwitcher';
   // Snapshot taken on open: an app focus can switch the active preset while the modal is up.
   const [appsTarget, setAppsTarget] = useState<{ id: string; name: string; apps: PresetApp[] } | null>(null);
   const importFileInputRef = useRef<HTMLInputElement>(null);
+  const [deleteNote, setDeleteNote] = useState<string | null | undefined>(undefined);
+  const deleteLookupRef = useRef(0);
 
   const activeId = deck.instance?.activePresetId ?? null;
-  const activeSummary = deck.presets.find(p => p.id === activeId) ?? null;
+  const [usage, setUsage] = useState<{ presetId: string; count: number; names: string[] } | null>(null);
+  const usageLookupRef = useRef(0);
+  const dashboardName = t('nav.dashboard');
+
+  const lookUpUsage = useCallback(() => {
+    const token = ++usageLookupRef.current;
+    if (!activeId) { setUsage(null); return; }
+    findOtherDeckPresetUsage(activeId, instanceId, dashboardName)
+      .then(found => ({ presetId: activeId, ...found }), () => null)
+      .then(next => { if (usageLookupRef.current === token) setUsage(next); });
+  }, [activeId, instanceId, dashboardName]);
+
+  useEffect(lookUpUsage, [lookUpUsage]);
+  // Another deck or widget switching presets changes who shares this one.
+  useTopicCallback('deck', !!activeId, useCallback((data: unknown) => {
+    if ((data as { kind?: string }).kind === 'active') lookUpUsage();
+  }, [lookUpUsage]));
+
+  const shared = !!usage && usage.presetId === activeId && usage.count > 0 && !recentApps && !pageSwitcher;
 
   const takenApps = useMemo(() => {
     const out: Record<string, string> = {};
@@ -89,8 +115,19 @@ export function DeckPresetToolbar({
     activatePreset(id, modeOnPick(deck));
   };
 
-  const runImport = async (file: File, allowPrivileged: boolean) => {
-    const result = await importDeckPreset(file, allowPrivileged);
+  // Another deck or widget on this preset moves to the next one when it is deleted.
+  const lookUpDeleteNote = (id: string) => {
+    const token = ++deleteLookupRef.current;
+    setDeleteNote(null);
+    findOtherDeckPresetUsers(id, instanceId, t('nav.dashboard'))
+      .then(names => names.length ? t('panel.settings.deck.presets.deleteAlsoUsedBy', { names: new Intl.ListFormat(language, { type: 'conjunction' }).format(names) }) : undefined)
+      .catch(() => undefined)
+      .then(note => { if (deleteLookupRef.current === token) setDeleteNote(note); });
+  };
+
+  const runImport = async (file: File) => {
+    const result = await privilegedImport.run(mode => importDeckPreset(file, mode));
+    if (!result) return;
     if (result.kind === 'ok') {
       pick(result.preset.id);
       return;
@@ -99,21 +136,13 @@ export function DeckPresetToolbar({
       toast.push({ title: result.msg || t('panel.settings.deck.presets.duplicateName') });
       return;
     }
-    if (result.kind === 'privileged') {
-      toast.push({
-        title: result.msg || t('panel.settings.deck.presets.importPrivileged'),
-        action: { label: t('panel.settings.deck.presets.importAnyway'), onClick: () => void runImport(file, true) },
-        durationMs: IMPORT_RETRY_TOAST_MS,
-      });
-      return;
-    }
-    toast.push({ title: t('panel.settings.deck.presets.importFailed') });
+    toast.push({ title: t(result.kind === 'desktopOnly' ? presetImportErrorKey('deck_action_requires_desktop') : 'panel.settings.deck.presets.importFailed') });
   };
 
   const onImportFileSelected = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (file) void runImport(file, false);
+    if (file) void runImport(file);
   };
 
   const saveApps = async (apps: PresetApp[]) => {
@@ -135,6 +164,8 @@ export function DeckPresetToolbar({
         rail={rail}
         cap={DECK_PRESET_CAP}
         allowDelete={desktopActions}
+        // A deck always points at a preset.
+        noLiveSetup
         presets={deck.presets.map(p => ({ id: p.id, name: deckPresetDisplayName(p, t), hasApps: !!p.apps?.length }))}
         activeId={activeId}
         presetCount={deck.presets.length}
@@ -151,7 +182,9 @@ export function DeckPresetToolbar({
         onCreate={(name, { fresh }) => deck.createPreset(name, pick, fresh || !activeId ? { fresh: true } : { copyOfPresetId: activeId })}
         onRename={deck.renamePreset}
         onDelete={onDelete}
-        onManageApps={desktopActions ? () => { if (activeSummary) setAppsTarget({ id: activeSummary.id, name: deckPresetDisplayName(activeSummary, t), apps: activeSummary.apps ?? [] }); } : undefined}
+        onDeleteConfirmOpen={desktopActions ? lookUpDeleteNote : undefined}
+        deleteNote={desktopActions ? deleteNote : undefined}
+        onManageApps={desktopActions ? ({ id, name }) => setAppsTarget({ id, name, apps: deck.presets.find(p => p.id === id)?.apps ?? [] }) : undefined}
         onImport={onImport}
         importNoRep
         onImportStarters={onImportStarters}
@@ -165,6 +198,11 @@ export function DeckPresetToolbar({
         onRedo={onRedo}
         onReset={onReset}
         translationPrefix="panel.settings.deck.presets"
+        activeBadge={shared ? {
+          text: t('panel.settings.deck.presets.usedByCount', { count: usage.count }),
+          hint: t('panel.settings.deck.presets.usedBy', { names: new Intl.ListFormat(language, { type: 'conjunction' }).format(usage.names) }),
+        } : undefined}
+        duplicateOptionLabel={shared ? t('panel.settings.deck.presets.duplicateForThisDeck') : undefined}
       />
       {desktopActions && (
         <input
@@ -175,6 +213,7 @@ export function DeckPresetToolbar({
           onChange={onImportFileSelected}
         />
       )}
+      {privilegedImport.dialog}
       {appsTarget && (
         <PresetAppsModal
           presetName={appsTarget.name}

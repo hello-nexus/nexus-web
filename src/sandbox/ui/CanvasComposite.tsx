@@ -6,7 +6,7 @@
 // usePanelPreview() is a null-safe context read (defaults false with no
 // provider), so this never throws outside the catalog's PanelPreviewProvider.
 
-import { type CSSProperties, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type CSSProperties, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Box } from 'lucide-react';
 import type { HostProps } from './components';
 import { usePanelPreview } from '../../panel/widgets/common/PanelPreviewContext';
@@ -72,8 +72,9 @@ export function CanvasComposite(p: HostProps) {
   const key = live ? canvasKey({ appId, renderer, version }, sharedPart) : null;
 
   // Acquires (or re-acquires after a grid-drag remount) the cached session and
-  // reparents its canvas into this mount's wrapper.
-  useEffect(() => {
+  // reparents its canvas into this mount's wrapper. A layout effect: its cleanup
+  // runs before React detaches the wrapper, and a detached sandbox frame unloads.
+  useLayoutEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap || key === null || appId === undefined || version === null) return;
     const claim: CanvasClaim = {

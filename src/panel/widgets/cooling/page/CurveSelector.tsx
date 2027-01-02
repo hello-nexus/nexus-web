@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { Fan, Plus } from 'lucide-react';
 import { HoverTooltip } from '../../../../components/common/HoverTooltip/HoverTooltip';
+import { WarningIcon } from '../../../../components/common/WarningIcon/WarningIcon';
 import { useTranslation } from '../../../../lib/i18n';
 import { MAX_CURVES, type CurveDef } from '../../../../types/cooling';
 import { modeIconFor } from './coolingModes';
@@ -13,12 +14,14 @@ import styles from '../CoolingPage.module.scss';
  * immersive editor, nested inside the pinned CurveCard on both.
  */
 export const CurveSelector = memo(function CurveSelector({
-  curves, selectedCurveId, curveFanCounts, onSelect, onAdd,
+  curves, selectedCurveId, curveFanCounts, missingSourceCurveIds, onSelect, onAdd,
 }: {
   curves: CurveDef[];
   selectedCurveId: string | null;
   /** Number of connected fans bound to each curve, shown under its chip. */
   curveFanCounts: Map<string, number>;
+  /** Curves whose temperature source is missing: their chip is drawn as a warning. */
+  missingSourceCurveIds?: ReadonlySet<string>;
   onSelect: (id: string) => void;
   onAdd: () => void;
 }) {
@@ -60,16 +63,19 @@ export const CurveSelector = memo(function CurveSelector({
           const PresetIcon = modeIconFor(c.preset);
           const viewing = c.id === selectedCurveId;
           const fanCount = curveFanCounts.get(c.id) ?? 0;
+          const missing = !!missingSourceCurveIds?.has(c.id);
           return (
             <div key={c.id} className={styles.curveBtnCell}>
               <button
                 type="button"
                 aria-current={viewing || undefined}
-                className={`chip-action${viewing ? ' chip-active' : ''}`}
+                className={`chip-action${viewing ? ' chip-active' : ''}${missing ? ` ${styles.curveBtnMissing}` : ''}`}
                 onClick={() => onSelect(c.id)}
               >
                 {PresetIcon && <PresetIcon size={14} aria-hidden />}
                 <span className={styles.curveBtnName}>{c.name}</span>
+                {missing && ' '}
+                {missing && <WarningIcon bare message={t('monitoring.sensorMissing')} className={styles.curveBtnWarn} />}
               </button>
               {fanCount > 0 && (
                 <span

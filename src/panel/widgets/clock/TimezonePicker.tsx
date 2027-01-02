@@ -9,6 +9,8 @@ interface TimezonePickerProps {
   // null = Auto: follow the system local zone.
   value: string | null;
   onChange: (tz: string | null) => void;
+  // False on a panel with no keyboard: the list is browsed by scrolling.
+  searchable?: boolean;
 }
 
 /**
@@ -16,7 +18,7 @@ interface TimezonePickerProps {
  * a real platform zone, so the stored value is always valid - the clock can
  * never be handed a zone string that throws in Intl.DateTimeFormat.
  */
-export function TimezonePicker({ value, onChange }: TimezonePickerProps) {
+export function TimezonePicker({ value, onChange, searchable = true }: TimezonePickerProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
 
@@ -39,12 +41,14 @@ export function TimezonePicker({ value, onChange }: TimezonePickerProps) {
 
   return (
     <div className={styles.picker}>
-      <SearchInput
-        value={query}
-        onChange={setQuery}
-        placeholder={t('panel.widget.clock.settings.timezoneSearch')}
-        ariaLabel={t('panel.widget.clock.settings.timezoneSearch')}
-      />
+      {searchable && (
+        <SearchInput
+          value={query}
+          onChange={setQuery}
+          placeholder={t('panel.widget.clock.settings.timezoneSearch')}
+          ariaLabel={t('panel.widget.clock.settings.timezoneSearch')}
+        />
+      )}
       <div className={styles.list}>
         <button
           type="button"

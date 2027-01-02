@@ -10,11 +10,16 @@ import { EffectEditor } from '../../lighting/effecteditor/EffectEditor';
 import { CurveCard } from '../page/CurveEditor';
 import { hazardMessages, isManagedCurve } from '../page/guardUtils';
 import { CurveSelector } from '../page/CurveSelector';
+import { useMissingSourceCurveIds } from '../page/useMissingSourceCurveIds';
+import { usePanelImmersiveShortWide } from '../../common/PanelImmersiveContext';
 import { fanDeviceGroupName } from '../page/deviceGroupName';
 import { FanCard } from '../page/FanCard';
 import type { CoolingImmersiveController } from './useCoolingImmersive';
 import pageStyles from '../CoolingPage.module.scss';
 import styles from './CoolingImmersiveEditor.module.scss';
+
+// Fits the graph on a short, wide page, the curve options scrolling below it.
+const SHORT_WIDE_GRAPH_H = 110;
 
 // Swapped in for the editor's mutating callbacks on a curve the thermal guard manages.
 const noopCurveEdit = () => {};
@@ -60,7 +65,9 @@ function CurvesSection({ cooling }: {
     [curves, selectedCurveId],
   );
 
+  const missingIds = useMissingSourceCurveIds(curves, sources);
   const managed = isManagedCurve(selectedCurve?.id);
+  const shortWide = usePanelImmersiveShortWide();
 
   // Fans the selected curve drives; a Sync curve may not follow its own output.
   const syncExcludedIds = useMemo(
@@ -75,6 +82,7 @@ function CurvesSection({ cooling }: {
         curves={curves}
         selectedCurveId={selectedCurve?.id ?? null}
         curveFanCounts={curveFanCounts}
+        missingSourceCurveIds={missingIds}
         onSelect={cooling.selectCurve}
         onAdd={cooling.addCurve}
       />
@@ -92,6 +100,7 @@ function CurvesSection({ cooling }: {
             onChange={managed ? noopCurveEdit : cooling.saveCurve}
             onDelete={managed ? noopCurveEdit : () => cooling.deleteCurve(selectedCurve.id)}
             onResetPreset={selectedCurve.preset && !managed ? () => cooling.resetPresetCurve(selectedCurve.preset!) : undefined}
+            graphHeight={shortWide ? SHORT_WIDE_GRAPH_H : undefined}
           />
         </>
       ) : (
@@ -105,7 +114,8 @@ function FansSection({ cooling }: {
   cooling: CoolingImmersiveController;
 }) {
   const { t } = useTranslation();
-  const { curves, fanStates, hubModes, calibrating, selectedCurveId, selectedFanIds } = cooling;
+  const { curves, sources, fanStates, hubModes, calibrating, selectedCurveId, selectedFanIds } = cooling;
+  const missingIds = useMissingSourceCurveIds(curves, sources);
 
   // Only the fans this tab actually lists, so select-all cannot reach a card
   // the panel hides.
@@ -137,6 +147,7 @@ function FansSection({ cooling }: {
   const renderFan = (ch: FanChannel) => (
     <FanCard
       key={ch.id} channel={ch} state={fanStates[ch.id]} curves={curves}
+      missingSourceCurveIds={missingIds}
       hazard={hazardByFan[ch.id]}
       compact
       selected={selectedFanIds.has(ch.id)}

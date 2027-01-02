@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { HardwareSensor, SensorState } from '../../../hooks/useSensors';
 import type { SensorExtras } from '../../../hooks/useSensorExtras';
 import { EMPTY_SENSOR_EXTRAS } from '../../../hooks/useSensorExtras';
-import { extrasSensorsForDevice, FPS_SENSOR_TEMPLATE, gpu2Components, gpu2Sensors, igpuComponents, igpuSensors, SENSOR_CATEGORIES, sensorCaptionName, sensorsForCategory, smartSensorDrive, smartStorageSensors, storageSensorLabel } from './sensorCategories';
+import { extrasSensorsForDevice, fanProbeAlias, FPS_SENSOR_TEMPLATE, gpu2Components, gpu2Sensors, igpuComponents, igpuSensors, SENSOR_CATEGORIES, sensorCaptionName, sensorsForCategory, smartSensorDrive, smartStorageSensors, storageSensorLabel } from './sensorCategories';
 
 function sensor(partial: Partial<HardwareSensor> & { id: string; name: string; type: string }): HardwareSensor {
   return { value: 0, units: '', formatted: '', parent: { id: '', name: '' }, ...partial };
@@ -231,5 +231,40 @@ describe('smartSensorDrive', () => {
     expect(drive('smart/nvme/2')).toBe('Samsung SSD 990 PRO 2TB (1)');
     expect(drive('smart/nvme/10')).toBe('Samsung SSD 990 PRO 2TB (2)');
     expect(drive('smart/nvme/3')).toBe('Other');
+  });
+});
+
+describe('fanProbeAlias', () => {
+  const extras: SensorExtras = {
+    ...EMPTY_SENSOR_EXTRAS,
+    coolers: [{ id: '/nzxt/kraken', name: 'NZXT Kraken', sensors: [
+      sensor({ id: '/nzxt/kraken/fan/0', name: 'Pump', type: 'Fan' }),
+      sensor({ id: '/nzxt/kraken/fan/1', name: 'Fans', type: 'Fan' }),
+      sensor({ id: '/nzxt/kraken/temperature/0', name: 'Liquid', type: 'Temperature' }),
+    ] }],
+    fanSensors: [
+      { id: 'corsair', name: 'Corsair iCUE LINK', sensors: [
+        sensor({ id: 'corsair:ch3:temp', name: 'QX fan (Port 3)', type: 'Temperature' }),
+      ] },
+      { id: 'lianli:hub', name: 'Lian Li SL', sensors: [
+        sensor({ id: 'lianli:hub:port0', name: 'Pump', type: 'Fan' }),
+        sensor({ id: 'lianli:hub:port1', name: 'Fans', type: 'Fan' }),
+        sensor({ id: 'lianli:hub:port2', name: 'Liquid', type: 'Fan' }),
+      ] },
+    ],
+  };
+
+  it('reads a cooler key that names a fan probe through the fan sensors', () => {
+    expect(fanProbeAlias('cooler', 'corsair:ch3:temp', extras)).toBe('fanSensors');
+    expect(fanProbeAlias('cooler', 'iCUE LINK QX RGB probe (Port 3)', extras)).toBe('fanSensors');
+  });
+
+  it.each(['Pump', 'Fans', 'Liquid', 'lianli:hub:port0'])('keeps cooler key %s on the cooler list beside a fan speed row of that name', key => {
+    expect(fanProbeAlias('cooler', key, extras)).toBe('cooler');
+  });
+
+  it('leaves other categories and empty keys alone', () => {
+    expect(fanProbeAlias('fanSensors', 'Pump', extras)).toBe('fanSensors');
+    expect(fanProbeAlias('cooler', '', extras)).toBe('cooler');
   });
 });

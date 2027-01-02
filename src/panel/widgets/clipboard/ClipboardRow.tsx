@@ -4,7 +4,8 @@ import type { ClipboardHistoryItem } from '../../../api/clipboardHistory';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
 import { relativeTimeLabel } from '../../../components/views/DiagnosticsView/diagnosticsHelpers';
 import { useTranslation } from '../../../lib/i18n';
-import { summarizeFiles, unavailableReason } from './clipboardData';
+import { pluralKey } from '../../../lib/pluralKey';
+import { clipboardDetail, summarizeFiles, unavailableReason, type ClipboardDetail } from './clipboardData';
 import { useClipboardThumbnail } from './useClipboardThumbnail';
 import styles from './ClipboardRow.module.scss';
 
@@ -34,10 +35,28 @@ const REASON_KEY = {
   generic: 'panel.widget.clipboard.unavailable.generic',
 } as const;
 
+const COUNT_KEY = {
+  chars: 'panel.widget.clipboard.detail.chars',
+  lines: 'panel.widget.clipboard.detail.lines',
+  files: 'panel.widget.clipboard.detail.files',
+  images: 'panel.widget.clipboard.detail.images',
+} as const;
+
+function detailLabel(detail: ClipboardDetail, { t, language }: Pick<ReturnType<typeof useTranslation>, 't' | 'language'>): string {
+  switch (detail.kind) {
+    case 'dimensions':
+      return t('panel.widget.clipboard.imageDimensions', { width: String(detail.width), height: String(detail.height) });
+    case 'domain':
+      return detail.host;
+    default:
+      return t(pluralKey(COUNT_KEY[detail.kind], language, detail.count), { count: String(detail.count) });
+  }
+}
+
 export const ClipboardRow = memo(function ClipboardRow({
   item, nowMs, status, failureKey, compact = false, onCopy, onRemove, loadThumbnail, thumbnailSrc,
 }: ClipboardRowProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const reason = unavailableReason(item);
   const fetched = useClipboardThumbnail(item.id, loadThumbnail && item.kind === 'image');
   const thumb = thumbnailSrc ?? fetched;
@@ -47,14 +66,14 @@ export const ClipboardRow = memo(function ClipboardRow({
   if (item.kind === 'text') {
     preview = item.text ?? '';
   } else if (item.kind === 'image') {
-    preview = t('panel.widget.clipboard.imageSize', {
-      width: String(item.image?.width ?? 0),
-      height: String(item.image?.height ?? 0),
-    });
+    preview = t('panel.widget.clipboard.image');
   } else {
     const { name, more } = summarizeFiles(item);
     preview = more > 0 ? t('panel.widget.clipboard.filesMore', { name, count: String(more) }) : name;
   }
+
+  const detailData = clipboardDetail(item);
+  const detail = detailData && detailLabel(detailData, { t, language });
 
   const removeLabel = t('panel.widget.clipboard.remove');
 
@@ -75,7 +94,12 @@ export const ClipboardRow = memo(function ClipboardRow({
         )}
         <span className={styles.body}>
           <span className={styles.preview}>{preview}</span>
-          {reason && <span className={styles.reason}>{t(REASON_KEY[reason])}</span>}
+          {(reason || detail) && (
+            <span className={styles.sub}>
+              {reason && <span className={styles.reason}>{t(REASON_KEY[reason])}</span>}
+              {detail && <span className={styles.detail}>{detail}</span>}
+            </span>
+          )}
         </span>
         <span className={styles.meta} aria-live="polite">
           <span className={styles.metaTime} data-active={status === 'idle' ? 'true' : undefined}>

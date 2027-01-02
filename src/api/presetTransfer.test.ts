@@ -13,7 +13,7 @@ vi.mock('../lib/saveFile', () => ({
   saveBlobToFile: (...args: unknown[]) => mockSaveBlobToFile(...args),
 }));
 
-import { exportPresetFile, importPresetFile, presetImportErrorKey } from './presetTransfer';
+import { exportPresetFile, importDeckKeyPresetFile, importPresetFile, presetImportErrorKey } from './presetTransfer';
 
 describe('presetTransfer', () => {
   beforeEach(() => {
@@ -88,5 +88,29 @@ describe('presetTransfer', () => {
       kind: 'error',
       code: 'preset_invalid_file',
     });
+  });
+});
+
+describe('importDeckKeyPresetFile', () => {
+  const file = new File([new Uint8Array([1])], 'keys.nexus-preset');
+  const refusal = { status: 403, response: { json: () => Promise.resolve({ error: true, msg: 'deck_action_requires_desktop', privileged: ['text'] }) } };
+
+  it('sends both query parameters', async () => {
+    mockPostServiceBytesWithStatus.mockResolvedValue({ status: 200, response: { json: () => Promise.resolve({}) } });
+    await importDeckKeyPresetFile('/dashboard/presets/import', file, 'Preset 1', 'keep');
+    expect(mockPostServiceBytesWithStatus.mock.calls.at(-1)?.[0]).toBe('/dashboard/presets/import?liveName=Preset%201&privileged=keep');
+  });
+
+  it('reports a refusal only for a send that asked', async () => {
+    mockPostServiceBytesWithStatus.mockResolvedValue(refusal);
+    expect(await importDeckKeyPresetFile('/dashboard/presets/import', file, undefined, 'ask')).toEqual({ kind: 'privileged', kinds: ['text'] });
+    expect((await importDeckKeyPresetFile('/dashboard/presets/import', file)).kind).toBe('error');
+    expect((await importDeckKeyPresetFile('/dashboard/presets/import', file, undefined, 'keep')).kind).toBe('error');
+  });
+
+  it('names a refused keep as desktop only', async () => {
+    mockPostServiceBytesWithStatus.mockResolvedValue({ status: 403, response: { json: () => Promise.resolve({ error: true, msg: 'deck_action_requires_desktop' }) } });
+    expect(await importDeckKeyPresetFile('/dashboard/presets/import', file, undefined, 'keep')).toEqual({ kind: 'error', code: 'deck_action_requires_desktop' });
+    expect(presetImportErrorKey('deck_action_requires_desktop')).toBe('presets.transfer.error.desktopOnly');
   });
 });

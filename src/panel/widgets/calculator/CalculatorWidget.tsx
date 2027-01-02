@@ -1,10 +1,17 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { Delete } from 'lucide-react';
+import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
+import { copyWidgetText, type WidgetCopyRoute } from '../../../lib/clipboard';
 import { useTranslation } from '../../../lib/i18n';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
+import { isHostKiosk } from '../../engine/kioskViewportReport';
+import { isStreamedPanelSurface } from '../../types';
 import { FitLine } from '../common/FitLine';
+import { usePanelDisplayBound } from '../common/PanelDisplayBoundContext';
+import { usePanelGlassSurface } from '../common/PanelGlassSurfaceContext';
+import { usePanelPreview } from '../common/PanelPreviewContext';
 import type { WidgetProps } from '../types';
-import { INITIAL_STATE, OPERATOR_SYMBOL, decimalSeparator, plainDisplay, pressKey, tapeOf } from './calculatorEngine';
+import { INITIAL_STATE, OPERATOR_SYMBOL, clipboardValue, decimalSeparator, plainDisplay, pressKey, tapeOf } from './calculatorEngine';
 import { adaptiveLayout } from './calculatorLayout';
 import styles from './CalculatorWidget.module.scss';
 
@@ -19,6 +26,8 @@ interface CalculatorKey {
   cls: string;
 }
 
+const COPIED_MS = 1500;
+
 const EXTRA_FUNCTIONS: CalculatorKey[] = [
   { id: 'sqrt', label: '√x', cls: styles.btnFunc },
   { id: 'square', label: <span>x<sup>2</sup></span>, ariaLabel: 'x²', cls: styles.btnFunc },
@@ -26,13 +35,46 @@ const EXTRA_FUNCTIONS: CalculatorKey[] = [
   { id: 'CE', label: 'CE', cls: styles.btnFunc },
 ];
 
-export function CalculatorWidget({ widget }: WidgetProps) {
+export function CalculatorWidget({ widget, surface }: WidgetProps) {
   const { t } = useTranslation();
   const { numberFormat } = useUnitPrefs();
   const [state, setState] = useState(INITIAL_STATE);
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const preview = usePanelPreview();
+  const glass = usePanelGlassSurface(surface);
+  const displayBound = usePanelDisplayBound();
   const layout = adaptiveLayout(widget.size);
   const press = (key: string) => setState(prev => pressKey(prev, key, layout !== null));
   const armed = state.second ? null : state.operator;
+
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
+
+  const text = clipboardValue(state, layout ? numberFormat : null);
+  const copyValue = async () => {
+    if (preview || !text) return;
+    // The Y70 kiosk URL carries no originX, so isHostKiosk sees only the monitor kiosks.
+    const route: WidgetCopyRoute = glass != null && isStreamedPanelSurface(glass, displayBound) ? 'pc'
+      : glass === 'y70' || isHostKiosk(window) ? 'pcFirst' : 'browser';
+    if (!(await copyWidgetText(text, route))) return;
+    setCopied(true);
+    clearTimeout(copiedTimer.current);
+    copiedTimer.current = setTimeout(() => setCopied(false), COPIED_MS);
+  };
+
+  // The number on show is the copy target; the tooltip confirms only a copy that went through.
+  const copyTarget = (className: string, content: ReactElement | string, shown: string) => (
+    <HoverTooltip body={copied ? t('panel.calculator.copied') : undefined} show={copied} side="top">
+      <button
+        type="button"
+        className={`${styles.copyTarget} ${className}`}
+        aria-label={text ? t('panel.calculator.copyValue', { value: shown }) : undefined}
+        onClick={() => void copyValue()}
+      >
+        {content}
+      </button>
+    </HoverTooltip>
+  );
 
   const digit = (id: string): CalculatorKey => ({ id, label: id, cls: styles.btnNum });
   const operator = (id: string): CalculatorKey => ({ id, label: OPERATOR_SYMBOL[id], cls: armed === id ? styles.btnOpActive : styles.btnOp });
@@ -78,16 +120,17 @@ export function CalculatorWidget({ widget }: WidgetProps) {
         <div className={styles.tape}>
           <FitLine className={styles.history} align="end" text={tape.history} />
           <FitLine className={styles.expression} align="end" text={tape.expression} />
-          <FitLine className={styles.value} align="end" text={tape.value} />
+          {copyTarget(styles.value, <FitLine align="end" text={tape.value} />, tape.value)}
         </div>
         <div className={styles.keys}>{renderKeys(layout.keys)}</div>
       </div>
     );
   }
 
+  const shown = plainDisplay(state);
   const display = (
     <div className={styles.display}>
-      <span className={styles.displayText}>{plainDisplay(state)}</span>
+      {copyTarget(styles.displayText, shown, shown)}
     </div>
   );
 

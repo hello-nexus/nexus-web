@@ -77,6 +77,15 @@ describe('StreamDeckDialScreenSection', () => {
     expect(uploadDeckImage).toHaveBeenCalled();
   });
 
+  it('releases the picked image when the page closes while the crop dialog is open', async () => {
+    const { container, unmount } = renderSection({ screen: galleon });
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(['x'], 'photo.jpg', { type: 'image/jpeg' })] } });
+    await screen.findByRole('button', { name: 'cropper.confirm' });
+    unmount();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:picked');
+  });
+
   async function uploadPicked(container: HTMLElement) {
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(['x'], 'photo.jpg', { type: 'image/jpeg' })] } });

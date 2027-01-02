@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PanelWidget } from '../../types';
 import { StocksSettings } from './StocksSettings';
 import { DEFAULT_SYMBOLS } from './stocksUtils';
+import { PanelDigitizerProvider } from '../common/PanelDisplayBoundContext';
 
 vi.mock('../../../components/common/Select/Select', () => ({
   Select: ({ value, onChange, options, ariaLabel, disabled }: {
@@ -117,9 +118,15 @@ describe('StocksSettings', () => {
 describe('StocksSettings on a hosted display', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('shows the free-text symbols field on a monitor panel under a kiosk host', () => {
+  it('shows the free-text symbols field on a plain monitor panel under a kiosk host', () => {
     vi.stubGlobal('chrome', { webview: { postMessage: () => {} } });
-    render(<StocksSettings widget={stocksWidget()} surface="monitor" onUpdate={vi.fn()} onResize={vi.fn()} />);
+    render(<PanelDigitizerProvider value={false}><StocksSettings widget={stocksWidget()} surface="monitor" onUpdate={vi.fn()} onResize={vi.fn()} /></PanelDigitizerProvider>);
     expect(screen.queryByText('Full options available on desktop')).toBeNull();
+  });
+
+  it('hides it on a touch monitor panel', () => {
+    vi.stubGlobal('chrome', { webview: { postMessage: () => {} } });
+    render(<PanelDigitizerProvider value={true}><StocksSettings widget={stocksWidget()} surface="monitor" onUpdate={vi.fn()} onResize={vi.fn()} /></PanelDigitizerProvider>);
+    expect(screen.getByText('Full options available on desktop')).toBeInTheDocument();
   });
 });

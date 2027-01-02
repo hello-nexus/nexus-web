@@ -96,7 +96,7 @@ $edge-ref-scale: 1.13608;
   background-color: transparent;
   border: var(--skin-card-border, 0 solid transparent);
   // A skin without --skin-card-radius draws square cards; the token alias keeps the radius on the audited --radius-* scale.
-  --radius-skin-card: var(--skin-card-radius, 0);
+  --radius-skin-card: var(--skin-card-radius, 0px);
   border-radius: var(--radius-skin-card);
   clip-path: var(--skin-card-clip, none);
   color: var(--text);
@@ -121,7 +121,8 @@ $edge-ref-scale: 1.13608;
   bottom: 0;
   left: 0;
   pointer-events: none;
-  border-radius: inherit;
+  // The card's radius in the layer's zoomed units. WebKit and recent Chromium zoom an inherited radius a second time, which rounds the layers past the card's clip.
+  border-radius: var(--skin-card-layer-radius, calc(var(--radius-skin-card) / var(--panel-edge-zoom, 1)));
   zoom: var(--panel-edge-zoom, 1);
   opacity: var(--panel-card-bg-alpha, 1);
 }
@@ -241,7 +242,8 @@ $clip-classes: compactCondition, compactLocation, largeDescription, largeLocatio
 }
 .panel-root[data-panel-skin][data-skin-frameless][data-widget-padding='none'] .panel-card {
   --panel-card-radius: 0px;
-  border-radius: 0;
+  --radius-skin-card: 0px;
+  --skin-card-layer-radius: 0px;
   border-width: 0;
   box-shadow: none;
   clip-path: none;

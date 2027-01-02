@@ -140,13 +140,14 @@ import {
   type PanelWidget,
   type PanelWidgetSize,
   type ForcedGrid,
+  type ExactGrid,
   type ChromeGrid,
 } from './types';
 import { keepStoredSizes, placedSize, shownWidget, shrinkToGrid } from './engine/shownWidget';
 import { recordWidgetSizeOf } from './engine/recordWidgetSize';
 import { kioskViewportSettled, recordCanvasOf } from './engine/recordCanvas';
 import { kioskViewportReporter } from './engine/kioskViewportReport';
-import { largeChromeGrid, isSingleWidgetSurface, surfaceDisplayShape, cellInputOf, widgetInputOf, panelCanvasEditable, panelLayoutDpi, forcedGridOf, panelLayoutSurface, panelShortSideSlots, surfaceAllowsDock, surfaceAllowsPages, surfaceSupportsTouch, isGenericDisplayPanel, genericSinglePage, allLayoutWidgets, canDockWidget, isWidgetDocked } from './types';
+import { largeChromeGrid, panelServedOffHost, isSingleWidgetSurface, surfaceDisplayShape, cellInputOf, widgetInputOf, panelCanvasEditable, panelLayoutDpi, forcedGridOf, panelLayoutSurface, panelShortSideSlots, surfaceAllowsDock, surfaceAllowsPages, surfaceSupportsTouch, isGenericDisplayPanel, genericSinglePage, allLayoutWidgets, canDockWidget, isWidgetDocked, panelExactGrid } from './types';
 import { PanelGlassSurfaceProvider } from './widgets/common/PanelGlassSurfaceContext';
 import { q60OfflineClockPages } from './engine/q60OfflineClock';
 import { tileTransposed } from './engine/tileOrientation';
@@ -350,6 +351,7 @@ export default function PanelApp({ deviceId, onRecordMissing, onRecordSurface }:
       touch: relaid ? surfaceSupportsTouch(glassSurface, caps?.touch) : caps?.touch,
       dpi,
       shortSideSlots: panelShortSideSlots(glassSurface, caps?.family, widgetSize, densitySlots),
+      exactGrid: panelExactGrid(glassSurface, caps?.family, widgetSize),
       densitySlots,
       chromeGrid: largeChromeGrid(glassSurface, caps?.family, caps?.dpi, DEFAULT_SURFACE_DPI, densitySlots),
       widgetSize,
@@ -463,6 +465,7 @@ export default function PanelApp({ deviceId, onRecordMissing, onRecordSurface }:
       deviceTouch={resolved.touch}
       deviceDpi={resolved.dpi}
       shortSideSlots={resolved.shortSideSlots}
+      exactGrid={resolved.exactGrid}
       transposedTile={resolved.transposedTile}
       chromeGrid={resolved.chromeGrid}
       displayBound={resolved.displayBound}
@@ -495,9 +498,9 @@ export function PanelEmbeddedContent({ layoutState, openCatalogSignal = 0, appAc
   );
 }
 
-function PanelKioskContent({ recordState, deviceId, surface, glassSurface, deviceTouch, deviceDpi, shortSideSlots, transposedTile, chromeGrid, displayBound }: { recordState: PanelRecordState; deviceId: string; surface: PanelSurface; glassSurface: PanelSurface; deviceTouch?: boolean; deviceDpi?: number; shortSideSlots?: number; transposedTile?: boolean; chromeGrid?: ChromeGrid; displayBound?: boolean }) {
+function PanelKioskContent({ recordState, deviceId, surface, glassSurface, deviceTouch, deviceDpi, shortSideSlots, exactGrid, transposedTile, chromeGrid, displayBound }: { recordState: PanelRecordState; deviceId: string; surface: PanelSurface; glassSurface: PanelSurface; deviceTouch?: boolean; deviceDpi?: number; shortSideSlots?: number; exactGrid?: ExactGrid; transposedTile?: boolean; chromeGrid?: ChromeGrid; displayBound?: boolean }) {
   const landscape = useViewportLandscape();
-  const forcedGrid = useMemo(() => forcedGridOf(shortSideSlots, landscape), [shortSideSlots, landscape]);
+  const forcedGrid = useMemo(() => forcedGridOf(shortSideSlots, landscape, exactGrid), [shortSideSlots, landscape, exactGrid]);
   const layoutState = usePanelLayout(recordState, deviceId, surface, widgetInputOf(deviceTouch, !!displayBound), forcedGrid, transposedTile);
   return (
     <ErrorBoundary
@@ -507,7 +510,7 @@ function PanelKioskContent({ recordState, deviceId, surface, glassSurface, devic
       <PanelDeviceIdProvider value={deviceId}>
       <PanelDisplayBoundProvider value={!!displayBound}>
         <PanelGlassSurfaceProvider value={glassSurface}>
-          <PanelContent recordState={recordState} surface={surface} glassSurface={glassSurface} deviceId={deviceId} deviceTouch={deviceTouch} deviceDpi={deviceDpi} shortSideSlots={shortSideSlots} transposedTile={transposedTile} chromeGrid={chromeGrid} displayBound={displayBound} layoutState={layoutState} />
+          <PanelContent recordState={recordState} surface={surface} glassSurface={glassSurface} deviceId={deviceId} deviceTouch={deviceTouch} deviceDpi={deviceDpi} shortSideSlots={shortSideSlots} exactGrid={exactGrid} transposedTile={transposedTile} chromeGrid={chromeGrid} displayBound={displayBound} layoutState={layoutState} />
         </PanelGlassSurfaceProvider>
       </PanelDisplayBoundProvider>
       </PanelDeviceIdProvider>
@@ -523,6 +526,7 @@ export function PanelContent({
   deviceTouch,
   deviceDpi,
   shortSideSlots,
+  exactGrid,
   transposedTile = false,
   chromeGrid,
   displayBound = false,
@@ -533,6 +537,7 @@ export function PanelContent({
   hoverResize = false,
   simulatorTheme,
   simulatorThemeMode,
+  simulatorServedOffHost,
   simulatorSelectedWidgetId,
   simulatorFlashSignal,
   simulatorPreviewScale = 1,
@@ -557,6 +562,7 @@ export function PanelContent({
   deviceDpi?: number;
   // Short-axis slot count Widget size forces on the grid.
   shortSideSlots?: number;
+  exactGrid?: ExactGrid;
   // The single-widget tile has its axes swapped (a quarter-turn render).
   transposedTile?: boolean;
   // The Large-size grid that sizes floating chrome; absent = the grid in use.
@@ -575,6 +581,8 @@ export function PanelContent({
   hoverResize?: boolean;
   simulatorTheme?: SimulatorTheme;
   simulatorThemeMode?: 'dark' | 'light';
+  // The device page's panelServedOffHost answer for the glass it previews.
+  simulatorServedOffHost?: boolean;
   simulatorSelectedWidgetId?: string | null;
   // Parent-driven one-shot flash (e.g. a resize the editor rejected). The
   // nonce re-fires the flash for repeat rejections of the same widget.
@@ -784,12 +792,12 @@ export function PanelContent({
   // inside the iframe like on a real touch surface.
   usePanelTextSelectionGuard(rootRef, !embedded || simulator);
   const widgetPaddingRatio = panelWidgetPaddingRatio(effectiveTheme.widgetPadding);
-  const runtimeGrid = useRuntimePanelGrid(surface, rootRef, simulator, deviceDpi, widgetPaddingRatio, shortSideSlots, transposedTile);
+  const runtimeGrid = useRuntimePanelGrid(surface, rootRef, simulator, deviceDpi, widgetPaddingRatio, shortSideSlots, transposedTile, exactGrid);
   // Floating chrome (menus, sheets, tray) sizes from the Large grid, so a finer Widget size never shrinks it.
-  const chromeRuntimeGrid = useRuntimePanelGrid(chromeGrid?.surface ?? surface, rootRef, simulator, chromeGrid ? chromeGrid.dpi : deviceDpi, widgetPaddingRatio, chromeGrid ? chromeGrid.shortSideSlots : shortSideSlots, transposedTile);
+  const chromeRuntimeGrid = useRuntimePanelGrid(chromeGrid?.surface ?? surface, rootRef, simulator, chromeGrid ? chromeGrid.dpi : deviceDpi, widgetPaddingRatio, chromeGrid ? chromeGrid.shortSideSlots : shortSideSlots, transposedTile, chromeGrid ? undefined : exactGrid);
   // The runtime grid already follows the canvas, so its shape gives the forced axis.
   const runtimeLandscape = runtimeGrid.columns > runtimeGrid.rows;
-  const forcedGrid = useMemo(() => forcedGridOf(shortSideSlots, runtimeLandscape), [shortSideSlots, runtimeLandscape]);
+  const forcedGrid = useMemo(() => forcedGridOf(shortSideSlots, runtimeLandscape, exactGrid), [shortSideSlots, runtimeLandscape, exactGrid]);
   const desktopEmbedded = embedded && surface === 'desktop';
   // Whole cells the dashboard shows; null until measured and off the desktop.
   const fitColumns = useDesktopFitColumns(rootRef, desktopEmbedded, runtimeGrid.gap);
@@ -1018,6 +1026,7 @@ export function PanelContent({
     delete style.background;
     return style;
   }, [panelRootStyle, runtimeGrid.contentColumns, runtimeGrid.contentGap, runtimeGrid.contentRows]);
+  const contentGrid = useMemo(() => ({ columns: runtimeGrid.contentColumns, rows: runtimeGrid.contentRows }), [runtimeGrid.contentColumns, runtimeGrid.contentRows]);
 
   // Backdrop off: the immersive overlay paints nothing and the dashboard
   // under it hides, leaving the panel's own background behind the view.
@@ -1031,6 +1040,7 @@ export function PanelContent({
   // A display's mouse reaches widgets that need a pointer, as the legacy desktop overlay's did.
   const widgetTouch = widgetInputOf(deviceTouch, displayBound);
   const cellTouch = cellInputOf(deviceTouch, genericDisplay);
+  const servedOffHost = simulatorServedOffHost ?? panelServedOffHost(glassSurface, isRemotePaired, simulator);
   const dragEditable = panelCanvasEditable(surface, deviceTouch, simulator, displayBound && kioskBehavior);
   const backgroundMenuEnabled = simulator && Boolean(onSimulatorBackgroundMenu);
   const singleSurface = isSingleWidgetSurface(surface);
@@ -1310,8 +1320,8 @@ export function PanelContent({
   // one selected, so its settings preview what they change.
   const widgetPlaylist = widgetPlaylistOf(layout);
   const playlistTypes = useMemo(
-    () => playingPlaylistTypes(layout, surface, deviceTouch, transposedTile),
-    [layout, surface, deviceTouch, transposedTile],
+    () => playingPlaylistTypes(layout, surface, deviceTouch, transposedTile, servedOffHost),
+    [layout, surface, deviceTouch, transposedTile, servedOffHost],
   );
   const playlistType = useWidgetPlaylistRotation(
     playlistTypes,
@@ -1364,7 +1374,7 @@ export function PanelContent({
           const def = lookupApp(w.type);
           if (!def) return true;
           // genericDisplay stays out: a stored portrait-only game keeps its tile (shown as unavailable) so it can be removed.
-          return appAvailableForSurface(def.meta, surface, { deviceTouch: widgetTouch, forcedGrid, displayBound, transposedTile });
+          return appAvailableForSurface(def.meta, surface, { servedOffHost, deviceTouch: widgetTouch, forcedGrid, displayBound, transposedTile });
         })
         .slice()
         // Row-major (col, row) sort so the focus walk and DOM order match the
@@ -1380,7 +1390,7 @@ export function PanelContent({
     return blankPageEligible && lastPage && lastPage.widgets.length > 0
       ? [...filtered, { id: blankPageId, widgets: [] }]
       : filtered;
-  }, [dragLayout.pages, capacity.gridCols, capacity.pageRows, surface, glassSurface, widgetTouch, displayBound, forcedGrid, transposedTile, isOffline, playlistEnabled, shownPlaylistWidget, blankPageEligible, blankPageId, restricted]);
+  }, [dragLayout.pages, capacity.gridCols, capacity.pageRows, surface, glassSurface, widgetTouch, servedOffHost, displayBound, forcedGrid, transposedTile, isOffline, playlistEnabled, shownPlaylistWidget, blankPageEligible, blankPageId, restricted]);
 
   // An opaque tile filling a single-widget panel hides the background, so it
   // stops animating.
@@ -1396,10 +1406,10 @@ export function PanelContent({
     const { docked } = dragLayout;
     if (!docked || isSingleWidgetSurface(surface)) return null;
     const def = lookupApp(docked.type);
-    if (def && !appAvailableForSurface(def.meta, surface, { deviceTouch: widgetTouch, forcedGrid, displayBound, transposedTile })) return null;
+    if (def && !appAvailableForSurface(def.meta, surface, { servedOffHost, deviceTouch: widgetTouch, forcedGrid, displayBound, transposedTile })) return null;
     const size = placedSize(docked, { cols: Math.max(1, capacity.gridCols), rows: Math.max(1, capacity.pageRows) });
     return size === docked.size ? docked : { ...docked, size };
-  }, [dragLayout, capacity.gridCols, capacity.pageRows, surface, widgetTouch, displayBound, forcedGrid, transposedTile]);
+  }, [dragLayout, capacity.gridCols, capacity.pageRows, surface, widgetTouch, servedOffHost, displayBound, forcedGrid, transposedTile]);
 
   // The page dots sit above a bottom dock.
   const dockIndicatorRows = shownDock && dockEdge(shownDock) === 'bottom' ? sizeToSpan(shownDock.size).rows : 0;
@@ -1824,13 +1834,15 @@ export function PanelContent({
   const pairApproval = usePairApprovalRequest(pairPromptEnabled);
   const pairPromptCard = pairApproval.active ? (
     <IncomingPairCard
+      key={pairApproval.active.requestId}
       sas={pairApproval.active.sas}
       deviceLabel={pairApproval.active.deviceLabel || t('phonePair.deviceFallback')}
       remoteAddress={pairApproval.active.remoteAddress}
       busy={pairApproval.busy}
       error={pairApproval.error}
       touch
-      onDecide={approved => void pairApproval.decide(approved)}
+      offerDiscoveryOff={pairApproval.offerDiscoveryOff}
+      onDecide={(approved, turnOffDiscovery) => void pairApproval.decide(approved, turnOffDiscovery)}
     />
   ) : null;
 
@@ -2975,6 +2987,7 @@ export function PanelContent({
             hasConfig
             title={t(def.meta.i18nKey) || ctxWidget.type}
             surface={surface}
+            grid={contentGrid}
             themeMode={resolvedThemeMode}
             themeStyle={webkitSafePanelScale != null ? { ...panelThemeVars, '--panel-scale': webkitSafePanelScale, '--panel-chrome-scale': webkitSafeChromeScale ?? webkitSafePanelScale } as CSSProperties : panelThemeVars}
             onResize={size => resizeWidget(ctxWidget.id, size, { animateFromContextMenu: true })}
@@ -3034,6 +3047,7 @@ export function PanelContent({
             themeStyle={immersiveThemeStyle}
             themeMode={resolvedThemeMode}
             surface={surface}
+            grid={contentGrid}
             confirmClose={def.meta.immersiveDoubleSwipe}
             // Only an open the user made: an immersive-on-load kiosk would show it for good.
             swipeHint={swipeOnboarding.immersiveHintPending && !immersiveOpenedOnLoad && immersiveSwipeTaught}
@@ -3043,7 +3057,7 @@ export function PanelContent({
               widget={w}
               surface={surface}
               deviceTouch={deviceTouch}
-              immersiveGrid={{ columns: runtimeGrid.contentColumns, rows: runtimeGrid.contentRows }}
+              immersiveGrid={contentGrid}
               pageWidgets={allFiltered.find(p => p.widgets.some(x => x.id === w.id))?.widgets}
               // Immersive views own state the user sets from inside them (the
               // media visualizer's on/off + effect), so the persist path has to
@@ -3061,6 +3075,7 @@ export function PanelContent({
         <PanelEditorSheet
           mode={sheetMode}
           surface={surface}
+          servedOffHost={servedOffHost}
           deviceId={deviceId}
           deviceTouch={widgetTouch}
           displayBound={displayBound}

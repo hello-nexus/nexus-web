@@ -11,6 +11,8 @@ import {
   SettingsSaved,
   SettingsSection,
 } from '../common/SettingsRow/SettingsRow';
+import { DesktopOnlyBadge } from '../../../components/common/DesktopOnlyBadge/DesktopOnlyBadge';
+import { useCanEditFreeText } from '../common/usePanelKeyboard';
 
 /**
  * Steam API key + Steam ID form. Rendered both as the widget's settings
@@ -18,8 +20,9 @@ import {
  * props are optional - the embedded copy passes only `onSaved`, which the
  * page uses to re-check status the moment a key lands.
  */
-export function SteamSettings({ onSaved }: Partial<WidgetSettingsProps> & { onSaved?: () => void }) {
+export function SteamSettings({ surface, desktopEditor, onSaved }: Partial<WidgetSettingsProps> & { onSaved?: () => void }) {
   const { t } = useTranslation();
+  const hasKeyboard = useCanEditFreeText(surface, desktopEditor);
   const [apiKey, setApiKey] = useState('');
   const [steamId, setSteamId] = useState('');
   const [autoDetectedSteamId, setAutoDetectedSteamId] = useState('');
@@ -56,6 +59,11 @@ export function SteamSettings({ onSaved }: Partial<WidgetSettingsProps> & { onSa
     window.clearTimeout(savedTimer.current);
     savedTimer.current = window.setTimeout(() => setSaved(false), 1200);
   };
+
+  // Both fields are typed credentials, so a panel with no keyboard sets them from the desktop.
+  if (!hasKeyboard) {
+    return <SettingsSection title={t('steam.settings.apiTitle')}><DesktopOnlyBadge /></SettingsSection>;
+  }
 
   return (
     <>

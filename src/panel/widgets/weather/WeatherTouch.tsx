@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import type { WeatherLocation } from '../../../api/weather';
 import { ImmersiveLayout } from '../common/ImmersiveLayout';
+import { usePanelImmersiveShortWide } from '../common/PanelImmersiveContext';
 import type { WidgetProps } from '../types';
 import { WeatherDailyList } from './WeatherDailyList';
 import { useWeatherDetailTiles, WeatherDetailTileCell } from './WeatherDetailTiles';
@@ -24,6 +25,7 @@ export function WeatherTouch({ widget, surface, immersiveGrid }: WidgetProps) {
   const now = useWallClock();
   const tiles = useWeatherDetailTiles(snap, unit, now).filter(tile => tile.key !== 'feels');
   const label = location ? location.label : (snap?.locationLabel || t('panel.widget.weather.myLocation'));
+  const shortWide = usePanelImmersiveShortWide();
 
   const cells: ReactNode[] = [
     <div key="hero" className={`${styles.cell} ${styles.grow}`}>
@@ -43,6 +45,7 @@ export function WeatherTouch({ widget, surface, immersiveGrid }: WidgetProps) {
       cells={cells}
       gridColumns={immersiveGrid?.columns ?? 4}
       gridRows={immersiveGrid?.rows ?? 8}
+      cellsPerPage={shortWide ? 1 : undefined}
     />
   );
   return widget.config?.animatedSky === true && snap?.asOf

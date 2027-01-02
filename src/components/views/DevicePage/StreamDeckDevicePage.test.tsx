@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { StreamDeckSummary } from '../../../api/streamdeck';
 import type { DeckTarget } from '../../../panel/widgets/deck/deckTarget';
@@ -130,6 +130,7 @@ function makeDeck(over: Partial<StreamDeckSummary> = {}): StreamDeckSummary {
     cols: 3,
     keyCount: 6,
     keyPixels: 80,
+    pageKeys: 'auto',
     format: 'bmp',
     brightness: 60,
     instanceId: 'streamdeck:SN1',
@@ -701,6 +702,7 @@ describe('StreamDeckDevicePage', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.presets.placeholder' }));
       fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.presets.delete' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'confirm.ok' })).not.toBeDisabled());
       fireEvent.click(screen.getByRole('button', { name: 'confirm.ok' }));
 
       expect(mockDeletePreset).toHaveBeenCalledWith('p1');
@@ -1211,6 +1213,16 @@ describe('StreamDeckDevicePage', () => {
       await renderPage();
       switchToSettingsTab();
       expect(screen.getByRole('switch', { name: 'devices.streamdeck.pageKeys' })).toBeInTheDocument();
+    });
+
+    it('offers no Page keys or touch strip background when the service does not report page keys', async () => {
+      mockUseStreamDecks.mockReturnValue(decksReturn([makeDeck({ ...PLUS, pageKeys: undefined })]));
+      plusInstance();
+      await renderPage();
+      switchToSettingsTab();
+
+      expect(screen.queryByRole('switch', { name: 'devices.streamdeck.pageKeys' })).toBeNull();
+      expect(screen.queryByText('devices.streamdeck.dialScreen.touchStripTitle')).toBeNull();
     });
 
     it('offers no Page keys setting on a deck with keys only', async () => {

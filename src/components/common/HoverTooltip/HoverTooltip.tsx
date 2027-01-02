@@ -15,6 +15,8 @@ interface HoverTooltipProps {
   body: ReactNode;
   /** Preferred side. Default 'bottom'. */
   side?: 'top' | 'bottom' | 'right' | 'left';
+  /** Shows the tooltip while true, through presses and modals: a confirmation the caller times out, such as Copied. */
+  show?: boolean;
   /** Trigger content. MUST be a single React element (button, div, span, etc.).
    *  The element's own pointer / focus handlers are preserved - we chain ours
    *  onto them via cloneElement so consumers can keep custom behavior. */
@@ -55,7 +57,7 @@ type TriggerProps = {
  * suited to section headings). Use `HoverTooltip` when the trigger is the
  * surrounding content itself, e.g. a chip button or icon-only control.
  */
-export function HoverTooltip({ title, body, side = 'bottom', children }: HoverTooltipProps) {
+export function HoverTooltip({ title, body, side = 'bottom', show = false, children }: HoverTooltipProps) {
   const skinHost = useSkinPortalHost();
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
@@ -80,6 +82,9 @@ export function HoverTooltip({ title, body, side = 'bottom', children }: HoverTo
   // the trigger renders untouched, so callers can pass a conditional body
   // without swapping the wrapper in and out of the tree.
   const hasBody = body !== undefined && body !== null && body !== false && body !== '';
+  const visible = open || show;
+  // A press clears coords even while `show` holds the tooltip open, so it re-measures then.
+  const remeasure = show && coords === null;
 
   const cancelPendingOpen = () => {
     if (openTimerRef.current !== null) {
@@ -156,10 +161,13 @@ export function HoverTooltip({ title, body, side = 'bottom', children }: HoverTo
   // reposition is intentionally not a dep: it reads refs / closes over `side`
   // which IS in the dep list, and re-creating it each render would just
   // re-fire the effect needlessly.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => { if (open) reposition(); }, [open, side]);
+  useLayoutEffect(() => {
+    if (visible) reposition();
+    else setCoords(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, side, remeasure]);
   useEffect(() => {
-    if (!open) return;
+    if (!visible) return;
     const handler = () => reposition();
     window.addEventListener('scroll', handler, true);
     window.addEventListener('resize', handler);
@@ -169,7 +177,7 @@ export function HoverTooltip({ title, body, side = 'bottom', children }: HoverTo
     };
     // reposition reads refs only; stable for the open lifetime.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [visible]);
 
   // Any press dismisses, the trigger's own included: a click is a commit, and
   // the thing it commits to (a menu, a modal, a state change) is the feedback
@@ -243,13 +251,13 @@ export function HoverTooltip({ title, body, side = 'bottom', children }: HoverTo
       cancelPendingOpen(); setOpen(true); openedRef.current = true; notifyTooltipOpen();
     }),
     onBlur: chain(childProps.onBlur, () => { pointerFocusRef.current = false; close(); }),
-    'aria-describedby': open ? tooltipId : childProps['aria-describedby'],
+    'aria-describedby': visible ? tooltipId : childProps['aria-describedby'],
   });
 
   return (
     <>
       {trigger}
-      {open && createPortal(
+      {visible && createPortal(
         // Rendered as soon as it opens (hidden until the layout effect measures
         // + clamps it) so getBoundingClientRect has a real box to size against.
         <span ref={tooltipRef} role="tooltip" id={tooltipId} className={styles.tooltip} data-skin-part="surface"

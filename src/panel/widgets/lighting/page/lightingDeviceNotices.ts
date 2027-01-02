@@ -1,4 +1,6 @@
 import { type LightingDevice } from '../../../../api/lighting';
+import type { LightingMode } from '../../../../types/lighting';
+import { modeBlockedBySavedColors } from './savedColorsOnly';
 
 /**
  * Controller-level advisory surfaced as an (i) on a device card or its
@@ -15,7 +17,13 @@ export function lightingDeviceNoticeKey(device: LightingDevice): string | null {
   if (device.id.startsWith('nzxt-kraken:')) return 'lighting.devices.partialStreaming';
   // The HydroShift II ring plays an uploaded loop; each upload stalls the pump-head screen.
   if (device.id.startsWith('lianli-hydroshift2:')) return 'lighting.devices.partialStreaming';
-  // The MEK 4 drops keystrokes above the service's per-model lighting rate cap.
-  if (device.id.startsWith('ibp:mek4-keyboard:')) return 'lighting.devices.partialStreaming';
+  // The MK11 streams under the service's per-model lighting rate cap.
+  if (device.id.startsWith('ibp:mk11-keyboard:')) return 'lighting.devices.partialStreaming';
+  if (device.lightingStopsVolumeDial) return 'lighting.devices.volumeDialOff';
   return null;
+}
+
+/** True when a static-only device is showing an animated look, paused. `mode` is the card's effective mode, 'none' while lighting is off. */
+export function showsPausedAnimation(device: LightingDevice, mode: LightingMode): boolean {
+  return device.staticOnly === true && device.controlled !== false && device.ledsOn && modeBlockedBySavedColors(mode);
 }

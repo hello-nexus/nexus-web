@@ -1,5 +1,6 @@
 import type { PanelDeviceRecord } from '../../api/panel';
 import { getPanelGridSizingSettings } from '../../lib/panelSimulation';
+import type { ExactGrid } from '../types';
 import { panelGridCapacityForCanvas } from './grid';
 import type { PaginateCapacity } from './paginate';
 
@@ -36,6 +37,7 @@ export function monitorGridCapacity(
   dpi: number,
   paddingRatio: number,
   shortSideSlots?: number,
+  exactGrid?: ExactGrid,
 ): PaginateCapacity {
   const capacity = panelGridCapacityForCanvas(
     Math.max(1, Math.round(canvas.width * dpr)),
@@ -46,6 +48,7 @@ export function monitorGridCapacity(
       // The kiosk's readRuntimePanelGrid honors the dev sizing knob; omitting it diverges the editor grid.
       sizing: getPanelGridSizingSettings(),
       shortSideSlots,
+      exactGrid,
       paddingRatio,
     },
   );

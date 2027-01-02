@@ -5,7 +5,7 @@ import { rendererBootScript, workerBootScript } from '../workerBoot';
 
 // Runs a boot script against a minimal worker-shaped global whose fetch,
 // createImageBitmap and WebAssembly are stand-ins, then probes what survives.
-function bootedGlobal(script: string): Record<string, unknown> & { self: Record<string, unknown> } {
+function bootedGlobal(script: string, navigator: object = {}): Record<string, unknown> & { self: Record<string, unknown> } {
   const calls: string[] = [];
   const posts: unknown[] = [];
   const listeners: Array<(ev: { data: unknown }) => void> = [];
@@ -20,7 +20,7 @@ function bootedGlobal(script: string): Record<string, unknown> & { self: Record<
     XMLHttpRequest: class {},
     postMessage: (m: unknown) => { posts.push(m); },
     addEventListener: (t: string, cb: (ev: { data: unknown }) => void) => { if (t === 'message') listeners.push(cb); },
-    navigator: {},
+    navigator,
     __calls: calls,
     __posts: posts,
     __deliver: (data: unknown) => { for (const cb of listeners) cb({ data }); },
@@ -117,6 +117,20 @@ describe('rendererBootScript', () => {
     const res = await pending;
     expect(res.ok).toBe(true);
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
+  });
+
+  it('leaves no clipboard and cannot write to the service\'s own clipboard route', async () => {
+    const clipboard = { writeText: () => Promise.resolve() };
+    for (const script of [workerBootScript(), rendererBootScript()]) {
+      const g = bootedGlobal(script, { clipboard });
+      expect(probe(g, 'typeof navigator.clipboard')).toBe('undefined');
+    }
+    const g = bootedGlobal(rendererBootScript());
+    for (const url of ['https://localhost:9443/clipboard/text', 'http://localhost:9400/clipboard/text', '/clipboard/text']) {
+      await expect(probe(g, `fetch(${JSON.stringify(url)}, { method: "POST", body: "{}" })`), url).rejects.toBeInstanceOf(TypeError);
+    }
+    expect(g.__posts as unknown[]).toHaveLength(0);
+    expect(g.__calls as string[]).toHaveLength(0);
   });
 
   it('rejects when the host refuses, and never sends a non-GET to the host', async () => {

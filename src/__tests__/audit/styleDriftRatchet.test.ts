@@ -21,7 +21,7 @@ const RATCHETS = [
     // The reminders tile and immersive view lay out at the panel design-px scale like the calendar's, so their sizes and radii are raw.
     // The performance overlay preview mocks the native overlay, so its type, radii and plate colors are raw em and rgba values.
     // The resizable calculator's display and key labels are sized in container units, so they scale with the tile.
-    baseline: 814,
+    baseline: 796,
     hint: 'use the --radius/--shadow/--alpha/--blur/--ease tokens and text mixins instead of raw values (run "npm run audit:styles" for the list)',
   },
   {
@@ -38,9 +38,10 @@ const RATCHETS = [
     script: 'audit-text-styles.mjs',
     pattern: /(\d+) raw declarations/,
     // Panel monitoring gauges carry their value/label type inline: the value
-    // font-size is the sanctioned em tier (per _text.scss), and line-height /
-    // letter-spacing match every existing gauge. New gauge designs add more of
-    // that same idiom, so the cap tracks up with them (the Fill gauge added 4).
+    // size rides --type-gauge-value (the em tier per _text.scss), and its
+    // line-height / letter-spacing match every existing gauge. New gauge
+    // designs add more of that same idiom, so the cap tracks up with them (the
+    // Fill gauge added 4).
     // The calendar widget's date/day/month display fonts are the same em-tier
     // idiom (like the clock).
     // The calendar views' event text sits at fixed design-px sizes inside
@@ -48,7 +49,7 @@ const RATCHETS = [
     // The reminders tile and immersive text sits at fixed design-px sizes, the same idiom as the calendar text.
     // The performance overlay preview mocks the native overlay's own type sizes.
     // The resizable calculator's display and key labels are sized in container units, so they scale with the tile.
-    baseline: 556,
+    baseline: 538,
     hint: 'use the @include text-* mixins or var(--type-*/--weight-*) tokens from _text.scss (run "npm run audit:text-styles" for the list)',
   },
 ] as const;

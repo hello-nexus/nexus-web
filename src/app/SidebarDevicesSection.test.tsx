@@ -629,7 +629,16 @@ describe('SidebarDevicesSection SMBus pseudo-device exclusion', () => {
     })];
     renderSidebar();
     expect(screen.queryByText('devices.smbusDram.name')).not.toBeInTheDocument();
-    expect(screen.getByText('sidebar.devices.empty')).toBeInTheDocument();
+  });
+});
+
+describe('SidebarDevicesSection empty list', () => {
+  it('renders only the section header when no device is listed', () => {
+    mockUnified = [];
+    const { container } = renderSidebar();
+    const section = container.querySelector('section');
+    expect(section?.children).toHaveLength(1);
+    expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 });
 

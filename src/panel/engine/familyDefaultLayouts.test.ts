@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { defaultLayoutForSurface } from './defaultLayout';
 import { PANEL_FAMILY_DEFAULT_WIDGETS } from './familyDefaultLayouts';
-import { HORIZON_FAMILY } from '../types';
+import { HORIZON_FAMILY, MERIDIAN_FAMILY, panelFamilyDefaultWidgetPadding, panelShortSideSlots } from '../types';
+import { panelGridCapacityForCanvas, panelWidgetPaddingRatio } from './grid';
 
 describe('family default layouts', () => {
   it('gives a fresh Horizon panel its portrait stack', () => {
@@ -36,5 +37,38 @@ describe('family default layouts', () => {
     expect(a[0].id).not.toBe(b[0].id);
     expect(defaultLayoutForSurface('monitor', 'xeneon-edge').pages[0].widgets.map(w => w.type)).not.toContain('deck');
     expect(defaultLayoutForSurface('monitor').pages[0].widgets.map(w => w.type)).not.toContain('deck');
+  });
+
+  const placed = (family: string, landscape?: boolean) =>
+    defaultLayoutForSurface('monitor', family, landscape).pages[0].widgets.map(w => [w.type, w.size, w.col, w.row]);
+
+  it('starts the Meridian in landscape with the Horizon widgets in a row', () => {
+    const row = placed(MERIDIAN_FAMILY);
+    expect(row).toEqual([
+      ['clock', '4x4', 0, 0],
+      ['calendar', '4x2', 4, 0],
+      ['monitoring', '2x2', 4, 2],
+      ['weather', '2x2', 6, 2],
+      ['media', '4x4', 8, 0],
+      ['deck', '4x1', 12, 3],
+    ]);
+    expect(placed(MERIDIAN_FAMILY, true)).toEqual(row);
+  });
+
+  it('gives a Meridian turned to portrait the Horizon stack, and never changes the Horizon', () => {
+    expect(placed(MERIDIAN_FAMILY, false)).toEqual(placed(HORIZON_FAMILY));
+    expect(placed(HORIZON_FAMILY, true)).toEqual(placed(HORIZON_FAMILY));
+    expect(placed(HORIZON_FAMILY, false)).toEqual(placed(HORIZON_FAMILY));
+  });
+
+  it.each([[1920, 440], [1536, 352], [1280, 293]])('fits the Meridian row on one landscape page at %ix%i', (width, height) => {
+    const grid = panelGridCapacityForCanvas(width, height, {
+      surface: 'monitor',
+      dpi: 195,
+      shortSideSlots: panelShortSideSlots('monitor', MERIDIAN_FAMILY, undefined),
+      paddingRatio: panelWidgetPaddingRatio(panelFamilyDefaultWidgetPadding(MERIDIAN_FAMILY)!),
+    });
+    expect(grid.rows).toBe(4);
+    expect(grid.columns).toBe(16);
   });
 });

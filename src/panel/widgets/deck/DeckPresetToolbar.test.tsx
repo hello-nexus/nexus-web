@@ -12,10 +12,22 @@ vi.mock('../../../api/deck', async importOriginal => {
   return {
     ...actual,
     exportDeckPreset: (id: string) => mockExport(id),
-    importDeckPreset: (file: File, allow: boolean) => mockImport(file, allow),
+    importDeckPreset: (file: File, mode?: string) => mockImport(file, mode),
     setDeckPresetApps: (id: string, apps: unknown[]) => mockSetApps(id, apps),
   };
 });
+
+const mockFindUsers = vi.fn<(presetId: string, selfInstanceId: string, dashboardName: string) => Promise<string[]>>();
+const mockFindUsage = vi.fn<(presetId: string, selfInstanceId: string, dashboardName: string) => Promise<{ count: number; names: string[] }>>();
+vi.mock('./deckPresetUsers', () => ({
+  findOtherDeckPresetUsers: (presetId: string, selfInstanceId: string, dashboardName: string) => mockFindUsers(presetId, selfInstanceId, dashboardName),
+  findOtherDeckPresetUsage: (presetId: string, selfInstanceId: string, dashboardName: string) => mockFindUsage(presetId, selfInstanceId, dashboardName),
+}));
+
+let deckTopicFrame: ((data: unknown) => void) | null = null;
+vi.mock('../../../hooks/useMultiplexSocket', () => ({
+  useTopicCallback: (_topic: string, _enabled: boolean, cb: (data: unknown) => void) => { deckTopicFrame = cb; },
+}));
 
 const mockPush = vi.fn();
 vi.mock('../../../components/common/Toast/Toast', () => ({
@@ -35,6 +47,7 @@ vi.mock('../lighting/page/PresetAppsModal', () => ({
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({
     t: (key: string, vars?: Record<string, unknown>) => (vars ? `${key}:${JSON.stringify(vars)}` : key),
+    language: 'en',
   }),
 }));
 
@@ -68,6 +81,7 @@ function deckResult(over: Partial<UseDeckInstanceResult> = {}): UseDeckInstanceR
 function setup(over: Partial<Parameters<typeof DeckPresetToolbar>[0]> = {}) {
   const props = {
     deck: deckResult(),
+    instanceId: 'widget:w1',
     desktopActions: true,
     activatePreset: vi.fn(),
     onDelete: vi.fn(),
@@ -85,6 +99,9 @@ const optionNames = () => screen.getAllByRole('option').map(o => o.textContent);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockFindUsers.mockResolvedValue([]);
+  mockFindUsage.mockResolvedValue({ count: 0, names: [] });
+  deckTopicFrame = null;
 });
 
 describe('DeckPresetToolbar - dropdown contents', () => {
@@ -93,6 +110,12 @@ describe('DeckPresetToolbar - dropdown contents', () => {
     open();
     expect(optionNames().slice(0, 3)).toEqual(['panel.settings.deck.mode.recentApps', 'A', 'B']);
     expect(screen.getByRole('option', { name: 'panel.settings.deck.presets.apps' })).toBeInTheDocument();
+  });
+
+  it('has no live setup to save while no preset is known yet', () => {
+    setup({ deck: deckResult({ instance: null }) });
+    open();
+    expect(screen.queryByRole('option', { name: 'panel.settings.deck.presets.apps' })).toBeNull();
   });
 
   it('hides Apps and Export on a non-desktop surface', () => {
@@ -176,7 +199,7 @@ describe('modeOnPick', () => {
 });
 
 describe('DeckPresetToolbar - host wiring', () => {
-  it('routes delete, undo, redo through the host callbacks', () => {
+  it('routes delete, undo, redo through the host callbacks', async () => {
     const props = setup({ deck: deckResult({ canUndo: true, canRedo: true }) });
     fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.presets.undo' }));
     fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.presets.redo' }));
@@ -184,8 +207,47 @@ describe('DeckPresetToolbar - host wiring', () => {
     expect(props.onRedo).toHaveBeenCalledTimes(1);
     open();
     fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.presets.delete' }));
+    await waitFor(() => expect(screen.getByText('confirm.ok').closest('button')).not.toBeDisabled());
     fireEvent.click(screen.getByText('confirm.ok'));
     expect(props.onDelete).toHaveBeenCalledWith('p1');
+  });
+
+  it('names the other decks and widgets on the preset in the delete confirm', async () => {
+    let resolve: (names: string[]) => void = () => {};
+    mockFindUsers.mockReturnValue(new Promise(r => { resolve = r; }));
+    const props = setup({ instanceId: 'widget:self' });
+    open();
+    fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.presets.delete' }));
+    expect(mockFindUsers).toHaveBeenCalledWith('p1', 'widget:self', 'nav.dashboard');
+    expect(screen.getByText('confirm.ok').closest('button')).toBeDisabled();
+
+    resolve(['Stream Deck +', 'HYTE Y70']);
+    expect(await screen.findByText('panel.settings.deck.presets.deleteAlsoUsedBy:{"names":"Stream Deck + and HYTE Y70"}')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('confirm.ok'));
+    expect(props.onDelete).toHaveBeenCalledWith('p1');
+  });
+
+  it('deletes the preset the confirm opened on when the active preset switches meanwhile', async () => {
+    const props = {
+      deck: deckResult(), instanceId: 'widget:w1', desktopActions: true,
+      activatePreset: vi.fn(), onDelete: vi.fn(), onUndo: vi.fn(), onRedo: vi.fn(), onReset: vi.fn(),
+    };
+    const { rerender } = render(<DeckPresetToolbar {...props} />);
+    open();
+    fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.presets.delete' }));
+    rerender(<DeckPresetToolbar {...props} deck={deckResult({ instance: { mode: 'custom', activePresetId: 'p2' } })} />);
+    expect(screen.getByText(/deleteConfirm:\{"name":"A"\}/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('confirm.ok').closest('button')).not.toBeDisabled());
+    fireEvent.click(screen.getByText('confirm.ok'));
+    expect(props.onDelete).toHaveBeenCalledWith('p1');
+  });
+
+  it('shows no note when no other deck or widget uses the preset', async () => {
+    setup();
+    open();
+    fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.presets.delete' }));
+    await waitFor(() => expect(screen.getByText('confirm.ok').closest('button')).not.toBeDisabled());
+    expect(screen.queryByText(/deleteAlsoUsedBy/)).toBeNull();
   });
 
   it('a newly created preset activates through the host activatePreset (or the custom-mode pick)', () => {
@@ -251,7 +313,7 @@ describe('DeckPresetToolbar - import file flow', () => {
     const props = setup();
     pickFile();
     await waitFor(() => expect(props.activatePreset).toHaveBeenCalledWith('p-new', undefined));
-    expect(mockImport).toHaveBeenCalledWith(FILE, false);
+    expect(mockImport).toHaveBeenCalledWith(FILE, 'ask');
   });
 
   it('a 409 conflict toasts the server message with no retry action', async () => {
@@ -261,19 +323,16 @@ describe('DeckPresetToolbar - import file flow', () => {
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith({ title: 'Already exists.' }));
   });
 
-  it('a privileged rejection toasts with an Import anyway action that resends with allowPrivileged', async () => {
+  it('a privileged refusal asks, and keeping resends with keep', async () => {
     mockImport
-      .mockResolvedValueOnce({ kind: 'privileged', msg: 'Needs permission.' })
+      .mockResolvedValueOnce({ kind: 'privileged', kinds: ['hotkey'] })
       .mockResolvedValueOnce({ kind: 'ok', preset: IMPORTED });
     const props = setup();
     pickFile();
-    await waitFor(() => expect(mockPush).toHaveBeenCalled());
-    const toast = mockPush.mock.calls[0][0];
-    expect(toast.title).toBe('Needs permission.');
-    expect(toast.action.label).toBe('panel.settings.deck.presets.importAnyway');
-    toast.action.onClick();
-    await waitFor(() => expect(mockImport).toHaveBeenLastCalledWith(FILE, true));
+    fireEvent.click(await screen.findByRole('button', { name: 'presets.transfer.privileged.withThem' }));
+    await waitFor(() => expect(mockImport).toHaveBeenLastCalledWith(FILE, 'keep'));
     await waitFor(() => expect(props.activatePreset).toHaveBeenCalledWith('p-new', undefined));
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it('a transport failure toasts the generic import-failed message', async () => {
@@ -308,5 +367,96 @@ describe('DeckPresetToolbar - refused duplicate', () => {
     fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.presets.newOption' }));
     fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.presets.duplicateCurrent' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('panel.settings.deck.presets.createFailed');
+  });
+});
+
+describe('DeckPresetToolbar - shared preset', () => {
+  const BADGE = 'panel.settings.deck.presets.usedByCount:{"count":2}';
+  const DUPLICATE = 'panel.settings.deck.presets.duplicateForThisDeck';
+
+  it('badges the selector with the number of other users and names them in a tooltip', async () => {
+    mockFindUsage.mockResolvedValue({ count: 2, names: ['Stream Deck +', 'HYTE Y70'] });
+    setup({ instanceId: 'widget:self' });
+    const badge = await screen.findByText(BADGE);
+    expect(mockFindUsage).toHaveBeenCalledWith('p1', 'widget:self', 'nav.dashboard');
+    expect(screen.getByRole('button', { name: PLACEHOLDER })).toContainElement(badge);
+    fireEvent.pointerEnter(badge, { pointerType: 'mouse' });
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('panel.settings.deck.presets.usedBy:{"names":"Stream Deck + and HYTE Y70"}');
+  });
+
+  it('names the other users under the active preset in the open list', async () => {
+    mockFindUsage.mockResolvedValue({ count: 2, names: ['Stream Deck +', 'HYTE Y70'] });
+    setup();
+    await screen.findByText(BADGE);
+    open();
+    expect(screen.getByRole('option', { name: /^A/ })).toHaveTextContent('panel.settings.deck.presets.usedBy:{"names":"Stream Deck + and HYTE Y70"}');
+    expect(screen.getByRole('option', { name: 'B' })).not.toHaveTextContent(/usedBy/);
+  });
+
+  it('keeps the duplicate prompt titled when the preset stops being shared while it is open', async () => {
+    mockFindUsage.mockResolvedValue({ count: 1, names: ['Stream Deck +'] });
+    setup();
+    await screen.findByText('panel.settings.deck.presets.usedByCount:{"count":1}');
+    open();
+    fireEvent.click(screen.getByRole('option', { name: DUPLICATE }));
+    mockFindUsage.mockResolvedValue({ count: 0, names: [] });
+    deckTopicFrame?.({ kind: 'active', instanceId: 'streamdeck:SN1' });
+    await waitFor(() => expect(screen.queryByText(/usedByCount/)).toBeNull());
+    expect(screen.getByRole('heading', { name: DUPLICATE })).toBeInTheDocument();
+  });
+
+  it('counts every other user even when two share a name', async () => {
+    mockFindUsage.mockResolvedValue({ count: 3, names: ['Dashboard'] });
+    setup();
+    expect(await screen.findByText('panel.settings.deck.presets.usedByCount:{"count":3}')).toBeInTheDocument();
+  });
+
+  it('shows no badge and no duplicate action when no other deck uses the preset', async () => {
+    setup();
+    await waitFor(() => expect(mockFindUsage).toHaveBeenCalled());
+    expect(screen.queryByText(/usedByCount/)).toBeNull();
+    open();
+    expect(screen.queryByRole('option', { name: DUPLICATE })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.presets.newOption' }));
+    expect(screen.getByRole('button', { name: 'panel.settings.deck.presets.duplicateCurrent' })).toBeInTheDocument();
+  });
+
+  it('shows no badge in Recent Apps mode', async () => {
+    mockFindUsage.mockResolvedValue({ count: 2, names: ['Stream Deck +'] });
+    setup({ deck: deckResult({ instance: { mode: 'recentApps', activePresetId: 'p1' } }) });
+    await waitFor(() => expect(mockFindUsage).toHaveBeenCalled());
+    expect(screen.queryByText(/usedByCount/)).toBeNull();
+  });
+
+  it('looks the users up again when another deck switches presets', async () => {
+    setup();
+    await waitFor(() => expect(mockFindUsage).toHaveBeenCalledTimes(1));
+    mockFindUsage.mockResolvedValue({ count: 2, names: ['Stream Deck +'] });
+    deckTopicFrame?.({ kind: 'active', instanceId: 'streamdeck:SN1' });
+    expect(await screen.findByText(BADGE)).toBeInTheDocument();
+    expect(mockFindUsage).toHaveBeenCalledTimes(2);
+  });
+
+  it('Duplicate for this deck copies the preset and activates the copy on this deck only', async () => {
+    mockFindUsage.mockResolvedValue({ count: 2, names: ['Stream Deck +'] });
+    const createPreset = vi.fn(async (_name: string, activate: (id: string) => void) => { activate('p9'); return { error: false, id: 'p9' }; });
+    const props = setup({ deck: deckResult({ createPreset: createPreset as UseDeckInstanceResult['createPreset'] }) });
+    await screen.findByText(BADGE);
+    open();
+    fireEvent.click(screen.getByRole('option', { name: DUPLICATE }));
+    expect(screen.getByRole('heading', { name: DUPLICATE })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.presets.duplicate' }));
+    await waitFor(() => expect(createPreset).toHaveBeenCalledWith(expect.any(String), expect.any(Function), { copyOfPresetId: 'p1' }));
+    expect(props.activatePreset).toHaveBeenCalledTimes(1);
+    expect(props.activatePreset).toHaveBeenCalledWith('p9', undefined);
+  });
+
+  it('moves Duplicate current out of the create prompt while the duplicate action is offered', async () => {
+    mockFindUsage.mockResolvedValue({ count: 1, names: ['Stream Deck +'] });
+    setup();
+    await screen.findByText('panel.settings.deck.presets.usedByCount:{"count":1}');
+    open();
+    fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.presets.newOption' }));
+    expect(screen.queryByRole('button', { name: 'panel.settings.deck.presets.duplicateCurrent' })).toBeNull();
   });
 });

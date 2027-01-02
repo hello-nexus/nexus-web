@@ -83,11 +83,12 @@ vi.mock('../../../api/minihub', async (importOriginal) => {
   };
 });
 
-import { applyProfile, fetchFanChannels } from '../../../api/cooling';
+import { applyProfile, fetchCurves, fetchFanChannels } from '../../../api/cooling';
 import { getNp50ConnectionState } from '../../../api/np50';
 
 // The page reads channels and the hub state more than once, so a per-test override must hold for every read and be undone for the next test.
 const defaultFetchFanChannels = vi.mocked(fetchFanChannels).getMockImplementation()!;
+const defaultFetchCurves = vi.mocked(fetchCurves).getMockImplementation()!;
 const defaultNp50State = vi.mocked(getNp50ConnectionState).getMockImplementation();
 
 // The service's panel records, by panel id.
@@ -115,6 +116,7 @@ describe('CoolingTouch', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(fetchFanChannels).mockImplementation(defaultFetchFanChannels);
+    vi.mocked(fetchCurves).mockImplementation(defaultFetchCurves);
     if (defaultNp50State) vi.mocked(getNp50ConnectionState).mockImplementation(defaultNp50State);
     // Isolate the shared cooling cache + fan-group collapse persistence.
     localStorage.clear();
@@ -304,6 +306,32 @@ describe('CoolingTouch', () => {
 
     await waitFor(() => expect(setNp50LiveCoolingMode).toHaveBeenCalled());
     expect(setNp50LiveCoolingMode).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands every selected fan back to hardware control in one curve save', async () => {
+    const { releaseFanAuto, saveCurves } = await import('../../../api/cooling');
+    const fan = (id: string, name: string) => ({
+      id, name, dutyPercent: 40, rpm: 1000, mode: 'Curve', classification: 'Controllable', calibrated: true,
+    });
+    vi.mocked(fetchFanChannels).mockResolvedValue({ channels: [fan('fan-a', 'Fan A'), fan('fan-b', 'Fan B'), fan('fan-c', 'Fan C')] });
+    const base = (await defaultFetchCurves())!;
+    vi.mocked(fetchCurves).mockResolvedValue({
+      ...base,
+      curves: [{ ...base.curves[0], outputs: ['fan-a', 'fan-b', 'fan-c'].map(id => ({ id, type: 'Fan' })) }],
+    });
+    localStorage.setItem('nexus.cooling.selectedFans.immersive', JSON.stringify(['fan-a', 'fan-b', 'fan-c']));
+    renderTouch();
+    fireEvent.click(await screen.findByRole('tab', { name: 'lighting.rightPane.devices' }));
+    await screen.findByText('Fan A');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'cooling.card.mode' })[0]);
+    fireEvent.click(screen.getByRole('option', { name: 'cooling.card.bios' }));
+
+    await waitFor(() => expect(saveCurves).toHaveBeenCalled());
+    expect(releaseFanAuto).toHaveBeenCalledTimes(3);
+    expect(saveCurves).toHaveBeenCalledTimes(1);
+    const outputs = vi.mocked(saveCurves).mock.calls[0][0].curves.flatMap(c => c.outputs.map(o => o.id));
+    expect(outputs).toEqual([]);
   });
 
   it('applies a preset optimistically on tap', async () => {

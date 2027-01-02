@@ -292,11 +292,11 @@ function DeviceBody({ device, controlDevice, platform, onOpenFirmware, onSection
   }
 
   if (device.curatedId === 'asus-ryujin-extreme') {
-    const initialModel = device.shortName === 'ROG STRIX LC III LCD'
+    const initialModel = device.shortName === 'ASUS ROG STRIX LC III LCD'
       ? 'strix-lc3'
-      : device.shortName === 'ROG Ryujin II'
+      : device.shortName === 'ASUS ROG Ryujin II'
         ? 'ryujin2'
-        : device.shortName === 'ROG Ryujin III White Edition'
+        : device.shortName === 'ASUS ROG Ryujin III White Edition'
           ? 'white'
           : undefined;
     return <AsusRyujinExtremeDevicePage key={device.key} initialModel={initialModel} onSectionNavigate={onSectionNavigate} />;

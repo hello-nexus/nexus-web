@@ -258,7 +258,7 @@ export function usePanelLayout(
   const { record, loaded, missing, refetch } = recordState;
   const displayBound = !!record?.displayId;
   const family = record?.capabilities?.family;
-  const [layout, setLayoutState] = useState<PanelLayout>(() => defaultLayoutForSurface(surface, family));
+  const [layout, setLayoutState] = useState<PanelLayout>(() => defaultLayoutForSurface(surface, family, forcedGrid?.landscape));
   // Starts false even when the record is already in hand: the effect below is
   // what puts the stored layout into `layout`, and both must flip in the same
   // commit.
@@ -285,7 +285,7 @@ export function usePanelLayout(
   // normalization, then a key-sorted serialization that drops null/undefined,
   // so key order and omitted-vs-null fields from the service never matter.
   const canonKey = useCallback((l: PanelLayout | null) => canonicalJson(
-    normalizePanelLayout(l ?? defaultLayoutForSurface(surface, family), surface, deviceTouch, forcedGrid, displayBound, transposedTile)),
+    normalizePanelLayout(l ?? defaultLayoutForSurface(surface, family, forcedGrid?.landscape), surface, deviceTouch, forcedGrid, displayBound, transposedTile)),
   [surface, family, deviceTouch, forcedGrid, displayBound, transposedTile]);
 
   useEffect(() => {
@@ -305,7 +305,7 @@ export function usePanelLayout(
       // while a newer edit is queued, since a duplicate echo can still land.
       ownWritesRef.current = at === own.length - 1 && !writeTimer.current ? [] : own.slice(at);
     }
-    setLayoutState(normalizePanelLayout(storedLayout ?? defaultLayoutForSurface(surface, family), surface, deviceTouch, forcedGrid, displayBound, transposedTile));
+    setLayoutState(normalizePanelLayout(storedLayout ?? defaultLayoutForSurface(surface, family, forcedGrid?.landscape), surface, deviceTouch, forcedGrid, displayBound, transposedTile));
     setHydrated(storedLayout !== null);
   }, [storedLayout, surface, family, deviceTouch, forcedGrid, displayBound, transposedTile, canonKey]);
 
@@ -332,7 +332,7 @@ export function usePanelLayout(
           // Snap back to the stored copy so a refused edit never rides along with the next save.
           if (result.msg === DECK_ACTION_REQUIRES_DESKTOP_MSG) setSaveForbidden(true);
           setLayoutState(normalizePanelLayout(
-            storedRef.current ?? defaultLayoutForSurface(surface, family), surface, deviceTouch, forcedGrid, displayBound, transposedTile));
+            storedRef.current ?? defaultLayoutForSurface(surface, family, forcedGrid?.landscape), surface, deviceTouch, forcedGrid, displayBound, transposedTile));
         }
       });
       if (actor === 'rep') holdRepSave(write);

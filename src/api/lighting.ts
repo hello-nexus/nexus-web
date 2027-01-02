@@ -478,6 +478,8 @@ export interface LightingDevice {
   name: string;
   /** The hardware name the rename replaced. Set only on a renamed card. */
   originalName?: string;
+  /** Retail brand of the card's hardware; null when unknown. A rename never changes it. */
+  brand?: string | null;
   /** Custom name for this card's group, set only when the group header itself was renamed. */
   parentName?: string;
   /** Custom name for the device this card's zone belongs to (deviceId), set only when that device was renamed. */
@@ -490,17 +492,23 @@ export interface LightingDevice {
   controlled?: boolean;
   /** Set when the device's lighting is set on its device page, so the card has no engine frame: its firmware plays an effect, or it follows a motherboard ARGB header. */
   devicePageReason?: 'firmware' | 'argbInput';
+  /** Curated handler id of the device page that sets this card's lighting, when it is not parentDeviceId's (a board header chain of Lian Li TL fans). */
+  devicePageId?: string;
   brightness?: number;
   /** Current hue, 0..1. Set only for color-capable smart lights. */
   hue?: number;
   /** Current saturation, 0..1. Set only for color-capable smart lights. */
   saturation?: number;
+  /** True when the device never streams animation: it shows an animated look as one paused frame. */
+  staticOnly?: boolean;
   /** True when the device offers a frame-rate cap (slow-bus hardware). */
   rateCapSupported?: boolean;
   /** The effective frame-rate cap in FPS (the user's choice, else the device default); null = Off. */
   maxRateHz?: number | null;
   /** The cap the device runs at until the user picks one; absent when it has none. */
   defaultMaxRateHz?: number | null;
+  /** The fastest cap this device accepts in Hz; absent when any is allowed. */
+  maxRateCeilingHz?: number | null;
   /** How each LED reads the effect: its own spot, or the nearest area split as cells, rows or columns. */
   sampling?: SamplingMode;
   /** How the pixels of one LED's read combine into its color; absent means standard. */
@@ -539,6 +547,8 @@ export interface LightingDevice {
   conflictAppIds?: string[];
   /** 'failing' while Nexus controls this card but its hardware writes keep failing; absent when healthy or on an older service. */
   writeHealth?: 'failing';
+  /** True on a keyboard whose volume dial is dead while Nexus drives its lighting; omitted otherwise. */
+  lightingStopsVolumeDial?: boolean;
   /** Curated handler whose Nexus Control gate claims this card's hardware (Lian Li / Corsair hubs); the conflict UI folds the card into that handler's row. */
   controlHandlerId?: string;
   /** True on a card whose device can keep its colors in onboard memory (Galleon 100 SD keyboard); omitted otherwise. */
@@ -696,8 +706,8 @@ export const activateLayoutPreset = (id: string) =>
 export const exportLayoutPreset = (id: string, name: string) =>
   exportPresetFile('/devices/lighting-devices/layout-presets/' + encodeURIComponent(id) + '/export', name);
 
-export const importLayoutPreset = (file: File) =>
-  importPresetFile<{ preset: LayoutPreset; activeId: string }>('/devices/lighting-devices/layout-presets/import', file);
+export const importLayoutPreset = (file: File, liveName?: string) =>
+  importPresetFile<{ preset: LayoutPreset; activeId: string }>('/devices/lighting-devices/layout-presets/import', file, liveName);
 
 export const applyDeviceLayouts = (layouts: Record<string, DeviceLayoutDto>) =>
   postService('/devices/lighting-devices/layouts', { layouts });
@@ -711,8 +721,16 @@ export const setLightingDeviceSaveToDevice = (id: string, enabled: boolean) =>
 
 // Excludes the device from the frame push entirely (distinct from power,
 // which drives it to black).
-export const setLightingDeviceControlled = (id: string, controlled: boolean) =>
-  postService('/devices/lighting-devices/controlled', { id, controlled });
+// `volumeDialNoticeShown` is what turns on a card with `lightingStopsVolumeDial`:
+// send it only from that card's own control, which shows the notice.
+export const setLightingDeviceControlled = (id: string, controlled: boolean, volumeDialNoticeShown = false) =>
+  postService('/devices/lighting-devices/controlled', { id, controlled, ...(volumeDialNoticeShown ? { volumeDialNoticeShown } : {}) });
+
+/** The cards an action on several devices may set: turning on skips a keyboard held off for its volume dial, which only its own card turns on. */
+export function bulkControlTargets<T extends Pick<LightingDevice, 'id' | 'deviceId' | 'controlled' | 'lightingStopsVolumeDial'>>(cards: readonly T[], controlled: boolean): readonly T[] {
+  if (!controlled || new Set(cards.map(c => c.deviceId || c.id)).size < 2) return cards;
+  return cards.filter(c => !(c.lightingStopsVolumeDial && c.controlled === false));
+}
 
 // Per-device brightness (0..100). Applied in the RGB bridge, capped by the
 // master brightness, so the canvas preview stays at full brightness while the

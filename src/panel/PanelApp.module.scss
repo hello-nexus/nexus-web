@@ -397,8 +397,8 @@
 // Desktop only: the desktop edit backdrop is z-modal (it must cover the app top
 // bar), which would otherwise blur over the docked widget that sits in this
 // portal. Lift the portal one rung above the backdrop so the edited widget stays
-// sharp. Touch surfaces keep no z here on purpose - their backdrop has no
-// z-index and the bottom sheet must still paint over the widget's lower rows.
+// sharp. Other surfaces keep no z here: their editor-docked cell (q60 aside)
+// already sits above their backdrop's rung.
 .panelRoot[data-surface='desktop'] .editorDockPortal {
   z-index: calc(var(--z-modal) + 1);
 }
@@ -1307,9 +1307,12 @@
   right: 0;
   bottom: 0;
   left: 0;
-  // No z-index here, but the backdrop is a stacking context anyway: the
-  // scrimIn/scrimOut fill holds an active zero-radius backdrop-filter on
-  // this element permanently, so the docked widget (z 200) paints above the
+  // Above every in-panel layer (dock layer, page dots, actions tray, control
+  // center, skin overlay) so they dim and take no input under an open sheet;
+  // below the sentry, immersive and offline overlays.
+  z-index: 100;
+  // The scrimIn/scrimOut fill holds an active zero-radius backdrop-filter on
+  // this element permanently, so the editor-docked widget paints above the
   // whole backdrop+sheet group. Sheet/dock overlap is instead avoided by
   // geometry: the dock publishes --panel-editor-dock-clear-bottom/-right (its
   // far edges plus a gap); portrait sheets cap their height below it and
@@ -1382,7 +1385,7 @@
   width: min(440px, 92vw);
   // Match the base .editorSheet (the app backdrop) so widget cards read as
   // recessed wells here too, instead of vanishing into an elevated surface.
-  background: var(--backdrop-base);
+  background: var(--skin-sheet-bg, var(--backdrop-base));
   border-left: 1px solid var(--border);
 }
 
@@ -1438,7 +1441,8 @@
   // them the recessed-well contrast they have on the desktop dashboard. The old
   // --panel-sheet-bg (--bg-elevated) read nearly identical to the card fill in
   // dark mode (cards vanished) and too light against desktop in light mode.
-  background: var(--backdrop-base);
+  // A skin whose --backdrop-base is translucent sets an opaque --skin-sheet-bg.
+  background: var(--skin-sheet-bg, var(--backdrop-base));
   border-left: 1px solid var(--panel-border);
   box-shadow: -24px 0 60px rgb(0 0 0 / var(--alpha-medium));
   color: var(--text);

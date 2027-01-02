@@ -26,6 +26,33 @@ describe('RateCapSelect', () => {
     ]);
   });
 
+  it('offers nothing faster than the ceiling of the device', () => {
+    render(<RateCapSelect id="d1" value={15} defaultHz={15} ceilingHz={15} onFail={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'lighting.ledMap.rateCap' }));
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual([
+      'lighting.ledMap.rateCapDefault:{"hz":15}',
+      ...[10, 5, 3, 2, 1].map(hz => `lighting.ledMap.rateCapHz:{"hz":${hz}}`),
+    ]);
+  });
+
+  it('offers 30, 15, 10, 5, 3, 2 and 1 Hz under a 30 Hz ceiling', () => {
+    render(<RateCapSelect id="d1" value={30} defaultHz={30} ceilingHz={30} onFail={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'lighting.ledMap.rateCap' }));
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual([
+      'lighting.ledMap.rateCapDefault:{"hz":30}',
+      ...[15, 10, 5, 3, 2, 1].map(hz => `lighting.ledMap.rateCapHz:{"hz":${hz}}`),
+    ]);
+  });
+
+  it('offers the slow caps under a 10 Hz ceiling and nothing above it', () => {
+    render(<RateCapSelect id="d1" value={10} defaultHz={10} ceilingHz={10} onFail={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'lighting.ledMap.rateCap' }));
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual([
+      'lighting.ledMap.rateCapDefault:{"hz":10}',
+      ...[5, 3, 2, 1].map(hz => `lighting.ledMap.rateCapHz:{"hz":${hz}}`),
+    ]);
+  });
+
   it('shows the device default in place of Off and sends null when it is chosen', async () => {
     api.setLightingMaxRate.mockResolvedValue({ error: false, msg: '' });
     render(<RateCapSelect id="d1" value={15} defaultHz={15} onFail={vi.fn()} />);

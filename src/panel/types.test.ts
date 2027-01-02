@@ -1,11 +1,36 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  canEditFreeText, hostedDisplayKeyboard, surfaceSupportsTextInput, isGenericDisplayPanel, isStreamedPanelSurface, normalizeGridSlots, panelCanvasEditable, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, surfaceAllowsPages, genericSinglePage, isSingleWidgetSurface, LIANLI_SCREEN88_FAMILY,
-  cellInputOf, HORIZON_FAMILY, PANEL_FAMILY_PREVIEW_CORNER_RATIO, panelPreviewCornerRadius, surfaceDisplayShape, surfaceInputMode, surfaceSupportsTouch, widgetDisplayShape, widgetInputOf, largeChromeGrid, type PanelSurface,
+  canEditFreeText, panelKeyboard, panelServedOffHost, isGenericDisplayPanel, isStreamedPanelSurface, normalizeGridSlots, panelCanvasEditable, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, surfaceAllowsPages, genericSinglePage, isSingleWidgetSurface, LIANLI_SCREEN88_FAMILY,
+  cellInputOf, HORIZON_FAMILY, PANEL_FAMILY_PREVIEW_CORNER_RATIO, panelFamilyDefaultWidgetPadding, panelPreviewCornerRadius, surfaceDisplayShape, surfaceInputMode, surfaceSupportsTouch, widgetDisplayShape, widgetInputOf, largeChromeGrid, type PanelSurface,
 } from './types';
 import { panelGridCapacityForCanvas } from './engine/grid';
 import { DEFAULT_SURFACE_DPI } from './engine/panelGrid';
+
+describe('panelServedOffHost', () => {
+  it('is false for every surface this PC renders from localhost', () => {
+    for (const surface of ['desktop', 'y70', 'monitor', 'lcd-wide', 'lcd-square', 'lcd-round', 'phone'] as const) {
+      expect(panelServedOffHost(surface, false), surface).toBe(false);
+    }
+  });
+
+  it('is true for a kiosk page shown on another device', () => {
+    for (const surface of ['y70', 'monitor', 'lcd-wide', 'q60'] as const) {
+      expect(panelServedOffHost(surface, true), surface).toBe(true);
+    }
+  });
+
+  it('is true for a Q-series cooler, whose own WebView runs the page', () => {
+    expect(panelServedOffHost('q60', false)).toBe(true);
+    expect(panelServedOffHost('q60', false, true)).toBe(true);
+  });
+
+  it('leaves the phone to the remote flag, and the simulator and dashboard local', () => {
+    expect(panelServedOffHost('phone', true)).toBe(false);
+    expect(panelServedOffHost('y70', true, true)).toBe(false);
+    expect(panelServedOffHost('desktop', true)).toBe(false);
+  });
+});
 
 describe('surfaceInputMode', () => {
   it('maps every surface to its input method', () => {
@@ -163,6 +188,12 @@ describe('Widget size', () => {
     expect(Object.keys(options.layoutSurface).sort()).toEqual(['medium', 'midlarge', 'small']);
   });
 
+  it('gives the Meridian the Horizon sizes and padding, with a square preview', () => {
+    expect(panelWidgetSizeOptions('monitor', 'meridian')).toEqual(panelWidgetSizeOptions('monitor', 'horizon'));
+    expect(panelFamilyDefaultWidgetPadding('meridian')).toBe(panelFamilyDefaultWidgetPadding('horizon'));
+    expect(panelPreviewCornerRadius('meridian', 1920, 440)).toBeUndefined();
+  });
+
   it('keeps a stored coarse Large at two columns on the Lian Li 8.8 and HYTE Y60, and adds a doubled-columns 50%', () => {
     expect(panelShortSideSlots('monitor', 'lianli-screen88', 'large')).toBe(2);
     expect(panelShortSideSlots('monitor', 'lianli-screen88', 'small')).toBeUndefined();
@@ -176,6 +207,12 @@ describe('Widget size', () => {
     expect(panelShortSideSlots('monitor', 'lianli-screen88', 'compact', 6)).toBe(12);
     expect(panelShortSideSlots('monitor', 'icue-link-lcd5', 'large')).toBeUndefined();
     expect(panelShortSideSlots('q60', undefined, 'large')).toBeUndefined();
+  });
+
+  it('gives the Lian Li 9.2 LCD the Universal Screen 8.8 widget sizes', () => {
+    expect(panelWidgetSizeOptions('monitor', 'lianli-screen92')).toEqual(panelWidgetSizeOptions('monitor', 'lianli-screen88'));
+    expect(panelWidgetSizeOptions('monitor', 'lianli-screen92')).toBeDefined();
+    expect(panelShortSideSlots('monitor', 'lianli-screen92', 'large')).toBe(2);
   });
 
   it('starts a plain monitor on its density grid, and a stored Large is its original half-count 200%', () => {
@@ -311,23 +348,24 @@ describe('surfaceDisplayShape', () => {
 describe('canEditFreeText', () => {
   afterEach(() => vi.unstubAllGlobals());
   const withWindow = (w: object) => vi.stubGlobal('window', w);
+  const plainMonitor = { displayBound: true, deviceTouch: false };
 
-  it('is on for a monitor surface under a WebView2 or WKWebView kiosk host', () => {
+  it('is on for a plain promoted monitor under a WebView2 or WKWebView kiosk host', () => {
     withWindow({ chrome: { webview: { postMessage: () => {} } } });
-    expect(canEditFreeText('monitor')).toBe(true);
+    expect(canEditFreeText('monitor', false, plainMonitor)).toBe(true);
     withWindow({ webkit: { messageHandlers: { nexusPanel: { postMessage: () => {} } } } });
-    expect(canEditFreeText('monitor')).toBe(true);
+    expect(canEditFreeText('monitor', false, plainMonitor)).toBe(true);
   });
 
-  it('is off for a monitor surface with no host (streamed capture)', () => {
+  it('is off for a monitor surface with no host', () => {
     withWindow({});
-    expect(canEditFreeText('monitor')).toBe(false);
+    expect(canEditFreeText('monitor', false, plainMonitor)).toBe(false);
   });
 
   it('stays off for keyboardless surfaces even with a host', () => {
     withWindow({ chrome: { webview: { postMessage: () => {} } } });
     for (const s of ['y70', 'q60', 'lcd-round', 'lcd-square', 'lcd-wide'] as PanelSurface[]) {
-      expect(canEditFreeText(s)).toBe(false);
+      expect(canEditFreeText(s, false, plainMonitor)).toBe(false);
     }
   });
 
@@ -336,25 +374,40 @@ describe('canEditFreeText', () => {
     expect(canEditFreeText('desktop')).toBe(true);
     expect(canEditFreeText('phone')).toBe(true);
   });
+
+  it('stays on in a desktop editor or the app shell', () => {
+    withWindow({});
+    expect(canEditFreeText('y70', true)).toBe(true);
+    withWindow({ nexusShellPlatform: 'windows-app' });
+    expect(canEditFreeText('lcd-wide')).toBe(true);
+  });
 });
 
-describe('hostedDisplayKeyboard', () => {
+describe('panelKeyboard', () => {
   afterEach(() => vi.unstubAllGlobals());
+  const host = () => vi.stubGlobal('window', { chrome: { webview: { postMessage: () => {} } } });
 
-  it('is the one rule behind free text, the catalog search and the editor', () => {
-    vi.stubGlobal('window', { chrome: { webview: { postMessage: () => {} } } });
-    expect(hostedDisplayKeyboard('monitor')).toBe(true);
-    expect(surfaceSupportsTextInput('monitor')).toBe(true);
-    for (const s of ['y70', 'q60', 'lcd-round', 'lcd-square', 'lcd-wide'] as PanelSurface[]) {
-      expect(hostedDisplayKeyboard(s)).toBe(false);
-      expect(surfaceSupportsTextInput(s)).toBe(false);
-    }
+  it('gives desktop a physical keyboard and the phone an on-screen one', () => {
+    vi.stubGlobal('window', {});
+    expect(panelKeyboard('desktop')).toBe('physical');
+    expect(panelKeyboard('phone')).toBe('on-screen');
   });
 
-  it('is off without a kiosk host', () => {
-    vi.stubGlobal('window', {});
-    expect(hostedDisplayKeyboard('monitor')).toBe(false);
-    expect(surfaceSupportsTextInput('monitor')).toBe(false);
+  it('gives a display-bound monitor under a host the PC keyboard only when its digitizer check is negative', () => {
+    host();
+    expect(panelKeyboard('monitor', { displayBound: true, deviceTouch: false })).toBe('physical');
+    expect(panelKeyboard('monitor', { displayBound: true, deviceTouch: true })).toBe('none');
+    // Unknown touch (macOS, the LMK100's monitor) reads as touch.
+    expect(panelKeyboard('monitor', { displayBound: true, deviceTouch: null })).toBe('none');
+    expect(panelKeyboard('monitor', { displayBound: true })).toBe('none');
+  });
+
+  it('gives streamed glass none, even laid out as a monitor grid under a WebView2 host', () => {
+    host();
+    expect(panelKeyboard('monitor', { displayBound: false, deviceTouch: false })).toBe('none');
+    for (const s of ['y70', 'q60', 'lcd-round', 'lcd-square', 'lcd-wide'] as PanelSurface[]) {
+      expect(panelKeyboard(s, { displayBound: true, deviceTouch: false })).toBe('none');
+    }
   });
 });
 
@@ -543,8 +596,14 @@ describe('stored widget size per device', () => {
       'large/y70/-', 'large/y70/-', 'large/y70/-', 'large/y70/-', 'medium/y70/6', 'compact/y70/8',
     ]);
     // Tile devices: large is the tile (100%), small the grid (50%); xsmall is not offered.
-    for (const [surface, family] of [['q60', undefined], ['lcd-square', 'asus-glacial-lcd'], ['lcd-wide', 'lianli-hydroshift2-curve'], ['lcd-wide', 'zmatrices-lcd'], ['lcd-wide', 'zmatrices-max-e87'], ['lcd-wide', 'arc']] as const) {
+    for (const [surface, family] of [['q60', undefined], ['lcd-square', 'asus-glacial-lcd'], ['lcd-wide', 'lianli-hydroshift2-curve'], ['lcd-wide', 'zmatrices-lcd'], ['lcd-wide', 'arc']] as const) {
       expect([undefined, 'large', 'small', 'xsmall'].map(v => resolvePanelWidgetSize(surface, family, v))).toEqual(['large', 'large', 'small', 'large']);
+    }
+    // ZMatrices MAX E87: unset stays the Large single tile; iBUYPOWER LMK100: unset is the 100% 8x3 grid. Each stored size stays as chosen.
+    for (const [family, unset] of [['zmatrices-max-e87', 'large'], ['lmk100', 'medium']] as const) {
+      expect([undefined, 'large', 'midlarge', 'medium', 'small', 'xsmall'].map(v => resolvePanelWidgetSize('lcd-wide', family, v))).toEqual([
+        unset, 'large', 'midlarge', 'medium', 'small', unset,
+      ]);
     }
     // Grid devices: unset and small are 100%, a stored large keeps its own 200% stop, xsmall was never offered so it stays the default, compact is the 50%.
     for (const family of ['lianli-screen88', 'hyte-y60', 'icue-link-lcd5']) {

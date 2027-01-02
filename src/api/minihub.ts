@@ -1,4 +1,4 @@
-// HYTE MiniHub (IBP Mini Hub rebrand) endpoints. The hub only has two
+// iBUYPOWER MiniHub endpoints. The hub only has two
 // cooling modes - Software (Nexus drives) and Motherboard (PWM passthrough);
 // there's no firmware-side standalone setpoint and no read-back for the
 // current mode, so callers cache what they last set.

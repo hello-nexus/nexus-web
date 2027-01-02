@@ -1,4 +1,5 @@
 @use '../../../styles/text' as *;
+@use '../../styles/immersive' as *;
 
 .empty {
   width: 100%;
@@ -441,6 +442,27 @@
 // visualizer owns the frame.
 .fadeGroup {
   display: contents;
+}
+
+// Short, wide view: transport and volume share the last row.
+.immersiveRoot {
+  @include short-wide {
+    .player {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-areas: 'source source' 'meta meta' 'seek seek' 'controls volume';
+      align-content: space-evenly;
+      column-gap: 16px;
+      row-gap: 6px;
+    }
+    .source { grid-area: source; justify-self: center; }
+    .meta { grid-area: meta; }
+    .seekRow { grid-area: seek; max-width: none; }
+    .controls { grid-area: controls; }
+    .controls:last-child { grid-column: 1 / -1; }
+    .volumeRow { grid-area: volume; min-width: 0; }
+    .fadeGroup { grid-column: 1 / -1; }
+  }
 }
 
 .immersiveRoot[data-visualizer='true'] {

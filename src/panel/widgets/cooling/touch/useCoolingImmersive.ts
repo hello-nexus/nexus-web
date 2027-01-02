@@ -586,16 +586,65 @@ export function useCoolingImmersive(): CoolingImmersiveController {
     };
   }, [channels, selectedFanIds, setFanPinHandler, setFanControlledHandler]);
 
-  // A mode picked on a selected card lands on the whole selection. Hub hand-off
-  // values stay per-fan, since each is its own device call.
+  // One curve write for all released fans: per-fan writes from a shared
+  // fanStates re-bind each other. Hub writes are one per hub, in setFanMode's order.
+  const releaseFansToHardware = useCallback(async (ids: string[], value: 'bios' | 'fw') => {
+    const deviceOf = (id: string) => channels.find(c => c.id === id)?.deviceId ?? null;
+    const targets = value === 'fw'
+      ? ids.filter(id => { const d = deviceOf(id); return !!d && (d.startsWith('np50:') || d.startsWith('qseries:')); })
+      : ids;
+    if (targets.length === 0) return;
+    const hubs = new Set(targets.map(deviceOf).filter((d): d is string => !!d));
+    const writeHub = (deviceId: string, mode: 'motherboard' | 'firmware') => {
+      hubModeLockUntilRef.current = Date.now() + PRESET_LOCK_MS;
+      setHubModes(prev => ({ ...prev, [deviceId]: mode }));
+    };
+    if (value === 'bios') {
+      for (const deviceId of hubs) {
+        if (deviceId.startsWith('minihub:')) {
+          await setMiniHubLiveCoolingMode(MINIHUB_LIVE_MODE_MOTHERBOARD);
+          writeHub(deviceId, 'motherboard');
+        } else if (deviceId.startsWith('qseries:')) {
+          await setQSeriesControlMode(QSERIES_MODE_MOTHERBOARD);
+          writeHub(deviceId, 'motherboard');
+        }
+      }
+    }
+    const released = targets.filter(id => fanStates[id]?.softwareControl ?? false);
+    if (released.length > 0) {
+      const next = { ...fanStates };
+      for (const id of released) delete next[id];
+      setFanStates(next);
+      // allSettled: one failed release must not leave the other fans bound.
+      await Promise.allSettled(released.map(id => releaseFanAuto(id)));
+      await pushCurves(curves, next);
+    }
+    // NP50 re-pins firmware after its last software channel is released.
+    for (const deviceId of hubs) {
+      if (deviceId.startsWith('np50:')) {
+        await setNp50FirmwareControl();
+        writeHub(deviceId, 'firmware');
+      } else if (value === 'fw' && deviceId.startsWith('qseries:')) {
+        await setQSeriesControlMode(QSERIES_MODE_FIRMWARE);
+        writeHub(deviceId, 'firmware');
+      }
+    }
+    if (released.length > 0) {
+      const fans = await fetchFanChannels();
+      if (fans?.channels) setChannels(fans.channels);
+    }
+  }, [channels, curves, fanStates, pushCurves]);
+
+  // A mode picked on a selected card lands on the whole selection.
   const applyFanMode = useCallback((fanId: string, value: string) => {
     const ids = selectedFanIds.has(fanId) ? [...selectedFanIds] : [fanId];
-    if (ids.length > 1 && value !== 'bios' && value !== 'fw') {
-      void assignCurveToFans(ids, value === 'manual' ? null : value);
+    if (ids.length > 1) {
+      if (value === 'bios' || value === 'fw') void releaseFansToHardware(ids, value);
+      else void assignCurveToFans(ids, value === 'manual' ? null : value);
       return;
     }
-    for (const id of ids) void setFanMode(id, value);
-  }, [assignCurveToFans, selectedFanIds, setFanMode]);
+    void setFanMode(fanId, value);
+  }, [assignCurveToFans, releaseFansToHardware, selectedFanIds, setFanMode]);
 
   // Tapping a curve always opens it; with fans selected it also binds them,
   // which is what the selection is for (same as the desktop page).

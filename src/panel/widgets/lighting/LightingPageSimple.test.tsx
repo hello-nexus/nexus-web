@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { UiSettingsProvider } from '../../../hooks/useUiSettings';
 import { loadSettings } from '../../../lib/settings';
 import { PALETTE } from '../../../types/lightingPalette';
@@ -154,6 +154,23 @@ describe('LightingPage simple mode', () => {
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'lighting.controlAllDevices' })).toBeNull();
     });
+  });
+
+  it('leaves a keyboard held off for its volume dial out of the claim, and offers none for it alone', async () => {
+    syncState.mode = 'static';
+    const devices = [
+      { id: 'dev-2', name: 'Fan', ledsOn: true, ledCount: 8, controlled: false, x: 0, y: 0, w: 1, h: 1 },
+      { id: 'k70', name: 'Keyboard', ledsOn: true, ledCount: 105, controlled: false, lightingStopsVolumeDial: true, x: 0, y: 0, w: 1, h: 1 },
+    ];
+    const fallback = vi.mocked(lightingApi.fetchLightingDevices).getMockImplementation()!;
+    onTestFinished(() => { vi.mocked(lightingApi.fetchLightingDevices).mockImplementation(fallback); });
+    vi.mocked(lightingApi.fetchLightingDevices).mockResolvedValue({ isInit: true, devices } as never);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'lighting.controlAllDevices' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'lighting.controlAllDevices' })).toBeNull();
+    });
+    expect(vi.mocked(lightingApi.setLightingDeviceControlled).mock.calls).toEqual([['dev-2', true]]);
   });
 
   it('leaves a device the advanced page had left un-driven alone, when asked to light one', async () => {

@@ -12,8 +12,8 @@ import { Select } from '../../common/Select/Select';
 import { Notice } from '../../common/Notice/Notice';
 import { setupSkipped } from '../../../api/pcSetup';
 import {
-  ACCOUNT_NOT_FOUND, ADMIN_REQUIRED, USER_ALREADY_ASSIGNED, exportProfile, fetchSessionAccounts, inspectProfileFile,
-  type AssignmentErrorBody, type Preferences, type ProfileCategory, type ProfileFetchResult, type SessionAccount,
+  ACCOUNT_NOT_FOUND, ADMIN_REQUIRED, USER_ALREADY_ASSIGNED, exportProfile, fetchSessionAccounts, inspectProfileFile, wiringNoteKey,
+  type AssignmentErrorBody, type DeviceKeysMode, type Preferences, type ProfileCategory, type ProfileFetchResult, type SessionAccount,
 } from '../../../api/profiles';
 import { useProfileSharing, type UseProfilesResult } from '../../../hooks/useProfiles';
 import { isProfileNameTaken } from '../../../hooks/profileNameUtils';
@@ -21,6 +21,9 @@ import { useTranslation } from '../../../lib/i18n';
 import { assignmentFor, assignmentsSupported, canManageAssignments, isLockedForSession, lockTooltipKey, NOBODY, sameUser } from './profileAssignmentUtils';
 import { SharingSection } from './SharingSection';
 import { ProfileRestoreModal } from './ProfileRestoreModal';
+import { usePrivilegedImport } from '../../common/PrivilegedImportDialog/usePrivilegedImport';
+import { presetImportErrorKey, type PrivilegedMode } from '../../../api/presetTransfer';
+import type { ProfileResponse } from '../../../api/profiles';
 import styles from './SettingsView.module.scss';
 
 type ConfirmKind =
@@ -28,17 +31,20 @@ type ConfirmKind =
   | { kind: 'resetProfile'; profileId: string; name: string }
   | { kind: 'resetCategory'; profileId: string; category: ProfileCategory; shared: boolean }
   | { kind: 'shareCategory'; category: ProfileCategory; primaryName: string }
-  | { kind: 'replaceImport'; file: File; includeAppData: boolean }
+  | { kind: 'replaceImport'; file: File; includeAppData: boolean; privileged: PrivilegedMode; deviceKeys: DeviceKeysMode }
   | { kind: 'moveAssignment'; profileId: string; targetName: string; userId: string; accountName: string; fromName: string };
 
 export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseProfilesResult; onPreferencesChanged: (prefs: Preferences) => void }) {
   const { t } = useTranslation();
   const sharing = useProfileSharing(true);
+  const privilegedImport = usePrivilegedImport();
   const [confirmTarget, setConfirmTarget] = useState<ConfirmKind | null>(null);
+  const [deviceQuestion, setDeviceQuestion] = useState<{ answer: (mode: DeviceKeysMode | null) => void } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [renameError, setRenameError] = useState<{ profileId: string; message: string } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [setupSkippedNote, setSetupSkippedNote] = useState(false);
+  const [wiringNote, setWiringNote] = useState<ReturnType<typeof wiringNoteKey>>(null);
   const [pendingImport, setPendingImport] = useState<{ file: File; name: string; appIds: string[] } | null>(null);
   const [accounts, setAccounts] = useState<SessionAccount[]>([]);
   const [assignError, setAssignError] = useState<string | null>(null);
@@ -116,6 +122,7 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
     e.target.value = '';
     setImportError(null);
     setSetupSkippedNote(false);
+    setWiringNote(null);
     const info = await inspectProfileFile(file);
     if (info && info.appIds.length > 0) {
       setPendingImport({ file, name: info.name, appIds: info.appIds });
@@ -124,12 +131,38 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
     await runImport(file, true);
   };
 
+  const showImported = useCallback((body: ProfileResponse | null) => {
+    if (body?.msg === 'deck_action_requires_desktop') {
+      setImportError(t(presetImportErrorKey('deck_action_requires_desktop')));
+      return;
+    }
+    if (setupSkipped(body?.pcSetup)) setSetupSkippedNote(true);
+    setWiringNote(wiringNoteKey(body?.wiring));
+  }, [t]);
+
   const runImport = async (file: File, includeAppData: boolean) => {
-    const result = await profiles.importProfile(file, false, includeAppData);
+    // The answers are kept for a replace that follows a name clash. The shared-keys question comes first: the
+    // privileged one then covers only keys the import keeps.
+    let answered: PrivilegedMode = 'drop';
+    let deviceKeys: DeviceKeysMode | 'ask' = 'ask';
+    const send = () => privilegedImport.run(mode => {
+      if (mode !== 'ask') answered = mode;
+      return profiles.importProfile(file, false, includeAppData, mode, deviceKeys);
+    });
+    let result = await send();
+    if (result?.kind === 'deviceKeys') {
+      const choice = await new Promise<DeviceKeysMode | null>(answer => setDeviceQuestion({ answer }));
+      setDeviceQuestion(null);
+      if (!choice) return;
+      deviceKeys = choice;
+      result = await send();
+    }
+    if (result?.kind !== 'done') return;
     if (result.body?.msg === 'profile_name_taken') {
-      setConfirmTarget({ kind: 'replaceImport', file, includeAppData });
-    } else if (setupSkipped(result.body?.pcSetup)) {
-      setSetupSkippedNote(true);
+      setConfirmTarget({ kind: 'replaceImport', file, includeAppData, privileged: answered, deviceKeys: deviceKeys === 'keep' ? 'keep' : 'drop' });
+    } else {
+      if (deviceKeys === 'keep') void sharing.refresh();
+      showImported(result.body);
     }
   };
 
@@ -159,14 +192,16 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
       const result = await profiles.setAssignment?.(target.profileId, target.userId, true);
       if (result && (result.status < 200 || result.status >= 300)) setAssignError(assignmentErrorText(result));
     } else if (target.kind === 'replaceImport') {
-      const result = await profiles.importProfile(target.file, true, target.includeAppData);
+      const result = await profiles.importProfile(target.file, true, target.includeAppData, target.privileged, target.deviceKeys);
+      if (result.kind !== 'done') return;
       if (result.body?.msg === 'profile_name_taken') {
         setImportError(t('profile.importDuplicateName'));
-      } else if (setupSkipped(result.body?.pcSetup)) {
-        setSetupSkippedNote(true);
+      } else {
+        if (target.deviceKeys === 'keep') void sharing.refresh();
+        showImported(result.body);
       }
     }
-  }, [confirmTarget, profiles, sharing, t, assignmentErrorText]);
+  }, [confirmTarget, profiles, sharing, t, assignmentErrorText, showImported]);
 
   const confirmCopy = useMemo(() => {
     if (!confirmTarget) return null;
@@ -420,9 +455,23 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
           {t('profile.import')}
         </Button>
         <input ref={fileRef} type="file" accept=".nexusprofile,.json" style={{ display: 'none' }} onChange={handleImport} />
+        {privilegedImport.dialog}
+        <ConfirmModal
+          open={deviceQuestion !== null}
+          size="wide"
+          title={t('profile.importDeviceKeysTitle')}
+          message={t('profile.importDeviceKeysMessage')}
+          destructive={false}
+          disableEnter
+          confirmLabel={t('profile.importDeviceKeysKeep')}
+          onConfirm={() => deviceQuestion?.answer('keep')}
+          primaryAction={{ label: t('profile.importDeviceKeysShared'), onSelect: () => deviceQuestion?.answer('drop') }}
+          onCancel={() => deviceQuestion?.answer(null)}
+        />
       </div>
       {atLimit && <p className={styles.note} data-settings-aside="true">{t('profile.maxReached')}</p>}
       {setupSkippedNote && <Notice tone="info" role="status">{t('profile.importSetupSkipped')}</Notice>}
+      {wiringNote && <Notice tone="info" role="status">{t(wiringNote)}</Notice>}
       {assignError && <p className={styles.profileImportError} role="alert" data-settings-aside="true">{assignError}</p>}
       {importError && <p className={styles.profileImportError} role="alert" data-settings-aside="true">{importError}</p>}
       </SettingsSection>

@@ -5,7 +5,7 @@ import {
   isSingleWidgetSurface,
   normalizePanelWidgetSizeForSurface,
   singleWidgetSurfaceSize,
-  surfaceSupportsTextInput,
+  panelKeyboard,
   surfaceSupportsTouch,
 } from './types';
 import { sizeToSpan } from './engine/grid';
@@ -45,6 +45,6 @@ describe('kraken round widget size', () => {
   it('treats the glass as display-only', () => {
     // The cooler exposes no input path at all: HID control plus a bulk OUT pipe.
     expect(surfaceSupportsTouch('lcd-round')).toBe(false);
-    expect(surfaceSupportsTextInput('lcd-round')).toBe(false);
+    expect(panelKeyboard('lcd-round')).toBe('none');
   });
 });

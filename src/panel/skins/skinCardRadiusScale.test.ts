@@ -13,7 +13,9 @@ describe('skin card radius follows the padding setting', () => {
     const scss = readFileSync(join(dir, file), 'utf8');
     for (const [, value] of scss.matchAll(decl)) {
       const v = value.trim();
-      if (v === '0' || v === '0px' || v.startsWith('#{')) continue;
+      // A unitless 0 voids every calc() that adds a length to it, such as the resize frame's corner brackets.
+      expect(v, `${file}: a zero card radius needs a unit`).not.toBe('0');
+      if (v === '0px' || v.startsWith('#{')) continue;
       expect(v, `${file}: ${v}`).toContain('--panel-radius-factor');
     }
   });
@@ -21,5 +23,11 @@ describe('skin card radius follows the padding setting', () => {
   it('the shared kit mixin scales a non-zero card radius', () => {
     const kit = readFileSync(join(dir, '_kit.scss'), 'utf8');
     expect(kit).toContain('calc(#{$card} * var(--panel-radius-factor, 1))');
+  });
+
+  it('the shared kit mixin writes a zero card radius as a length', () => {
+    const kit = readFileSync(join(dir, '_kit.scss'), 'utf8');
+    expect(kit).toContain('--panel-card-radius: 0px;');
+    expect(kit).not.toMatch(/--(?:skin|panel)-card-radius: #\{\$card\};/);
   });
 });

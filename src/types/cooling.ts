@@ -53,6 +53,27 @@ export interface FanState {
 // and a curve list has fewer real use cases than fan channels do.
 export const MAX_CURVES = 20;
 
+/** A temperature-driven curve whose saved source is not among the loaded sources; an empty list is loading, not missing. */
+export function curveSourceMissing(curve: CurveDef, sources: readonly { id: string }[]): boolean {
+  if (curve.type === 'flat' || curve.type === 'mix' || curve.type === 'sync') return false;
+  return !!curve.sourceId && sources.length > 0 && !sources.some(s => s.id === curve.sourceId);
+}
+
+/** Ids of the curves {@link curveSourceMissing} flags, plus every Mix curve built on a flagged one. */
+export function missingSourceCurveIds(curves: readonly CurveDef[], sources: readonly { id: string }[]): ReadonlySet<string> {
+  const ids = new Set(curves.filter(c => curveSourceMissing(c, sources)).map(c => c.id));
+  for (let grew = ids.size > 0; grew;) {
+    grew = false;
+    for (const c of curves) {
+      if (c.type === 'mix' && !ids.has(c.id) && c.mix.curveIds.some(id => ids.has(id))) {
+        ids.add(c.id);
+        grew = true;
+      }
+    }
+  }
+  return ids;
+}
+
 /**
  * Adapt /cooling/curves wire curves ("input.id", "Flat|Linear|Graph|Mixed")
  * to the shared CurveDef shape that computeCurveSpeed and the editors expect.

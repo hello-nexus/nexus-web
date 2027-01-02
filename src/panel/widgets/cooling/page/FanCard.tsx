@@ -65,11 +65,13 @@ export const FanCard = memo(function FanCard({
   hubSupportsBios = true,
   nubRef, cardRef: cardRefProp, onWirePointerDown, onWireHover,
   onSetMode, onCreateCurve, onRename, onSpeedChange, onSpeedGestureEnd, onTogglePin, onToggleControlled, onHideUnresponsive, onSetRole, onClearOffset, drag,
-  onSelectOnly, bulk, groupMove, hazard,
+  onSelectOnly, bulk, groupMove, hazard, missingSourceCurveIds,
 }: {
   channel: FanChannel;
   state: FanState | undefined;
   curves: CurveDef[];
+  /** Curves whose temperature source is missing; listed as warnings in the mode dropdown. */
+  missingSourceCurveIds?: ReadonlySet<string>;
   /** Why this fan is flagged (it can stop while the CPU is hot); shows a warning triangle after the name. */
   hazard?: string;
   calibrating?: boolean;
@@ -332,7 +334,7 @@ export const FanCard = memo(function FanCard({
     ...(hubSupportsFirmware ? [{ value: 'fw', label: t('cooling.card.firmware') }] : []),
     ...(hubSupportsBios ? [{ value: 'bios', label: t('cooling.card.bios') }] : []),
     { value: 'manual', label: t('cooling.card.manual') },
-    ...curves.map(c => ({ value: c.id, label: c.name })),
+    ...curves.map(c => ({ value: c.id, label: c.name, warning: missingSourceCurveIds?.has(c.id) })),
     ...(canCreateCurve ? [
       { value: '__sep__', label: '', divider: true },
       { value: '__create__', label: t('cooling.card.createCurve'), className: styles.fanModeOptionCreate, icon: <Plus size={14} /> },

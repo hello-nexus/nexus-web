@@ -70,9 +70,9 @@ export function LightingCoolingSection({ serviceOnline, platform }: LightingCool
   // writers rather than in any OS hook.
   const brightnessSchedule = useBrightnessSchedule(serviceOnline);
   const [scheduleOpen, setScheduleOpen] = useState(false);
-  // Only the Windows loopback can target one output; macOS captures the whole
+  // Windows and Linux capture can target one device; macOS captures the whole
   // system mix.
-  const showAudioOutput = platform === 'windows';
+  const showAudioOutput = platform === 'windows' || platform === 'linux';
   const audioOutput = useLightingAudioOutput(showAudioOutput && serviceOnline);
 
   // Another surface can switch Lighting off while one of these dialogs is open.

@@ -6,6 +6,7 @@ import { surfaceSupportsTouch } from '../../types';
 import { useTranslation } from '../../../lib/i18n';
 import { useReminderMutations } from '../../../hooks/useReminders';
 import { useElementSize } from '../common/useElementSize';
+import { usePanelImmersiveShortWide } from '../common/PanelImmersiveContext';
 import { useCalendarFormat } from '../calendar/useCalendarFormat';
 import { SMART_COLORS, SMART_NAME_KEYS } from './reminderIcons';
 import {
@@ -27,6 +28,7 @@ export function RemindersImmersive({ widget, surface, deviceTouch }: WidgetProps
   const { ref, size } = useElementSize();
   const landscape = !size || size.width >= size.height;
   const interactive = surfaceSupportsTouch(surface ?? 'desktop', deviceTouch);
+  const shortWide = usePanelImmersiveShortWide();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 60_000);
@@ -92,7 +94,7 @@ export function RemindersImmersive({ widget, surface, deviceTouch }: WidgetProps
             active={selection.kind === 'smart' ? selection.id : null}
             onSelect={id => setPicked({ kind: 'smart', id })}
             columns={landscape ? 2 : 3}
-            layout="stack"
+            layout={shortWide && landscape ? 'row' : 'stack'}
             className={styles.tiles}
           />
           <div className={styles.myLists}>
