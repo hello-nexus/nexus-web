@@ -58,7 +58,9 @@ export interface DeckTarget {
    * Configured item count (keys plus dials; deckLayout.ts's
    * countConfiguredSlots and countConfiguredDials, the same definition
    * pageHasContent uses) of the AUTHORED page that
-   * `removePage(page)` would delete - on an overflow-chunked page this can
+   * `removePage(page)` would delete, leaving out shared dial copies (only
+   * its kept dials count while dials are shared). Above 0 gates the remove
+   * confirm - on an overflow-chunked page this can
    * exceed what's visible in the one fitted chunk `page` shows, since
    * removing any of its chunks removes the whole authored page.
    */

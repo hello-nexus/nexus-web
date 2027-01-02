@@ -1,7 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { DeckEditor } from './DeckEditor';
-import type { DeckTarget } from './deckTarget';
+import { makePresetDeckTarget, type DeckTarget } from './deckTarget';
 
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({
@@ -123,6 +123,19 @@ describe('DeckEditor - page-remove control keys off the AUTHORED page count', ()
     fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.page.remove' }));
     expect(target.removePage).toHaveBeenCalledWith(2);
     expect(onPageChange).toHaveBeenCalledWith(1);
+  });
+});
+
+describe('DeckEditor - removing a page under shared dials', () => {
+  it('removes a page holding only the shared dial copies without a confirm', () => {
+    const volume = { action: { type: 'volume' as const } };
+    const deck = { pages: [{ slots: [{ label: 'a' }], dials: [volume] }, { slots: [], dials: [volume] }], dialsPerPage: false };
+    const save = vi.fn();
+    const target = makePresetDeckTarget({ id: 'p1', name: 'Preset', cols: 3, rows: 2, pageCount: 2, deck }, { cols: 3, rows: 2, dials: 2 }, 'physical', save);
+    render(<DeckEditor target={target} page={1} onPageChange={vi.fn()} folderPath={[]} onFolderPathChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.page.remove' }));
+    expect(screen.queryByText('panel.settings.deck.page.removeConfirmTitle')).toBeNull();
+    expect((save.mock.calls[0][0] as { pages: unknown[] }).pages).toHaveLength(1);
   });
 });
 

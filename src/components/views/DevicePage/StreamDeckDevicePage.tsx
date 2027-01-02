@@ -22,7 +22,7 @@ import { DeckDialInspector, DeckDialDragPreview } from '../../../panel/widgets/d
 import { assignDialAction, parseDialDndId, parseDialPickId } from '../../../panel/widgets/deck/deckDials';
 import { DeckKeyInspector, DeckDefaultTitleSettings, DeckActionDragPreview, slotForPickerKind, type DeckPickerKind } from '../../../panel/widgets/deck/DeckKeyInspector';
 import { DeckPageStrip } from '../../../panel/widgets/deck/DeckPageStrip';
-import { padSlots, pageHasContent, countBoundFolder, MAX_DECK_PAGES, pageKeysOffFor, turnsWithoutPageKeys } from '../../../panel/widgets/deck/deckLayout';
+import { padSlots, countBoundFolder, MAX_DECK_PAGES, pageKeysOffFor, turnsWithoutPageKeys } from '../../../panel/widgets/deck/deckLayout';
 import { withPageIndicatorDisplay } from '../../../panel/widgets/deck/deckIcons';
 import { resolveTargetDials, resolveTargetView, slotCountAtDepth } from '../../../panel/widgets/deck/deckTarget';
 import { isLocalhostUnreachable } from '../../../api/service';
@@ -615,7 +615,7 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
                           addDisabled={target.authoredPageCount >= MAX_DECK_PAGES}
                           onAddPage={() => { const added = target.addPage(); if (added >= 0) onSelectPage(added); }}
                           onRemoveCurrentPage={() => onSelectPage(target.removePage(page))}
-                          currentPageHasContent={pageHasContent(target.config.pages[page] ?? { slots: [] })}
+                          currentPageHasContent={target.removePageKeyCount(page) > 0}
                           removeCount={target.removePageKeyCount(page)}
                           canRemove={target.authoredPageCount > 1}
                         />
