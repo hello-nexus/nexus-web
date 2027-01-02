@@ -285,6 +285,20 @@ describe('LedMapEditor on a chainable port', () => {
     expect(api.setDeviceChain).not.toHaveBeenCalled();
   });
 
+  it('keeps a re-picked model\'s fromOrdinal in the previewed chain', async () => {
+    api.fetchMappingCatalog.mockResolvedValue({
+      error: false, msg: '', total: 1,
+      items: [{ key: 'product:hyte-fr12', name: 'FR12', brand: 'HYTE', type: 'Fan', ledCount: 12, parametric: false }],
+    });
+    renderPort();
+    fireEvent.click((await screen.findByText('Generic Strip')).closest('button')!);
+    fireEvent.click(await screen.findByText('FR12'));
+    await waitFor(() => expect(api.previewDeviceChain).toHaveBeenCalledWith(portId, [
+      { key: 'product:corsair-qx-fan', fromOrdinal: 0 },
+      { key: 'product:hyte-fr12', fromOrdinal: 1 },
+    ]));
+  });
+
   it('previews a removed zone without committing it', async () => {
     renderPort();
     const remove = await screen.findAllByRole('button', { name: 'lighting.ledMap.chainRemove' });
