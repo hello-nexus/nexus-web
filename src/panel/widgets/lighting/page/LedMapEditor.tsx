@@ -2262,8 +2262,8 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
             disabled={saving || chainBusy}
             onSelect={handleZoneRowClick}
             onChange={(i, entry) => {
-              // A retyped count or a re-picked model is the same device in the
-              // slot, so it keeps its origin and with it the rename and canvas rect.
+              // A retyped count or a re-picked model keeps the row's origin, so
+              // its rename and canvas rect follow it.
               const entries = chainEntries();
               const prev = entries[i];
               entries[i] = prev?.fromOrdinal !== undefined ? { ...entry, fromOrdinal: prev.fromOrdinal } : entry;
