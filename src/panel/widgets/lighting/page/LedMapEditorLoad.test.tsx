@@ -285,7 +285,7 @@ describe('LedMapEditor on a chainable port', () => {
     expect(api.setDeviceChain).not.toHaveBeenCalled();
   });
 
-  it('keeps a re-modelled link on its origin so its rename and rect follow it', async () => {
+  it('keeps a re-picked model\'s fromOrdinal in the previewed chain', async () => {
     api.fetchMappingCatalog.mockResolvedValue({
       error: false, msg: '', total: 1,
       items: [{ key: 'product:hyte-fr12', name: 'FR12', brand: 'HYTE', type: 'Fan', ledCount: 12, parametric: false }],
